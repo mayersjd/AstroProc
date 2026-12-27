@@ -86,7 +86,7 @@ def tool_info() -> dict:
                    "review_needed", "session_done", "run_done", "error", "presets"],
         "exit_codes": {"0": "ok", "1": "nothing to process", "2": "bad arguments",
                        "3": "paused for review", "4": "stage failed"},
-        "requires": ["astrocore >= 1.57.0 (next to deepskyproc in _tools)"],
+        "requires": ["astrocore >= 1.58.0 (next to deepskyproc in _tools)"],
         "gear": {"options": ["--gear-setup", "--gear-confirmed"], "checks": ["inventory", "stack"],
                  "file": "astro_gear.json in _tools, or ASTRO_GEAR"},
         "presets": {"option": "--preset", "command": "preset", "file": "astro_presets.json in _tools, or ASTRO_PRESETS"},
@@ -182,31 +182,45 @@ def calcheck_note(ctx: dict, stage: str) -> str:
             + ", ".join(f"{n} {k} warning{'s' if k > 1 else ''}" for n, k in got.items()) + ".")
 
 
-def _health(sess, stage: str, settings: dict, rep: Reporter, s: dict) -> None:
+def _track(sess):
+    """The target's heights that night (astrocore.targetheight), from the shared site file."""
+    from astrocore import targetheight
+    return targetheight.of_run(sess.out, sess.object)
+
+
+def _health(sess, stage: str, settings: dict, rep: Reporter | None, s: dict, track) -> None:
     """The session health report (astrocore.health): the night as a timeline, from the inventory's
-    numbers per frame and, after stacking, the drift and the stars' brightness. Only reports."""
+    numbers per frame, the target's height and, after stacking, the drift and the stars' brightness.
+    Only reports."""
     from astrocore import health
-    h = health.night(sess.out, TOOL, stage, rep, sess.name, settings)
+    h = health.night(sess.out, TOOL, stage, rep, sess.name, settings, track)
     if h:
         s.setdefault("outputs", {}).update(h["outputs"])
 
 
-def _advice(sess, rep: Reporter, s: dict) -> None:
+def _advice(sess, rep: Reporter | None, s: dict, track) -> None:
     """The capture advice (astrocore.advisor): what to change next time, per light group, from
-    the stacks' numbers (sub length against the read noise, dithering, sampling). Only advice."""
+    the stacks' numbers (sub length against the read noise, dithering, sampling) and the target's
+    height. Only advice."""
     from astrocore import advisor
-    a = advisor.night(sess.out, TOOL, rep, sess.name)
+    a = advisor.night(sess.out, TOOL, rep, sess.name, track)
     if a:
         s.setdefault("outputs", {}).update(a["outputs"])
 
 
-def _history(sess, ctx: dict, settings: dict, rep: Reporter, s: dict) -> None:
+def _heights(sess, track) -> dict:
+    """The target's heights for session.json, by light group."""
+    from astrocore import advisor
+    return advisor.session_heights(sess.out, track)
+
+
+def _history(sess, ctx: dict, settings: dict, rep: Reporter | None, s: dict, track) -> None:
     """The optics history (astrocore.history): this night's row per light group in the library's
     _processed\\_calibration\\optics_history.csv, and a flag when a setup's stars have drifted
     against its earlier nights. Only reports."""
     from astrocore import history
     h = history.night(sess.out, TOOL, __version__, history.processed_dir(ctx["library"], settings), rep, sess.name,
-                      sess.object, sess.night)
+                      sess.object, sess.night, track=track)
     if h:
         s.setdefault("outputs", {}).update(h["outputs"])
 
@@ -225,7 +239,7 @@ def stage_inventory(sess, ctx: dict, settings: dict, rep: Reporter) -> tuple[int
     for w in s["warnings"]:
         rep.emit("message", level="warning", message=w)
     _note_calcheck(ctx, sess.name, "inventory", s.get("calibration_check", []))
-    _health(sess, "inventory", settings, rep, s)
+    _health(sess, "inventory", settings, rep, s, _track(sess))
     rep.stage_done({k: s[k] for k in ("counts", "light_groups", "calibration_plan")}, s["outputs"])
     if not any(g["stacked"] for g in s["light_groups"]):
         return EXIT_NOTHING, s
@@ -250,9 +264,10 @@ def stage_calibrate(sess, ctx: dict, settings: dict, rep: Reporter) -> tuple[int
     return EXIT_OK, s
 
 
-def _gear_after_stack(sess, ctx: dict, settings: dict, rep, g: dict, prev: dict) -> list[str]:
+def _gear_after_stack(sess, ctx: dict, settings: dict, rep, g: dict, prev: dict, s: dict, track) -> list[str]:
     """The gear checked against what the stacks measured: each stack's plate-solved image scale and each frame's
-    focal length. Returns what disagrees that wasn't confirmed before."""
+    focal length. A place that only the plate solve gave goes into the night's reports. Returns what disagrees that
+    wasn't confirmed before."""
     from . import gearcheck
     # measured: each stack's plate-solved image scale against the gear's
     msgs = gearcheck.check_stacks(sess.out, g, settings, ctx["library"], sess.object, rep)
@@ -263,7 +278,12 @@ def _gear_after_stack(sess, ctx: dict, settings: dict, rep, g: dict, prev: dict)
     if new and not ctx["gear_confirmed"]:
         g["confirmed"] = False
     gearcheck.write(sess.out, g)
-    write_session_info(sess, TOOL, __version__, gear=gearcheck.record(sess.out))
+    if track.missing and not _track(sess).missing:     # the plate solve gave a place that the folder's name didn't
+        track = _track(sess)
+        _health(sess, "stack", settings, None, s, track)
+        _advice(sess, None, s, track)
+        _history(sess, ctx, settings, None, s, track)
+    write_session_info(sess, TOOL, __version__, gear=gearcheck.record(sess.out), target_altitude=_heights(sess, track))
     for m in msgs:
         rep.warning(f"{sess.name}: gear: {m}" + (" (confirmed)" if g["confirmed"] or not new else ""))
     return new
@@ -287,9 +307,10 @@ def stage_stack(sess, ctx: dict, settings: dict, rep: Reporter) -> tuple[int, di
         from . import flatedges
         flatedges.measure_night(sess.out / "stacks", [v["group"] for v in s["stacks"]], cal,
                                 flatedges.shared_folder(ctx["library"], settings), sess.name, rep)
-    _health(sess, "stack", settings, rep, s)
-    _advice(sess, rep, s)
-    _history(sess, ctx, settings, rep, s)
+    track = _track(sess)
+    _health(sess, "stack", settings, rep, s, track)
+    _advice(sess, rep, s, track)
+    _history(sess, ctx, settings, rep, s, track)
     rep.stage_done({"stacks": [{k: v[k] for k in ("group", "frames", "total_exposure_s", "fwhm_px")}
                                for v in s["stacks"]], "skipped": s["skipped"]},
                    {"stacks": s["outputs"]["stacks"], "images": s["images"],
@@ -297,7 +318,7 @@ def stage_stack(sess, ctx: dict, settings: dict, rep: Reporter) -> tuple[int, di
                     **{k: v for k, v in s["outputs"].items() if k.startswith(("session_health", "capture_advice"))}})
     if s["status"] != "ok":
         return EXIT_NOTHING, s
-    new = _gear_after_stack(sess, ctx, settings, rep, g, prev)
+    new = _gear_after_stack(sess, ctx, settings, rep, g, prev, s, track)
     if new and not ctx["gear_confirmed"]:
         s["gear_pause"] = new
         return EXIT_PAUSED, s

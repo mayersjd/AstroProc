@@ -10,6 +10,8 @@ differently at the telescope, from the same numbers and a few more:
   "not dithered: dither by about 12 px between subs (every frame, or every 2-3 frames)"
   "stars span 5.6 px (9.1\" at 1.62\"/px): oversampled; 2x2 binning or a reducer of about 0.55x
    gives the same detail with more signal per pixel"
+  "the target sank from 41° to 17°, its light crossing 1.5 to 3.4 times as much air as from
+   straight up. That night it stood highest in the dark, 52°, at about 21:40: start earlier"
   "f/28 with 3.75 um pixels (7.5x the pixel size): above f/19 the light is spread thinner with no
    more detail; drop to a 1.5x Barlow or none"
 
@@ -17,8 +19,8 @@ Rule-based; it changes nothing (advice only, not a capture scheduler). Three kin
 in astrocore.health:
 
   night    deepskyproc and cometproc, per light group, after stacking (locate): the sub length
-           against the read noise, dithering, the sampling from the measured star size, and
-           (comets) the longest sub before the comet's own motion smears its coma
+           against the read noise, dithering, the sampling from the measured star size, how high the
+           target stood (astrocore.targetheight), and (comets) the longest sub before the comet's own motion smears its coma
   capture  planetproc, solarproc, lunarproc, per capture: the f-ratio against the pixel size and
            the seeing the stack measured, exposure and clipping, frame count and frame rate, and
            (planets) the capture's length against the rotation limit
@@ -41,6 +43,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import targetheight
 from .events import clean, write_json
 from .values import finite_float as _f
 
@@ -71,6 +74,9 @@ OVER = 4.0                # above this oversampled (astroplan's limits)
 SOFT_ARCSEC = 10.0        # stars both oversampled and larger than this are softer than any usual seeing
 TARGET_PX = 3.0           # the sampling a reducer or Barlow would aim for
 MEASURE_FLOOR_PX = 2.5    # star sizes below this are uncertain (measured at half resolution)
+# ---- the target's height
+AIR_GAIN = 1.5            # another time that night (or of the year) worth naming: this many times less air
+LOW_ALT = 30.0            # a target lower than this (twice the air of straight up) is low, whatever else was possible
 # ---- comets
 COMET_SMEAR = 0.5         # the comet may move at most half a star width in one sub
 # ---- lucky imaging
@@ -491,9 +497,46 @@ def night_group_advice(group: str, frames: list[dict], lights: list[dict], floor
     return out
 
 
-def night_report(out: Path, tool: str, title: str = "") -> dict:
+def height_item(h: dict, group: str = "") -> dict | None:
+    """How high the target stood, and whether another hour or month would have been better. h: targetheight's
+    session heights. None when they aren't known. Its "log" text gives no heights: logs go into bug reports."""
+    if not h:
+        return None
+    if h.get("altitude_below_horizon"):
+        return item("height", INFO, "target height", "by the camera's clock and the saved site the target was below the "
+                    "horizon, so its height can't be judged: check the camera's clock, its time zone and the site", group)
+    where = f"the target {targetheight.moved(h)}, its light crossing {targetheight.air(h)}"
+    mid, got = h["altitude_median_deg"], targetheight.airmass(h["altitude_median_deg"])
+    best, top = h["altitude_night_best_deg"], h.get("altitude_site_best_deg")
+    at = h["altitude_night_best_at"]
+    if got >= AIR_GAIN * targetheight.airmass(best):
+        first, last = h["altitude_first_at"], h["altitude_last_at"]
+        do = ("start later" if at > last else "start earlier" if at < first else "centre the session on that time")
+        msg = (f"{where}, so it came out dimmer, redder and blurrier than it had to. That night it stood highest in the "
+               f"dark, {best:.0f}°, at about {at[11:16]}: {do}")
+        return _height(CHANGE, msg, f"the target was low, and higher at another time that night: {do}", group, h)
+    if mid >= LOW_ALT:
+        return _height(OK, f"{where}: high enough", "the target stood high enough", group, h)
+    if top is None:                                           # a comet: next month it is somewhere else
+        return _height(INFO, f"{where}, which wasn't far from its best for that night", "the target was low all night", group, h)
+    if got >= AIR_GAIN * targetheight.airmass(top):
+        month = h["altitude_site_best_month"]
+        when = f"in {month}, when it is highest around midnight," if month else "at another time of the year"
+        msg = (f"{where}, which wasn't far from its best for that night. From this site it can stand {top:.0f}° high: {when} its "
+               "light crosses less air")
+        return _height(CHANGE, msg, "the target was low all night: another month is better for it", group, h)
+    msg = (f"{where}. It never stands higher than {top:.0f}° from this site, so that wasn't far from its best: keep the session "
+           "around its highest point")
+    return _height(INFO, msg, "the target never stands high from this site", group, h)
+
+
+def _height(level: str, message: str, log: str, group: str, h: dict) -> dict:
+    return {**item("height", level, "target height", message, group, **h), "log": f"{log} ({FILE_MD} has the numbers)"}
+
+
+def night_report(out: Path, tool: str, title: str = "", track: targetheight.Track | None = None) -> dict:
     """The capture advice of a night's run folder: deepskyproc's (after stacking: each stack's
-    report.json) or cometproc's (after locate: locate.json)."""
+    report.json) or cometproc's (after locate: locate.json). track: the target's heights."""
     from . import gearframes, health
     out = Path(out)
     man = _manifest(out)
@@ -510,9 +553,35 @@ def night_report(out: Path, tool: str, title: str = "") -> dict:
         advice, groups = _locate_advice(loc, reg, lights, floors, gear)
     else:
         advice, groups = [], []
+    if track is not None and groups:
+        advice += _height_advice(track, [g["group"] for g in groups], lights)
     return report(tool, "night", title, advice, groups,
                   basis=("each calibrated frame's noise against the read noise of the group's master bias or dark, "
-                         "the registration's drift, the measured star size and the image scale"))
+                         "the registration's drift, the measured star size and the image scale"
+                         + ("" if track is None or track.missing else ", and the target's height at each frame's time")))
+
+
+def heights(track: targetheight.Track, lights: dict[str, list[dict]]) -> dict[str, dict]:
+    """Each light group's session heights (targetheight.Track.session). lights: the manifest's rows by group."""
+    from . import health
+    return {g: track.session([health._time(r.get("timestamp")) for r in rs]) for g, rs in lights.items()}
+
+
+def _height_advice(track: targetheight.Track, groups: list[str], lights: dict[str, list[dict]]) -> list[dict]:
+    if track.missing:
+        return [item("height_unknown", INFO, "target height", f"not judged: {track.missing}")]
+    got = heights(track, {g: lights.get(g, []) for g in groups})
+    out = [height_item(h, g) for g, h in got.items()]
+    if track.site_name:                                       # several sites are saved: say which one this is from
+        for a in out:
+            if a and "log" in a:
+                a["message"] += f" (from the site \"{track.site_name}\")"
+    return [a for a in out if a]
+
+
+def session_heights(out: Path, track: targetheight.Track) -> dict[str, dict]:
+    """The heights session.json keeps (`target_altitude`), by light group; {} when they can't be known."""
+    return {g: h for g, h in heights(track, _group_rows(_manifest(Path(out)))).items() if h}
 
 
 def _stacks_advice(stacks: list[Path], reg: dict, lights: dict, floors: dict, gear) -> tuple[list[dict], list[dict]]:
@@ -578,11 +647,11 @@ def _group_summary(g, ls, frames, floor, scale, fwhm) -> dict:
             "fwhm_px": fwhm, "scale_arcsec_px": scale}
 
 
-def night(out: Path, tool: str, reporter=None, title: str = "") -> dict:
+def night(out: Path, tool: str, reporter=None, title: str = "", track: targetheight.Track | None = None) -> dict:
     """Build, write and log a night's advice (deepskyproc after stacking, cometproc after locate).
     Never fails a run: on an error it logs a note and returns {}."""
     try:
-        rep = night_report(out, tool, title)
+        rep = night_report(out, tool, title, track)
         if not rep["advice"]:
             return {}
         paths = write(out, rep)
@@ -890,7 +959,7 @@ def report(tool: str, kind: str, title: str, advice: list[dict], groups: list[di
 def _advice_lines(advice: list[dict]) -> list[str]:
     """The advice under its three headings (a heading with nothing under it is left out)."""
     lines: list[str] = []
-    multi = len({a.get("group") for a in advice}) > 1
+    multi = len({a.get("group") for a in advice if a.get("group")}) > 1
     for level, head in ((CHANGE, "To change next time"), (INFO, "Worth knowing"), (OK, "Fine as it was")):
         got = [a for a in advice if a["level"] == level]
         if not got:
@@ -944,8 +1013,8 @@ def log(rep: dict, reporter, prefix: str = "") -> None:
     if reporter is None:
         return
     reporter.info(f"{prefix}capture advice: {rep['summary']}" + (f" ({FILE_MD})" if rep.get("advice") else ""))
-    multi = len({a.get("group") for a in rep.get("advice") or []}) > 1
+    multi = len({a.get("group") for a in rep.get("advice") or [] if a.get("group")}) > 1
     for a in rep.get("advice") or []:
         if a["level"] == CHANGE:
             grp = f" [{a['group']}]" if multi and a.get("group") else ""
-            reporter.info(f"  {a['topic']}: {a['message']}{grp}")
+            reporter.info(f"  {a['topic']}: {a.get('log') or a['message']}{grp}")

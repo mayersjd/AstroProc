@@ -97,6 +97,7 @@ The *Used by* column names the tools that use a module, directly or through anot
 |---|---|---|
 | `health` | The session health report: what happened during a night or a capture | every processing tool |
 | `advisor` | The capture advice: what to change next time | every processing tool, astroplan |
+| `targetheight` | How high a night's target stood, and the best that night and that site could give | deepskyproc, cometproc |
 | `history` | The optics history across nights, and a change flagged | deepskyproc, cometproc, the window |
 | `cover`, `stagegallery` | A run's cover picture, and one picture for each stage | every tool, and the window |
 | `runsettings`, `runcompare` | The settings that differ between two runs, and the outputs that differ | the window; `sample_data/run_samples.py --compare` |

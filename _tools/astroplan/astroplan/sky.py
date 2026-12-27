@@ -17,6 +17,7 @@ import math
 
 from astrocore import planets as _planets
 from astrocore import site as _site
+from astrocore import sunmoon as _sunmoon
 
 import numpy as np
 
@@ -35,26 +36,19 @@ def gmst_deg(j: float) -> float:
     return (280.46061837 + 360.98564736629 * d) % 360
 
 
+def _centuries(t: dt.datetime) -> float:
+    return (jd(t) - 2451545.0) / 36525.0
+
+
 def precession_angles(t: dt.datetime) -> tuple[float, float, float]:
-    """IAU 1976 precession angles zeta, z, theta (radians) from J2000 to the date (Meeus 21.3)."""
-    T = (jd(t) - 2451545.0) / 36525.0
-    zeta = (2306.2181 * T + 0.30188 * T * T + 0.017998 * T ** 3) / 3600.0
-    z = (2306.2181 * T + 1.09468 * T * T + 0.018203 * T ** 3) / 3600.0
-    theta = (2004.3109 * T - 0.42665 * T * T - 0.041833 * T ** 3) / 3600.0
-    return zeta * D2R, z * D2R, theta * D2R
+    """IAU 1976 precession angles zeta, z, theta (radians) from J2000 to the date (astrocore.sunmoon)."""
+    return _sunmoon.precession_angles(_centuries(t))
 
 
 def precess(ra: float, dec: float, t: dt.datetime, to_j2000: bool = False) -> tuple[float, float]:
     """J2000 RA/Dec (deg) to the mean equator and equinox of the date (about 0.36 deg in 2026), or
     back from the date to J2000 (to_j2000)."""
-    zeta, z, theta = precession_angles(t)
-    if to_j2000:
-        zeta, z, theta = -z, -zeta, -theta
-    a, d = ra * D2R + zeta, dec * D2R
-    A = math.cos(d) * math.sin(a)
-    B = math.cos(theta) * math.cos(d) * math.cos(a) - math.sin(theta) * math.sin(d)
-    C = math.sin(theta) * math.cos(d) * math.cos(a) + math.cos(theta) * math.sin(d)
-    return (math.atan2(A, B) / D2R + z / D2R) % 360, math.asin(max(-1.0, min(1.0, C))) / D2R
+    return _sunmoon.precess(ra, dec, _centuries(t), to_j2000)
 
 
 def refraction(alt: float) -> float:
