@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.62.1
+
+- **Fix** ([#1425](https://github.com/mayersjd/AstroProc/issues/1425)): the plate solver is told where the sample library's
+nebula is, by its folder's name, as for a real object. Results are unchanged.
+
 ## 1.62.0
 
 - **Colours behind a light-pollution filter** (#1290): `finish.filter_colour` (`auto` or `off`). When the gear setup names
