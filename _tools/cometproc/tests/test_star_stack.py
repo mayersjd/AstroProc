@@ -36,6 +36,9 @@ class _Here:
         f.set_result(fn(*a, **k))
         return f
 
+    def shutdown(self, wait=True, cancel_futures=False):     # stack.one_pool() closes the pools it held (#1201)
+        pass
+
 
 class _Rep:
     def __init__(self):

@@ -61,6 +61,7 @@ stacks/stacks.csv lists the groups; set `use` to "no" to leave a stack out of th
 """
 from __future__ import annotations
 
+import contextlib
 import csv
 import math
 import re
@@ -80,6 +81,7 @@ from .events import clean, write_json
 from . import program as _program
 from .values import to_float as _f
 from . import workers as _workers
+from . import handback as _handback
 
 STACK_FIELDS = ["group", "use", "frames", "left_out", "iso", "exposure_s", "total_exposure_s", "optics",
                 "fwhm_px", "noise", "reference", "stack", "preview", "notes"]
@@ -229,23 +231,82 @@ def split_frames(frames: list[dict]) -> list[list[dict]]:
 MAX_PARTS = 16
 
 
-def in_order(pool, fn, jobs: list, window: int, on_result) -> None:
+def in_order(pool, fn, jobs: list, window: int, on_result, shared: bool = False) -> None:
     """Run fn on each job in the pool and hand the results to on_result in the jobs' order, so sums are added in
     the same order every run. At most `window` jobs are under way or waiting for an earlier one, so no more
-    results than that are held in memory."""
+    results than that are held in memory.
+
+    shared: the workers hand their large arrays back through shared memory (astrocore.handback, #1201), and
+    on_result gets them as ordinary arrays. If the run stops, the results not taken yet are freed."""
     under_way: deque = deque()
-    for job in jobs:
-        if len(under_way) >= window:
-            on_result(under_way.popleft().result())
-        under_way.append(pool.submit(fn, job))
-    while under_way:
-        on_result(under_way.popleft().result())
+
+    def take(fut):
+        r = fut.result()
+        on_result(_handback.receive(r) if shared else r)
+    try:
+        for job in jobs:
+            if len(under_way) >= window:
+                take(under_way.popleft())
+            under_way.append(pool.submit(_handback.call, fn, job) if shared else pool.submit(fn, job))
+        while under_way:
+            take(under_way.popleft())
+    except BaseException:
+        if shared:                      # a part under way finishes anyway (the pool waits for it): free its sums
+            for fut in under_way:
+                if not fut.cancel():
+                    try:
+                        _handback.free(fut.result())
+                    except BaseException:   # that part failed: nothing to free
+                        pass
+        raise
 
 
 def _per_colour(sw: np.ndarray) -> np.ndarray:
     """Weights for dividing the colour sums: one per pixel (shared by the colours) or, with Bayer
     drizzle (astrocore.drizzle), one per colour."""
     return sw if sw.ndim == 3 else sw[..., None]
+
+
+_HELD: dict | None = None          # the pool that one_pool() keeps for every group, by its number of workers
+
+
+@contextlib.contextmanager
+def one_pool():
+    """Inside, every two_pass reuses one pool of workers for its bands and the next group's (#1201), as long as the
+    number of workers stays the same: a new pool's workers load NumPy, SciPy and OpenCV again, seconds a group.
+    The pool is closed when the block ends, or as soon as a stack fails or is stopped."""
+    global _HELD
+    if _HELD is not None:               # already inside one
+        yield
+        return
+    _HELD = {}
+    try:
+        yield
+    finally:
+        held, _HELD = _HELD, None
+        for p in held.values():
+            p.shutdown(wait=True, cancel_futures=True)
+
+
+@contextlib.contextmanager
+def _band_pool(workers: int):
+    """A band's pool: one_pool()'s when there is one, else a new one that closes with the band."""
+    if _HELD is None:
+        with _workers.pool(max_workers=workers, threads=_workers.THREADS) as p:
+            yield p
+        return
+    p = _HELD.get(workers)
+    if p is None:
+        for old in _HELD.values():      # another number of workers: the old pool goes
+            old.shutdown(wait=True)
+        _HELD.clear()
+        p = _HELD[workers] = _workers.pool(max_workers=workers, threads=_workers.THREADS)
+    try:
+        yield p
+    except BaseException:
+        _HELD.pop(workers, None)
+        p.shutdown(wait=False, cancel_futures=True)
+        raise
 
 
 def two_pass(accumulate_fn, chunks: list[list[dict]], base_job: dict, shape: tuple[int, int], bands: int,
@@ -272,7 +333,7 @@ def two_pass(accumulate_fn, chunks: list[list[dict]], base_job: dict, shape: tup
     done = 0
     for bi, (y0, y1) in enumerate(rows_list):
         band = f", rows {y0}-{y1} ({bi + 1} of {len(rows_list)})" if len(rows_list) > 1 else ""
-        with _workers.pool(max_workers=workers, threads=_workers.THREADS) as pool:
+        with _band_pool(workers) as pool:
             tot = None
 
             def add1(r):
@@ -281,7 +342,8 @@ def two_pass(accumulate_fn, chunks: list[list[dict]], base_job: dict, shape: tup
                 done += 1
                 rep.progress(done, steps, f"{label}: stacking (pass 1{band})", every_s=0)  # noqa: B023 (used in this iteration)
             in_order(pool, accumulate_fn, [{**base_job, "pass": 1, "frames": c, "rows": [y0, y1],
-                                            **((first_band or {}) if bi == 0 else {})} for c in chunks], workers, add1)
+                                            **((first_band or {}) if bi == 0 else {})} for c in chunks], workers, add1,
+                     shared=True)
             for k in first_keys:
                 v = tot.pop(k, None)
                 if bi == 0:
@@ -320,7 +382,7 @@ def two_pass(accumulate_fn, chunks: list[list[dict]], base_job: dict, shape: tup
                     tot2 = add_sums(tot2, r)
                     tick("pass 2")
                 in_order(pool, accumulate_fn, [{**base_job, "pass": 2, "frames": c, "rows": [y0, y1], **files}
-                                               for c in chunks], workers, add2)
+                                               for c in chunks], workers, add2, shared=True)
                 with np.errstate(invalid="ignore", divide="ignore"):
                     st2 = (tot2["swx"] / _per_colour(tot2["sw"])).astype(np.float32)
                 have, nrej = _per_colour(tot2["sw"]) > 0, tot2["nrej"]
@@ -387,7 +449,7 @@ def _winsorize(pool, accumulate_fn, chunks, base_job: dict, rows: tuple, workers
             tot = add_sums(tot, r)
             tick(f"Winsorized pass {k + 1} of {WINSOR_PASSES}")    # noqa: B023 (used in this iteration)
         in_order(pool, accumulate_fn, [{**base_job, "pass": 3, "frames": c, "rows": [y0, y1], **files}
-                                       for c in chunks], workers, add)
+                                       for c in chunks], workers, add, shared=True)
         centre, scale = _centre_spread(tot["sw"], tot["swx"], tot["swx2"], WINSOR_SCALE, n)
         del tot
     np.save(files["centre_file"], centre)
@@ -497,7 +559,7 @@ def _gather_values(pool, accumulate_fn, chunks, base_job: dict, rows: tuple, wor
         got.append(r["vals"])
         tick(f"ESD, rows {rows[0]}-{rows[1]}")
     in_order(pool, accumulate_fn, [{**base_job, "pass": "values", "frames": c, "rows": list(rows)} for c in chunks],
-             workers, add)
+             workers, add, shared=True)
     return np.concatenate(got)
 
 
@@ -2216,18 +2278,19 @@ def run_stack(out: Path, cal_dir: Path, settings: dict, reporter=None, object_na
     stacks_dir.mkdir(parents=True, exist_ok=True)
     flags = load_use_flags(stacks_dir / "stacks.csv")
     results, skipped = [], []
-    for g, rs in sorted(groups.items()):
-        if len(rs) < settings["stack"]["min_frames"]:
-            skipped.append({"group": g, "reason": f"only {len(rs)} frames"})
-            rep.info(f"{g}: only {len(rs)} frames, not stacked")
-            continue
-        r = stack_group(g, rs, cal_dir, stacks_dir / g, settings, rep, object_name, (gear or {}).get(g), out)
-        if r["status"] != "ok":
-            skipped.append({"group": g, "reason": r.get("reason", "")})
-            rep.warning(f"{g}: not stacked ({r.get('reason', '')})")
-            continue
-        r["use"] = flags.get(g, "yes")
-        results.append(r)
+    with one_pool():                     # one pool of workers for every group (#1201)
+        for g, rs in sorted(groups.items()):
+            if len(rs) < settings["stack"]["min_frames"]:
+                skipped.append({"group": g, "reason": f"only {len(rs)} frames"})
+                rep.info(f"{g}: only {len(rs)} frames, not stacked")
+                continue
+            r = stack_group(g, rs, cal_dir, stacks_dir / g, settings, rep, object_name, (gear or {}).get(g), out)
+            if r["status"] != "ok":
+                skipped.append({"group": g, "reason": r.get("reason", "")})
+                rep.warning(f"{g}: not stacked ({r.get('reason', '')})")
+                continue
+            r["use"] = flags.get(g, "yes")
+            results.append(r)
     _write_stacks_csv(stacks_dir / "stacks.csv", results)
     summary = _stack_summary(results, skipped, stacks_dir)
     write_json(stacks_dir / "summary.json", summary)
