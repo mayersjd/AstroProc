@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read the filters' transmission curves off their maker's charts (#1284).
+"""Read the filters' transmission curves off their makers' charts (#1284, #1283).
 
     python dev/read_filter_charts.py CHARTS_DIR              # download what is missing, read, print a table
     python dev/read_filter_charts.py CHARTS_DIR --write      # and put the curves in astrocore/data/light_curves.json
@@ -11,8 +11,8 @@ their makers' and aren't in the repository, so they are downloaded into CHARTS_D
 
 How it reads: in every pixel column of the plot, the middle of the pixels that have the curve's colour. Where a
 marker or another curve hides it, the value is interpolated. The result is one value a nanometre, in whole
-percent. A chart's line is 2 px thick, about half a percent and a third of a nanometre here; on a steep flank a
-nanometre can be tens of percent, so the flanks are good to about 1 nm and the flat parts to about 1 %.
+percent. A chart's line is 2 px thick, about half a percent and at most a nanometre and a half here; on a steep
+flank a nanometre can be tens of percent, so the flanks are good to about 1 nm and the flat parts to about 1 %.
 """
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE.parent / "astrocore" / "astrocore" / "data" / "light_curves.json"
-HOST = "https://optolong.com"
+OPTOLONG, ASTRONOMIK = "https://optolong.com", "https://www.astronomik.com"
 
 
 @dataclass(frozen=True)
@@ -38,8 +38,9 @@ class Chart:
     image: str
     x: tuple[float, float, float, float]    # pixel, nm, pixel, nm: two points of the wavelength axis
     y: tuple[float, float]              # pixel rows of 0 % and 100 %
-    colour: str                         # red, green, blue or white: the curve's colour in the chart
+    colour: str                         # the curve's colour: red, green, blue or white, or the line's own #rrggbb
     grid: tuple[float, ...] = ()        # rows of white grid lines, which a white curve is told from
+    host: str = OPTOLONG
 
 
 _E = tuple(np.linspace(99, 459.5, 11))
@@ -47,6 +48,14 @@ _M = tuple(np.linspace(99, 433, 11))
 _L = tuple(np.linspace(100.5, 628, 11))
 _LRGB = "/uploads/images/20210508/27fe738c2ce6a5a69e998d648cc17b60.png"
 _LX = (134.5, 300, 1124.5, 1000)
+
+
+def _astronomik(key: str, name: str, page: str, image: str, x, y, colour: str) -> Chart:
+    """Astronomik's charts fill the area under the curve in a pale tone of its colour, so the line's own is given."""
+    return Chart(f"astronomik-{key}", f"Astronomik {name}", f"/Lichtverschmutzung/{page}/", f"/media/{image}", x, y, colour,
+                 host=ASTRONOMIK)
+
+
 CHARTS = (
     Chart("optolong-l-pro", "Optolong L-Pro", "/cms/document/detail/id/13.html",
           "/uploads/images/20210703/eb917cc4efb4f6591d2d660c9922c256.png", (58, 350, 803, 750), (428, 51), "red"),
@@ -64,12 +73,21 @@ CHARTS = (
     Chart("optolong-r", "Optolong R (LRGB set)", "/cms/document/detail/id/49.html", _LRGB, _LX, (628, 100.5), "red"),
     Chart("optolong-g", "Optolong G (LRGB set)", "/cms/document/detail/id/49.html", _LRGB, _LX, (628, 100.5), "green"),
     Chart("optolong-b", "Optolong B (LRGB set)", "/cms/document/detail/id/49.html", _LRGB, _LX, (628, 100.5), "blue"),
+    _astronomik("cls", "CLS", "CLS", "64/57/62/1783582981/astronomik_cls_trans.png", (97, 370, 869, 749.5), (534, 82), "#55aaff"),
+    _astronomik("cls-ccd", "CLS-CCD", "CLS-CCD", "5e/c5/0c/1783582982/astronomik_cls-ccd_trans.png",
+                (97, 380.5, 867.5, 1050.5), (534, 82), "#5500ff"),
+    _astronomik("uhc", "UHC", "UHC", "fc/1a/70/1783582991/astronomik_uhc_trans.png", (100, 370.3, 859, 720), (532, 80), "#0000ff"),
+    _astronomik("uhc-e", "UHC-E", "UHC-E", "c8/cb/5d/1783582991/astronomik_uhc-e_trans.png",
+                (98, 370.3, 857, 720), (534, 82), "#0000ff"),
 )
 
 
 def _mask(img, colour: str):
     """Where the picture has the curve's colour."""
     b, g, r = (img[..., k].astype(int) for k in range(3))
+    if colour.startswith("#"):
+        want = [int(colour[i:i + 2], 16) for i in (1, 3, 5)]
+        return np.max([np.abs(have - w) for have, w in zip((r, g, b), want, strict=True)], axis=0) < 50
     if colour == "red":
         return (r > 110) & (r > 2 * g) & (r > 2 * b)
     if colour == "green":
@@ -123,7 +141,7 @@ def picture(c: Chart, folder: Path):
     path = folder / c.image.rsplit("/", 1)[-1]
     if not path.is_file():
         folder.mkdir(parents=True, exist_ok=True)
-        ask = urllib.request.Request(HOST + c.image, headers={"User-Agent": "AstroProc-filter-charts"})
+        ask = urllib.request.Request(c.host + c.image, headers={"User-Agent": "AstroProc-filter-charts"})
         with urllib.request.urlopen(ask, timeout=60) as r:
             path.write_bytes(r.read())
     img = cv2.imdecode(np.fromfile(str(path), np.uint8), cv2.IMREAD_COLOR)
@@ -134,7 +152,7 @@ def picture(c: Chart, folder: Path):
 
 def entry(c: Chart, nm, share) -> dict:
     """The curve as light_curves.json keeps it."""
-    return {"name": c.name, "how": "read off the maker's chart", "source": HOST + c.page, "from_nm": int(nm[0]),
+    return {"name": c.name, "how": "read off the maker's chart", "source": c.host + c.page, "from_nm": int(nm[0]),
             "step_nm": 1, "percent": [int(round(v * 100)) for v in share]}
 
 
