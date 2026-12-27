@@ -26,7 +26,7 @@ have no `.venv`, it offers **Set up all tools**: one run in the queue that sets 
 once each time AstroProc starts, with **Set up now** and **Not now**; answer **Not now** to set tools up one by one later [[2](#ref-astrogui-main_window-offer_setup_all)].
 While the set-up runs, the Run tab says that the tools are being set up, instead of asking for a click.
 
-**The menu bar** has **File** (Add photos…, Library overview…, AstroProc settings…, Quit), **View** (Focus on the run),
+**The menu bar** has **File** (Add photos…, Library overview…, AstroProc settings…, Quit), **View** (Focus on the run, Night mode),
 **Tools** (Check setup, Disk use…) and **Help** (User guide, Take the tour, About AstroProc). At its right end it names the photo library, shortened in the
 middle when the window is narrow; hold the mouse over it for the whole library and tools paths.
 
@@ -333,6 +333,18 @@ A live view of the planner, astroplan [[20](#ref-astrogui-live-liveclient)]:
   `_processed/_plans` like any other run.
 
 How the planner works is in [the planner's guide](../astroplan/README.md).
+
+## Night mode
+
+**View ▸ Night mode** (Ctrl+Shift+N) turns the whole window dim red on black, for using AstroProc at the telescope,
+the Planner most of all. Everything AstroProc draws is red only: text, icons, charts, sky charts and pictures,
+dialogs, menus and tooltips. Each colour keeps its brightness as a shade of red, so statuses are told apart by
+their icon and word, as always. Ctrl+Shift+N again turns it off and gives back the window as it was. It is off
+each time AstroProc starts.
+
+- **Judge finished pictures with it off:** in night mode they are red too, and the Results tab says so.
+- **Not covered:** the window's title bar and the system's own file pickers belong to your system, not to
+  AstroProc, so they keep their colours. Menus show no icons while it is on.
 
 ## Disk use
 

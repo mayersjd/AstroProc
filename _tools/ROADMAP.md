@@ -367,7 +367,6 @@ captures only so far.
 - **ask (effort L): the finishing view, further.** After the first version: noise controls, more edits
   (curves, masks, crop, local contrast), and the other tools, with RegiStax-style wavelet layer sliders for
   planets. **ask:** the order.
-- **a red night mode** (#1253) for the window, for using the Planner at the telescope.
 - **Later, for finished features:** a **Warnings only** filter (or a count-and-jump link) for the log, the
   same bullets for the Results tab's gear warnings and the gear-check pause message; a light theme; a
   search across all documents in the help.

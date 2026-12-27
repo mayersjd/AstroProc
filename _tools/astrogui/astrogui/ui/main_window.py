@@ -22,11 +22,12 @@ from ..core.paths import default_tools_dir, processed_dir, sub_dir, translocated
 from ..core.state import AppSettings
 from .app import restart_command
 from . import look
-from .common import (ATTENTION, DEFAULT_UI_SCALE, OPENED, ElidedLabel, EmptyOverlay, ask_choice, ScrollTabs, breakable, clamp_ui_scale, fit_to_screen, muted,
+from .common import (ATTENTION, DEFAULT_UI_SCALE, NIGHT_SHORTCUT, OPENED, ElidedLabel, EmptyOverlay, ask_choice, ScrollTabs, breakable, clamp_ui_scale, fit_to_screen, muted,
                      open_path, open_url, show_in_folder, tool_list_text, tool_title, use_column_store)
 from .addphotos_dialog import AddPhotosDialog
 from .dialogs import AboutDialog, AppSettingsDialog, ask_for_library, pictures_dir
 from .doctor_dialog import DoctorDialog
+from .nightmode import NightMode
 from .gear_panel import GearPanel
 from .help_panel import HelpPanel, HelpWindow
 from .planner_panel import PlannerPanel
@@ -202,6 +203,7 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(main)
         self._left = left               # hidden in the focus view (View ▸ Focus on the run: #136)
         self.focused = False
+        self.night = None               # NightMode, made when it is first turned on (#1253)
 
     def _build_menus(self):
         """The menu bar (#137): File, Tools and Help, with the photo library in use at its right end."""
@@ -238,6 +240,14 @@ class MainWindow(QMainWindow):
         self.focus_action.setToolTip(tip)
         self.focus_action.setStatusTip(tip)
         self.focus_action.toggled.connect(self.set_focus)
+        self.night_action = view_menu.addAction("Night mode")
+        self.night_action.setCheckable(True)
+        self.night_action.setShortcut(QKeySequence(NIGHT_SHORTCUT))
+        tip = (f"The whole window in dim red on black, to keep your eyes used to the dark at the telescope "
+               f"({NIGHT_SHORTCUT} again to turn it off). Off at each start; judge finished pictures with it off.")
+        self.night_action.setToolTip(tip)
+        self.night_action.setStatusTip(tip)
+        self.night_action.toggled.connect(self.set_night)
         tools_menu = bar.addMenu("&Tools")
         tools_menu.setToolTipsVisible(True)
         self.check_action = item(tools_menu, "Check setup", "doctor", self.check_setup,
@@ -402,6 +412,22 @@ class MainWindow(QMainWindow):
         except TypeError:       # the stand-in Qt of the window checks has no geometry
             return
         self._right.setSizes([int(total * self._tab_share()), total - int(total * self._tab_share())])
+
+    def set_night(self, on: bool) -> None:
+        """Night mode (View ▸ Night mode, Ctrl+Shift+N: #1253): everything in dim red on black. Off at each start,
+        so never saved."""
+        on = bool(on)
+        if self.night_action.isChecked() != on:
+            self.night_action.setChecked(on)          # toggled calls this again
+            return
+        if self.night is None:
+            if not on:
+                return
+            self.night = NightMode(QApplication.instance())
+        self.night.set_on(on)
+        self.results_panel.set_night(on)
+        self.statusBar().showMessage(f"Night mode: {NIGHT_SHORTCUT} turns it off." if on else
+                                     "Night mode is off.", 8000)
 
     def set_focus(self, on: bool) -> None:
         """The focus view (View ▸ Focus on the run, Ctrl+Shift+F: #136): the tool list hidden and the log given
