@@ -32,13 +32,13 @@ and Hallgrimskirkja, Reykjavik, where the eclipse frames' GPS puts them) and sam
 
 The pictures (#336): the Moon and Jupiter from the maps astroplan bundles (NASA's LRO mosaic and
 Cassini's map), turned and lit for their dates; the Sun with limb darkening, granulation, faculae and
-spot groups; the nebula with structure at every scale and dust lanes, in a real star field (Gaia DR3
-around RA 105, Dec +35); the eclipse and the comet from sample_eclipse.py and sample_comet.py. The
+spot groups; the nebula with structure at every scale and dust lanes, in a real star field (2MASS's
+stars around RA 105, Dec +35); the eclipse and the comet from sample_eclipse.py and sample_comet.py. The
 frames get seeing, drift, noise, vignetting and calibration frames from astrocore.lucky.synthetic and
 the code here, in 8 or 16 bits (the DSLR's raws are DNG with lossless compression, dng.py); the whole
 library is about 80 MB. The Sun, the Moon and the comet are where the ephemeris and JPL Horizons put
-them, and the comet's and the nebula's stars are Gaia's (comet_neowise_sky.json and nebula_sky.json, so no
-internet is needed). The seeds
+them, and the comet's and the nebula's stars are the Two Micron All Sky Survey's (comet_neowise_sky.json and
+nebula_sky.json, made by dev/sample_stars.py, so no internet is needed). The seeds
 are fixed: the same script writes the same library.
 """
 from __future__ import annotations
@@ -56,8 +56,9 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = "synthetic-sample"                               # the library's folder says what its photos are (#1282)
 DEFAULT_OUT = ROOT / "sample_data" / NAME
 # The recipe: raise it whenever a generator changes what it draws, so that a library made before is made again.
-# #336: 2 the Moon (LRO), 3 Jupiter (Cassini), 4 the Sun, 5 the nebula, 6 its Gaia stars; #1281: 7 Jupiter's tones
-RECIPE = 7
+# #336: 2 the Moon (LRO), 3 Jupiter (Cassini), 4 the Sun, 5 the nebula, 6 its real stars; #1281: 7 Jupiter's tones;
+# #1417: 8 the nebula's and the comet's stars from 2MASS
+RECIPE = 8
 STAMP = ".sample.json"                                  # in the library: the recipe and the targets made
 README = "README.txt"
 README_TEXT = """SYNTHETIC SAMPLE: these are not real photos.
@@ -214,10 +215,10 @@ NH, NW = 600, 900                                      # the nebula frames (a Ba
 VIGNETTING = 0.4                                       # how much darker the corners are (the flats show it)
 BLACK = 128.0                                          # the sensor's black level, ADU
 NEB_FWHM = 2.6                                         # the stars' FWHM, px: about 6.7" at the lens's 2.6"/px
-NEB_MAG_LIMIT = 17.5                                   # the faintest star drawn (Gaia G)
+NEB_MAG_LIMIT = 17.5                                   # the faintest star drawn (G)
 NEB_MAG_SAT = 10.5                                     # a star this bright fills one frame's 12 bits in its core
 NEB_SCALE = 206.265 * 3.76 / 300.0                     # arcsec a px: the sample 300 mm lens and 3.76 um pixels
-NEB_SKY = Path(__file__).resolve().parent / "nebula_sky.json"   # Gaia DR3 around the field (#336)
+NEB_SKY = Path(__file__).resolve().parent / "nebula_sky.json"   # 2MASS around the field (#336, #1417)
 
 
 def _octaves(rng, h, w, sigmas, slope=0.8):
@@ -231,7 +232,7 @@ def _octaves(rng, h, w, sigmas, slope=0.8):
 
 
 def nebula_stars():
-    """Gaia's stars of the sample field on the sensor (#336): x, y (px), G and BP-RP, for the stars within 20 px
+    """The real stars of the sample field on the sensor (#336): x, y (px), G and BP-RP, for the stars within 20 px
     of the frame. A gnomonic projection about the field's centre, north up and east left (as seen), at the
     sample 300 mm lens's 2.6" a px. A star with no BP-RP gets 0.9, the field's usual colour."""
     sky = json.loads(NEB_SKY.read_text(encoding="utf-8"))
@@ -248,8 +249,8 @@ def nebula_stars():
 
 
 def nebula_scene():
-    """The sky (#336): a real star field, Gaia DR3's stars around RA 105, Dec +35 down to G 17.5 with their own
-    magnitudes and colours (nebula_sky.json, so the frames come out the same without the internet), and
+    """The sky (#336): a real star field, 2MASS's stars around RA 105, Dec +35 down to G 17.5 with magnitudes and
+    colours estimated from their own (nebula_sky.json, so the frames come out the same without the internet), and
     an emission nebula with structure at every scale: a bright core and a fainter wing, filaments, knots and
     dark dust lanes, H-alpha red outside and the oxygen teal of its hot core. Positions in px, fluxes in ADU a
     frame, the nebula in ADU a pixel."""
