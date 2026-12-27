@@ -21,6 +21,13 @@ def test_find_nothing():
     assert skycat.find("Orion") is None and skycat.find("") is None and skycat.find("Jupiter") is None
 
 
+def test_the_sample_nebula_has_a_place():
+    """The sample library's made-up nebula, in its real star field (#1425); the catalogue itself doesn't have it."""
+    o = skycat.find("NGC 9999 - Sample Nebula")
+    assert (o.ra, o.dec, o.label) == (105.0, 35.0, "NGC 9999 Sample Nebula")
+    assert o not in skycat.catalogue()
+
+
 def test_catalogue_size_and_positions():
     cat = skycat.catalogue()
     assert len(cat) > 12000

@@ -214,8 +214,3 @@ def sample_tool(tools: dict):
         if t is not None and getattr(t, "ok", False):
             return t
     return None
-
-
-# the sample run's settings: its stars are invented, so plate solving can't match them to a catalogue, and with
-# ASTAP installed every sample run ended with a "not solved" warning (#476)
-SAMPLE_CONFIG = {"platesolve": {"enabled": False}}

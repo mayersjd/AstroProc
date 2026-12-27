@@ -3,6 +3,15 @@
 Results are never overwritten: every run writes its own stamped folder
 (`<night>_processed-YYYYMMDD-HHMM_v<version>`, since 0.12 the first run too).
 
+## 1.31.1
+
+- **Fix** ([#1419](https://github.com/mayersjd/AstroProc/issues/1419)): when two telescope setups fit the photos and the
+plate solve chooses one after stacking, the stack's own `report.json` names it too, with its focal length and image
+scale. They stayed empty, so the finish's plate solve had to search for the scale, and couldn't warn when the picture
+disagreed with the gear. **Results change:** on such nights, the star size in arcseconds in `report.json`, in the optics
+history and in the capture advice, and the plate solve in the finish starts from the setup's scale. Pictures stay the
+same unless that plate solve failed before. Run again from the stack stage.
+
 ## 1.31.0
 
 - **A light-pollution filter in the gear setup now counts for the colours** (#1290). When the stars show that it was in use,
