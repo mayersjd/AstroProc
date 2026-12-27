@@ -51,7 +51,9 @@ def robust_noise(x: np.ndarray) -> float:
     d = d[np.isfinite(d)]
     if d.size == 0:
         return 0.0
-    return 1.4826 * float(np.median(np.abs(d - np.median(d)))) / math.sqrt(2)
+    # both medians may reorder their own arrays, which are copies made here: the values are the same (#1263)
+    dev = np.abs(d - np.median(d, overwrite_input=True))
+    return 1.4826 * float(np.median(dev, overwrite_input=True)) / math.sqrt(2)
 
 
 # --------------------------------------------------------------------------- detection
