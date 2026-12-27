@@ -319,6 +319,12 @@ A live view of the planner, astroplan [[20](#ref-astrogui-live-liveclient)]:
     has a horizon profile (the Site tab), a *Behind horizon* column shows the hours it hides.
     **Frame this target** opens it in the Framing view with the gear setups' fields over the sky image.
   - **Eclipses:** the eclipses ahead, with a chart of each one you can see.
+  - **Highlights:** the coming weeks (**Look ahead**, 45 days at first) from the night chosen: close pairs of
+    the Moon and the planets, oppositions, Mercury's and Venus's greatest elongations, meteor shower peaks,
+    eclipses and comets forecast to be bright, each saying whether and when you can see it from your site in
+    the dark; a tick marks the ones you can. **Plan this**, or a double-click, plans a planet, the Moon's
+    partner or a comet from that night in the Target view, opens What's up on a meteor shower's night, or the
+    Eclipses view for an eclipse.
   - **Framing:** a target over a colour sky image with every setup's field; turn the camera, and set the
     panels and overlap of a mosaic. The first look at a field downloads its image; after that it is
     kept. **Use the best angle** turns the camera to the angle that covers the target with the fewest panels.

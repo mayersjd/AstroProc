@@ -1,6 +1,6 @@
 """Planner tab: a live view of a planning tool (astroplan) that has an interactive `serve` process.
 
-Three views share the night and the gear setups chosen at the top:
+The views share the night and the gear setups chosen at the top:
 
 * What's up: every target worth photographing that night (or at the time on the slider), ranked
   for your gear; the sky map, the night's altitudes and the events (Moon, meteor showers, close
@@ -9,10 +9,12 @@ Three views share the night and the gear setups chosen at the top:
 * Target: one target's nights ahead (type to search: planets, Messier and named objects, comets
   and asteroids from the orbit lists), with the gear ranking and its charts.
 * Eclipses: lunar and solar eclipses ahead, worked out for your site.
+* Highlights: the weeks ahead's close pairs, oppositions, elongations, meteor peaks, eclipses and bright comets,
+  each with whether and when it is seen from the site, and Plan this (#1251).
 * Framing: a target over a colour sky image with your setups' fields at any camera angle, a mosaic
   grid, the image scale and sampling, and each setup as its camera would see it.
 
-"Save to library" runs the tool's ordinary command (sky / plan / eclipses / frame) as a queued run, so the
+"Save to library" runs the tool's ordinary command (sky / plan / eclipses / highlights / frame) as a queued run, so the
 result is kept in _processed\\_plans\\ like every other result.
 """
 from __future__ import annotations
@@ -39,16 +41,38 @@ from .common import (STATUS_COLOUR, ElidedLabel, EmptyOverlay, FlowLayout, adjus
 PROTOCOL = "astroplan/1"
 NO_PLANNER = ("No planning tool found. The Planner needs astroplan (0.3 or later) in the tools folder. "
               "Check the tools folder in AstroProc settings (File menu), then start AstroProc again.")
-NEEDS_SITE = (0, 1, 2)                      # the views (What's up, Target, Eclipses) that work only for a site
+NEEDS_SITE = (0, 1, 2, 4)                   # the views (What's up, Target, Eclipses, Highlights) that need a site
+HIGHLIGHTS = 4                              # the Highlights view's tab
 NO_SITE = "Needs your site: set it in the Site tab. (Framing works without one for a fixed target.)"
-SITE_NOTE = ("The Planner needs your observing site for What's up, Target and Eclipses, so they are greyed until "
+SITE_NOTE = ("The Planner needs your observing site for What's up, Target, Eclipses and Highlights, so they are "
+             "greyed until "
              "one is set. Framing works without one.")   # on the page, not only in a tooltip (#1272)
 SLIDER_OFF = "Tick At one time to move through the night."
 BEST_ANGLE = "Use the best angle"                     # the Framing button; the best one needs the fewest panels
 SITE_AUTO = "Site: Auto (your usual site)"           # as the Run tab says it
 NO_ECLIPSES = "No eclipses in this time. Look further ahead (Look ahead, on the left)."
+NO_HIGHLIGHTS = "Nothing in this time. Look further ahead (Look ahead, on the left)."
 KIND_LABELS = [("planet", "Planets"), ("moon", "Moon"), ("deep sky", "Deep sky"), ("comet", "Comets"),
                ("asteroid", "Asteroids")]
+
+
+def highlight_target(e: dict):
+    """Where Plan this goes for a highlight: ("target", name, night) for a planet, the Moon's partner or a comet;
+    ("sky", "", night) for a meteor shower; ("eclipses", "", night) for an eclipse; None for anything else."""
+    night = (e.get("seen") or {}).get("night") or str(e.get("time") or "")[:10]
+    kind = e.get("kind")
+    if kind == "meteor shower":
+        return "sky", "", night
+    if kind == "eclipse":
+        return "eclipses", "", night
+    if kind == "comet" and e.get("designation"):
+        return "target", str(e["designation"]), night
+    if kind in ("opposition", "greatest elongation") and e.get("planet"):
+        return "target", str(e["planet"]), night
+    if kind == "close pair":
+        others = [b for b in e.get("bodies") or [] if b != "Moon"]
+        return ("target", others[0], night) if others else None
+    return None
 
 
 def _f(v, fmt="{:.1f}", none="") -> str:
@@ -159,6 +183,7 @@ def _table(headers: list[str], key: str = "") -> QTableWidget:
 
 
 KIND_TEXT = {"sky": "What's up", "plan": "Planning", "eclipses": "Working out eclipses", "frame": "Framing",
+             "highlights": "Highlights",
              "names": "Looking up names", "update": "Updating the orbit lists", "hello": "Starting"}
 PLAN_EMPTY = ("Type a target (Jupiter, M 42, a comet's name…) and press Plan: its best nights and times "
               "appear here.")
@@ -259,6 +284,7 @@ class PlannerPanel(QWidget):
         self._exited.connect(self._on_exit)
         self.timers = {k: self._timer(fn) for k, fn in (("sky", self._request_sky), ("plan", self._request_plan),
                                                          ("eclipses", self._request_eclipses),
+                                                         ("highlights", self._request_highlights),
                                                          ("names", self._request_names),
                                                          ("frame", self._request_frame),
                                                          ("restart", self.restart))}
@@ -332,7 +358,8 @@ class PlannerPanel(QWidget):
         for build, title, ic in ((self._build_sky, "What's up", look.icon("star")),
                                  (self._build_target, "Target", look.tool_icon_by_art("planning")),
                                  (self._build_eclipses, "Eclipses", look.tool_icon_by_art("eclipse")),
-                                 (self._build_framing, "Framing", look.icon("frame"))):
+                                 (self._build_framing, "Framing", look.icon("frame")),
+                                 (self._build_highlights, "Highlights", look.icon("star"))):
             i = self.views.addTab(build(), title)
             if ic is not None:
                 self.views.setTabIcon(i, ic)
@@ -708,6 +735,47 @@ class PlannerPanel(QWidget):
         h.addWidget(right, 1)
         return w
 
+    def _build_highlights(self) -> QWidget:
+        """The highlights ahead (#1251): close pairs, oppositions, elongations, meteor peaks, eclipses and comets, each
+        with whether and when it is seen from the site, and Plan this."""
+        w = QWidget()
+        left = QWidget()
+        lv = QVBoxLayout(left)
+        form = QFormLayout()
+        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+        lv.addLayout(form)
+        self.hl_days = QSpinBox()
+        self.hl_days.setRange(1, 120)
+        self.hl_days.setValue(45)
+        self.hl_days.setSuffix(" days")
+        self.hl_days.valueChanged.connect(lambda _=0: self.timers["highlights"].start())
+        form.addRow("Look ahead:", self.hl_days)
+        self.hl_plan = QPushButton("Plan this")
+        self.hl_plan.setToolTip("A planet, the Moon's partner or a comet: plan it from that night in Target. A meteor "
+                                "shower: What's up on that night. An eclipse: the Eclipses view.")
+        self.hl_plan.setEnabled(False)
+        self.hl_plan.clicked.connect(self.plan_highlight)
+        form.addRow(self.hl_plan)
+        save_b = QPushButton("Save to library")
+        save_b.setToolTip("Keep this calendar in the photo library (its _processed folder, under _plans), as a run "
+                          "of its own")
+        save_b.clicked.connect(lambda: self._save("highlights"))
+        form.addRow(save_b)
+        lv.addWidget(muted("From the night chosen above, for your site: each event says whether you can see it in the "
+                          "dark (in twilight for Mercury and Venus) and when. Close pairs are as seen from the "
+                          "Earth's centre, and a comet's brightness is a forecast."))
+        lv.addStretch(1)
+        left.setMaximumWidth(330)
+        self.hl_list = QListWidget()
+        self.hl_list.setWordWrap(True)
+        self.hl_list.currentItemChanged.connect(self._highlight_selected)
+        self.hl_list.itemDoubleClicked.connect(lambda _it: self.plan_highlight())
+        self.hl_empty = EmptyOverlay(self.hl_list)
+        h = QHBoxLayout(w)
+        h.addWidget(left)
+        h.addWidget(self.hl_list, 1)
+        return w
+
     # ------------------------------------------------------------------ tool and process
     def set_tools(self, tools: dict, library: str) -> None:
         tool = next((t for t in tools.values() if t.ok and (interactive(t) or {}).get("protocol") == PROTOCOL), None)
@@ -828,10 +896,11 @@ class PlannerPanel(QWidget):
         self.latest[kind] = rid
         if kind == "frame":
             self._frame_busy(True)
-        if kind in ("sky", "plan", "eclipses", "update", "frame"):
+        if kind in ("sky", "plan", "eclipses", "update", "frame", "highlights"):
             self._say({"sky": "Working out what's up…", "plan": "Planning…",
                                  "frame": "Framing (the first look at a field downloads its sky image)…",
                                  "eclipses": "Working out eclipses…",
+                                 "highlights": "Working out the highlights ahead…",
                                  "update": "Downloading the comet and asteroid lists…"}[kind])
 
     def _night_iso(self) -> str:
@@ -893,6 +962,12 @@ class PlannerPanel(QWidget):
         if self.no_site:
             return
         self._send("eclipses", "eclipses", start=self._night_iso(), months=self.months.value(),
+                   offline=self.offline.isChecked())
+
+    def _request_highlights(self) -> None:
+        if self.no_site:
+            return
+        self._send("highlights", "highlights", start=self._night_iso(), days=self.hl_days.value(),
                    offline=self.offline.isChecked())
 
     def _request_names(self) -> None:
@@ -970,6 +1045,8 @@ class PlannerPanel(QWidget):
             self.timers["eclipses"].start()
         if self.views.currentIndex() == 3:
             self._frame_changed()
+        if self.views.currentIndex() == HIGHLIGHTS:
+            self.timers["highlights"].start()
 
     def _night_changed(self, *_):
         self.night_dark = None
@@ -986,6 +1063,8 @@ class PlannerPanel(QWidget):
             self.f_target.setText(self.target.text().strip())
         if idx == 3 and "frame" not in self.latest:
             self._frame_changed()
+        if idx == HIGHLIGHTS and "highlights" not in self.latest:
+            self.timers["highlights"].start()
 
     def _time_toggled(self, on: bool) -> None:
         set_applies(self.slider, on, SLIDER_OFF)
@@ -1062,6 +1141,8 @@ class PlannerPanel(QWidget):
         self._request_sky()
         if self.views.currentIndex() == 2:
             self._request_eclipses()
+        if self.views.currentIndex() == HIGHLIGHTS:
+            self._request_highlights()
 
     def _fill_gear(self, res: dict) -> None:
         """The gear menu (each setup ticked when the planner uses it) and the framing's setup list."""
@@ -1324,6 +1405,49 @@ class PlannerPanel(QWidget):
         e = item.data(Qt.ItemDataRole.UserRole) if item else None
         self.ecl_image.show_file((e or {}).get("image"))
 
+    def _show_highlights(self, res: dict) -> None:
+        self.hl_list.clear()
+        found = res.get("events") or []
+        ok = look.icon("check")
+        for e in found:
+            seen = (e.get("seen") or {}).get("visible")
+            it = QListWidgetItem((("✔ " if seen else "   ") if ok is None else "") + str(e.get("text", "")))
+            if ok is not None and seen:
+                it.setIcon(ok)
+                it.setToolTip("Seen from your site")
+            it.setData(Qt.ItemDataRole.UserRole, e)
+            self.hl_list.addItem(it)
+        for n in res.get("notes") or []:
+            note = QListWidgetItem(n)
+            note.setFlags(Qt.ItemFlag.ItemIsEnabled)
+            self.hl_list.addItem(note)
+        self.hl_empty.set_text("" if found else NO_HIGHLIGHTS)
+        self.hl_plan.setEnabled(False)
+
+    def _highlight_selected(self, item, _prev=None) -> None:
+        e = item.data(Qt.ItemDataRole.UserRole) if item else None
+        self.hl_plan.setEnabled(bool(e) and highlight_target(e) is not None)
+
+    def plan_highlight(self) -> str | None:
+        """Plan this: the selected event's target in Target from its night, or its night in What's up (a meteor
+        shower) or in Eclipses (an eclipse). The view it went to, or None."""
+        it = self.hl_list.currentItem()
+        e = it.data(Qt.ItemDataRole.UserRole) if it else None
+        go = highlight_target(e) if e else None
+        if go is None:
+            return None
+        view, name, night = go
+        if night:
+            self.night.setDate(QDate.fromString(night, "yyyy-MM-dd"))
+        if view == "target":
+            self.views.setCurrentIndex(1)
+            self.plan_target(name)
+        elif view == "sky":
+            self.views.setCurrentIndex(0)
+        else:
+            self.views.setCurrentIndex(2)
+        return view
+
     def _show_names(self, res: dict) -> None:
         self.names_model.setStringList(res.get("names") or [])
         for edit in (self.target, getattr(self, "f_target", None)):
@@ -1366,6 +1490,9 @@ class PlannerPanel(QWidget):
                 f"Plan {name}"
         if what == "frame":
             return self._frame_request(night, gear)
+        if what == "highlights":
+            return {"--start": night, "--ahead": str(self.hl_days.value()),
+                    "--offline": True if self.offline.isChecked() else None}, f"Highlights from {night}"
         return {"--start": night, "--months": str(self.months.value())}, f"Eclipses from {night}"
 
     def _sky_request(self, night: str, gear: list):

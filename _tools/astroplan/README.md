@@ -198,6 +198,9 @@ Settings tab and your setups from the Gear tab, and starts again when you change
 - **Target:** type a name, with suggestions, for its nights, its plan, the best night's altitudes and
   its field with your setups.
 - **Eclipses:** the eclipses ahead, with a chart of each one you can see.
+- **Highlights:** the [highlights ahead](#highlights-ahead), with **Plan this**: a planet, the Moon's partner or
+  a comet planned from its night in Target, What's up on a meteor shower's night, the Eclipses view for an
+  eclipse.
 - **Framing:** a target with your setups' fields, the camera angle, the panels and the overlap.
 - **Save to library** runs the ordinary command as a queued run, so the result is kept in
   `_processed/_plans` and shows up in Results.
