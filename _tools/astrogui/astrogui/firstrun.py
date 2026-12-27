@@ -276,6 +276,9 @@ def run(argv: list[str] | None = None) -> int:
         win.close()
     except Exception:       # noqa: BLE001 (whatever went wrong is the report)
         check.fail("\n" + traceback.format_exc())
+    finally:
+        if getattr(check, "_watch", None) is not None:
+            check._watch.stop()         # a later question in this program is not this check's to answer
     check.say("first-run check ok" if check.ok else "first-run check FAILED")
     (out / "report.txt").write_text("\n".join(check.lines) + "\n", encoding="utf-8")
     return 0 if check.ok else 1
