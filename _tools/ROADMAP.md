@@ -151,10 +151,6 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
 
 ## deepskyproc
 
-- **result diagnostics, "why does my image look like this?"** (#1249, also cometproc).
-  Rules over the finish report and the linear image: black point clipped, a gradient left, banding left,
-  a colour cast in the sky, bloated stars. Each finding names the `finish.*` setting to change and offers
-  a finish-only re-run. Same findings format as the session health report.
 - **idea (tier 2, effort M-L): finish like this reference.** The `fit` commands of planetproc, solarproc
   and lunarproc learn a finish from a picture processed by hand. For deep-sky: fit the existing `finish.*`
   options (stretch, saturation, sky level, star colour amount, noise) to a hand-processed picture of the

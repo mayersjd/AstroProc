@@ -155,6 +155,7 @@ class MainWindow(QMainWindow):
         self.results_panel.writing = self._being_written
         self.results_panel.settings = self.app_settings      # the Gallery or Folders view, your covers (#80)
         self.results_panel.restore_view()
+        self.results_panel.rerun_requested.connect(self.finish_again)
         self.planner_panel = PlannerPanel(self.app_settings, self.settings_panel.config_for)
         self.gear_panel = GearPanel()
         self.site_panel = SitePanel()
@@ -715,6 +716,34 @@ class MainWindow(QMainWindow):
         self._add_photos_dialog = dlg
         dlg.open()
         return dlg
+
+    def finish_again(self, req: dict, ask=None):
+        """Finish again with these… in the Results tab (#1249): a run from finish with the picture check's settings on
+        top of the Run tab's for the tool, after asking. The Job queued, or None."""
+        from ..core import diagnosis
+        tool = self.tools.get(req.get("tool") or "")
+        if tool is None or not tool.ok:
+            self.statusBar().showMessage(f"{req.get('tool') or 'The tool'} isn't set up here, so it can't finish "
+                                         "again.", 15000)
+            return None
+        if not tool.supports("run", "--from"):
+            self.statusBar().showMessage(f"{tool.name} can't start a run from its finish stage.", 15000)
+            return None
+        label, cfg, _dirty, _problems = self.settings_panel.config_for(tool)
+        job = diagnosis.rerun_job(tool.name, req["root"], cfg, req["changes"], label)
+        lines = "\n".join(diagnosis.change_lines(req["changes"]))
+        differ = req["changes"].get("_differ") or []
+        note = (f"\n\nLeft out, since the pictures want them set differently: {', '.join(differ)}." if differ else "")
+        text = (f"Add a run of {tool.name} to the queue, from its finish stage, on\n{req['root']}\n\nwith the Run "
+                f"tab's settings ({label}) and these changes:\n{lines}{note}\n\nIt makes a new run folder; the "
+                "pictures you have stay as they are. It starts when you start the queue.")
+        asker = ask or (lambda t: ask_choice(self, "Finish again", t, "Add to the queue", "Not now"))
+        if not asker(text):
+            return None
+        self.queue.add(job, front=False, start=False)
+        self.statusBar().showMessage(f"Queued {tool.name}'s finish with the picture check's changes. Start the "
+                                     "queue in the Queue tab.", 15000)
+        return job
 
     def show_overview(self):
         """File ▸ Library overview… (#1248): what the tools have made of the library, and Process what is new."""

@@ -258,6 +258,15 @@ one you used last.
   pictures made) and the settings a lucky-imaging run changed from its defaults, as each run's
   `report.json` recorded them. A run that recorded none, such as a single night's deep-sky stack, says
   so. In the gallery, a tile's **Compare with another run…** does the same for its newest run.
+- **Why the picture looks like this** shows, for a deep-sky or comet run, what the finish's picture check
+  found in each finished picture (`diagnosis.json`): a clipped black point, a gradient or banding left, a
+  colour cast in the sky, bloated or soft stars, with the `finish` setting to change and to what. A check
+  that found nothing shows no box. **Finish again with these…** adds a run from the finish stage to the
+  Queue, with the Run tab's settings for the tool and the settings the check names on top; it shows them,
+  and asks first. A setting that two pictures of the run want set differently is left out, and named. The
+  run makes a new run folder, from the same integration, and leaves the pictures you have as they are.
+  **Open report** opens `diagnosis.md`. How the check decides is in
+  [deepskyproc's How it works](../deepskyproc/HOW-IT-WORKS.md#why-the-picture-looks-like-this).
 - **Stages…** beside the note shows the run stage by stage, from the `stages.json` the tool kept in the run
   folder: the picture after each stage in the order they ran, with a line on what the stage did, and the
   chosen stage's before and after side by side. A stage that made no picture says so. Double-click a stage
