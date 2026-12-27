@@ -68,7 +68,8 @@ def tool_info() -> dict:
         "rerun_out": "every plan gets a new stamped folder (earlier plans are kept; --overwrite reuses the newest)",
         "stages": STAGES,
         "review_points": [],
-        "commands": ["info", "init-config"] + STAGES + ["run", "sky", "frame", "eclipses", "shoot", "untracked", "update", "serve"],
+        "commands": ["info", "init-config"] + STAGES + ["run", "sky", "frame", "eclipses", "highlights", "shoot", "untracked",
+                                                        "update", "serve"],
         # a live, interactive view: AstroProc's Planner tab runs `serve` and speaks this protocol to it
         "interactive": {"command": "serve", "protocol": "astroplan/1", "title": "Planner"},
         "extra_commands": [
@@ -89,6 +90,12 @@ def tool_info() -> dict:
                             "type, contact times, how high the Moon or Sun is, how much of the Sun is covered "
                             "(JPL Horizons; needs internet once).",
              "root": "optional", "outputs": "<library>/_processed/_plans/_eclipses/"},
+            {"name": "highlights", "title": "Highlights ahead",
+             "description": "The coming weeks (--ahead, 45 days by default) seen from your site: close pairs of the Moon "
+                            "and the planets, oppositions, Mercury's and Venus's greatest elongations, meteor shower "
+                            "peaks, eclipses and comets forecast to be bright, each with whether and when it can be "
+                            "seen in the dark. Worked out offline (eclipses confirmed and comets listed with internet).",
+             "root": "optional", "outputs": "<library>/_processed/_plans/_highlights/"},
             {"name": "shoot", "title": "Eclipse shooting plan",
              "description": "For the eclipse on one date (--date): what to photograph when, when the solar filter "
                             "comes off and goes back on, exposures for your gear setup and ISO (F. Espenak's guides, "
@@ -105,7 +112,7 @@ def tool_info() -> dict:
         "requires": ["astrocore >= 1.18.0 (next to astroplan in _tools)"],
         "settings": describe_settings(),
         # the options that only set one setting for a run (#843): a GUI keeps them with the settings
-        "setting_flags": {"--days": "plan.days", "--kind": "sky.kinds", "--limit": "sky.limit",
+        "setting_flags": {"--days": "plan.days", "--ahead": "highlights.days", "--kind": "sky.kinds", "--limit": "sky.limit",
                           "--min-alt": "sky.min_altitude_deg", "--survey": "frame.survey",
                           "--overlap": "frame.overlap_pct", "--iso": "shoot.iso", "--filter-nd": "shoot.filter_nd"},
     }
@@ -207,6 +214,24 @@ def build_parser() -> argparse.ArgumentParser:
     ec.add_argument("--set", dest="sets", action="append", default=[], metavar="SECTION.KEY=VALUE",
                     help="change one setting (repeatable; the value is JSON, else text)")
 
+    hl = sub.add_parser("highlights", help="the highlights ahead: close pairs, oppositions, elongations, meteor "
+                                           "peaks, eclipses and bright comets, seen from your site")
+    hl.add_argument("--root", type=Path, default=None, metavar="DIR",
+                    help="photo library (the calendar goes to its _processed/_plans/_highlights/ folder)")
+    hl.add_argument("--start", default=None, metavar="YYYY-MM-DD", help="from this day (default: today)")
+    hl.add_argument("--ahead", type=int, default=None, metavar="DAYS",
+                    help="how many days ahead, 1 to 120 (default highlights.days, 45)")
+    hl.add_argument("--site", default=None, metavar="LAT,LON[,ELEV_M]", help="observing site (west negative)")
+    hl.add_argument("--site-name", default=None, metavar="NAME", help="use this saved site (a name from AstroProc's Site tab) for this run, over the locked one; not with --site")
+    hl.add_argument("--offline", action="store_true",
+                    help="no internet: the comet list's last copy, and eclipses listed as possible")
+    hl.add_argument("--out", type=Path, default=None, metavar="DIR", help="folder for the calendar")
+    hl.add_argument("--config", type=Path, default=None, metavar="FILE", help="JSON settings file")
+    hl.add_argument("--json", action="store_true", help="JSON-lines events on stdout")
+    hl.add_argument("--overwrite", action="store_true", help="write into the newest highlights folder instead of a new one")
+    hl.add_argument("--set", dest="sets", action="append", default=[], metavar="SECTION.KEY=VALUE",
+                    help="change one setting (repeatable; the value is JSON, else text)")
+
     so = sub.add_parser("shoot", help="a shooting plan for the eclipse on one date (offline)")
     so.add_argument("--date", required=True, metavar="YYYY-MM-DD", help="the eclipse's date (local)")
     so.add_argument("--root", type=Path, default=None, metavar="DIR",
@@ -284,6 +309,8 @@ def _sky_overrides(args, over: dict) -> None:
     """--days, --kind, --limit and --min-alt into the settings overrides."""
     if getattr(args, "days", None):
         over.setdefault("plan", {})["days"] = args.days
+    if getattr(args, "ahead", None):
+        over.setdefault("highlights", {})["days"] = args.ahead
     if getattr(args, "kind", None):
         over.setdefault("sky", {})["kinds"] = list(dict.fromkeys(args.kind))
     if getattr(args, "limit", None):
@@ -432,7 +459,8 @@ def main(argv: list[str] | None = None) -> int:
     from astrocore.events import Reporter
     rep = Reporter(TOOL, json_mode=args.json)
     other = {"untracked": untracked_command, "eclipses": eclipses_command, "shoot": shoot_command,
-             "sky": sky_command, "update": update_command, "frame": frame_command}.get(args.command)
+             "sky": sky_command, "update": update_command, "frame": frame_command,
+             "highlights": highlights_command}.get(args.command)
     if other is not None:
         return other(args, rep)
     return _plan_command(args, rep)
@@ -705,13 +733,43 @@ def eclipses_command(args, rep) -> int:
     return EXIT_OK
 
 
-def _eclipse_inputs(args, rep) -> tuple[dict, dt.date, Path]:
+def highlights_command(args, rep) -> int:
+    """The highlights ahead (#1251): highlights.txt and highlights.json."""
+    try:
+        settings, d0, lib = _eclipse_inputs(args, rep, "highlights")
+        days = float(settings["highlights"]["days"])
+        if not 1 <= days <= 120:
+            raise ValueError("--ahead must be 1 to 120 days")
+    except (OSError, ValueError, json.JSONDecodeError) as e:
+        rep.error(f"bad arguments: {e}")
+        return EXIT_ARGS
+    from .sky import tzinfo_for
+    tzi = tzinfo_for(settings["site"].get("timezone", "local"))
+    start = dt.datetime(d0.year, d0.month, d0.day, tzinfo=tzi)
+    out = args.out or _new_folder(lib / "_plans" / "_highlights", d0.isoformat(), "highlights", args.overwrite)
+    name = f"highlights {d0.isoformat()} +{days:g} days"
+    rep.run_start(["highlights"], args.root or Path.cwd(), out, [{"session": name, "out": str(out)}])
+    rep.session_start(name, args.root or Path.cwd(), out, d0.isoformat())
+    rep.stage_start("highlights", text=f"highlights from {d0.isoformat()} for {days:g} days")
+    from . import highlights as HL
+    try:
+        s = HL.run(settings, start, days, lib, out, rep, offline=args.offline)
+    except Exception as e:  # noqa: BLE001
+        rep.crash(e, f"highlights failed: {type(e).__name__}: {e}")
+        return _session_failed(rep, out, EXIT_FAILED)
+    rep.stage_done({k: s[k] for k in ("count", "visible", "by_kind")}, s["outputs"])
+    rep.session_done("ok", out)
+    rep.run_done("ok", s["outputs"])
+    return EXIT_OK
+
+
+def _eclipse_inputs(args, rep, what: str = "eclipses") -> tuple[dict, dt.date, Path]:
     """The settings, the first day and the library for `eclipses`; ValueError without a site."""
     settings = settings_from_args(args, rep)
     d0 = dt.date.fromisoformat(args.start) if args.start else dt.date.today()
     lib = _library(args, settings)
     if settings["site"].get("latitude") is None or settings["site"].get("longitude") is None:
-        raise ValueError("eclipses need your site: --site LAT,LON (west negative)")
+        raise ValueError(f"{what} need your site: --site LAT,LON (west negative)")
     return settings, d0, lib
 
 
