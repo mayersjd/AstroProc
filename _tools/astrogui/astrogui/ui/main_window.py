@@ -1507,8 +1507,7 @@ class MainWindow(QMainWindow):
                                     f"in its Run tab, then try again from Take the tour in the Help menu.")
             return None
         job = Job(tool=tool.name, command="run", root=str(lib), env=tour_core.sample_env(self.tools_dir),
-                  config=dict(tour_core.SAMPLE_CONFIG), title=f"{tool_title(tool)} on the sample library",
-                  before=[make])
+                  title=f"{tool_title(tool)} on the sample library", before=[make])
         self._sample_jobs.add(job.id)
         busy = self.queue.running_job is not None
         self.queue.add(job, front=True, start=True)

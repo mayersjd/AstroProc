@@ -2,6 +2,10 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.26.1
+
+- **Fix** ([#1202](https://github.com/mayersjd/AstroProc/issues/1202)): the timelapse stage writes its three videos at the same time, as many as the processor and the memory allow, and the HDR stage tries the directions of the Moon's motion in its pool of workers. Both were done one after another. The `workers` settings still cap them, and the log has one line of progress for all the videos together. Results are unchanged.
+
 ## 1.26.0
 
 - **`info` says which values of a setting are usual and which settings it needs** (#1288): `min`, `max`, `step`, `unit` and

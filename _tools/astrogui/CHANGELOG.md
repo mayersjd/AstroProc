@@ -2,6 +2,12 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 2.4.1
+
+- **Fix** ([#1425](https://github.com/mayersjd/AstroProc/issues/1425)): **Try the sample** plate-solves the sample nebula when
+ASTAP is installed, so its result has the chart and, with the internet, star colours from Gaia. It was left out because
+the sample's stars were invented. They have been real ones since 1.5.0.
+
 ## 2.4.0
 
 - **Update AstroProc…** (#1280), in the **Help** menu and beside the notice of a new version. It says what an update of this
