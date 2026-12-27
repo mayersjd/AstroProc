@@ -62,10 +62,13 @@ def download(name, version="1.7.0", system=SYSTEM):
 
 
 d = download("AstroProc 1.7.0 é")
+(d / "_tools" / "cometproc" / "__pycache__").mkdir()
+(d / "_tools" / "cometproc" / "__pycache__" / "a.cpython-313.pyc").write_bytes(b"x")
 check(U.look(d / "_tools").kind == U.BY_HAND and "guide" in U.look(d / "_tools").todo, "no list of files: by hand")
 listed = release_files.write(d, SYSTEM)
 check(set(listed["files"]) == {"_tools/VERSION", "_tools/cometproc/a.py", "README.md"},
       "the list has every file but the program and itself")
+check(not (d / "_tools" / "cometproc" / "__pycache__").exists(), "what trying the program left isn't packed")
 c = U.look(d / "_tools")
 check(c.can and c.kind == U.RELEASE and c.version == "1.7.0" and c.release.program == U.PROGRAMS[SYSTEM], "a download can update itself")
 check(U.edited(d, c.release) == [], "nothing is edited in a fresh one")
