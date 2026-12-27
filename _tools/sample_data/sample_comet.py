@@ -6,7 +6,7 @@ twenty 30 s frames (one dimmed by passing cloud), then three 2 s frames whose co
 saturated, and darks, flats and bias.
 
 The sky is the real one: the comet moves along its track from JPL Horizons and the stars are
-Gaia DR3's, both stored in comet_neowise_sky.json, so the frames come out the same without the
+2MASS's (dev/sample_stars.py), both stored in comet_neowise_sky.json, so the frames come out the same without the
 internet. The camera is turned 25 deg on the sky, and the stars drift slowly across the sensor (an unguided
 tracker, not quite polar aligned). The comet: a green
 gas coma with a bright false nucleus, a broad, curved, yellowish dust tail and a thin blue ion tail
