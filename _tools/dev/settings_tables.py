@@ -27,7 +27,10 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+sys.path.insert(1, str(HERE.parent / "astrocore"))
 import docs_audit as A  # noqa: E402
+
+from astrocore import limits  # noqa: E402
 
 TOOLS_DIR = A.TOOLS_DIR
 SETTINGS = re.compile(r"(<!-- settings: start -->\n)(.*?)(<!-- settings: end -->)", re.S)
@@ -51,10 +54,22 @@ def help_sentence(text: str) -> str:
     return (t[:1].upper() + t[1:]) if t else "*(no help text)*"
 
 
+def limits_sentences(s: dict, lists: set) -> str:
+    """A setting's range and the settings it needs, as sentences after what it does."""
+    out = ""
+    if s.get("min") is not None and s.get("max") is not None:
+        out += f" Usually {s['min']:g} to {s['max']:g}{' ' + s['unit'] if s.get('unit') else ''}."
+    if s.get("depends_on"):
+        out += " Only when " + "; and ".join(
+            cell(limits.in_words(c, lambda k: f"`{k}`", value, lists)) for c in s["depends_on"]) + "."
+    return out
+
+
 def settings_table(info: dict) -> str:
     """Every setting from `info`, a table per section, in the order `info` gives them."""
     out: list[str] = []
     section = None
+    lists = {s["key"] for s in info.get("settings", []) if isinstance(s, dict) and isinstance(s.get("default"), list)}
     for s in info.get("settings", []):
         if not isinstance(s, dict) or "key" not in s:
             continue
@@ -65,6 +80,8 @@ def settings_table(info: dict) -> str:
         what = help_sentence(s.get("help", ""))
         if s.get("choices"):
             what = what.rstrip(".") + ". Choices: " + ", ".join(value(c) for c in s["choices"]) + "."
+        more = limits_sentences(s, lists)
+        what = what + ("" if what[-1:] in ".!?" else ".") + more if more else what
         out.append(f"| `{cell(s['key'])}` | {cell(value(s.get('default')))} | {what} |")
     return "\n".join(out).lstrip("\n") + "\n"
 

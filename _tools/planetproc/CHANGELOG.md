@@ -1,5 +1,11 @@
 # planetproc changelog
 
+## 1.20.0
+
+- **`info` says which values of a setting are usual and which settings it needs** (#1288): `min`, `max`, `step`, `unit` and
+  `depends_on`. The README's settings tables show them, and AstroProc's Settings tab greys what does nothing. Needs
+  astrocore 1.59. Results are unchanged.
+
 ## 1.19.0
 
 - **Each result says which detail to trust** (#1292), for example "Detail finer than about 0.9 arcseconds (3.1 pixels) is not reliable here." It is in the log, `report.json` (`detail`) and the index, and `reliable_detail.jpg` marks in amber where the noise wins. The figure comes from the stack's own noise and holds for the finished picture. It can be too hopeful, because what all frames share isn't in the noise; stacks from other programs and overexposed discs say that it isn't known. Results are unchanged.

@@ -1,5 +1,11 @@
 # lunarproc changelog
 
+## 0.11.0
+
+- **`info` says which values of a setting are usual and which settings it needs** (#1288): `min`, `max`, `step`, `unit` and
+  `depends_on`. The README's settings tables show them, and AstroProc's Settings tab greys what does nothing. Needs
+  astrocore 1.59. Results are unchanged.
+
 ## 0.10.3
 
 - **Folders in messages are written the same way on every system** ([#1183](https://github.com/mayersjd/AstroProc/issues/1183)): the help, the pauses and the tool's description no longer show Windows' separator (`Cameras\`) on Linux and macOS. Results are unchanged.

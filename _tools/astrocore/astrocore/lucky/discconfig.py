@@ -11,6 +11,8 @@ import copy
 import json
 from pathlib import Path
 
+from astrocore.limits import needs, span, unless
+
 # The settings both tools share, as they are, with the comments their settings forms show
 # (describe_settings reads them from this file). A tool's DEFAULTS takes a copy of each section.
 SHARED: dict = {
@@ -62,6 +64,28 @@ SHARED_CHOICES: dict = {
     "mosaic.blend": ["multiband", "feather"],
     "stack.drizzle": ["auto", 1.0, 1.5, 2.0],
 }
+
+# The ranges that make sense for those settings, and the settings each one needs (astrocore.limits).
+SHARED_RANGES: dict = {
+    "calibration.max_exposure_mismatch": span(0, 1, 0.05), "calibration.flat_max_days": span(0, 365, 1, "days"),
+    "stack.preselect_fraction": span(0.05, 1, 0.05),
+    "finish.sharpen_strength": span(0, 3, 0.05), "finish.sharpen_cut": span(0.2, 1.2, 0.05),
+    "finish.noise_k": span(0, 6, 0.1), "finish.gamma": span(0.6, 3, 0.05), "finish.margin": span(0, 0.5, 0.01),
+    "finish.camera_pa_deg": span(-180, 360, 1, "deg"),
+}
+_SHARPENED = [unless("finish.sharpen", "none"), unless("finish.sharpen_strength", 0)]
+SHARED_NEEDS: dict = {
+    "calibration.max_exposure_mismatch": [needs("calibration.use_darks", True)],
+    "calibration.flat_max_days": [needs("calibration.use_flats", True)],
+    "finish.sharpen_strength": [unless("finish.sharpen", "none")],
+    "finish.sharpen_cut": _SHARPENED, "finish.noise_k": _SHARPENED,
+    **{f"mosaic.{k}": [needs("mosaic.enabled", True)] for k in SHARED["mosaic"] if k != "enabled"},
+}
+
+
+def section_needs(defaults: dict, section: str, switch: str = "enabled") -> dict:
+    """Every other setting of a section needs its switch on."""
+    return {f"{section}.{k}": [needs(f"{section}.{switch}", True)] for k in defaults[section] if k != switch}
 
 
 def check(cfg: dict, choices: dict, non_negative=(), unit=(), more=None) -> None:
@@ -167,8 +191,9 @@ def targets_of(cfg: dict, body: str) -> dict:
     return {body: [t for t in cfg["general"]["targets"] if t.lower() != body.lower()]}
 
 
-def describe_settings(defaults: dict, source: str | Path, choices: dict) -> list[dict]:
+def describe_settings(defaults: dict, source: str | Path, choices: dict, ranges: dict | None = None,
+                      needed: dict | None = None) -> list[dict]:
     """A tool's settings for a GUI form (astrocore.settings.describe_settings), with the help of the
     shared sections from this file and of the tool's own from `source`, its config.py."""
     from astrocore.settings import describe_settings as _describe
-    return _describe(defaults, [Path(__file__), Path(source)], choices)
+    return _describe(defaults, [Path(__file__), Path(source)], choices, None, ranges, needed)

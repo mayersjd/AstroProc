@@ -252,8 +252,8 @@ settings file: AstroProc lists it as a profile, and git ignores it.
 |---|---|---|
 | `calibration.use_darks` | `true` | Subtract a dark (or bias) of the same camera, size, gain and exposure |
 | `calibration.use_flats` | `true` | Divide by a flat of the same camera and frame size from the session |
-| `calibration.max_exposure_mismatch` | `0.15` | A dark's exposure within this share of the capture's |
-| `calibration.flat_max_days` | `0.0` | A flat from another session up to this many days away (0: same session only) |
+| `calibration.max_exposure_mismatch` | `0.15` | A dark's exposure within this share of the capture's. Usually 0 to 1. Only when `calibration.use_darks` is `true`. |
+| `calibration.flat_max_days` | `0.0` | A flat from another session up to this many days away (0: same session only). Usually 0 to 365 days. Only when `calibration.use_flats` is `true`. |
 | `calibration.hot_pixel_sigma` | `6.0` | Hot pixels in the dark (or the frames' median) this far above their neighbours |
 | `calibration.max_frames` | `200` | Frames combined into a master dark or flat |
 
@@ -262,7 +262,7 @@ settings file: AstroProc lists it as a profile, and git ignores it.
 | Setting | Default | What it does |
 |---|---|---|
 | `stack.keep_fraction` | `"auto"` | Share of frames each alignment point keeps: 'auto' (by the frame count, more when the seeing was even), or a share (0.5) or percentage (50) |
-| `stack.preselect_fraction` | `0.6` | The globally best share kept for the ranking per alignment point |
+| `stack.preselect_fraction` | `0.6` | The globally best share kept for the ranking per alignment point. Usually 0.05 to 1. |
 | `stack.min_frames` | `5` | At least this many frames stacked (of a capture that has them) |
 | `stack.max_frames` | `1500` | At most this many frames stacked per alignment point |
 | `stack.local_align` | `"auto"` | Alignment points over the disc (auto: when the disc is 60 px or more) |
@@ -278,58 +278,58 @@ settings file: AstroProc lists it as a profile, and git ignores it.
 | Setting | Default | What it does |
 |---|---|---|
 | `finish.sharpen` | `"auto"` | 'auto' (the blur measured at the lit limb undone, as far as the noise allows) \| 'none'. Choices: `"auto"`, `"none"`. |
-| `finish.sharpen_strength` | `1.0` | Multiplier on the sharpening (1 = the measured blur undone) |
-| `finish.sharpen_cut` | `0.5` | How far past the blur the finest detail is kept (higher = crisper, grainier) |
-| `finish.noise_k` | `2.0` | How strictly noisy detail is left unsharpened (higher = smoother) |
-| `finish.terminator_lift` | `0.5` | The stretch: how far the dim ground near the terminator is brought up towards the bright limb (0 = as it is, 1 = all of the disc evenly bright); the craters' own shading is kept |
-| `finish.contrast` | `0.5` | Crater and mare detail (local contrast); 0 = none |
-| `finish.gamma` | `1.0` | 1 = linear; more brightens the mid-tones |
+| `finish.sharpen_strength` | `1.0` | Multiplier on the sharpening (1 = the measured blur undone). Usually 0 to 3. Only when `finish.sharpen` is not `"none"`. |
+| `finish.sharpen_cut` | `0.5` | How far past the blur the finest detail is kept (higher = crisper, grainier). Usually 0.2 to 1.2. Only when `finish.sharpen` is not `"none"`; and `finish.sharpen_strength` is not `0`. |
+| `finish.noise_k` | `2.0` | How strictly noisy detail is left unsharpened (higher = smoother). Usually 0 to 6. Only when `finish.sharpen` is not `"none"`; and `finish.sharpen_strength` is not `0`. |
+| `finish.terminator_lift` | `0.5` | The stretch: how far the dim ground near the terminator is brought up towards the bright limb (0 = as it is, 1 = all of the disc evenly bright); the craters' own shading is kept. Usually 0 to 1. |
+| `finish.contrast` | `0.5` | Crater and mare detail (local contrast); 0 = none. Usually 0 to 3. |
+| `finish.gamma` | `1.0` | 1 = linear; more brightens the mid-tones. Usually 0.6 to 3. |
 | `finish.colour` | `"neutral"` | A colour capture: 'neutral' (grey, as the Moon looks) \| 'natural' (its faint true colour, balanced) \| 'mineral' (that colour raised by finish.saturation: the "mineral Moon") \| 'as-shot' (the camera's colour). Choices: `"neutral"`, `"natural"`, `"mineral"`, `"as-shot"`. |
-| `finish.saturation` | `3.0` | How much 'mineral' raises the colour (1 = as natural) |
-| `finish.colour_smooth_px` | `"auto"` | The colour smoothed over this many px (colour noise), or 'auto' (from finish.saturation) |
+| `finish.saturation` | `3.0` | How much 'mineral' raises the colour (1 = as natural). Usually 0 to 8. Only when `finish.colour` is `"mineral"`, or `colour_sets.enabled` is `true`; and `finish.colour` is `"mineral"`, or `colour_sets.colour` is `"mineral"`. |
+| `finish.colour_smooth_px` | `"auto"` | The colour smoothed over this many px (colour noise), or 'auto' (from finish.saturation). Usually 0 to 30 px. Only when `finish.colour` is `"natural"` or `"mineral"`, or `colour_sets.enabled` is `true`. |
 | `finish.orientation` | `"lunar"` | 'lunar' (the Moon's north up, from its axis) \| 'celestial' (north up, east left) \| 'as-shot'. North comes from finish.camera_pa_deg, else the disc's drift (tracking off), else where the lit side lies (any phase but full). Choices: `"lunar"`, `"celestial"`, `"as-shot"`. |
-| `finish.camera_pa_deg` | `null` | The position angle of the frame's up direction (deg from north through east), when known; leave empty to measure it |
-| `finish.margin` | `0.08` | Space around a whole disc in the finished picture (share of its diameter) |
+| `finish.camera_pa_deg` | `null` | The position angle of the frame's up direction (deg from north through east), when known; leave empty to measure it. Usually -180 to 360 deg. |
+| `finish.margin` | `0.08` | Space around a whole disc in the finished picture (share of its diameter). Usually 0 to 0.5. |
 | `finish.reference` | `""` | A reference file made with `lunarproc fit` from pictures finished by hand: each kind of light starts from its settings there (those set here win) |
 
 **`labels`**
 
 | Setting | Default | What it does |
 |---|---|---|
-| `labels.count` | `12` | How many named features near the terminator report.json lists, the largest first (0 = none): the ones the Sun has just risen or is about to set on |
-| `labels.sun_max_deg` | `10.0` | A feature counts while the Sun stands no higher than this over it (deg) |
-| `labels.picture` | `false` | Also write final_labels.jpg: the finished picture with those features named (a whole disc turned to the Moon's or the sky's north) |
+| `labels.count` | `12` | How many named features near the terminator report.json lists, the largest first (0 = none): the ones the Sun has just risen or is about to set on. Usually 0 to 60 features. |
+| `labels.sun_max_deg` | `10.0` | A feature counts while the Sun stands no higher than this over it (deg). Usually 1 to 45 deg. Only when `labels.count` is not `0`. |
+| `labels.picture` | `false` | Also write final_labels.jpg: the finished picture with those features named (a whole disc turned to the Moon's or the sky's north). Only when `labels.count` is not `0`. |
 
 **`mosaic`**
 
 | Setting | Default | What it does |
 |---|---|---|
 | `mosaic.enabled` | `true` | Close-ups taken one after another assembled into a full-disc mosaic |
-| `mosaic.max_gap_min` | `15.0` | Panels starting more than this after the one before start a new mosaic |
-| `mosaic.min_panels` | `2` | A mosaic needs at least this many close-ups |
-| `mosaic.rotate` | `true` | Panels may be turned against each other (alt-az mounts, field rotation) |
-| `mosaic.brightness` | `"gain_offset"` | 'gain_offset' \| 'gradient' \| 'none': how each panel is matched. Choices: `"gain_offset"`, `"gradient"`, `"none"`. |
-| `mosaic.blend` | `"multiband"` | 'multiband' \| 'feather'. Choices: `"multiband"`, `"feather"`. |
+| `mosaic.max_gap_min` | `15.0` | Panels starting more than this after the one before start a new mosaic. Only when `mosaic.enabled` is `true`. |
+| `mosaic.min_panels` | `2` | A mosaic needs at least this many close-ups. Only when `mosaic.enabled` is `true`. |
+| `mosaic.rotate` | `true` | Panels may be turned against each other (alt-az mounts, field rotation). Only when `mosaic.enabled` is `true`. |
+| `mosaic.brightness` | `"gain_offset"` | 'gain_offset' \| 'gradient' \| 'none': how each panel is matched. Choices: `"gain_offset"`, `"gradient"`, `"none"`. Only when `mosaic.enabled` is `true`. |
+| `mosaic.blend` | `"multiband"` | 'multiband' \| 'feather'. Choices: `"multiband"`, `"feather"`. Only when `mosaic.enabled` is `true`. |
 
 **`earthshine`**
 
 | Setting | Default | What it does |
 |---|---|---|
 | `earthshine.enabled` | `true` | A run merges a crescent's bracketed exposures into one picture that shows the earthlit part and the sunlit crescent together (earthshine_processed-*) |
-| `earthshine.max_gap_min` | `10.0` | A capture starting more than this after the one before starts a new set |
-| `earthshine.min_exposure_ratio` | `2.0` | The longest exposure of a set is at least this many times the shortest |
-| `earthshine.max_illuminated` | `0.4` | Only a crescent this lit or less (0.4 = 40 % of the disc) |
+| `earthshine.max_gap_min` | `10.0` | A capture starting more than this after the one before starts a new set. Only when `earthshine.enabled` is `true`. |
+| `earthshine.min_exposure_ratio` | `2.0` | The longest exposure of a set is at least this many times the shortest. Usually 1 to 1000. Only when `earthshine.enabled` is `true`. |
+| `earthshine.max_illuminated` | `0.4` | Only a crescent this lit or less (0.4 = 40 % of the disc). Usually 0 to 1. Only when `earthshine.enabled` is `true`. |
 
 **`colour_sets`**
 
 | Setting | Default | What it does |
 |---|---|---|
 | `colour_sets.enabled` | `true` | A mono camera's captures through red, green and blue (and luminance or IR-pass) filters, one after another, combined into a colour picture |
-| `colour_sets.max_gap_min` | `15.0` | A capture starting more than this after the one before starts a new set |
-| `colour_sets.rotate` | `true` | The channels may be turned against each other (field rotation) |
-| `colour_sets.local_align` | `true` | What is left between the channels after that (each stack's own small warp) taken out too, so crater rims don't come out coloured |
-| `colour_sets.lum_weight` | `1.0` | With a luminance (L or IR): its share of the brightness (1 = all of it, 0 = RGB's own) |
-| `colour_sets.colour` | `"mineral"` | A colour set's colour: 'mineral' \| 'natural' (finish.colour is for colour cameras; a colour set is shot for its colour). Choices: `"mineral"`, `"natural"`. |
+| `colour_sets.max_gap_min` | `15.0` | A capture starting more than this after the one before starts a new set. Only when `colour_sets.enabled` is `true`. |
+| `colour_sets.rotate` | `true` | The channels may be turned against each other (field rotation). Only when `colour_sets.enabled` is `true`. |
+| `colour_sets.local_align` | `true` | What is left between the channels after that (each stack's own small warp) taken out too, so crater rims don't come out coloured. Only when `colour_sets.enabled` is `true`. |
+| `colour_sets.lum_weight` | `1.0` | With a luminance (L or IR): its share of the brightness (1 = all of it, 0 = RGB's own). Usually 0 to 1. Only when `colour_sets.enabled` is `true`. |
+| `colour_sets.colour` | `"mineral"` | A colour set's colour: 'mineral' \| 'natural' (finish.colour is for colour cameras; a colour set is shot for its colour). Choices: `"mineral"`, `"natural"`. Only when `colour_sets.enabled` is `true`. |
 <!-- settings: end -->
 
 ## Limits
