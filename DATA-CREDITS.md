@@ -35,7 +35,9 @@ field or an orbit is downloaded once.
   [Gaia](https://www.cosmos.esa.int/gaia), processed by the Gaia Data Processing and Analysis
   Consortium ([DPAC](https://www.cosmos.esa.int/web/gaia/dpac/consortium)). The Gaia G and BP-RP to
   Johnson V conversion follows Riello et al. (2021). VizieR: Ochsenbein, Bauer and Marcout (2000),
-  A&AS 143, 23; the tools use the CDS mirrors, including the Harvard (CfA) one.
+  A&AS 143, 23; the tools use the CDS mirrors, including the Harvard (CfA) one. Gaia data are distributed
+  under [CC BY-NC 3.0 IGO](https://www.cosmos.esa.int/web/gaia-users/license), which doesn't cover commercial use:
+  the stars are downloaded to measure your own pictures and are not shipped with AstroProc.
 - **Orbits and ephemerides** from NASA/JPL: the Small-Body Database (comets and asteroids, used by
   astroplan and cometproc) and Horizons (positions of moving targets, cross-checks of the Sun and
   Moon). <https://ssd.jpl.nasa.gov>.
@@ -50,7 +52,10 @@ field or an orbit is downloaded once.
   - **DSS2 colour**: the Digitized Sky Surveys were produced at the Space Telescope Science Institute
     under U.S. Government grant NAG W-2166, from photographic data of the Oschin Schmidt Telescope
     (Palomar Observatory, Caltech) and the UK Schmidt Telescope (Royal Observatory Edinburgh, then
-    the Anglo-Australian Observatory); colour composition by CDS.
+    the Anglo-Australian Observatory); colour composition by CDS. The images are under the copyright of
+    the survey institutions (the California Institute of Technology, the Anglo-Australian Observatory, UK
+    SERC/PPARC and AURA), with the notice in each file's header:
+    [STScI's DSS copyright page](https://archive.stsci.edu/dss/copyright.html).
   - **Mellinger colour panorama**: Axel Mellinger, "A Color All-Sky Panorama Image of the Milky Way",
     PASP 121, 1180 (2009); free for non-commercial use. HiPS by CDS.
 
