@@ -285,8 +285,8 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 |---|---|---|
 | `calibrate.clip_sigma` | `3.0` | Outlier rejection (sigma) when combining calibration frames. |
 | `calibrate.max_frames` | `64` | Use at most this many frames per master (evenly spaced). |
-| `calibrate.dark_exposure_tolerance` | `0.15` | A dark matches a light frame within this fraction of its exposure (0.15 = +/-15%). |
-| `calibrate.flat_min_level` | `0.1` | Flat below this fraction of its peak counts as outside the image circle. |
+| `calibrate.dark_exposure_tolerance` | `0.15` | A dark matches a light frame within this fraction of its exposure (0.15 = +/-15%). Usually 0 to 1. |
+| `calibrate.flat_min_level` | `0.1` | Flat below this fraction of its peak counts as outside the image circle. Usually 0 to 1. |
 | `calibrate.flat_iso_match` | `false` | On: use flats with the light frame's ISO. Off: the most uniform flat for all. |
 | `calibrate.workers` | `0` | Parallel processes for calibration, a master each; 0 = as many as the processor and the free memory allow, leaving some of both. For an 18-megapixel camera each needs about 1.4 GB. |
 
@@ -302,42 +302,42 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `hdr.contacts` | `true` | Also make diamond-ring and Baily's-beads pictures from the contact frames. |
 | `hdr.diamond_ring` | `true` | Also make a finished picture of each photographed diamond ring on the HDR corona. It joins photographs taken at different moments. |
 | `hdr.crop` | `"auto"` | Auto: crop to the area with data. none: keep the full frame. Choices: `"auto"`, `"none"`. |
-| `hdr.min_cc` | `0.5` | Frames aligning worse than this correlation (0-1) are left out. |
+| `hdr.min_cc` | `0.5` | Frames aligning worse than this correlation (0-1) are left out. Usually 0 to 1. |
 | `hdr.moon_tol_px` | `1.5` | Frames whose Moon disagrees with the Moon's track by more than this (pixels) are left out. |
 | `hdr.moon_direction` | `"auto"` | How the Moon's direction over the Sun is found, for placing frames by the Moon: auto (the direction for which prominences and other detail next to the limb agree between the exposure runs, when one stands out; needs the Moon's speed) or fit (from the aligned frames only). Choices: `"auto"`, `"fit"`. |
 | `hdr.moon_speed` | `"auto"` | Speed of the Moon's track against the Sun, which places the frames that can't be aligned on the corona: auto (from the ephemeris when the site is known, else fitted to the aligned frames), fit, or a number in lunar radii per second. |
 | `hdr.moon_margin_px` | `4` | Extra pixels excluded around the Moon's edge when stacking. |
-| `hdr.moon_rim` | `0.012` | Width, as a fraction of the Moon's radius, of the band past the Moon's edge (and its margin) where each frame's weight rises from 0 to full, because the blurred edge darkens the corona there. 0 turns it off. |
+| `hdr.moon_rim` | `0.012` | Width, as a fraction of the Moon's radius, of the band past the Moon's edge (and its margin) where each frame's weight rises from 0 to full, because the blurred edge darkens the corona there. 0 turns it off. Usually 0 to 0.1. |
 | `hdr.moon_edge_correction` | `true` | Measure how much seeing and the optics blur the dark Moon into the corona (where one run's Moon edge overlaps corona another run sees clear) and correct each frame's corona next to its Moon for it, so no dark ring hugs the black Moon. |
 | `hdr.moon_refine` | `true` | Refine each frame's Moon centre from where its dark edge is, at the frame's own resolution, before placing and stacking it; the coarse fit can sit a few pixels off-centre. |
-| `hdr.min_flat` | `0.35` | Ignore pixels where the flat is below this (the fringe of the image circle). |
+| `hdr.min_flat` | `0.35` | Ignore pixels where the flat is below this (the fringe of the image circle). Usually 0 to 1. |
 | `hdr.saturation_taper` | `[0.5, 0.85]` | Raw levels [from, to] over which a pixel's weight falls from 1 to 0 as it nears saturation. |
 | `hdr.edge_feather_px` | `96` | Weights ramp up over this many pixels from any edge of a run's coverage (hides seams and thin arcs next to the Moon). |
 | `hdr.linearity_check` | `true` | Find where each exposure run's response bends and hand over to shorter exposures below that. |
-| `hdr.gain_match_scale` | `0.08` | Smoothing (lunar radii) of the brightness matching between exposure runs; 0 = off. |
-| `hdr.natural_radial_compression` | `0.3` | Natural look: 0 = pure tone curve; higher evens out the corona's steep radial falloff. |
-| `hdr.natural_compression_radius` | `2.2` | Natural look: the radial compression stops here (lunar radii), so the sky stays dark. |
+| `hdr.gain_match_scale` | `0.08` | Smoothing (lunar radii) of the brightness matching between exposure runs; 0 = off. Usually 0 to 0.5. |
+| `hdr.natural_radial_compression` | `0.3` | Natural look: 0 = pure tone curve; higher evens out the corona's steep radial falloff. Usually 0 to 1. |
+| `hdr.natural_compression_radius` | `2.2` | Natural look: the radial compression stops here (lunar radii), so the sky stays dark. Usually 1.2 to 6 lunar radii. |
 | `hdr.fade_snr` | `[6.0, 25.0]` | Pictures fade to black as the signal-to-noise ratio falls from the 2nd value to the 1st. |
-| `hdr.fade_edge` | `0.25` | ...and over this distance (lunar radii) inside the edge of the data, measured toward the Sun. |
+| `hdr.fade_edge` | `0.25` | ...and over this distance (lunar radii) inside the edge of the data, measured toward the Sun. Usually 0 to 1. |
 | `hdr.edge_shape` | `"data"` | The edge the corona fades out to: data (where the data ends, in each direction) or circle (one radius around the Sun, as far as the data reaches in its shortest direction, so no direction shows more corona than another). Choices: `"data"`, `"circle"`. |
-| `hdr.edge_circle_radius` | `0.0` | With hdr.edge_shape circle: the circle's radius at most (lunar radii); 0 = as far as the data reaches all round. |
+| `hdr.edge_circle_radius` | `0.0` | With hdr.edge_shape circle: the circle's radius at most (lunar radii); 0 = as far as the data reaches all round. Usually 0 to 10 lunar radii. Only when `hdr.edge_shape` is `"circle"`. |
 | `hdr.clip_sigma` | `2.5` | Outlier rejection (sigma) within each exposure run (satellites, hot pixels). |
 | `hdr.alpha_adu_per_e_iso100` | `0.42` | Sensor gain at ISO 100 (ADU per electron), for noise weighting. |
-| `hdr.natural_softness` | `1.0` | Natural look: above 1 brighter outer corona, below 1 more contrast. |
-| `hdr.natural_gamma` | `1.0` | Natural look: gamma on the final tones (above 1 darker midtones, below 1 brighter). |
-| `hdr.natural_saturation` | `1.0` | Natural look: colour saturation (0 = grey). |
-| `hdr.natural_local_contrast` | `1.5` | Natural look: how strongly streamers and loops are brought out (0 = off, the plain tone curve). |
-| `hdr.natural_local_contrast_scale` | `0.15` | Natural look: the largest structures brought out (lunar radii). |
-| `hdr.natural_white_cap` | `3.5` | Natural look: the white point is the brightest pixels, but at most this many times the inner corona's brightest (1.05 to 1.3 lunar radii), so the chromosphere and prominences don't set the brightness of the whole picture. 0 = off. |
-| `hdr.enhanced_strength` | `1.0` | Gentle enhanced look: how strongly fine structure is brought out. |
-| `hdr.enhanced_scales` | `[2, 6, 18]` | Gentle enhanced look: structure sizes (pixels) brought out. |
-| `hdr.enhanced_saturation` | `0.5` | Gentle enhanced and streamers looks: colour saturation (0 = grey). |
-| `hdr.enhanced_denoise` | `0.001` | Gentle enhanced look: smooth only where the noise per pixel is above this (log brightness, 0.001 = 0.1 %); lower is smoother with less faint fine detail, 0 turns it off. |
-| `hdr.streamers_strength` | `1.0` | Streamers look: how strongly the detail is shown (1 = as designed, 0.5 = half). |
-| `hdr.earthshine_runs` | `3` | The longest exposure runs used for the earthshine Moon. |
-| `hdr.earthshine_levels` | `[0.02, 0.22]` | Earthshine Moon: picture brightness (0-1) of its darkest and brightest parts. |
-| `hdr.earthshine_check` | `true` | Make the pictures with the earthshine Moon only when its surface matches a map of the Moon. Off: make them whatever the long exposures hold, reflections included. |
-| `hdr.jpeg_quality` | `95` | JPEG quality (1-100). |
+| `hdr.natural_softness` | `1.0` | Natural look: above 1 brighter outer corona, below 1 more contrast. Usually 0.2 to 5. |
+| `hdr.natural_gamma` | `1.0` | Natural look: gamma on the final tones (above 1 darker midtones, below 1 brighter). Usually 0.4 to 2.5. |
+| `hdr.natural_saturation` | `1.0` | Natural look: colour saturation (0 = grey). Usually 0 to 3. |
+| `hdr.natural_local_contrast` | `1.5` | Natural look: how strongly streamers and loops are brought out (0 = off, the plain tone curve). Usually 0 to 4. Only when `hdr.looks` has `"natural"`. |
+| `hdr.natural_local_contrast_scale` | `0.15` | Natural look: the largest structures brought out (lunar radii). Usually 0.02 to 1 lunar radii. Only when `hdr.looks` has `"natural"`; and `hdr.natural_local_contrast` is not `0`. |
+| `hdr.natural_white_cap` | `3.5` | Natural look: the white point is the brightest pixels, but at most this many times the inner corona's brightest (1.05 to 1.3 lunar radii), so the chromosphere and prominences don't set the brightness of the whole picture. 0 = off. Usually 0 to 20. |
+| `hdr.enhanced_strength` | `1.0` | Gentle enhanced look: how strongly fine structure is brought out. Usually 0 to 3. Only when `hdr.looks` has `"enhanced"`. |
+| `hdr.enhanced_scales` | `[2, 6, 18]` | Gentle enhanced look: structure sizes (pixels) brought out. Only when `hdr.looks` has `"enhanced"`. |
+| `hdr.enhanced_saturation` | `0.5` | Gentle enhanced and streamers looks: colour saturation (0 = grey). Usually 0 to 3. Only when `hdr.looks` has `"enhanced"` or `"streamers"`. |
+| `hdr.enhanced_denoise` | `0.001` | Gentle enhanced look: smooth only where the noise per pixel is above this (log brightness, 0.001 = 0.1 %); lower is smoother with less faint fine detail, 0 turns it off. Usually 0 to 0.02. Only when `hdr.looks` has `"enhanced"`, or `hdr.looks` has `"natural"`; and `hdr.looks` has `"enhanced"`, or `hdr.natural_local_contrast` is not `0`. |
+| `hdr.streamers_strength` | `1.0` | Streamers look: how strongly the detail is shown (1 = as designed, 0.5 = half). Usually 0 to 3. Only when `hdr.looks` has `"streamers"`. |
+| `hdr.earthshine_runs` | `3` | The longest exposure runs used for the earthshine Moon. Usually 1 to 10 runs. Only when `hdr.moon` has `"earthshine"`. |
+| `hdr.earthshine_levels` | `[0.02, 0.22]` | Earthshine Moon: picture brightness (0-1) of its darkest and brightest parts. Only when `hdr.moon` has `"earthshine"`. |
+| `hdr.earthshine_check` | `true` | Make the pictures with the earthshine Moon only when its surface matches a map of the Moon. Off: make them whatever the long exposures hold, reflections included. Only when `hdr.moon` has `"earthshine"`. |
+| `hdr.jpeg_quality` | `95` | JPEG quality (1-100). Usually 1 to 100. |
 | `hdr.keep_work` | `false` | Keep the per-run stacks in hdr/_work (large; for diagnosis). |
 | `hdr.save_run_maps` | `false` | Save small per-run maps (brightness, coverage, level, gain, speckle excess) for diagnosis. |
 | `hdr.workers` | `0` | Parallel processes for the HDR stage; 0 = as many as the processor and the free memory allow, leaving some of both. Stacking the runs needs the most: for an 18-megapixel camera each needs about 2.8 GB at full resolution and 1.2 GB at half. |
@@ -349,7 +349,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `ring.max_frames` | `12` | Annular eclipse: the sharpest this many frames are stacked into the ring of fire. |
 | `ring.max_motion_px` | `1.0` | ...all taken while the Moon moves at most this far across the Sun (full-resolution pixels), so its edge stays sharp. |
 | `ring.bead_frames` | `6` | Frames shown around each internal contact (Baily's beads) in beads_C2/beads_C3. |
-| `ring.enhanced_strength` | `1.0` | Ring_enhanced: how strongly sunspots and faculae are brought out (limb darkening is divided out). |
+| `ring.enhanced_strength` | `1.0` | Ring_enhanced: how strongly sunspots and faculae are brought out (limb darkening is divided out). Usually 0 to 3. |
 | `ring.colour` | `null` | Colour of the Sun in the ring pictures; empty = the composite's colour. Choices: `null`, `"orange"`, `"yellow"`, `"white"`. |
 
 **`lunar`**
@@ -358,27 +358,27 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 |---|---|---|
 | `lunar.bracket_gap_s` | `30.0` | Lunar eclipse: frames taken closer together than this (seconds) are one moment, merged into one HDR picture. |
 | `lunar.max_bracket_s` | `120.0` | ...and one moment spans at most this many seconds (the shadow moves). |
-| `lunar.shadow_level` | `0.18` | Display brightness of the deepest shadow, with the sunlit part at 1: higher shows more of the umbra, lower keeps the contrast. |
-| `lunar.saturation` | `1.25` | Natural look: colour saturation (1 = as merged, white-balanced on the sunlit Moon). |
-| `lunar.enhanced_saturation` | `1.6` | Enhanced look: colour saturation, to bring out the umbra's red. |
-| `lunar.enhanced_detail` | `0.6` | Enhanced look: how strongly fine detail (craters, maria) is brought out. |
-| `lunar.partial_coverage` | `0.7` | The partial-phase picture is the moment with the umbra over about this fraction of the Moon. |
+| `lunar.shadow_level` | `0.18` | Display brightness of the deepest shadow, with the sunlit part at 1: higher shows more of the umbra, lower keeps the contrast. Usually 0.02 to 0.6. |
+| `lunar.saturation` | `1.25` | Natural look: colour saturation (1 = as merged, white-balanced on the sunlit Moon). Usually 0 to 3. |
+| `lunar.enhanced_saturation` | `1.6` | Enhanced look: colour saturation, to bring out the umbra's red. Usually 0 to 3. |
+| `lunar.enhanced_detail` | `0.6` | Enhanced look: how strongly fine detail (craters, maria) is brought out. Usually 0 to 2. |
+| `lunar.partial_coverage` | `0.7` | The partial-phase picture is the moment with the umbra over about this fraction of the Moon. Usually 0 to 1. |
 
 **`composite`**
 
 | Setting | Default | What it does |
 |---|---|---|
-| `composite.phases` | `10` | Number of partial phases in the composites (half before totality, half after). |
+| `composite.phases` | `10` | Number of partial phases in the composites (half before totality, half after). Usually 2 to 40 phases. |
 | `composite.layouts` | `["sky", "arc"]` | Sky: suns along the Sun's track across the sky. arc: suns in an arc around totality. Choices: `["sky", "arc"]`, `["sky"]`, `["arc"]`. |
 | `composite.orientation` | `"zenith"` | Zenith: as seen, zenith up. north: celestial north up. camera: as the camera was turned. Choices: `"zenith"`, `"north"`, `"camera"`. |
 | `composite.lunar_brightness` | `"each"` | Lunar eclipse: each phase shown as its own HDR picture (each), or all on one brightness scale so the Moon darkens as it did (true). Choices: `"each"`, `"true"`. |
 | `composite.lunar_shadow` | `"outline"` | Lunar eclipse: one more composite with each Moon where it was against the centre of Earth's shadow, north up and on one brightness scale, so the dark parts draw the umbra's outline; with the umbra drawn as a circle (outline), without it (plain), or not made (off). Choices: `"outline"`, `"plain"`, `"off"`. |
 | `composite.centre` | `"auto"` | Auto: the HDR corona (total eclipse), the ring of fire (annular), the greatest-eclipse phase (partial only) or mid-totality (lunar) in the centre. none: leave it out. Choices: `"auto"`, `"none"`. |
 | `composite.colour` | `"orange"` | Colour of the Sun's disc in the partial phases. Choices: `"orange"`, `"yellow"`, `"white"`. |
-| `composite.disk_radius_px` | `200` | The Sun's radius in the composites, pixels. |
-| `composite.spacing` | `1.25` | Sky layout: distance between neighbouring suns, in Sun diameters. |
-| `composite.corona_clearance` | `2.4` | Free space kept for the corona, in Sun radii from its centre. |
-| `composite.arc_radius` | `4.3` | Arc layout: distance of the suns from the centre, in Sun radii. |
+| `composite.disk_radius_px` | `200` | The Sun's radius in the composites, pixels. Usually 40 to 600 px. |
+| `composite.spacing` | `1.25` | Sky layout: distance between neighbouring suns, in Sun diameters. Usually 1 to 3 Sun diameters. |
+| `composite.corona_clearance` | `2.4` | Free space kept for the corona, in Sun radii from its centre. Usually 1 to 6 Sun radii. |
+| `composite.arc_radius` | `4.3` | Arc layout: distance of the suns from the centre, in Sun radii. Usually 2 to 10 Sun radii. Only when `composite.layouts` has `"arc"`. |
 | `composite.labels` | `true` | Print the local time under each sun. |
 | `composite.stack_window_s` | `30` | Frames within this many seconds of each chosen time are stacked. |
 | `composite.max_frames` | `10` | ...at most this many. |
@@ -386,7 +386,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `composite.faint_max_frames` | `60` | ...and their largest number. As many are taken as bring the noise to 1 % of the Sun's brightness. |
 | `composite.sample_points` | `[0.12, 0.9]` | First and last phase as a fraction of the way from first contact to totality (and back). |
 | `composite.camera_utc_offset_hours` | `null` | Camera clock's UTC offset; only needed when there are no totality frames to set the clock. |
-| `composite.jpeg_quality` | `95` | JPEG quality (1-100). |
+| `composite.jpeg_quality` | `95` | JPEG quality (1-100). Usually 1 to 100. |
 | `composite.workers` | `0` | Parallel processes for the composite stage; 0 = as many as the processor and the free memory allow, leaving some of both. |
 
 **`timelapse`**
@@ -394,34 +394,34 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | Setting | Default | What it does |
 |---|---|---|
 | `timelapse.versions` | `["stepping", "smooth", "realtime"]` | Stepping: photographs only, gaps between bursts cut out. smooth: even clock, gaps rendered (and marked). realtime: the whole solar eclipse from first to last contact in one MP4, totality in real time, interpolated frames marked. Choices: `["stepping", "smooth", "realtime"]`, `["realtime"]`, `["stepping", "smooth"]`, `["stepping"]`, `["smooth"]`. |
-| `timelapse.width` | `1920` | Video width, pixels. |
-| `timelapse.height` | `1080` | Video height, pixels. |
-| `timelapse.fps` | `24` | Video frames per second. |
-| `timelapse.partial_seconds` | `24` | Smooth version: video seconds for the partial phases (both sides together). |
-| `timelapse.totality_seconds` | `12` | Video seconds from shortly before second contact to shortly after third (totality, or the ring of fire). |
+| `timelapse.width` | `1920` | Video width, pixels. Usually 640 to 3840 px. |
+| `timelapse.height` | `1080` | Video height, pixels. Usually 360 to 2160 px. |
+| `timelapse.fps` | `24` | Video frames per second. Usually 10 to 60 frames/s. |
+| `timelapse.partial_seconds` | `24` | Smooth version: video seconds for the partial phases (both sides together). Usually 2 to 120 s. Only when `timelapse.versions` has `"smooth"`. |
+| `timelapse.totality_seconds` | `12` | Video seconds from shortly before second contact to shortly after third (totality, or the ring of fire). Usually 2 to 60 s. |
 | `timelapse.totality_pad_s` | `20` | Annular eclipse: the ring's section starts and ends this many seconds of eclipse outside annularity. A total eclipse's section starts and ends with its photographs. |
-| `timelapse.realtime_partial_speed` | `60` | Realtime version: the partial phases run this many times faster than they happened. 1 shows the whole eclipse in real time (over two hours). |
-| `timelapse.realtime_pad_s` | `60` | Realtime version: real time starts this many seconds before second contact and ends as long after third. |
-| `timelapse.step_hold_frames` | `3` | Stepping version: video frames each short stack is shown. |
-| `timelapse.step_dissolve_frames` | `3` | Stepping version: video frames dissolving into the next stack (0 = hard cut). |
+| `timelapse.realtime_partial_speed` | `60` | Realtime version: the partial phases run this many times faster than they happened. 1 shows the whole eclipse in real time (over two hours). Usually 1 to 300. Only when `timelapse.versions` has `"realtime"`. |
+| `timelapse.realtime_pad_s` | `60` | Realtime version: real time starts this many seconds before second contact and ends as long after third. Only when `timelapse.versions` has `"realtime"`. |
+| `timelapse.step_hold_frames` | `3` | Stepping version: video frames each short stack is shown. Usually 1 to 30 frames. Only when `timelapse.versions` has `"stepping"`. |
+| `timelapse.step_dissolve_frames` | `3` | Stepping version: video frames dissolving into the next stack (0 = hard cut). Usually 0 to 30 frames. Only when `timelapse.versions` has `"stepping"`. |
 | `timelapse.frames_per_step` | `6` | How finely a burst of partial-phase photographs is cut into short stacks: a stack has at least half this many (more: less noise, fewer steps). In an annular eclipse, the most ring-of-fire frames in one stack. |
 | `timelapse.max_frames_per_step` | `25` | A short stack uses all the photographs taken during its step, up to this many. Fewer runs faster and is noisier. |
 | `timelapse.centre_stack_s` | `4.0` | Annular eclipse: ring-of-fire and contact frames taken within this many seconds are stacked together (the ring changes quickly near the contacts). |
-| `timelapse.lunar_model` | `true` | Lunar eclipse, smooth version: between the photographs, draw Earth's shadow where it was at each instant, from a model of the shadow fitted to the photographs (the frames are marked as rendered). Off: each photo is held and dissolves into the next. |
-| `timelapse.lunar_photo_hold` | `0.15` | Lunar eclipse, smooth version with the shadow model: each photograph is shown for this fraction of the time to its neighbours on either side, then the model's frames take over. |
-| `timelapse.lunar_dissolve` | `0.25` | Lunar eclipse, smooth version: each photo is held and dissolves into the next over this fraction of the time between them (1 = a continuous cross-fade). |
+| `timelapse.lunar_model` | `true` | Lunar eclipse, smooth version: between the photographs, draw Earth's shadow where it was at each instant, from a model of the shadow fitted to the photographs (the frames are marked as rendered). Off: each photo is held and dissolves into the next. Only when `timelapse.versions` has `"smooth"`. |
+| `timelapse.lunar_photo_hold` | `0.15` | Lunar eclipse, smooth version with the shadow model: each photograph is shown for this fraction of the time to its neighbours on either side, then the model's frames take over. Usually 0 to 1. Only when `timelapse.versions` has `"smooth"`; and `timelapse.lunar_model` is `true`. |
+| `timelapse.lunar_dissolve` | `0.25` | Lunar eclipse, smooth version: each photo is held and dissolves into the next over this fraction of the time between them (1 = a continuous cross-fade). Usually 0 to 1. Only when `timelapse.versions` has `"smooth"`. |
 | `timelapse.max_steps_per_burst` | `4` | A burst of partial-phase frames gives at most this many stacks, unless they would last longer than timelapse.max_step_s. |
 | `timelapse.max_step_s` | `30` | The longest time, in seconds, that a short stack of the partial phases covers. A longer burst, such as photographs taken at a steady pace, is cut into as many stacks as it takes. More: fewer steps and a faster run, but the Moon's edge blurs. |
 | `timelapse.burst_gap_s` | `30` | Frames further apart than this many seconds start a new burst. |
-| `timelapse.sun_radius` | `0.18` | The Sun's radius as a fraction of the video's height. |
+| `timelapse.sun_radius` | `0.18` | The Sun's radius as a fraction of the video's height. Usually 0.05 to 0.45. |
 | `timelapse.corona_fade` | `"auto"` | Auto: the corona fades out where its data ends in each direction. Or a circle, [from, to] in Sun radii, e.g. [2.3, 2.9]. |
 | `timelapse.orientation` | `"zenith-fixed"` | Zenith-fixed: zenith up at mid-eclipse, held (sunspots don't turn). zenith: turning with the sky. north: celestial north up. camera: as shot. Choices: `"zenith-fixed"`, `"zenith"`, `"north"`, `"camera"`. |
 | `timelapse.colour` | `null` | Colour of the Sun's disc in the partial phases; empty = the composite's colour. Choices: `null`, `"orange"`, `"yellow"`, `"white"`. |
 | `timelapse.overlay` | `"time+phase"` | Text on the video: local time and phase, time only, or none. Choices: `"time+phase"`, `"time"`, `"none"`. |
 | `timelapse.mp4` | `true` | Write MP4 (H.264) videos. |
 | `timelapse.gif` | `true` | Write animated GIFs. |
-| `timelapse.gif_width` | `640` | GIF width, pixels. |
-| `timelapse.gif_fps` | `12` | GIF frames per second. |
+| `timelapse.gif_width` | `640` | GIF width, pixels. Usually 160 to 1280 px. Only when `timelapse.gif` is `true`. |
+| `timelapse.gif_fps` | `12` | GIF frames per second. Usually 2 to 30 frames/s. Only when `timelapse.gif` is `true`. |
 | `timelapse.frame_images` | `false` | Also save every video frame as PNG (many files). |
 | `timelapse.workers` | `0` | Parallel processes for the timelapse stage; 0 = as many as the processor and the free memory allow, leaving some of both. |
 <!-- settings: end -->

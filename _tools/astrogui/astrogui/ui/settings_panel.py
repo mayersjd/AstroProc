@@ -7,12 +7,13 @@ import json
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QFont
+from PySide6.QtGui import QFont, QPalette
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QInputDialog,
                                QLabel, QLineEdit, QMessageBox, QPushButton, QToolButton, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout, QWidget)
 
 from ..core import profiles as P
+from ..core import settinglimits as SL
 from ..core import suite
 from ..core.discovery import Tool
 from ..core.helpparse import LABEL_WORDS
@@ -189,6 +190,8 @@ class SettingsPanel(QWidget):
         self._items: dict[str, QTreeWidgetItem] = {}
         self._editors: dict[str, QWidget] = {}
         self._resets: dict[str, QToolButton] = {}      # each setting's Reset, shown while it's changed (#218)
+        self._odd: dict[str, QLabel] = {}              # each number's "usually 0 to 3", shown while it is outside (#1288)
+        self._idle: dict[str, str] = {}                # why a setting does nothing now (#1288)
         self._set_enabled(False)
 
     def _show_empty(self, text: str) -> None:
@@ -343,6 +346,7 @@ class SettingsPanel(QWidget):
         self._items.clear()
         self._editors.clear()
         self._resets.clear()
+        self._odd.clear()
         sections: dict[str, QTreeWidgetItem] = {}
         bold = QFont()
         bold.setBold(True)
@@ -371,6 +375,7 @@ class SettingsPanel(QWidget):
             self.tree.setItemWidget(item, 1, self._with_reset(key, label, s, ed))
             self._editors[key] = ed
             self._style_item(st, key)
+        self._show_limits(st)
         self.sections = sections                  # by key ("general"): their rows show readable names
         self.tree.expandAll()
         self._loading = False
@@ -384,8 +389,12 @@ class SettingsPanel(QWidget):
             return
         about = spec.get("help") or spec.get("description") or "No description from the tool."
         about = about[:1].upper() + about[1:] + ("" if about.rstrip()[-1:] in ".!?" else ".")
+        usual = f" Usually {spec['min']:g} to {spec['max']:g}{' ' + spec['unit'] if spec.get('unit') else ''}." \
+            if "min" in spec and "max" in spec else ""
+        idle = f" <b>{html.escape(self._idle[key])}</b>" if key in self._idle else ""
         self.about.setText(f"<b>{html.escape(item.text(0))}</b> ({html.escape(key)}): {html.escape(about)} "
-                           f"Default: {html.escape(default_text(spec.get('default'), spec.get('type') or '') or '(none)')}.")
+                           f"Default: {html.escape(default_text(spec.get('default'), spec.get('type') or '') or '(none)')}."
+                           f"{html.escape(usual)}{idle}")
 
     def _with_reset(self, key: str, label: str, s: dict, ed: QWidget) -> QWidget:
         """The value's field with a Reset button beside it, shown while the value differs from the default (#218)."""
@@ -394,6 +403,13 @@ class SettingsPanel(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(4)
         lay.addWidget(ed, 1)
+        if "min" in s or "max" in s:
+            odd = QLabel()
+            odd.setStyleSheet(f"color: {STATUS_COLOUR['paused']};")
+            odd.setToolTip("Outside the usual range. The run uses the value as it is.")
+            odd.hide()
+            lay.addWidget(odd)
+            self._odd[key] = odd
         b = QToolButton()
         b.setText("Reset")
         b.setAutoRaise(True)
@@ -422,6 +438,7 @@ class SettingsPanel(QWidget):
             self._loading = False
         st.dirty = True
         self._style_item(st, key)
+        self._show_limits(st)
         self._update_note(st)
         self._apply_filter()
         self.changed.emit(st.tool.name)
@@ -494,6 +511,7 @@ class SettingsPanel(QWidget):
         st.values[key] = value
         st.dirty = True
         self._style_item(st, key)
+        self._show_limits(st)
         self._update_note(st)
         self.changed.emit(st.tool.name)
 
@@ -508,6 +526,26 @@ class SettingsPanel(QWidget):
         b = self._resets.get(key)
         if b is not None:
             b.setVisible(changed or key in st.errors)
+
+    def _show_limits(self, st: _State) -> None:
+        """Grey the settings that do nothing with the others as they are, with the reason (they keep their values), and
+        mark the numbers outside their usual range."""
+        idle, odd = SL.notes(st.tool.folder.parent, st.tool.settings, st.values, lambda k: self._name_of(st.tool, k))
+        for key in idle.keys() | self._idle.keys():
+            ed, item = self._editors.get(key), self._items.get(key)
+            if ed is None or item is None:
+                continue
+            set_applies(ed, key not in idle, idle.get(key, ""))
+            for col in (0, 2, 3):
+                if key in idle:
+                    item.setForeground(col, self.palette().brush(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Text))
+                else:
+                    item.setData(col, Qt.ItemDataRole.ForegroundRole, None)
+        self._idle = idle
+        for key, lab in self._odd.items():
+            lab.setText(f"⚠ {odd[key]}" if key in odd else "")
+            lab.setVisible(key in odd)
+        self._show_about(self.tree.currentItem())
 
     def _apply_filter(self, *_):
         text = self.filter.text().strip().lower()

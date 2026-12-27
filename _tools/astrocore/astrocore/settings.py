@@ -91,9 +91,10 @@ def comments(path: Path) -> dict[tuple[str, str], str]:
 
 
 def describe_settings(defaults: dict, sources: list[Path] | None = None, choices: dict | None = None,
-                      extra_help: dict | None = None) -> list[dict]:
-    """Flat list of settings with type, default and, where known, help and choices, for a GUI.
-    sources: DEFAULTS source files to take the help from (later ones win)."""
+                      extra_help: dict | None = None, ranges: dict | None = None, needs: dict | None = None) -> list[dict]:
+    """Flat list of settings with type, default and, where known, help, choices, range and the settings each one
+    needs, for a GUI. sources: DEFAULTS source files to take the help from (later ones win). ranges and needs:
+    astrocore.limits' tables."""
     helps: dict = {}
     for src in sources or []:
         helps.update(comments(Path(src)))
@@ -109,5 +110,13 @@ def describe_settings(defaults: dict, sources: list[Path] | None = None, choices
                 d["help"] = h
             if choices and d["key"] in choices:
                 d["choices"] = choices[d["key"]]
-            out.append(d)
+            out.append(with_limits(d, ranges, needs))
     return out
+
+
+def with_limits(d: dict, ranges: dict | None, needs: dict | None) -> dict:
+    """A setting's record for `info` with its range (min, max, step, unit) and depends_on, where the tables have them."""
+    d.update((ranges or {}).get(d["key"]) or {})
+    if (needs or {}).get(d["key"]):
+        d["depends_on"] = copy.deepcopy(needs[d["key"]])
+    return d

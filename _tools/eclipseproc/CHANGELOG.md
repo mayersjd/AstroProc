@@ -2,6 +2,12 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.26.0
+
+- **`info` says which values of a setting are usual and which settings it needs** (#1288): `min`, `max`, `step`, `unit` and
+  `depends_on`. The README's settings tables show them, and AstroProc's Settings tab greys what does nothing. Needs
+  astrocore 1.59. Results are unchanged.
+
 ## 1.25.1
 
 - **Fix** ([#1202](https://github.com/mayersjd/AstroProc/issues/1202)): the contact (diamond ring) frames are read and made into small pictures a frame each in a pool of workers, as many as the memory plan allows (the workers setting still caps them), in the HDR stage's contact pictures, the timelapse and the real-time video. They were read one after another. Each frame's picture is made on its own, so the pictures are the same. Results are unchanged.
