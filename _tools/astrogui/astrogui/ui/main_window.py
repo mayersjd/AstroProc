@@ -7,7 +7,7 @@ import threading
 from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QKeySequence, QShortcut
+from PySide6.QtGui import QColor, QKeySequence, QResizeEvent, QShortcut
 from PySide6.QtWidgets import (QApplication, QFrame, QInputDialog, QLabel, QLayout, QListWidget, QListWidgetItem, QMainWindow,
                                QMessageBox, QScrollArea, QSplitter, QVBoxLayout,
                                QWidget)
@@ -425,6 +425,10 @@ class MainWindow(QMainWindow):
     def _show_library(self) -> None:
         self.lib_lab.setText(f"Library: {self.library or '(not set)'}")
         self.lib_lab.setToolTip(f"Photo library: {self.library or '(not set)'}\nTools: {self.tools_dir}")
+        # the menu bar lays its corner widget out only when the bar itself is resized: a longer name kept the old
+        # text's width, cut short, until the window was resized (#1261)
+        bar = self.menuBar()
+        QApplication.sendEvent(bar, QResizeEvent(bar.size(), bar.size()))
         top = resultslink.top_folder(self.tools_dir)
         self.run_panel.set_library(self.library, str(top) if top else "")
         self.planner_panel.set_library(self.library)

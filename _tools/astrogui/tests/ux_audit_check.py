@@ -106,6 +106,22 @@ for size in [(720, 460), (900, 600), (1350, 896)]:
           and "My Astro Photos" in lab.toolTip(), f"{size[0]}x{size[1]}: the library is named in the toolbar")
 check("Photo library:" in w.lib_lab.toolTip() and "Tools:" in w.lib_lab.toolTip(),
       "its tooltip gives the whole library and tools paths")
+# a longer library chosen on a shown window: the label grows without a resize (#1261)
+from PySide6.QtWidgets import QLabel  # noqa: E402
+w.resize(1400, 896)
+settle()
+saved_library = w.library
+w.library = ""
+w._show_library()
+settle()
+w.library = str(Path(saved_library).parent / "A much longer photo library name" / "Deep sky" / "My Astro Photos")
+w._show_library()
+settle()
+shown = QLabel.text(w.lib_lab)
+check(shown == w.lib_lab.text(), f"a longer library is named whole without resizing the window ({shown!r})")
+w.library = saved_library
+w._show_library()
+settle()
 
 # ---------------------------------------------------------------- Run now in view (#472)
 w.tabs.setCurrentWidget(w.run_panel)
