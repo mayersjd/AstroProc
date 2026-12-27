@@ -336,8 +336,8 @@ them, so a pull request that adds one package changes only the lines for that pa
 with the `requirements.txt` change. Moving everything with `--upgrade` belongs in a pull request of its own,
 with the quick tests run in a fresh setup (`setup_all.py --rebuild`). If it moves astropy, see *The
 astropy hook* in [Developing the AstroProc window](_tools/astrogui/DEVELOPING.md#the-astropy-hook). If it moves
-PySide6, run `python dev/licence_texts.py` too ([The licences of what is
-packed](_tools/astrogui/DEVELOPING.md#the-licences-of-what-is-packed)).
+PySide6, run `python dev/licence_texts.py` too:
+[The licences of what is packed](_tools/astrogui/DEVELOPING.md#the-licences-of-what-is-packed).
 
 ### The docs site
 
