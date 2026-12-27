@@ -165,6 +165,7 @@ SUITES = [
                               ("greyed out: what doesn't apply (real Qt)", ["tests/grey_check.py"], False, False),
                               ("settings' ranges and needs", ["tests/settinglimits_check.py"], False, False),
                               ("which copy can update itself", ["tests/updating_check.py"], False, False),
+                              ("a download's update and the way back", ["tests/releaseupdate_check.py"], False, False),
                               ("first-time-user UX audit fixes (real Qt)", ["tests/ux_audit_check.py"], False, False),
                               ("Add photos (real Qt)", ["tests/addphotos_check.py"], False, False),
                               ("library overview (real Qt)", ["tests/overview_check.py"], False, False),
