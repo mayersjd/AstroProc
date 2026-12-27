@@ -100,7 +100,10 @@ def work(prog, name, folder):
     again = seen.exists()
     seen.write_text("x", encoding="utf-8")
     prog.log(f"{name} starts")
-    if name == "slow":
+    if name == "slow":                                                          # until "quick" is at work, and a while longer:
+        limit = time.monotonic() + 120                                          # a worker can take seconds to start (#1369)
+        while not (Path(folder) / "quick.seen").exists() and time.monotonic() < limit:
+            time.sleep(0.05)
         time.sleep(1.0)
     if name == "raises":
         raise ValueError("a fault")
