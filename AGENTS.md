@@ -55,7 +55,7 @@ Other key files:
    - A pytest test meant for another system gives a skip reason starting `platform:`, so it doesn't count.
 7. **Changes to the AstroProc window follow `_tools/docs/UI-STYLE-GUIDE.md`:** its colours (from `ui/common.py` only), helpers, icons, wording and checklist.
 8. **One change per pull request,** linked to its issue ("Closes #n"). Bugs found along the way get an issue of their own, and are fixed in the same pull request only when it's about them.
-9. **Credit outside data or methods in `DATA-CREDITS.md`,** after checking their licence.
+9. **Credit outside data, pictures, code, libraries or methods in `DATA-CREDITS.md`,** after checking their licence at the source. What is shipped can't forbid commercial use or changes (CONTRIBUTING, *Credits for data*).
 
 ## Keeping the roadmap current
 
@@ -165,6 +165,7 @@ to run one:
 
 - **Follow that page's areas in order** and tick them off in the `Release audit: v<version>` tracking issue.
 - **Area 6 is the documentation audit** (`_tools/docs/DOCS-AUDIT.md`): `dev/docs_audit.py`, then following the docs literally in a fresh clone, the line-by-line term and claim check, and the citation audit (every claim cited, every citation checked, in every document). Write its issues in neutral terms: no reader quotes, names or libraries.
+- **Area 10 is licences and credits:** everything someone else made, in the repository and inside each download, against its own licence page. Don't state a licence from memory.
 - **File one issue per finding,** labelled `audit` plus the tool and `bug` or `enhancement`, and sorted as a
   blocker, a quick fix or later. Fix blockers and quick fixes in pull requests of their own; leave the rest
   as issues.
