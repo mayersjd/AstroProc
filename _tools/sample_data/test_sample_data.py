@@ -44,6 +44,7 @@ def test_sample_library_builds(tmp_path):
     for rel in EXPECTED:
         assert (lib / rel).is_file(), rel
     assert (tmp_path / "sample_gear.json").is_file() and (tmp_path / "sample_site.json").is_file()
+    assert "not real photos" in (lib / "README.txt").read_text(encoding="utf-8")            # the folder says what it is (#1282)
     assert sum(f.stat().st_size for f in lib.rglob("*") if f.is_file()) < 120e6    # made on first use, not stored: a few tens of MB
     gear = json.loads((tmp_path / "sample_gear.json").read_text(encoding="utf-8"))
     assert {"Sample eclipse", "Sample 200 mm lens"} <= {s["name"] for s in gear["setups"]}
@@ -134,3 +135,17 @@ def test_made_on_first_use_only_what_a_tool_uses(tmp_path):
     (lib / M.STAMP).write_text(json.dumps({"recipe": M.RECIPE - 1, "parts": ["moon", "sun"]}))
     make("--for", "lunarproc", "--if-missing")
     assert M.made(lib) == {"moon"} and not (lib / "Sun").exists() and (lib / "_processed" / "Moon").is_dir()
+
+
+def test_the_sample_made_before_its_new_name_is_kept(tmp_path, monkeypatch):
+    """#1282: `library` becomes `synthetic-sample`, results and all, so --compare still finds the runs before it."""
+    import run_samples
+    monkeypatch.setattr(run_samples, "HERE", tmp_path)
+    old = tmp_path / "library"
+    (old / "_processed").mkdir(parents=True)
+    assert run_samples.library_folder() == tmp_path / "synthetic-sample" and old.is_dir()     # not known as ours: left alone
+    (old / ".sample.json").write_text("{}")
+    assert (run_samples.library_folder() / "_processed").is_dir() and not old.exists()
+    old.mkdir()
+    (old / ".sample.json").write_text("{}")
+    assert run_samples.library_folder().is_dir() and old.is_dir()                             # never over the new one
