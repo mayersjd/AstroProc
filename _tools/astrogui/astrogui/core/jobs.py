@@ -399,6 +399,7 @@ class EventTracker:
         self.stages = list(stages)
         self.review_points = list(review_points)
         self.stage_state: dict[str, str] = {s: "pending" for s in self.stages}   # pending|running|done|skipped
+        self.ever_done: set[str] = set()     # stages done in any session of the run, shown as done at its end (#1259)
         self.stage: str | None = None
         self.session: str | None = None
         self.done = 0
@@ -503,6 +504,7 @@ class EventTracker:
         st = ev.get("stage") or self.stage
         if st:
             self.stage_state[st] = "done"
+            self.ever_done.add(st)
             self._record_stage_seconds(st, ev)
         self.stage_t0 = None
         self.held_in_stage = 0.0
@@ -523,6 +525,11 @@ class EventTracker:
 
     def _on_run_done(self, ev: dict) -> str:
         self._add_outputs(ev.get("outputs"))
+        # a later session (the combined result) went through only its own stages; at the end, every stage done in
+        # any session shows as done, not as never run (#1259)
+        for s in self.ever_done:
+            if self.stage_state.get(s) == "pending":
+                self.stage_state[s] = "done"
         return f"Run finished: {ev.get('status', '')}"
 
     def _on_error(self, ev: dict) -> str:

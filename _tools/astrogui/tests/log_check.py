@@ -154,5 +154,30 @@ if os.environ.get("LOG_CHECK_PNG"):
     p2.grab().save(os.environ["LOG_CHECK_PNG"].replace(".png", "_items.png"))
     wpanel.grab().save(os.environ["LOG_CHECK_PNG"])
 
+# ---- the stage chips at the end of a run with a combined session (#1259)
+STAGES5 = ["inventory", "calibrate", "stack", "integrate", "finish"]
+tr = EventTracker(Job(tool="deepskyproc", title="chips"), STAGES5, ["inventory", "stack"])
+tr.handle({"event": "run_start", "stages": STAGES5})
+tr.handle({"event": "session_start", "session": "night 1"})
+for st in STAGES5:
+    tr.handle({"event": "stage_start", "stage": st})
+    tr.handle({"event": "stage_done", "stage": st})
+tr.handle({"event": "session_start", "session": "combined"})
+check(all(tr.stage_state[s] == "pending" for s in STAGES5), "while a later session runs, its stages start again")
+for st in ("integrate", "finish"):
+    tr.handle({"event": "stage_start", "stage": st})
+    tr.handle({"event": "stage_done", "stage": st})
+check([tr.stage_state[s] for s in STAGES5][:3] == ["pending"] * 3, "the combined session doesn't redo the first three")
+tr.handle({"event": "run_done", "status": "ok"})
+check(all(tr.stage_state[s] == "done" for s in STAGES5),
+      f"at the end, every stage done in any session shows as done ({tr.stage_state})")
+tr2 = EventTracker(Job(tool="deepskyproc", title="chips"), STAGES5, [])
+tr2.handle({"event": "run_start", "stages": STAGES5})
+tr2.handle({"event": "stage_start", "stage": "inventory"})
+tr2.handle({"event": "stage_done", "stage": "inventory"})
+tr2.handle({"event": "run_done", "status": "error"})
+check(tr2.stage_state["inventory"] == "done" and tr2.stage_state["calibrate"] == "pending",
+      "a stage that never ran stays as not run")
+
 print("\n%d failed" % len(fails) if fails else "\nall ok")
 sys.exit(1 if fails else 0)
