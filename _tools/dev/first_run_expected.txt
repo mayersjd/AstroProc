@@ -1,0 +1,4 @@
+# Warnings the first-run check (AstroProc --first-run-check, #1274) accepts in the sample run's log: one Python
+# regular expression a line, searched for in each warning's text (its message, then "- " and each item). A warning
+# that none of them matches fails the check. Add a line only for a warning the sample is meant to give, with a
+# comment saying why.
