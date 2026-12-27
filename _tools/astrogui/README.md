@@ -448,7 +448,7 @@ when either is set. **Open AstroProc's data folder** opens the folder containing
 
 Once a day, a few seconds after it starts, AstroProc asks GitHub for its newest published release (drafts and
 pre-releases don't count). When that is newer than the version in the title bar, a quiet line at the bottom of
-the window says so, with **What's new** (the release's page) and **How to update** (`INSTALL.md`).
+the window says so, with **What's new** (the release's page) and **How to update** (the part of the install guide for a download, or for a clone).
 **Skip this version** hides it until the next one. A copy with later changes (1.5.0+dev) is compared as the
 release it builds on, so it isn't told to go back. With no internet, a proxy or any other problem, nothing is
 shown and the window doesn't wait; the next try is the next day.
