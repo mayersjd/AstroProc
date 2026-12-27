@@ -84,6 +84,21 @@ def contact_picture(row, cal) -> tuple[np.ndarray, int] | None:
     return im.block_mean(lum, f), f
 
 
+def contact_pictures(rows: list, cal, requested: int = 0, rep=None) -> list:
+    """contact_picture for each row, in the rows' order: a frame each in a pool of workers when there are two or
+    more, as many as the memory plan allows (workers.count's "moon" step; requested: the workers setting), else
+    one after another (#1202). Each frame's picture is made on its own, so the pictures are the same either way."""
+    rows = list(rows)
+    if len(rows) < 2:
+        return [contact_picture(r, cal) for r in rows]
+    from .workers import count, pool, sensor_pixels
+    n = count("moon", sensor_pixels(rows), int(requested or 0), len(rows), rep)
+    if n <= 1:
+        return [contact_picture(r, cal) for r in rows]
+    with pool(max_workers=n) as p:
+        return list(p.map(contact_picture, rows, [cal] * len(rows)))
+
+
 GLARE_ON_MOON = (0.45, 0.9)  # a contact photograph's glare shows on the Moon from this brightness in the picture, fully from the other
 GLARE_REACH = (0.03, 0.6)   # ...and only this far from the bead: full to the first, gone at the second (Moon radii)
 

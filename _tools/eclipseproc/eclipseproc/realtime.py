@@ -525,11 +525,11 @@ def taper(good: np.ndarray, centre, r_sun: float) -> np.ndarray:
     return ((1 - u) ** 1.3 * (1 + 0.6 * u)).clip(0, 1).astype(np.float32)
 
 
-def contact_shots(contact, cal, view, utc, r_sun_sp: float) -> list[dict]:
+def contact_shots(contact, cal, view, utc, r_sun_sp: float, requested: int = 0, rep=None) -> list[dict]:
     """The contact photographs with the Moon found in them, as measure_glare wants them."""
     from .hdr import _f
-    from .contacts import contact_moons, contact_picture
-    got = [(r, contact_picture(r, cal)) for r in contact]
+    from .contacts import contact_moons, contact_pictures
+    got = list(zip(contact, contact_pictures(contact, cal, requested, rep), strict=True))
     got = [(r, p) for r, p in got if p is not None]
     if not got:
         return []
@@ -646,7 +646,8 @@ def _totality_light(ctx: dict, hs: dict, sky, clock: float, rep) -> tuple:
     """What a total eclipse's video draws around the Sun: (the glare, the corona, what the contact photographs
     said of the glare and the camera's clock)."""
     view = ctx["view"]
-    shots = contact_shots(ctx["contact"], ctx["cal"], view, lambda r: ctx["utc"](r) + dt.timedelta(seconds=clock), ctx["r_sun_sp"])
+    shots = contact_shots(ctx["contact"], ctx["cal"], view, lambda r: ctx["utc"](r) + dt.timedelta(seconds=clock),
+                          ctx["r_sun_sp"], hs.get("workers", 0), rep)
     seen = measure_glare(shots, sky)
     c = sky.at(sky.contacts["max"])
     corona = corona_layer(ctx["hdr"], hs, view.c, view.r_out, c["sd_moon_deg"] * ARCSEC * c["scale"])
