@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.55.2
+
+- Two helpers of the picture diagnosis that nothing called are taken out ([#1439](https://github.com/mayersjd/AstroProc/issues/1439)). Results are unchanged.
+
 ## 1.55.1
 
 - The session health report of an eclipse and the adding of keywords to an XISF file are split into smaller functions ([#1433](https://github.com/mayersjd/AstroProc/issues/1433)). Results are unchanged.
