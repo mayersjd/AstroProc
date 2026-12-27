@@ -1,4 +1,4 @@
-"""planetproc on the sample library's Jupiter (sample_data/library): the finished picture shows the
+"""planetproc on the sample library's Jupiter: the finished picture shows the
 belts as horizontal bands, its whole limb, and no bright rim with a dark ring inside it there (the
 old sample had almost no fine detail, so the fit sharpened it hard and the limb rang into circles).
 
@@ -24,7 +24,7 @@ SAMPLES = TOOL.parent / "sample_data"
 sys.path.insert(0, str(SAMPLES))
 from run_samples import python_for  # noqa: E402
 
-SER = SAMPLES / "library" / "Jupiter" / "2026-01-10" / "2026-01-10-0300_0_.ser"     # made below
+SER = SAMPLES / "synthetic-sample" / "Jupiter" / "2026-01-10" / "2026-01-10-0300_0_.ser"     # made below
 
 
 @pytest.fixture(scope="module", autouse=True)

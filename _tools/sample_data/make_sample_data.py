@@ -3,14 +3,15 @@
 before pointing them at your own library. Nothing here is a real photo, though the Moon and Jupiter
 are drawn from real maps of them.
 
-    python sample_data/make_sample_data.py                 # writes sample_data/library (replaces it)
+    python sample_data/make_sample_data.py                 # writes sample_data/synthetic-sample (replaces it)
     python sample_data/make_sample_data.py --out D:\\Sample # somewhere else
     python sample_data/make_sample_data.py --only nebula --if-missing   # one target, if it isn't made yet
     python sample_data/make_sample_data.py --for deepskyproc --if-missing   # what deepskyproc's sample run uses
 
 The library is not kept in the repository (#336): run_samples.py, dev/compare_runs.py samples and AstroProc's
 sample run make it the first time it is needed, only the targets they use. A file in it, .sample.json, says
-which targets are made and with which recipe; a library made with an older recipe is made again.
+which targets are made and with which recipe; a library made with an older recipe is made again. AstroProc knows
+the sample by that file and marks its results as synthetic (#1282); a README.txt says it to anyone who looks in.
 
 The library (a photo library as the tools expect it, one folder per target and date):
 
@@ -52,11 +53,24 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_OUT = ROOT / "sample_data" / "library"
+NAME = "synthetic-sample"                               # the library's folder says what its photos are (#1282)
+DEFAULT_OUT = ROOT / "sample_data" / NAME
 # The recipe: raise it whenever a generator changes what it draws, so that a library made before is made again.
 # #336: 2 the Moon (LRO), 3 Jupiter (Cassini), 4 the Sun, 5 the nebula, 6 its Gaia stars; #1281: 7 Jupiter's tones
 RECIPE = 7
 STAMP = ".sample.json"                                  # in the library: the recipe and the targets made
+README = "README.txt"
+README_TEXT = """SYNTHETIC SAMPLE: these are not real photos.
+
+Every file here was made by a script that comes with AstroProc (_tools/sample_data/make_sample_data.py), so
+that the tools can be tried and tested on photos with a known answer. The Moon and Jupiter are drawn from
+NASA's maps of them, and the nebula and the comet stand among real stars, but nobody took these pictures.
+
+If you share a result made from them, please say that it is synthetic.
+
+This folder can be deleted: AstroProc makes it again when it is needed. Results of runs on it are in
+_processed.
+"""
 PARTS = ("jupiter", "nebula", "moon", "sun", "eclipse", "comet")
 # the targets each tool's sample run uses
 FOR_TOOL = {"planetproc": ("jupiter",), "deepskyproc": ("nebula",), "lunarproc": ("moon",), "solarproc": ("sun",),
@@ -558,6 +572,7 @@ def make(out: Path, parts=PARTS, fresh: bool = True) -> list[str]:
             if p.name != "_processed":
                 shutil.rmtree(p) if p.is_dir() else p.unlink()
     out.mkdir(parents=True, exist_ok=True)
+    (out / README).write_text(README_TEXT, encoding="utf-8")
     todo = [p for p in parts if p not in have]
     focal = {}
     eclipse = comet = None

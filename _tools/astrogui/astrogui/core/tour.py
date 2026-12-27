@@ -175,6 +175,9 @@ def sample_dir(tools_dir: Path) -> Path:
     return Path(tools_dir) / "sample_data"
 
 
+SAMPLE_LIBRARY = "synthetic-sample"    # the library's folder, in AstroProc's own (#1282)
+
+
 def sample_env(tools_dir: Path) -> dict:
     """The sample run reads the sample's gear and site files, never the user's own."""
     d = sample_dir(tools_dir)

@@ -68,6 +68,20 @@ check(runs.run_of(run_a / "finished", proc).path == run_a, "a run's finished fol
 check(runs.run_of(old, proc) is None, "an old plain-named folder is not a run")
 check(runs.run_of(proc, proc) is None, "the _processed root is not a run")
 
+# ---------------------------------------------------------------- the sample library's mark (#1282)
+sample = tmp / "synthetic-sample"
+sample_run = sample / "_processed" / "Jupiter" / "2026-01-10" / "x_processed-20260110-1200_v1.0.0"
+(sample_run / "finished").mkdir(parents=True)
+(sample / ".sample.json").write_text('{"recipe": 7, "parts": ["jupiter"]}')
+real_run = tmp / "photos" / "_processed" / "Jupiter" / "2026-01-10" / "x_processed-20260110-1200_v1.0.0"
+real_run.mkdir(parents=True)
+check(runs.is_sample(sample_run / "finished") and runs.is_sample(sample / "_processed") and runs.is_sample(sample),
+      "a run on the sample library is known as one")
+check(not runs.is_sample(real_run) and not runs.is_sample(real_run.parents[3]),
+      "and a run with the same folder names in another library isn't")
+marked, plain = (runs.summary_lines(runs.summarize(r, r.parents[2])) for r in (sample_run, real_run))
+check(marked[0] == runs.SAMPLE_NOTE and marked[1:] == plain, f"its summary says it first ({marked[:1]})")
+
 # ---------------------------------------------------------------- summary
 s = runs.summarize(run_a, proc)
 check(s.pictures == 3 and s.finished == 2, f"pictures 3, finished 2 ({s.pictures}, {s.finished})")
