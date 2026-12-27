@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.35.0
+
+- **Fix** ([#1201](https://github.com/mayersjd/AstroProc/issues/1201)): the star stack and the comet stack share one pool of workers, so the workers start once a run, not once for each stack (with the astrocore that comes with it; an older one starts a pool for each stack, as before). Results are unchanged.
+- **Fix** ([#1203](https://github.com/mayersjd/AstroProc/issues/1203)): the calibration plan reads its calibration frames ahead with the inventory's workers (with the astrocore that comes with it), so planning many groups takes less time. The plan is the same. Results are unchanged.
+- `finished/diagnosis.md` says why the composite looks the way it does, and which of cometproc's `finish` settings to change, to what, as deepskyproc's picture diagnosis does (#1249). Results are unchanged.
+- **Fix** ([#1263](https://github.com/mayersjd/AstroProc/issues/1263)): a frame's row banding is measured once in the stacking, and kept for its later loads (with the astrocore that comes with it). Results are unchanged.
+- **Fix** ([#1327](https://github.com/mayersjd/AstroProc/issues/1327)): a flat master over a night's own bias or flat dark got a new name in every run, since its key took that master's path, which lies in the run's folder. It now takes that master's own key, which says what it is made of. So what earlier runs measured of a flat's edges (`integrate.flat_edges`) is found again, a shared flat isn't built again in each run, and `dev/compare_runs.py samples` no longer reports `flat_edges.json` as different. Every flat master gets one new name, and is built once more, at the first run after the update. Results are unchanged.
+
 ## 0.34.0
 
 - **Fix** ([#1378](https://github.com/mayersjd/AstroProc/issues/1378)): a saturated star inside a bright comet's coma no longer

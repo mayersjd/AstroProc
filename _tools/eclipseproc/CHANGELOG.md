@@ -2,6 +2,10 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.25.1
+
+- **Fix** ([#1202](https://github.com/mayersjd/AstroProc/issues/1202)): the contact (diamond ring) frames are read and made into small pictures a frame each in a pool of workers, as many as the memory plan allows (the workers setting still caps them), in the HDR stage's contact pictures, the timelapse and the real-time video. They were read one after another. Each frame's picture is made on its own, so the pictures are the same. Results are unchanged.
+
 ## 1.25.0
 
 - **Fix** ([#1212](https://github.com/mayersjd/AstroProc/issues/1212)): photographs taken at a steady pace no longer give only four crescents on each side of totality in the stepping and smooth timelapses, each with a faint ghost of the Moon's edge. They are one long burst, and it was cut into 4 short stacks however long it lasted. A short stack now covers at most 30 s, the new setting `timelapse.max_step_s`; a burst whose stacks would last longer is cut into as many as it takes. A session like that gives a longer stepping video, and the stage takes longer. **Results change:** the partial phases of the two timelapses, only when a burst's stacks lasted longer than 30 s. Run again from the `timelapse` stage.

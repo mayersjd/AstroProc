@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.0
+
+- `astroplan highlights` lists the coming weeks (`--ahead`, 45 days by default) seen from your site: close pairs of the Moon and the planets, oppositions, Mercury's and Venus's greatest elongations, meteor shower peaks, eclipses and comets forecast to be bright, each with whether and when it can be seen in the dark. It works offline and has `--json`; new settings in `highlights` (#1251). Results are unchanged.
+- `astroplan serve` answers `highlights` (start, days, offline), for the Planner tab's Highlights view (#1251). Results are unchanged.
+
 ## 1.4.1
 
 - **Folders in messages are written the same way on every system** ([#1183](https://github.com/mayersjd/AstroProc/issues/1183)): the help, the pauses and the tool's description no longer show Windows' separator (`Cameras\`) on Linux and macOS. Results are unchanged.
