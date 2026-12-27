@@ -221,8 +221,9 @@ main_window.updating.window_changed = lambda *a, **k: False
 win._clone_updated(job)
 check(not asked, "a clone whose window didn't change: nothing to restart")
 main_window.updating.window_changed = lambda *a, **k: True
-(root / "setup.bat").write_text("", encoding="utf-8")
-(root / "setup.sh").write_text("", encoding="utf-8")
+(root / "Windows").mkdir()
+(root / "Windows" / "setup.bat").write_text("", encoding="utf-8")
+(tools / "setup_uv.sh").write_text("", encoding="utf-8")
 (tools / "setup_all.py").write_text("", encoding="utf-8")
 win._clone_updated(job)
 check(len(asked) == 1 and asked[0][1] == ("Restart now" if SYSTEM == "linux" else "Close and finish"), f"one whose window changed: {asked[0][1]}")
