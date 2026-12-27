@@ -53,3 +53,14 @@ def test_the_makers_asked_for_are_there():
     for maker in ("Askar", "Takahashi", "Vixen", "Meade", "Sharpstar", "SVBONY"):
         assert sum(n.startswith(maker + " ") for n in names) >= 5, maker
     assert sum("Dobsonian" in n for n in names) >= 15
+
+
+def test_factors_and_payloads_make_sense():
+    """A reducer shortens the focal length and a Barlow lengthens it; a mount that carries weight says how much."""
+    for part, e in _entries():
+        if part == "accessories":
+            low, high = {"reducer": (0.15, 0.95), "barlow": (1.3, 6), "teleconverter": (1.3, 2.1), "flattener": (0.95, 1.1),
+                         "corrector": (0.7, 1.2)}.get(e["kind"], (1, 1))
+            assert low <= e["factor"] <= high, e["name"]
+        if part == "mounts" and e.get("payload_kg") is not None:
+            assert 1 <= e["payload_kg"] <= 150, e["name"]

@@ -108,8 +108,6 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   FFT library, so deconvolution and noise reduction need one written for it or stay on the CPU at first; it
   works in 32-bit floats only, which the first steps already use in places; and `wgpu-py` is before 1.0, so
   its interface can still change. A new dependency, so optional: installed only when asked for.
-- **more gear in the database** (#1283): mounts and accessories. It has 125 filters, 268 telescopes and lenses, and 12
-  smart telescopes by now. Every entry needs a source that shows its numbers.
 - **idea (tier 3, effort L): live incremental stacking.** The stacks take two or three passes with
   leave-one-out clipping; an incremental stack needs a different algorithm and gives a worse result.
   The watch folder in *AstroProc* gets most of the benefit.
