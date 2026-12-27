@@ -40,6 +40,9 @@ Outputs in <combined>\\<optics>\\finished\\:
   colour_calibration.jpg                                photometric colour: Gaia vs measured star colours
   report.json                                           crop, background fit, colour matrix and
                                                         gains, noise, stretch parameters, engine used
+  diagnosis.md/.json                                    why the picture looks like this: a clipped black point,
+                                                        a gradient, banding, a colour cast or bloated stars, and
+                                                        the finish setting to change (astrocore.diagnose)
 """
 from __future__ import annotations
 
@@ -2124,6 +2127,8 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
 
     chart = _diagnostics(img, valid, model, bg, looks, wcs, photo, eye_share, fs, settings, object_name, out_dir,
                          rep, images)
+    from . import diagnose as _diagnose
+    dg = _diagnose.run(out_dir, x, looks, valid, fs, _program(), f"{object_name} {src.parent.name}".strip(), rep)
     report = {
         "source": str(src), "crop": {"rows": crop[:2], "cols": crop[2:], "size": [img.shape[1], img.shape[0]]},
         "engine": used, "graxpert": gx,
@@ -2141,12 +2146,12 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
         "sky_colour": skyc,
         "sky_cleanup": bgclean,
         "noise": {"before": nz, "after": nz_after, "reduction": nz / max(nz_after, 1e-12)},
-        "looks": params, "seconds": round(time.time() - t0, 1),
+        "looks": params, "diagnosis": _diagnose.summary(dg), "seconds": round(time.time() - t0, 1),
     }
     write_json(out_dir / "report.json", report)
     rep.info(f"{src.parent.name}: {', '.join(looks)} in {out_dir} ({report['seconds']:.0f} s)")
     return {"status": "ok", "out": str(out_dir), "images": images, "engine": used,
-            "noise_reduction": report["noise"]["reduction"]}
+            "noise_reduction": report["noise"]["reduction"], **(dg.get("outputs") or {})}
 
 
 def _star_layers(fs: dict, looks: dict, valid: np.ndarray, stars_m, library: Path | None, out_dir: Path, rep,
@@ -2407,7 +2412,8 @@ def _finish_summary(object_name, integrated: Path, results: list[dict]) -> dict:
     """run_finish's finish.json: each optics' result without its image list, and all the images."""
     return {"status": "ok" if results else "nothing", "object": object_name, "integrated": str(integrated),
             "results": [{k: v for k, v in r.items() if k != "images"} for r in results],
-            "images": [i for r in results for i in r["images"]]}
+            "images": [i for r in results for i in r["images"]],
+            "diagnosis": [r["diagnosis"] for r in results if r.get("diagnosis")]}
 
 
 def run_finish(comb, integrated: Path, out: Path, settings: dict, library: Path | None = None, reporter=None) -> dict:
