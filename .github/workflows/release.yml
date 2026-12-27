@@ -77,7 +77,7 @@ jobs:
           if [ "$RUNNER_OS" = "Windows" ]; then
             uv run --python 3.13 --no-project _tools/setup_all.py --only astrogui --no-launch --no-shortcut --no-tests
           else
-            ./setup.sh --only astrogui --no-launch --no-shortcut --no-tests
+            ./Linux/setup.sh --only astrogui --no-launch --no-shortcut --no-tests
           fi
           case "$RUNNER_OS" in
             Windows) test -f AstroProc.exe ;;
@@ -90,6 +90,11 @@ jobs:
           mkdir -p "dist/$NAME"
           # the tagged source, without .git and without anything the build left in the working copy
           git archive --format=tar HEAD | tar -x -C "dist/$NAME"
+          # only this system's setup folder (#1275): a clone has all three
+          for os in Windows macOS Linux; do
+            [ "$os" = "$RUNNER_OS" ] || rm -rf "dist/$NAME/$os"
+          done
+          test -d "dist/$NAME/$RUNNER_OS"
           case "$RUNNER_OS" in
             Windows) cp AstroProc.exe "dist/$NAME/" ;;
             macOS)   cp -R AstroProc.app "dist/$NAME/" ;;

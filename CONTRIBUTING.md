@@ -297,7 +297,7 @@ python dev/core_minimums.py          # the oldest astrocore each tool accepts ha
 ```
 
 `pytest` from `_tools` also works in one Python with every tool's requirements
-installed. The one-click setup (`setup.bat`, `setup.command`, `setup.sh`, at the top of the repository) builds each tool's own
+installed. The one-click setup (`Windows/setup.bat`, `macOS/setup.command`, `Linux/setup.sh`) builds each tool's own
 environment. GitHub runs the quick suite and the lint on every push, and on pull requests from forks (a push to your
 fork doesn't run them here), so you will see the result on your pull request. The tools support Python 3.10 and newer; CI runs 3.13 and 3.10
 on every push, and 3.14 on pushes to `main`, on Sundays and by hand, so a fault that only 3.14 has shows up after the merge.

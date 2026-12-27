@@ -67,6 +67,22 @@ for d in ("_tools", "_processed", "M42"):
     (own / d).mkdir(parents=True)
 check(resultslink.ensure(own, own / "_processed") is None and (own / "Results").is_dir(), "the Results link is made")
 check(A.existing_targets(own) == ["M42"], f"AstroProc's Results link isn't a target ({A.existing_targets(own)})")
+# the setup folders at the top of the AstroProc folder (#1275): not targets; a photo folder with one of their names is
+for system, script in (("Windows", "setup.bat"), ("macOS", "setup.command"), ("Linux", "setup.sh")):
+    (own / system).mkdir()
+    (own / system / script).write_text("setup", encoding="utf-8")
+(own / "Windows" / "uninstall.bat").write_text("uninstall", encoding="utf-8")
+(own / "macOS" / ".DS_Store").write_text("", encoding="utf-8")
+check(A.existing_targets(own) == ["M42"], f"the setup folders aren't targets ({A.existing_targets(own)})")
+check(all(A.is_setup_folder(own / d) for d in ("Windows", "macOS", "Linux")), "the setup folders are known as such")
+photos = base / "photos named like a system"
+for d in ("linux", "Windows"):
+    (photos / d).mkdir(parents=True)
+(photos / "linux" / "IMG_0001.CR2").write_bytes(b"x")
+(photos / "Windows" / "setup.bat").write_text("unpacked into a photo folder", encoding="utf-8")
+(photos / "Windows" / "2026-01-15").mkdir()
+check(A.existing_targets(photos) == ["linux", "Windows"],
+      f"photo folders named like a setup folder stay targets ({A.existing_targets(photos)})")
 for bad, word in (("", "Type"), ("M42: Orion", "can't hold"), ("CON", "Windows"), ("Orion.", "Windows"),
                   ("_processed", "AstroProc's own")):
     check(word in A.target_problem(bad), f"target {bad!r} refused ({A.target_problem(bad)})")

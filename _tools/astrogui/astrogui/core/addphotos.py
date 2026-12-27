@@ -58,12 +58,33 @@ def target_problem(name: str) -> str:
     return ""
 
 
+# the one-click setup's folders at the top of the AstroProc folder (#1275), which can be the photo library
+SETUP_FOLDERS = ("windows", "macos", "linux")
+_SETUP_FILE = re.compile(r"(setup|uninstall)(\.(bat|command|sh|cmd|ps1))?$", re.I)
+
+
+def is_setup_folder(p: Path) -> bool:
+    """Whether a folder is one of AstroProc's setup folders (Windows, macOS, Linux): one of those names, holding
+    the setup or uninstall scripts and nothing else but hidden files. A photo folder that happens to have one of
+    those names, even one a download's setup script was unpacked into, holds other things too, so it stays a
+    target."""
+    p = Path(p)
+    if p.name.lower() not in SETUP_FOLDERS or not p.is_dir():
+        return False
+    try:
+        names = [c.name for c in p.iterdir() if not c.name.startswith(".")]
+    except OSError:
+        return False
+    return bool(names) and all(_SETUP_FILE.match(n) for n in names)
+
+
 def existing_targets(library: Path) -> list[str]:
-    """The folders at the top of the library, to offer as targets (AstroProc's own and hidden ones left out)."""
+    """The folders at the top of the library, to offer as targets (AstroProc's own, the setup folders and hidden
+    ones left out)."""
     try:
         return sorted((p.name for p in Path(library).iterdir()
                        if p.is_dir() and not p.name.startswith(("_", ".")) and p.name != "Cameras"
-                       and not leads_to_results(p)), key=str.lower)
+                       and not leads_to_results(p) and not is_setup_folder(p)), key=str.lower)
     except OSError:
         return []
 

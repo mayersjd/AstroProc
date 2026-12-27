@@ -53,7 +53,7 @@ particular:
 
 ## Building the program
 
-The one-click setup (`setup.bat`, `setup.command` or `./setup.sh`, at the top of the AstroProc folder) does
+The one-click setup (`Windows\setup.bat`, `macOS/setup.command` or `./Linux/setup.sh`, in the AstroProc folder) does
 this for the window [[9](#ref-repo-setup_all-main)]:
 
 1. It makes astrogui's `.venv` and installs PySide6 and PyInstaller into it.
@@ -141,7 +141,7 @@ One command runs every tool's tests, each with its own Python, from the `_tools`
 | macOS and Linux | `./run_all_tests.sh`, or `python3 run_all_tests.py --quick` |
 
 `--quick` skips the slow end-to-end runs. Setup installs pytest into every tool's `.venv` except astrogui's
-(`setup.bat --no-tests` skips it); without pytest, the steps that need it are listed as "not run" and the
+(`Windows\setup.bat --no-tests` skips it); without pytest, the steps that need it are listed as "not run" and the
 run fails. `run_all_tests.py --install-pytest` adds it to an older `.venv` [[15](#ref-repo-run_all_tests)].
 
 **Qt without a screen:** the checks with real Qt run offscreen (`QT_QPA_PLATFORM=offscreen`). On Windows,

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds AstroProc itself (the window, not the processing tools) into one program for this system.
 
-Setup (`setup.bat`, `setup.command`, `setup.sh`, i.e. `_tools/setup_all.py`) runs this with astrogui's
+Setup (`Windows\\setup.bat`, `macOS/setup.command`, `Linux/setup.sh`, i.e. `_tools/setup_all.py`) runs this with astrogui's
 own .venv, so normally you never start it yourself. It does what PyInstaller can do on the system it
 runs on (PyInstaller cannot build for another system):
 

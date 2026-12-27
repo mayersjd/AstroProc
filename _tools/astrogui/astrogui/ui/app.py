@@ -20,7 +20,7 @@ def _crash_log(text: str) -> str:
 
 def pyside_missing(error: object, frozen: bool | None = None, platform: str | None = None) -> str:
     """What to say when PySide6 won't load, for the system AstroProc runs on (#124). From source, the one-click
-    setup builds astrogui's .venv again: setup.bat on Windows, setup.command on macOS, setup.sh on Linux. A
+    setup builds astrogui's .venv again: Windows\\setup.bat, macOS/setup.command or Linux/setup.sh (#1275). A
     downloaded program has no .venv and no pip to repair, so it says to download it again."""
     frozen = is_frozen() if frozen is None else frozen
     platform = sys.platform if platform is None else platform
@@ -29,9 +29,9 @@ def pyside_missing(error: object, frozen: bool | None = None, platform: str | No
         need = " On Linux it needs glibc 2.35 or newer (Ubuntu 22.04 or later)." if platform.startswith("linux") else ""
         return head + ("This download of AstroProc couldn't load its window library. Download it again from the "
                        f"Releases page on GitHub.{need}")
-    setup = ("setup.bat" if platform.startswith("win") else "setup.command" if platform == "darwin"
-             else "./setup.sh")
-    return head + f"Run the one-click setup again: {setup}, at the top of the AstroProc folder."
+    setup = ("setup.bat in the Windows folder" if platform.startswith("win")
+             else "setup.command in the macOS folder" if platform == "darwin" else "./Linux/setup.sh")
+    return head + f"Run the one-click setup again: {setup}, in the AstroProc folder."
 
 
 def main(argv: list[str] | None = None) -> int:
