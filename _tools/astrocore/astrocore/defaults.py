@@ -169,6 +169,9 @@ DEFAULTS: dict = {
                                       # matrix + star balance; "none"
         "photometric_min_stars": 20,  # photometric colour needs at least this many stars matched to Gaia
         "photometric_mag_limit": None,  # faintest Gaia stars downloaded (G); None = from the field size
+        "filter_colour": "auto",      # colours behind a light-pollution filter that the gear setup names: "auto" (the
+                                      # camera's colour matrix is adjusted by the filter's light curve, when the stars'
+                                      # colours agree that it was in use) or "off"
         "chart": True,                # chart.jpg (with a plate solve): RA/Dec grid, NGC/IC/Messier objects, N/E
         "chart_max_labels": 40,       # label at most this many objects (Messier and named ones first)
         "chart_labels": ["stars", "sharpless", "barnard", "ldn", "abell", "asteroids", "comets"],  # what chart.jpg
@@ -307,6 +310,7 @@ def _limits() -> tuple[dict, dict]:
         "finish.graxpert_denoise_strength": [graxpert, *denoised],
         "finish.crop_min_depth": [needs("finish.crop", "auto")], "finish.crop_margin": [needs("finish.crop", "auto")],
         "finish.photometric_min_stars": [photometric, solve], "finish.photometric_mag_limit": [photometric, solve],
+        "finish.filter_colour": [photometric, solve],
         "finish.chart": [solve], "finish.chart_max_labels": [needs("finish.chart", True), solve],
         "finish.chart_labels": [needs("finish.chart", True), solve],
         "finish.chart_moving_mag": [needs("finish.chart", True), solve, needs("finish.chart_labels", "asteroids", "comets")],
