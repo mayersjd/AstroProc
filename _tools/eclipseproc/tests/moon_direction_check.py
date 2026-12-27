@@ -1,6 +1,6 @@
 """The Moon's direction over the Sun from the detail next to the limb (#914). The Moon's speed is known from the
 ephemeris; its direction, fitted from a few aligned frames, can be tens of degrees off, and the runs placed by
-the Moon then drift off the Sun. Fast (about 20 seconds).
+the Moon then drift off the Sun. Fast (about 30 seconds).
 
 Synthetic frames in memory: a corona with fine structure and prominences fixed on the Sun, a Moon crossing it at
 a known speed and direction, a field that turns slowly, a mount that drifts, and noise.
@@ -125,6 +125,17 @@ def check_no_usable_pixel_by_the_limb() -> None:
     got = align.limb_direction(views, SPEED)
     assert got and got["clear"] and gap(got["angle_deg"], ANGLE) < 4.0, got
     print("a frame with no usable pixel by the limb: no view, and the others still find the direction")
+
+
+def check_same_with_workers() -> None:
+    """The directions shared out in a pool give the last digit of the same answer (#1202)."""
+    from eclipseproc.workers import pool
+    views = [align.limb_view(f["lum"], np.zeros((N, N), bool), f["moon"], f["t"]) for f in frames(True)]
+    alone = align.limb_direction(views, SPEED)
+    with pool(3) as p:
+        shared = align.limb_direction(views, SPEED, run_map=p.map, at_once=3)
+    assert shared == alone, (shared, alone)
+    print("with 3 workers: the same direction, to the last digit")
 
 
 def check_setting_and_missing_speed() -> None:
