@@ -136,6 +136,12 @@ check(all(licences.left_out(n) for n in ("libreadline.so.8", "libreadline.8.dyli
                                          "python3.13/lib-dynload/readline.cpython-313-darwin.so"))
       and not any(licences.left_out(n) for n in ("PySide6/Qt6Gui.dll", "libssl.so.3", "PySide6/QtOpenGL.pyd", "readliner.py")),
       "GNU readline and Qt's OpenGL stand-in stay out of the program, and nothing else")
+with tempfile.TemporaryDirectory() as tmp:
+    t = Path(tmp)
+    check(licences.left_out("libssl-3-x64.dll", str(t / "OpenSSL/bin/libssl-3-x64.dll"), str(t / "Python313"))
+          and not licences.left_out("libssl-3-x64.dll", str(t / "Python313/DLLs/libssl-3-x64.dll"), str(t / "Python313"))
+          and not licences.left_out("PySide6/plugins/tls/qopensslbackend.dll", str(t / "x/qopensslbackend.dll"), str(t / "Python313")),
+          "an OpenSSL that happens to be on the build computer stays out, Python's own stays in")
 spec = (GUI / "astrogui.spec").read_text(encoding="utf-8")
 check('"readline"' in spec and "licences.left_out" in spec and "licences.write" in spec, "the spec leaves them out and makes the list")
 

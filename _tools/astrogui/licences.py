@@ -36,6 +36,9 @@ QT_PACKAGES = {"pyside6-essentials", "pyside6-addons", "pyside6", "shiboken6"}
 # Not packed, because the window doesn't use them: GNU readline is under the GPL itself, not the LGPL, and Qt's
 # stand-in for a graphics driver (Mesa, 20 MB) is only for programs that draw with OpenGL.
 LEFT_OUT = re.compile(r"(^|[/\\])(libreadline[.\d]*\.(so|dylib)[.\d]*|readline\.[^/\\]*(so|pyd)|opengl32sw\.dll)$", re.I)
+# PyInstaller also packs, for Qt's networking, whatever OpenSSL it finds on a Windows computer's PATH. The window's
+# downloads use Python's own OpenSSL, which can have the same file names: so only another folder's copy is left out.
+OPENSSL_DLL = re.compile(r"(^|[/\\])lib(ssl|crypto)-[^/\\]*\.dll$", re.I)
 MICROSOFT = re.compile(r"(^|[/\\])(api-ms-win-.*|ucrtbase|vcruntime\d+.*|msvcp\d+.*|concrt\d+.*)\.dll$", re.I)
 LICENCE_FILE = re.compile(r"(licen[cs]e|copying|notice|copyright)", re.I)
 RULE = "=" * 78
@@ -65,8 +68,12 @@ class Found:
             self.missing.append(dest)
 
 
-def left_out(dest: str) -> bool:
-    return LEFT_OUT.search(dest) is not None
+def left_out(dest: str, src: str = "", python: str | None = None) -> bool:
+    """Whether a packed file (its name in the program, its place on disk) stays out of the program."""
+    if LEFT_OUT.search(dest):
+        return True
+    base = _key(python or sys.base_prefix) + os.sep
+    return bool(src and OPENSSL_DLL.search(dest) and not _key(src).startswith(base))
 
 
 def read(path: Path) -> str:

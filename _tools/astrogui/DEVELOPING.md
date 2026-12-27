@@ -140,7 +140,8 @@ ask that their text, and for Qt a notice, comes with every copy that is passed o
 - **The texts in `licences/`** are the ones no installed package has: what Qt itself uses, ICU's, and what is built
   into Python. `_tools/dev/licence_texts.py` takes them from the projects' source code [[16](#ref-dev-licence_texts)].
 - **What is left out:** GNU readline, which is under the GPL and which a window has no use for, and `opengl32sw.dll`, Qt's
-  stand-in for a graphics driver on Windows, which only programs that draw with OpenGL need.
+  stand-in for a graphics driver on Windows, which only programs that draw with OpenGL need. Also an OpenSSL from the build computer's own folders on Windows, which
+  PyInstaller packs for Qt's networking: the window downloads with Python, which has its own.
 - **When a text is missing:** a build on your own computer goes on. The *Release downloads* workflow stops, and names the files.
 
 | What happened | What to do |

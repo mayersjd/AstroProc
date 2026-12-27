@@ -36,7 +36,7 @@ a = Analysis(
               "deepskyproc", "eclipseproc", "cometproc", "planetproc"],
     noarchive=False,
 )
-a.binaries = [b for b in a.binaries if not licences.left_out(b[0])]
+a.binaries = [b for b in a.binaries if not licences.left_out(b[0], b[1])]
 # the licence text of every library in the program: in Help, and beside the program (build_exe.py puts it there)
 a.datas += [("help/" + licences.NAME, str(licences.write([*a.binaries, *a.datas, *a.pure], _ROOT)), "DATA")]
 pyz = PYZ(a.pure)
