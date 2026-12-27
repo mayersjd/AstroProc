@@ -12,7 +12,10 @@ circle.
 """
 from __future__ import annotations
 
+import functools
 import math
+import tempfile
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -651,59 +654,94 @@ def limb_view(lum: np.ndarray, bad: np.ndarray, moon: tuple, t: float) -> dict |
             "scale": scale, "t": float(t)}
 
 
-def limb_direction(views: list, speed: float, rot0: float = 0.0) -> dict | None:
+@functools.lru_cache(maxsize=1)
+def _limb_details(file: str) -> dict:
+    """What _agreement needs of limb_direction's views, which a worker process reads once."""
+    with np.load(file) as z:
+        d = {k: z[k] for k in z.files}
+    r, half = float(d["r"]), int(d["r"] * LIMB_REACH) + 2
+    yy, xx = np.mgrid[-half:half + 1, -half:half + 1]
+    rr = np.hypot(xx, yy)
+    return {**d, "half": half, "ring": (rr > r) & (rr < r * LIMB_REACH), "speed": float(d["speed"])}
+
+
+def _limb_detail(d: dict, i: int, deg: float, rot: float) -> tuple[np.ndarray, np.ndarray]:
+    """Run i's detail round the reference's Moon if the Moon moves towards `deg` and the field turns by `rot`
+    (deg/s): the picture there, and where it can be trusted."""
+    img, dt, half, n = d[f"img{i}"], d["t"][i], d["half"], 2 * d["half"] + 1
+    th, ph = math.radians(rot * dt), math.radians(deg)
+    vx, vy = d["speed"] * math.cos(ph) * dt + half, d["speed"] * math.sin(ph) * dt + half
+    c, s = math.cos(th), math.sin(th)
+    o = (img.shape[0] - 1) / 2
+    m = np.array([[c, -s, o - c * vx + s * vy], [s, c, o - s * vx - c * vy]], np.float32)
+    a, b = (cv2.warpAffine(x, m, (n, n), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)
+            for x in (img, d[f"mask{i}"].astype(np.float32)))
+    return a[d["ring"]], b[d["ring"]] > 0.99
+
+
+def _agreement(args) -> list[tuple[float, float]]:
+    """How well the detail next to the limb agrees (its correlation) for some pairs of runs, times how far apart
+    in time they are, and that time: far apart, a wrong direction shows most. args: the views' file, the Moon's
+    direction and the field's rotation to try, the pairs. Pairs that hardly show the same part are left out."""
+    file, deg, rot, pairs = args
+    d = _limb_details(file)
+    got = {i: _limb_detail(d, i, deg, rot) for i in sorted({i for p in pairs for i in p})}
+    out = []
+    for i, j in pairs:
+        (a, ma), (b, mb) = got[i], got[j]
+        both = ma & mb
+        if both.sum() < 0.02 * both.size:
+            continue
+        x, y = a[both], b[both]
+        x, y = x - x.mean(), y - y.mean()
+        g = abs(d["at"][i] - d["at"][j])
+        out.append((g * float(x @ y) / math.sqrt(float(x @ x) * float(y @ y) + 1e-12), g))
+    return out
+
+
+def _mean_agreement(parts) -> float:
+    """The pairs' agreement (_agreement), added up in their order."""
+    num = den = 0.0
+    for part in parts:
+        for agreed, apart in part:
+            num += agreed
+            den += apart
+    return num / den if den else 0.0
+
+
+def limb_direction(views: list, speed: float, rot0: float = 0.0, run_map=map, at_once: int = 1) -> dict | None:
     """The direction of the Moon's motion over the Sun, and the field's rotation, for which the detail next to
     the limb agrees best between all pairs of `views` (limb_view, one per run). speed: px/s on the views'
-    original grid. rot0: the rotation rate (deg/s) to start from. Returns angle_deg (x right, y down),
-    rot_deg_s and the scores; None when no direction stands out."""
+    original grid. rot0: the rotation rate (deg/s) to start from. run_map: a worker pool's map, and at_once
+    how many workers it has. Returns angle_deg (x right, y down), rot_deg_s and the scores; None when no
+    direction stands out."""
     views = [v for v in views if v is not None and v["mask"].any()]
     if len(views) < 3 or not speed or speed <= 0:
         return None
     t0 = float(np.mean([v["t"] for v in views]))
     span = max(v["t"] for v in views) - min(v["t"] for v in views)
-    r = float(np.median([v["r"] for v in views]))
     sp = speed * float(np.median([v["scale"] for v in views]))
     if sp * span < 6:                                    # the Moon hardly moved: every direction looks alike
         return None
-    half = int(r * LIMB_REACH) + 2
-    n = 2 * half + 1
-    yy, xx = np.mgrid[-half:half + 1, -half:half + 1]
-    rr = np.hypot(xx, yy)
-    ring = (rr > r) & (rr < r * LIMB_REACH)
-    flags = cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP
+    pairs = [(i, j) for i in range(len(views)) for j in range(i)]
+    k = min(at_once, len(pairs))
+    shares = [pairs[len(pairs) * i // k:len(pairs) * (i + 1) // k] for i in range(k)]
+    with tempfile.TemporaryDirectory(prefix="eclipseproc_limb_") as td:
+        file = str(Path(td) / "views.npz")               # each worker reads it once, instead of with every direction
+        np.savez(file, r=np.median([v["r"] for v in views]), speed=sp, at=[v["t"] for v in views],
+                 t=[v["t"] - t0 for v in views], **{f"img{i}": v["img"] for i, v in enumerate(views)},
+                 **{f"mask{i}": v["mask"] > 0 for i, v in enumerate(views)})
+        coarse = np.arange(0.0, 360.0, 4.0)
+        sc = np.array([_mean_agreement([got]) for got in run_map(_agreement, [(file, d, rot0, pairs) for d in coarse])])
 
-    def score(deg, rot):
-        got = []
-        for v in views:
-            dt = v["t"] - t0
-            th, ph = math.radians(rot * dt), math.radians(deg)
-            vx, vy = sp * math.cos(ph) * dt + half, sp * math.sin(ph) * dt + half
-            c, s = math.cos(th), math.sin(th)
-            o = (v["img"].shape[0] - 1) / 2
-            m = np.array([[c, -s, o - c * vx + s * vy], [s, c, o - s * vx - c * vy]], np.float32)
-            got.append((cv2.warpAffine(v["img"], m, (n, n), flags=flags)[ring],
-                        cv2.warpAffine(v["mask"], m, (n, n), flags=flags)[ring] > 0.99, v["t"]))
-        num = den = 0.0
-        for i, (a, ma, ta) in enumerate(got):
-            for b, mb, tb in got[:i]:
-                both = ma & mb
-                if both.sum() < 0.02 * both.size:
-                    continue
-                x, y = a[both], b[both]
-                x, y = x - x.mean(), y - y.mean()
-                g = abs(ta - tb)                         # far apart in time, a wrong direction shows most
-                num += g * float(x @ y) / math.sqrt(float(x @ x) * float(y @ y) + 1e-12)
-                den += g
-        return num / den if den else 0.0
-
-    coarse = np.arange(0.0, 360.0, 4.0)
-    sc = np.array([score(d, rot0) for d in coarse])
-    # The direction and the field's rotation trade off against each other, so both are refined together: steps of
-    # 4 degrees and of 1 mdeg/s
-    best = float(coarse[int(sc.argmax())])
-    fit = minimize(lambda p: -score(best + 4 * p[0], rot0 + 1e-3 * p[1]), [0.0, 0.0], method="Nelder-Mead",
-                   options={"initial_simplex": [[-0.7, -0.6], [0.9, 0.0], [0.0, 0.9]], "xatol": 0.02, "fatol": 1e-5,
-                            "maxfev": 120})
+        def score(deg, rot):                             # one direction at a time: its pairs are shared out
+            return _mean_agreement(run_map(_agreement, [(file, deg, rot, some) for some in shares]))
+        # The direction and the field's rotation trade off against each other, so both are refined together: steps of
+        # 4 degrees and of 1 mdeg/s
+        best = float(coarse[int(sc.argmax())])
+        fit = minimize(lambda p: -score(best + 4 * p[0], rot0 + 1e-3 * p[1]), [0.0, 0.0], method="Nelder-Mead",
+                       options={"initial_simplex": [[-0.7, -0.6], [0.9, 0.0], [0.0, 0.9]], "xatol": 0.02, "fatol": 1e-5,
+                                "maxfev": 120})
     best, rot, top = best + 4 * float(fit.x[0]), rot0 + 1e-3 * float(fit.x[1]), -float(fit.fun)
     away = np.abs((coarse - best + 180) % 360 - 180) > LIMB_RIVAL_DEG
     rival, typical = float(sc[away].max()), float(np.median(sc))
