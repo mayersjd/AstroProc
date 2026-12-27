@@ -585,6 +585,58 @@ def write_picture(res: dict, base: dict, out: Path, settings: dict, mode: str, r
     return {"images": images, "stacks": stacks, "total_exposure_s": total}
 
 
+def _line_up(d: dict, base: dict, settings: dict, mode: str, rep, rows: list, others: list) -> None:
+    """One optics group lined up and matched on the base: its row of the report, and, when its brightness
+    could be matched, its place in the picture (others)."""
+    al = align(d, base, settings["integrate"]["min_star_matches"])
+    row = {"optics": d["optics"], "image_scale_arcsec_px": d["scale"], "scale_from": d["scale_from"]}
+    if not al["ok"]:
+        rep.warning(f"{d['optics']}: could not be lined up on {base['optics']} ({al['reason']})")
+        rows.append({**row, "aligned": False, "reason": al["reason"]})
+        return
+    br = brightness(d, base, al)
+    ov = overlap(d, base, al["m"])
+    row.update({"aligned": True, "how": al["how"], "matrix_to_base": np.round(al["m"], 8).tolist(),
+                "scale_to_base": round(al["scale"], 6), "rotation_deg": round(al["rotation_deg"], 4),
+                "mirrored": al["mirrored"], "stars_matched": al["matches"], "rms_px": round(al["rms_px"], 4),
+                "brightness": br, "overlap": ov})
+    rep.info(f"{d['optics']} on {base['optics']}: {al['matches']} stars, {al['rms_px']:.2f} px rms, "
+             f"its pixel {al['scale']:.3f} of the base's, turned {al['rotation_deg']:.2f} deg; "
+             f"covers {100 * ov['of_base_covered']:.0f}% of the base ({al['how']})")
+    if (br.get("colour_difference") or 0) > COLOUR_WARN:
+        rep.warning(f"{d['optics']}: its stars' colours differ from {base['optics']}'s by "
+                    f"{100 * br['colour_difference']:.0f}% (a different filter?): matched on the light only")
+    rows.append(row)
+    if br.get("pixel_factor"):
+        others.append((d, {"m": al["m"], "scale": al["scale"], "pixel_factor": br["pixel_factor"]}))
+    elif mode != "align":
+        rep.warning(f"{d['optics']}: left out of the picture: its brightness couldn't be matched "
+                    f"({br.get('note', 'too few stars')})")
+
+
+def _picture(mode: str, base: dict, others: list, ok: list, out: Path, settings: dict, rep, report: dict) -> None:
+    """The one picture of a mode other than align, into all_optics, and what the report says of it."""
+    if not others:
+        rep.warning("all optics: no picture made: no other optics lined up and matched on the base")
+        report["picture"] = {"mode": mode, "made": False, "reason": "no other optics lined up and matched"}
+        return
+    made = combine(mode, base, others, settings, rep)
+    if not made["ok"]:
+        rep.warning(f"all optics: no picture made: {made['reason']}")
+        report["picture"] = {"mode": mode, "made": False, "reason": made["reason"]}
+        return
+    w = write_picture(made, base, out, settings, mode, [r for r in ok if r["optics"] in
+                                                       {base["optics"], *(d["optics"] for d, _ in others)}])
+    g = made["grid"]
+    report["picture"] = {"mode": mode, "shape": list(g["shape"]), "pixels_per_base_pixel": g["k"],
+                         "image_scale_arcsec_px": round(base["scale"] / g["k"], 5) if base["scale"] else None,
+                         "grid": g["why"], "fields": made["fields"]}
+    report.update({"stacks": w["stacks"], "total_exposure_s": w["total_exposure_s"]})
+    report["images"] = w["images"]
+    rep.info(f"all optics ({mode.replace('_', ' ')}): {g['shape'][1]} x {g['shape'][0]} px from "
+             f"{1 + len(others)} fields; {g['why']}")
+
+
 def run(results: list[dict], out: Path, settings: dict, rep) -> dict | None:
     """Every optics group's integration lined up and matched on the widest field's, into
     out/all_optics/report.json; None when fewer than two optics groups were integrated."""
@@ -598,54 +650,12 @@ def run(results: list[dict], out: Path, settings: dict, rep) -> dict | None:
     rows = []
     others = []                  # (field, its mapping, image scale and brightness on the base): for the picture
     for d in fields:
-        if d is base:
-            continue
-        al = align(d, base, settings["integrate"]["min_star_matches"])
-        row = {"optics": d["optics"], "image_scale_arcsec_px": d["scale"], "scale_from": d["scale_from"]}
-        if not al["ok"]:
-            rep.warning(f"{d['optics']}: could not be lined up on {base['optics']} ({al['reason']})")
-            rows.append({**row, "aligned": False, "reason": al["reason"]})
-            continue
-        br = brightness(d, base, al)
-        ov = overlap(d, base, al["m"])
-        row.update({"aligned": True, "how": al["how"], "matrix_to_base": np.round(al["m"], 8).tolist(),
-                    "scale_to_base": round(al["scale"], 6), "rotation_deg": round(al["rotation_deg"], 4),
-                    "mirrored": al["mirrored"], "stars_matched": al["matches"], "rms_px": round(al["rms_px"], 4),
-                    "brightness": br, "overlap": ov})
-        rep.info(f"{d['optics']} on {base['optics']}: {al['matches']} stars, {al['rms_px']:.2f} px rms, "
-                 f"its pixel {al['scale']:.3f} of the base's, turned {al['rotation_deg']:.2f} deg; "
-                 f"covers {100 * ov['of_base_covered']:.0f}% of the base ({al['how']})")
-        if (br.get("colour_difference") or 0) > COLOUR_WARN:
-            rep.warning(f"{d['optics']}: its stars' colours differ from {base['optics']}'s by "
-                        f"{100 * br['colour_difference']:.0f}% (a different filter?): matched on the light only")
-        rows.append(row)
-        if br.get("pixel_factor"):
-            others.append((d, {"m": al["m"], "scale": al["scale"], "pixel_factor": br["pixel_factor"]}))
-        elif mode != "align":
-            rep.warning(f"{d['optics']}: left out of the picture: its brightness couldn't be matched "
-                        f"({br.get('note', 'too few stars')})")
-        del al
+        if d is not base:
+            _line_up(d, base, settings, mode, rep, rows, others)
     report = {"base": base["optics"], "base_image_scale_arcsec_px": base["scale"], "base_scale_from":
               base["scale_from"], "base_shape": list(base["shape"]), "others": rows, "mode": mode}
     (out / "all_optics").mkdir(parents=True, exist_ok=True)
-    if mode != "align" and others:
-        made = combine(mode, base, others, settings, rep)
-        if made["ok"]:
-            w = write_picture(made, base, out, settings, mode, [r for r in ok if r["optics"] in
-                                                               {base["optics"], *(d["optics"] for d, _ in others)}])
-            g = made["grid"]
-            report["picture"] = {"mode": mode, "shape": list(g["shape"]), "pixels_per_base_pixel": g["k"],
-                                 "image_scale_arcsec_px": round(base["scale"] / g["k"], 5) if base["scale"] else None,
-                                 "grid": g["why"], "fields": made["fields"]}
-            report.update({"stacks": w["stacks"], "total_exposure_s": w["total_exposure_s"]})
-            report["images"] = w["images"]
-            rep.info(f"all optics ({mode.replace('_', ' ')}): {g['shape'][1]} x {g['shape'][0]} px from "
-                     f"{1 + len(others)} fields; {g['why']}")
-        else:
-            rep.warning(f"all optics: no picture made: {made['reason']}")
-            report["picture"] = {"mode": mode, "made": False, "reason": made["reason"]}
-    elif mode != "align":
-        rep.warning("all optics: no picture made: no other optics lined up and matched on the base")
-        report["picture"] = {"mode": mode, "made": False, "reason": "no other optics lined up and matched"}
+    if mode != "align":
+        _picture(mode, base, others, ok, out, settings, rep, report)
     write_json(out / "all_optics" / "report.json", report)
     return report

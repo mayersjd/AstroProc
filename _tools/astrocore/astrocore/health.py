@@ -813,6 +813,45 @@ def _corona_findings(runs_: list[dict], t0: dt.datetime, clock: Clock) -> list[d
     return out
 
 
+def _eclipse_lights(out: Path) -> list[dict]:
+    """The manifest's light frames with a time, in time order."""
+    try:
+        with open(out / "manifest.csv", newline="", encoding="utf-8") as fh:
+            man = list(csv.DictReader(fh))
+    except OSError:
+        man = []
+    return sorted((r for r in man if r.get("cls") in ("partial", "contact", "totality", "annular", "lunar")
+                   and _time(r.get("timestamp"))), key=lambda r: _time(r["timestamp"]))
+
+
+def _eclipse_cloud(part: list[dict], t0: dt.datetime, clock: "Clock") -> list[dict]:
+    """Cloud from the Sun's brightness per second of exposure in the filtered partial phases."""
+    if len(part) < MIN_FRAMES:
+        return []
+    tp = np.array([(_time(r["timestamp"]) - t0).total_seconds() for r in part])
+    lv = np.array([(_f(r.get("p99_9")) - _f(r.get("black"), 0.0))
+                   / (_f(r.get("exposure_s")) * max(_f(r.get("iso"), 100.0), 1.0)) for r in part])
+    s = smooth(lv, 3)
+    base = _pct(s, 80)
+    out = []
+    if base > 0:
+        for sp in runs(np.isfinite(s) & (s < LEVEL_DROP * base)):
+            dim = 1 - float(np.nanmin(s[sp[0]:sp[1] + 1])) / base
+            msg = (f"the Sun dimmed {dim:.0%} for its exposure {_when(tp, sp, clock, len(tp))}: cloud or haze "
+                   "passing (a partial-phase frame there may look soft or uneven)")
+            out.append(finding("cloud", msg, "", tp, sp, clock, dimming=dim))
+    return out
+
+
+def _eclipse_basis(corona: bool, total: bool) -> str:
+    basis = "each light's time and the Sun's brightness per second of exposure (filtered partial phases)"
+    if corona:
+        basis += ", and the corona's brightness in each exposure run of totality"
+    elif total:
+        basis += "; totality is added after the HDR stage has compared its exposures"
+    return basis
+
+
 def eclipse_report(out: Path, tool: str = "eclipseproc", title: str = "", corona: list[dict] | None = None,
                    clock_ahead_s: float | None = None) -> dict:
     """The session health report of an eclipse session (eclipseproc's manifest.csv): cloud from the
@@ -826,14 +865,7 @@ def eclipse_report(out: Path, tool: str = "eclipseproc", title: str = "", corona
 
     clock_ahead_s: how far the camera's clock was ahead of local time, when that is known: the report's times are then
     corrected, as in the tool's other outputs, and it says so. Without it they are the camera's, and it says that (#1197)."""
-    out = Path(out)
-    try:
-        with open(out / "manifest.csv", newline="", encoding="utf-8") as fh:
-            man = list(csv.DictReader(fh))
-    except OSError:
-        man = []
-    lights = sorted((r for r in man if r.get("cls") in ("partial", "contact", "totality", "annular", "lunar")
-                     and _time(r.get("timestamp"))), key=lambda r: _time(r["timestamp"]))
+    lights = _eclipse_lights(Path(out))
     if not lights:
         return report(tool, "inventory", "eclipse", title, [], [], {"frames": 0}, basis="no light frames")
     t0 = _time(lights[0]["timestamp"])
@@ -843,27 +875,12 @@ def eclipse_report(out: Path, tool: str = "eclipseproc", title: str = "", corona
     findings = gap_findings(t_all, clock, min_s=ECLIPSE_GAP_MIN_S)
     part = [r for r in lights if r.get("cls") in ("partial", "annular")
             and _f(r.get("sat_frac"), 1.0) < 0.001 and _f(r.get("exposure_s")) > 0]
-    if len(part) >= MIN_FRAMES:
-        tp = np.array([(_time(r["timestamp"]) - t0).total_seconds() for r in part])
-        lv = np.array([(_f(r.get("p99_9")) - _f(r.get("black"), 0.0))
-                       / (_f(r.get("exposure_s")) * max(_f(r.get("iso"), 100.0), 1.0)) for r in part])
-        s = smooth(lv, 3)
-        base = _pct(s, 80)
-        if base > 0:
-            for sp in runs(np.isfinite(s) & (s < LEVEL_DROP * base)):
-                dim = 1 - float(np.nanmin(s[sp[0]:sp[1] + 1])) / base
-                msg = (f"the Sun dimmed {dim:.0%} for its exposure {_when(tp, sp, clock, len(tp))}: cloud or haze "
-                       "passing (a partial-phase frame there may look soft or uneven)")
-                findings.append(finding("cloud", msg, "", tp, sp, clock, dimming=dim))
+    findings += _eclipse_cloud(part, t0, clock)
     findings += _corona_findings(corona or [], t0, clock)
     findings.sort(key=lambda f: f.get("t_start", 0))
     span = float(t_all[-1])
     total = any(r.get("cls") == "totality" for r in lights)
-    basis = "each light's time and the Sun's brightness per second of exposure (filtered partial phases)"
-    if corona:
-        basis += ", and the corona's brightness in each exposure run of totality"
-    elif total:
-        basis += "; totality is added after the HDR stage has compared its exposures"
+    basis = _eclipse_basis(bool(corona), total)
     known = {} if clock_ahead_s is None else {"camera_clock_ahead_s": round(float(clock_ahead_s), 1)}
     return report(tool, "inventory", "eclipse", title, findings, [], {
         "start": began.isoformat(), "end": (began + dt.timedelta(seconds=span)).isoformat(), "duration_s": round(span, 1),

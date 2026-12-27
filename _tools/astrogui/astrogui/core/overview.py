@@ -137,6 +137,33 @@ def _older(tool_log: str, core_log: str, run_version: str, tool_now: str, info: 
     return False, "; ".join(notes)
 
 
+def _entry(tool: str, it: dict, mine: list, found: dict, versions: dict[str, str],
+           changelogs: dict[str, str]) -> Entry:
+    """One folder of a tool's list: new, unfinished, done or done with an older version."""
+    iid = str(it.get("id") or "")
+    label, parent = str(it.get("label") or iid), str(it.get("parent") or "")
+    done = it.get("done")
+    note = ""
+    if not done:                         # the tool found no results; a run it no longer finds may have
+        kept = [(r, i) for r, i in mine if (r.path / COVER).is_file()]    # some (a moved folder)
+        if kept:
+            done, note = kept[0][0].path.name, "found by what its run recorded"
+        elif mine:
+            return Entry(tool, iid, label, parent, UNFINISHED, mine[0][0].path,
+                         "a run started here has no results: it failed, was stopped or waits for review")
+        else:
+            return Entry(tool, iid, label, parent, NEW)
+    run = next((r for r, _i in mine if r.path.name == done), None) or found.get(done)
+    info = dict(next((i for r, i in mine if r.path.name == done), {}))
+    if run is None:
+        return Entry(tool, iid, label, parent, DONE, None, "its run folder wasn't found")
+    info.setdefault("tool", tool)
+    older, why = _older(changelogs.get(tool, ""), changelogs.get("astrocore", ""), run.version,
+                        versions.get(tool, ""), info, versions.get("astrocore", ""))
+    return Entry(tool, iid, label, parent, OLDER if older else DONE, run.path,
+                 "; ".join(x for x in (why, note) if x))
+
+
 def overview(items_by_tool: dict[str, list[dict]], processed: Path, library: Path, versions: dict[str, str],
              changelogs: dict[str, str]) -> list[Entry]:
     """An Entry for each folder a tool's list names (its leaves). versions: {tool: its version now, "astrocore":
@@ -147,34 +174,9 @@ def overview(items_by_tool: dict[str, list[dict]], processed: Path, library: Pat
     for tool, items in sorted(items_by_tool.items()):
         parents = {it.get("parent") for it in items}
         for it in items:
-            if it.get("id") in parents:          # a target: its nights are the folders
-                continue
-            iid = str(it.get("id") or "")
-            label, parent = str(it.get("label") or iid), str(it.get("parent") or "")
-            mine = runs.get((tool, iid.lower()), [])
-            done = it.get("done")
-            note = ""
-            if not done:                         # the tool found no results; a run it no longer finds may have
-                kept = [(r, i) for r, i in mine if (r.path / COVER).is_file()]    # some (a moved folder)
-                if kept:
-                    done, note = kept[0][0].path.name, "found by what its run recorded"
-                elif mine:
-                    out.append(Entry(tool, iid, label, parent, UNFINISHED, mine[0][0].path,
-                                     "a run started here has no results: it failed, was stopped or waits for review"))
-                    continue
-                else:
-                    out.append(Entry(tool, iid, label, parent, NEW))
-                    continue
-            run = next((r for r, _i in mine if r.path.name == done), None) or found.get(done)
-            info = dict(next((i for r, i in mine if r.path.name == done), {}))
-            if run is None:
-                out.append(Entry(tool, iid, label, parent, DONE, None, "its run folder wasn't found"))
-                continue
-            info.setdefault("tool", tool)
-            older, why = _older(changelogs.get(tool, ""), changelogs.get("astrocore", ""), run.version,
-                                versions.get(tool, ""), info, versions.get("astrocore", ""))
-            out.append(Entry(tool, iid, label, parent, OLDER if older else DONE, run.path,
-                             "; ".join(x for x in (why, note) if x)))
+            if it.get("id") not in parents:          # a target: its nights are the folders
+                out.append(_entry(tool, it, runs.get((tool, str(it.get("id") or "").lower()), []), found,
+                                  versions, changelogs))
     return out
 
 

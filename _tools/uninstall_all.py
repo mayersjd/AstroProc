@@ -190,21 +190,16 @@ def _walk_tools(tools: Path, my_files: bool, plan: Plan, guard) -> None:
     plan.folders.append(tools)
 
 
-def make_plan(root: Path = ROOT, my_files: bool = False, home_dirs: list[Path] | None = None,
-              shortcuts: list[Path] | None = None) -> Plan:
-    plan = Plan()
-    root = Path(root)
-    homes = data_dirs() if home_dirs is None else home_dirs
-    settings = next((read_settings(h) for h in homes if (h / "settings.json").is_file()), {})
-    library = Path(settings["library"]) if settings.get("library") else None
-    guard = protected(root, library)
-
+def _plan_link(root: Path, plan: Plan) -> None:
     link = root / RESULTS_LINK
     if is_link(link):
         plan.remove.append(link)                       # first, as a link
     elif link.exists():
         plan.keep.append((link, "a real folder of yours named Results"))
 
+
+def _plan_top(root: Path, plan: Plan, guard) -> None:
+    """The suite's own files and folders at the top, and the setup folders' scripts."""
     for name in sorted(SOURCE_NAMES + MADE_NAMES, key=str.lower):
         p = root / name
         if not (p.exists() or is_link(p)):
@@ -222,17 +217,17 @@ def make_plan(root: Path = ROOT, my_files: bool = False, home_dirs: list[Path] |
             if (folder / s).is_file():
                 plan.remove.append(folder / s)
         plan.folders.append(folder)
-    tools = root / TOOLS_NAME
-    if tools.is_dir() and not is_link(tools):
-        _walk_tools(tools, my_files, plan, guard)
 
+
+def _plan_others(root: Path, plan: Plan) -> None:
     others = [c for c in sorted(root.iterdir()) if c.name not in SYSTEM_JUNK
               and c not in plan.remove and c.name not in SETUP_FOLDERS and c.name != TOOLS_NAME
               and c.name != RESULTS_LINK] if root.is_dir() else []
     for c in others:
         plan.keep.append((c, "not AstroProc's"))
-    plan.folders.append(root)
 
+
+def _plan_homes(root: Path, plan: Plan, homes: list[Path]) -> None:
     for h in homes:
         if not h.is_dir():
             continue
@@ -243,6 +238,26 @@ def make_plan(root: Path = ROOT, my_files: bool = False, home_dirs: list[Path] |
             plan.remove.append(h)
             plan.notes.append(f"{h} holds the window's settings, which every copy of AstroProc on this computer "
                               "shares.")
+
+
+def make_plan(root: Path = ROOT, my_files: bool = False, home_dirs: list[Path] | None = None,
+              shortcuts: list[Path] | None = None) -> Plan:
+    plan = Plan()
+    root = Path(root)
+    homes = data_dirs() if home_dirs is None else home_dirs
+    settings = next((read_settings(h) for h in homes if (h / "settings.json").is_file()), {})
+    library = Path(settings["library"]) if settings.get("library") else None
+    guard = protected(root, library)
+
+    _plan_link(root, plan)
+    _plan_top(root, plan, guard)
+    tools = root / TOOLS_NAME
+    if tools.is_dir() and not is_link(tools):
+        _walk_tools(tools, my_files, plan, guard)
+    _plan_others(root, plan)
+    plan.folders.append(root)
+
+    _plan_homes(root, plan, homes)
     for s in (shortcuts if shortcuts is not None else find_shortcuts(root)):
         plan.remove.append(s)
     plan.notes.append("uv and the Python it downloaded stay, since other programs may use them. To remove them "
@@ -396,6 +411,33 @@ def describe(plan: Plan, dirty: list[str]) -> str:
     return "\n".join(lines)
 
 
+def _confirmed() -> bool:
+    try:
+        answer = input("\nRemove these? Type yes to go on: ").strip().lower()
+    except EOFError:
+        answer = ""
+    return answer in ("yes", "y")
+
+
+def _report(plan: Plan, failed: list, later: set) -> None:
+    if failed:
+        print("\nCouldn't remove:")
+        for p, why in failed:
+            print(f"  {p}: {why}")
+        print("Close AstroProc (and any window showing that folder), then run the uninstaller again.")
+    else:
+        print("\nAstroProc is removed." + (" The rest of its folder goes when this window closes." if later else ""))
+        if plan.keep:
+            print("What was kept is listed above.")
+
+
+def _pause() -> None:
+    try:
+        input("\nPress Return to close.")       # a double-clicked script's window closes when this ends
+    except EOFError:
+        pass
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Remove this copy of AstroProc; photos and results stay.")
     ap.add_argument("--dry-run", action="store_true", help="only list what would be removed")
@@ -412,32 +454,16 @@ def main(argv: list[str] | None = None) -> int:
     if args.dry_run:
         print("\nDry run: nothing was changed.")
         return 0
-    if not args.yes:
-        try:
-            answer = input("\nRemove these? Type yes to go on: ").strip().lower()
-        except EOFError:
-            answer = ""
-        if answer not in ("yes", "y"):
-            print("Nothing was changed.")
-            return 1
+    if not args.yes and not _confirmed():
+        print("Nothing was changed.")
+        return 1
     os.chdir(ROOT.parent)                    # not inside the folder that goes
     script_dir = Path(os.environ.get("ASTROPROC_UNINSTALL_FROM") or "")
     later = windows_later(plan, script_dir, ROOT) if WINDOWS and script_dir.name else set()
     failed = carry_out(plan, later)
-    if failed:
-        print("\nCouldn't remove:")
-        for p, why in failed:
-            print(f"  {p}: {why}")
-        print("Close AstroProc (and any window showing that folder), then run the uninstaller again.")
-    else:
-        print("\nAstroProc is removed." + (" The rest of its folder goes when this window closes." if later else ""))
-        if plan.keep:
-            print("What was kept is listed above.")
+    _report(plan, failed, later)
     if os.environ.get("ASTROPROC_UNINSTALL_PAUSE") and sys.stdin.isatty():
-        try:
-            input("\nPress Return to close.")       # a double-clicked script's window closes when this ends
-        except EOFError:
-            pass
+        _pause()
     if later:
         start_windows_cleanup([p for p in later if p.is_file()],
                               sorted((p for p in later if p.is_dir()), key=lambda p: len(p.parts), reverse=True))

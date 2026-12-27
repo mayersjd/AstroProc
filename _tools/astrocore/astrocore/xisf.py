@@ -355,17 +355,8 @@ def write(path, img: np.ndarray, keywords: dict | None = None, sample_format: st
     return str(path)
 
 
-def add_keywords(path, keywords: dict, drop: tuple = ()) -> str:
-    """Keywords added to an XISF file whose image is one uncompressed attachment (as write() makes),
-    replacing those of the same names and the names in `drop`; the pixel data's bytes are kept as they are
-    (only where the header puts them may change)."""
-    path = Path(path)
-    root, _size = _xml(path)
-    for el in root.iter():                     # ElementTree keeps the namespace in tags; write a plain one
-        if el.tag.startswith("{"):
-            el.tag = _tag(el)
-    root.set("xmlns", NS)
-    im = _image(root, path)
+def _attached_data(path: Path, im) -> tuple[bytes, int]:
+    """The bytes of an uncompressed attached image, and their count."""
     loc = (im.get("location") or "").split(":")
     if len(loc) != 3 or loc[0] != "attachment" or im.get("compression"):
         raise ValueError(f"{path.name}: keywords can only be added to an uncompressed attached image")
@@ -375,6 +366,12 @@ def add_keywords(path, keywords: dict, drop: tuple = ()) -> str:
         data = fh.read(n)
     if len(data) != n:
         raise ValueError(f"{path.name}: the image data is cut short")
+    return data, n
+
+
+def _replace_keywords(im, keywords: dict, drop: tuple) -> None:
+    """The image's FITS keywords of those names and the names in `drop` taken out, and `keywords` put in
+    where the keywords are, before any other element."""
     names = {str(k).upper()[:8] for k in keywords} | {str(k).upper()[:8] for k in drop}
     for el in [e for e in im if _tag(e) == "FITSKeyword" and (e.get("name") or "").strip().upper() in names]:
         im.remove(el)
@@ -387,6 +384,21 @@ def add_keywords(path, keywords: dict, drop: tuple = ()) -> str:
         new.append(el)
     for i, el in enumerate(new):
         im.insert(first_other + i, el)
+
+
+def add_keywords(path, keywords: dict, drop: tuple = ()) -> str:
+    """Keywords added to an XISF file whose image is one uncompressed attachment (as write() makes),
+    replacing those of the same names and the names in `drop`; the pixel data's bytes are kept as they are
+    (only where the header puts them may change)."""
+    path = Path(path)
+    root, _size = _xml(path)
+    for el in root.iter():                     # ElementTree keeps the namespace in tags; write a plain one
+        if el.tag.startswith("{"):
+            el.tag = _tag(el)
+    root.set("xmlns", NS)
+    im = _image(root, path)
+    data, n = _attached_data(path, im)
+    _replace_keywords(im, keywords, drop)
 
     def build(at: int) -> bytes:
         im.set("location", f"attachment:{at}:{n}")

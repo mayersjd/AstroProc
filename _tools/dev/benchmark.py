@@ -232,7 +232,7 @@ def machine(workers: int) -> dict:
         free = psutil.virtual_memory().available
     except ImportError:
         try:
-            for line in Path("/proc/meminfo").read_text().splitlines():
+            for line in Path("/proc/meminfo").read_text(encoding="ascii").splitlines():
                 if line.startswith("MemAvailable:"):
                     free = int(line.split()[1]) * 1024
         except OSError:
@@ -259,6 +259,20 @@ def _parser() -> argparse.ArgumentParser:
     return ap
 
 
+def time_both(cos: list, name: str, tool: str, lib, gear, a) -> dict:
+    """Each step's times at a and b over a.repeat runs each, after one run of each that isn't counted."""
+    times = {"a": {}, "b": {}}
+    for k in range(a.repeat + 1):
+        for co in (cos if k % 2 == 0 else cos[::-1]):          # take turns, starting with each in turn
+            print(f"  {name}: {tool} at {co.label}, run {k + 1} of {a.repeat + 1}"
+                  + (" (not counted)" if k == 0 else ""), flush=True)
+            got = run_once(co, tool, lib, gear, a.workers, a.timeout)
+            if k:
+                for step, s in got.items():
+                    times[co.label].setdefault(step, []).append(s)
+    return times
+
+
 def main(argv=None) -> int:
     a = _parser().parse_args(argv)
     import compare_runs as C
@@ -280,15 +294,7 @@ def main(argv=None) -> int:
         for name in which:
             lib, gear = data[name]
             tool = TOOL[name]
-            times = {"a": {}, "b": {}}
-            for k in range(a.repeat + 1):
-                for co in (cos if k % 2 == 0 else cos[::-1]):          # take turns, starting with each in turn
-                    print(f"  {name}: {tool} at {co.label}, run {k + 1} of {a.repeat + 1}"
-                          + (" (not counted)" if k == 0 else ""), flush=True)
-                    got = run_once(co, tool, lib, gear, a.workers, a.timeout)
-                    if k:
-                        for step, s in got.items():
-                            times[co.label].setdefault(step, []).append(s)
+            times = time_both(cos, name, tool, lib, gear, a)
             rows = compare(times["a"], times["b"])
             flagged |= any(r.get("slower") for r in rows)
             print(table(f"{name} ({tool}): seconds", rows), flush=True)
