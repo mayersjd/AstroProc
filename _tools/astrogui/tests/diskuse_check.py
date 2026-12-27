@@ -11,6 +11,7 @@ import os
 import sys
 import tempfile
 import time
+import types
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -88,9 +89,9 @@ class AsOnWindows:
         return getattr(self._e, name)
 
     def stat(self, *, follow_symlinks=True):
-        s = list(self._e.stat(follow_symlinks=follow_symlinks))
-        s[1] = s[2] = s[3] = 0                      # st_ino, st_dev, st_nlink
-        return os.stat_result(s)
+        s = self._e.stat(follow_symlinks=follow_symlinks)
+        kept = {k: getattr(s, k) for k in dir(s) if k.startswith("st_")}      # Windows' file attributes too
+        return types.SimpleNamespace(**{**kept, "st_ino": 0, "st_dev": 0, "st_nlink": 0})
 
 
 class Listing(list):
