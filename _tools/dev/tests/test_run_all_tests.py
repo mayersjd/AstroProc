@@ -52,3 +52,13 @@ def test_a_character_the_output_cannot_show_does_not_stop_the_run(tmp_path):
     p = subprocess.run([sys.executable, "-c", code], capture_output=True, cwd=tmp_path,
                        env=dict(os.environ, PYTHONIOENCODING="cp1252", PYTHONUTF8="0"))
     assert b"FAIL a ? b" in p.stdout and b"did not pass" in p.stdout, (p.stdout, p.stderr)
+
+
+def test_a_test_for_another_system_is_not_a_missing_part(runner):
+    """Skips whose reason starts "platform:" don't count; every other skip still does (#1429)."""
+    platform = ("SKIPPED [6] tests\\test_handback.py:23: platform: Windows hands results back through the pipe\n"
+                "SKIPPED [1] tests/test_uninstall.py:115: platform: a symbolic link\n")
+    assert runner.skips_in(platform + "120 passed, 7 skipped in 3.0s\n") == []
+    other = "SKIPPED [2] tests/test_x.py:9: could not import 'rawpy': No module named 'rawpy'\n"
+    assert runner.skips_in(platform + other + "120 passed, 9 skipped in 3.0s\n") == [
+        "2 pytest tests skipped (pytest -rs says why)"]

@@ -31,6 +31,7 @@ object and date:
   _plans\<target>\plan-<date>_<stamp>_v<version>\   observing plans (astroplan; first night, made when)
   _plans\_sky\sky-<night>[_HHMM]_<stamp>_v<version>\   what's up lists (astroplan sky)
   _plans\_eclipses\                eclipses ahead and eclipse shooting plans (astroplan)
+  _plans\_highlights\              the highlights ahead (astroplan)
   _calibration\                  shared calibration caches (planetproc);
                                  optics_history.csv (a row per deep-sky or comet session, astrocore.history)
                                  _calibration\deepskyproc\ (library masters, what each flat leaves along the edges, EXIF cache, Gaia cache; astrocore keeps this name, used by both tools)
@@ -73,6 +74,8 @@ Solar Eclipse\
   (calibration masters) is referenced by path in `session.json` under
   `reused` (e.g. `"reused": {"inventory": "<folder>", "calibration": "<folder>\\calibration"}`).
 - `--overwrite` writes into the newest folder instead.
+- Each run folder's `session.json` names the tool, its version and, in newer runs, astrocore's
+  (`"astrocore"`), so AstroProc's library overview can tell results made before a change in astrocore.
 - Each run folder keeps `stage_times.json`: how long each stage took, in order
   (`stage`, `started`, `seconds`; `total_seconds`), written after each stage by
   `astrocore.events.Reporter`. A run that carries on in the folder keeps the
@@ -518,7 +521,7 @@ What each tool reports in `info`, checked against the tools themselves (`python 
 | eclipseproc | `eclipse` | inventory, calibrate, hdr, composite, timelapse | inventory | `list` | one eclipse session |
 | solarproc | `solar` | scan, process | scan | `list`, `file`, `fit` | a capture id, then each mosaic (`"Sun/<date>/mosaic_HHMM-HHMM"`) |
 | lunarproc | `lunar` | scan, process | scan | `list`, `file`, `fit`, `earthshine` | a capture id, then each mosaic and colour set (`"Moon/<date>/colour_HHMM-HHMM"`) |
-| astroplan | `planning` | plan | none | `sky`, `frame`, `eclipses`, `shoot`, `untracked`, `update`, `serve` | a target's name |
+| astroplan | `planning` | plan | none | `sky`, `frame`, `eclipses`, `highlights`, `shoot`, `untracked`, `update`, `serve` | a target's name |
 
 - **`list` and `--only`:** every processing tool offers them, with `info.choose`; the ids are described
   under *Choosing what to process*.

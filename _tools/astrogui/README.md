@@ -23,10 +23,11 @@ things [[1](#ref-astrogui-discovery)]:
 
 **A downloaded release** comes with the window but no tool set up. When AstroProc starts and some tools
 have no `.venv`, it offers **Set up all tools**: one run in the queue that sets every tool up. It asks
-once each time AstroProc starts; answer **Not now** to set tools up one by one later [[2](#ref-astrogui-main_window-offer_setup_all)].
+once each time AstroProc starts, with **Set up now** and **Not now**; answer **Not now** to set tools up one by one later [[2](#ref-astrogui-main_window-offer_setup_all)].
+While the set-up runs, the Run tab says that the tools are being set up, instead of asking for a click.
 
-**The menu bar** has **File** (Add photos…, AstroProc settings…, Quit), **View** (Focus on the run),
-**Tools** (Check setup) and **Help** (User guide, Take the tour, About AstroProc). At its right end it names the photo library, shortened in the
+**The menu bar** has **File** (Add photos…, Library overview…, AstroProc settings…, Quit), **View** (Focus on the run, Night mode),
+**Tools** (Check setup, Disk use…) and **Help** (User guide, Take the tour, About AstroProc). At its right end it names the photo library, shortened in the
 middle when the window is narrow; hold the mouse over it for the whole library and tools paths.
 
 **After an update**, start AstroProc again: it reads the tools when it starts. How to update a download or
@@ -103,6 +104,29 @@ count nights [[6](#ref-astrocore-frames-night_of-2)], or you give one night for 
   where it stopped.
 
 The Run tab's folder is then the target's, ready to run.
+
+### Library overview
+
+**File ▸ Library overview…** lists the folders of the photo library that the tools would process, each
+with its state:
+
+- **never processed:** no run of the tool has made results from it;
+- **processed:** its newest results come from this version;
+- **made by an older version:** a changelog entry after the version that made its results says
+  **Results change:**, in the tool's changelog or in astrocore's. A newer version alone doesn't count, since
+  most releases change nothing in the results. The **Why** column names the releases;
+- **started, not finished:** a run started there has no results yet: it failed, was stopped, or waits for
+  review.
+
+Each tool's own list of what it would process gives the folders, and each run is matched to its folder by
+what it recorded (its photo folder, target and night), so a folder that was renamed is still found. Results
+from before every changelog section said whether results change, and runs from before a run recorded its
+astrocore version, can't be judged that way: the **Why** column says so. It reads the library and
+`_processed` and changes nothing.
+
+**Process what is new…** shows the folders, and asks before it adds one run of each tool to the Queue,
+for its never-processed folders. Folders made by an older version go in only when you tick them. The runs
+start when you start the queue.
 
 ## Review points
 
@@ -234,6 +258,15 @@ one you used last.
   pictures made) and the settings a lucky-imaging run changed from its defaults, as each run's
   `report.json` recorded them. A run that recorded none, such as a single night's deep-sky stack, says
   so. In the gallery, a tile's **Compare with another run…** does the same for its newest run.
+- **Why the picture looks like this** shows, for a deep-sky or comet run, what the finish's picture check
+  found in each finished picture (`diagnosis.json`): a clipped black point, a gradient or banding left, a
+  colour cast in the sky, bloated or soft stars, with the `finish` setting to change and to what. A check
+  that found nothing shows no box. **Finish again with these…** adds a run from the finish stage to the
+  Queue, with the Run tab's settings for the tool and the settings the check names on top; it shows them,
+  and asks first. A setting that two pictures of the run want set differently is left out, and named. The
+  run makes a new run folder, from the same integration, and leaves the pictures you have as they are.
+  **Open report** opens `diagnosis.md`. How the check decides is in
+  [deepskyproc's How it works](../deepskyproc/HOW-IT-WORKS.md#why-the-picture-looks-like-this).
 - **Stages…** beside the note shows the run stage by stage, from the `stages.json` the tool kept in the run
   folder: the picture after each stage in the order they ran, with a line on what the stage did, and the
   chosen stage's before and after side by side. A stage that made no picture says so. Double-click a stage
@@ -272,6 +305,8 @@ A live view of the planner, astroplan [[20](#ref-astrogui-live-liveclient)]:
 - The first time you open the tab, AstroProc starts the planner with your photo library and its settings
   profile, and keeps it running. It starts it again when you change the settings, or when you click
   **Restart**.
+- What's up, Target and Eclipses need your observing site. Until one is set they are greyed, and a line at the
+  top of the tab says so, with **Open the Site tab**. Framing works without a site.
 - Pick the night, the gear setups to compare, and *Work offline* if you have no internet. Then use the views:
   - **What's up:** the whole night, or one moment with the time slider. A ranked table, a sky map,
     altitudes through the night, events such as meteor showers and eclipses, and the selected target's
@@ -284,6 +319,12 @@ A live view of the planner, astroplan [[20](#ref-astrogui-live-liveclient)]:
     has a horizon profile (the Site tab), a *Behind horizon* column shows the hours it hides.
     **Frame this target** opens it in the Framing view with the gear setups' fields over the sky image.
   - **Eclipses:** the eclipses ahead, with a chart of each one you can see.
+  - **Highlights:** the coming weeks (**Look ahead**, 45 days at first) from the night chosen: close pairs of
+    the Moon and the planets, oppositions, Mercury's and Venus's greatest elongations, meteor shower peaks,
+    eclipses and comets forecast to be bright, each saying whether and when you can see it from your site in
+    the dark; a tick marks the ones you can. **Plan this**, or a double-click, plans a planet, the Moon's
+    partner or a comet from that night in the Target view, opens What's up on a meteor shower's night, or the
+    Eclipses view for an eclipse.
   - **Framing:** a target over a colour sky image with every setup's field; turn the camera, and set the
     panels and overlap of a mosaic. The first look at a field downloads its image; after that it is
     kept. **Use the best angle** turns the camera to the angle that covers the target with the fewest panels.
@@ -292,6 +333,31 @@ A live view of the planner, astroplan [[20](#ref-astrogui-live-liveclient)]:
   `_processed/_plans` like any other run.
 
 How the planner works is in [the planner's guide](../astroplan/README.md).
+
+## Night mode
+
+**View ▸ Night mode** (Ctrl+Shift+N) turns the whole window dim red on black, for using AstroProc at the telescope,
+the Planner most of all. Everything AstroProc draws is red only: text, icons, charts, sky charts and pictures,
+dialogs, menus and tooltips. Each colour keeps its brightness as a shade of red, so statuses are told apart by
+their icon and word, as always. Ctrl+Shift+N again turns it off and gives back the window as it was. It is off
+each time AstroProc starts.
+
+- **Judge finished pictures with it off:** in night mode they are red too, and the Results tab says so.
+- **Not covered:** the window's title bar and the system's own file pickers belong to your system, not to
+  AstroProc, so they keep their colours. Menus show no icons while it is on.
+
+## Disk use
+
+Runs are never overwritten, so `_processed` only grows. **Tools ▸ Disk use…** shows where the space went: each
+target with its runs, largest first, the `_` folders (the plans, and the calibration library with the downloads),
+how much each tool's runs take, and the free space on the disk. Starred runs and each night's newest run are
+marked. **Show in folder** opens the selected target's or run's folder, so you can clear up yourself in your file
+manager: AstroProc never removes a run.
+
+Links are never followed, so nothing is counted twice: a symbolic link, a Windows junction and AstroProc's own
+`Results` link are left out, and a folder or hard-linked file reached twice counts once. Measuring runs in the
+background, with **Cancel**. When a folder couldn't be read, or the measuring was cancelled, the figures are said
+to be short.
 
 ## The Gear tab
 
@@ -448,7 +514,7 @@ when either is set. **Open AstroProc's data folder** opens the folder containing
 
 Once a day, a few seconds after it starts, AstroProc asks GitHub for its newest published release (drafts and
 pre-releases don't count). When that is newer than the version in the title bar, a quiet line at the bottom of
-the window says so, with **What's new** (the release's page) and **How to update** (`INSTALL.md`).
+the window says so, with **What's new** (the release's page) and **How to update** (the part of the install guide for a download, or for a clone).
 **Skip this version** hides it until the next one. A copy with later changes (1.5.0+dev) is compared as the
 release it builds on, so it isn't told to go back. With no internet, a proxy or any other problem, nothing is
 shown and the window doesn't wait; the next try is the next day.

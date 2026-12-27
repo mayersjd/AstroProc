@@ -65,6 +65,7 @@ class RunPanel(QWidget):
         #                                                         no longer passed; kept until forgotten
         self._restoring = False
         self._busy = False                     # a run is going (set_busy)
+        self.setting_up = lambda: False        # the tools are being set up (the window sets it, #1271)
         self.folded = False                    # the form is folded away to give the log room (#136)
 
         outer = QVBoxLayout(self)
@@ -520,11 +521,30 @@ class RunPanel(QWidget):
         self.launcher_lab.setText(f"runs with: {lab}")
         self.launcher_lab.setToolTip(" ".join(tool.launcher.argv) if tool.launcher else "")
 
+    def show_setup_state(self) -> None:
+        """The set-up run started or ended: say so, or what to do, for the tool shown (#1271)."""
+        if self.tool is not None:
+            self._show_error(self.tool)
+
+    def _box_look(self, name: str) -> None:
+        if self.error_box.objectName() != name:
+            self.error_box.setObjectName(name)
+            self.error_box.style().unpolish(self.error_box)
+            self.error_box.style().polish(self.error_box)
+
     def _show_error(self, tool: Tool) -> None:
-        """Why the tool can't run, and what to do about it; hidden when it can."""
+        """Why the tool can't run, and what to do about it; hidden when it can. While the tools are being set up,
+        a calm line says so instead, with no button to click that is greyed (#1271)."""
         if not tool.error:
             self.error_box.hide()
             return
+        if self._needs_setup() and self.setting_up():
+            self._box_look("banner")
+            self.error_lab.setText(f"<b>The tools are being set up.</b><br>{html.escape(tool_title(tool))} can run "
+                                   f"once that's done: the Queue tab shows how it goes, and this tab updates by itself.")
+            self.error_box.show()
+            return
+        self._box_look("errorbanner")
         self.error_lab.setText(f"<b>{html.escape(tool_title(tool))} can't run yet.</b><br>"
                                f"{breakable(tool.error)}<br><br>"
                                + ("<b>What to do:</b> click <b>Set up environment…</b> above (needs internet, "

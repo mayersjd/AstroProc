@@ -7,7 +7,7 @@ import threading
 from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QKeySequence, QShortcut
+from PySide6.QtGui import QColor, QKeySequence, QResizeEvent, QShortcut
 from PySide6.QtWidgets import (QApplication, QFrame, QInputDialog, QLabel, QLayout, QListWidget, QListWidgetItem, QMainWindow,
                                QMessageBox, QScrollArea, QSplitter, QVBoxLayout,
                                QWidget)
@@ -22,11 +22,12 @@ from ..core.paths import default_tools_dir, processed_dir, sub_dir, translocated
 from ..core.state import AppSettings
 from .app import restart_command
 from . import look
-from .common import (ATTENTION, DEFAULT_UI_SCALE, OPENED, ElidedLabel, EmptyOverlay, ask_choice, ScrollTabs, breakable, clamp_ui_scale, fit_to_screen, muted,
+from .common import (ATTENTION, DEFAULT_UI_SCALE, NIGHT_SHORTCUT, OPENED, ElidedLabel, EmptyOverlay, ask_choice, ScrollTabs, breakable, clamp_ui_scale, fit_to_screen, muted,
                      open_path, open_url, show_in_folder, tool_list_text, tool_title, use_column_store)
 from .addphotos_dialog import AddPhotosDialog
 from .dialogs import AboutDialog, AppSettingsDialog, ask_for_library, pictures_dir
 from .doctor_dialog import DoctorDialog
+from .nightmode import NightMode
 from .gear_panel import GearPanel
 from .help_panel import HelpPanel, HelpWindow
 from .planner_panel import PlannerPanel
@@ -147,6 +148,7 @@ class MainWindow(QMainWindow):
 
         self.settings_panel = SettingsPanel(self.app_settings)
         self.run_panel = RunPanel(self.app_settings, self.settings_panel.config_for)
+        self.run_panel.setting_up = self._setting_up
         self.run_panel.summary_provider = self.settings_panel.summary
         self.queue_panel = QueuePanel(self.queue)
         self.results_panel = ResultsPanel()
@@ -154,6 +156,7 @@ class MainWindow(QMainWindow):
         self.results_panel.writing = self._being_written
         self.results_panel.settings = self.app_settings      # the Gallery or Folders view, your covers (#80)
         self.results_panel.restore_view()
+        self.results_panel.rerun_requested.connect(self.finish_again)
         self.planner_panel = PlannerPanel(self.app_settings, self.settings_panel.config_for)
         self.gear_panel = GearPanel()
         self.site_panel = SitePanel()
@@ -200,6 +203,7 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(main)
         self._left = left               # hidden in the focus view (View ▸ Focus on the run: #136)
         self.focused = False
+        self.night = None               # NightMode, made when it is first turned on (#1253)
 
     def _build_menus(self):
         """The menu bar (#137): File, Tools and Help, with the photo library in use at its right end."""
@@ -219,6 +223,8 @@ class MainWindow(QMainWindow):
         file_menu = bar.addMenu("&File")
         file_menu.setToolTipsVisible(True)
         item(file_menu, "Add photos…", "", self.add_photos, "Copy photos from a card or folder into your photo library")
+        item(file_menu, "Library overview…", "", self.show_overview,
+             "Which folders of your photo library were never processed, and which results an older version made")
         item(file_menu, "AstroProc settings…", "settings", self.open_settings,
              "The photo library, the tools folder, Python per tool and the UI scale (Ctrl+,)", "Ctrl+,")
         file_menu.addSeparator()
@@ -234,11 +240,21 @@ class MainWindow(QMainWindow):
         self.focus_action.setToolTip(tip)
         self.focus_action.setStatusTip(tip)
         self.focus_action.toggled.connect(self.set_focus)
+        self.night_action = view_menu.addAction("Night mode")
+        self.night_action.setCheckable(True)
+        self.night_action.setShortcut(QKeySequence(NIGHT_SHORTCUT))
+        tip = (f"The whole window in dim red on black, to keep your eyes used to the dark at the telescope "
+               f"({NIGHT_SHORTCUT} again to turn it off). Off at each start; judge finished pictures with it off.")
+        self.night_action.setToolTip(tip)
+        self.night_action.setStatusTip(tip)
+        self.night_action.toggled.connect(self.set_night)
         tools_menu = bar.addMenu("&Tools")
         tools_menu.setToolTipsVisible(True)
         self.check_action = item(tools_menu, "Check setup", "doctor", self.check_setup,
                                  "Check what runs depend on (environments, ASTAP, disk space, gear and site files, "
                                  "online services) and see how to fix any problem")
+        item(tools_menu, "Disk use…", "", self.show_disk_use,
+             "How much space each target, run and tool takes in _processed, and the free space on its disk")
         help_menu = bar.addMenu("&Help")
         help_menu.setToolTipsVisible(True)
         item(help_menu, "User guide", "book", self.show_help, "The user guide and every README, inside AstroProc (F1)",
@@ -271,6 +287,7 @@ class MainWindow(QMainWindow):
         self.settings_panel.changed.connect(lambda name: self.run_panel.refresh_settings_summary())
         self.settings_panel.changed.connect(self.planner_panel.settings_changed)
         self.planner_panel.run_requested.connect(self._run_requested)
+        self.planner_panel.site_requested.connect(lambda: self.tabs.setCurrentWidget(self.site_panel))
         self.gear_panel.saved.connect(lambda _p: self.planner_panel.gear_changed())
         self.gear_panel.saved.connect(lambda _p: self._refresh_gear_choices())
         self.site_panel.saved.connect(lambda _p: self._refresh_site_choices())
@@ -396,6 +413,22 @@ class MainWindow(QMainWindow):
             return
         self._right.setSizes([int(total * self._tab_share()), total - int(total * self._tab_share())])
 
+    def set_night(self, on: bool) -> None:
+        """Night mode (View ▸ Night mode, Ctrl+Shift+N: #1253): everything in dim red on black. Off at each start,
+        so never saved."""
+        on = bool(on)
+        if self.night_action.isChecked() != on:
+            self.night_action.setChecked(on)          # toggled calls this again
+            return
+        if self.night is None:
+            if not on:
+                return
+            self.night = NightMode(QApplication.instance())
+        self.night.set_on(on)
+        self.results_panel.set_night(on)
+        self.statusBar().showMessage(f"Night mode: {NIGHT_SHORTCUT} turns it off." if on else
+                                     "Night mode is off.", 8000)
+
     def set_focus(self, on: bool) -> None:
         """The focus view (View ▸ Focus on the run, Ctrl+Shift+F: #136): the tool list hidden and the log given
         most of the height. The tabs stay, so the Queue and the Run tab's Add to queue are a click away."""
@@ -425,6 +458,10 @@ class MainWindow(QMainWindow):
     def _show_library(self) -> None:
         self.lib_lab.setText(f"Library: {self.library or '(not set)'}")
         self.lib_lab.setToolTip(f"Photo library: {self.library or '(not set)'}\nTools: {self.tools_dir}")
+        # the menu bar lays its corner widget out only when the bar itself is resized: a longer name kept the old
+        # text's width, cut short, until the window was resized (#1261)
+        bar = self.menuBar()
+        QApplication.sendEvent(bar, QResizeEvent(bar.size(), bar.size()))
         top = resultslink.top_folder(self.tools_dir)
         self.run_panel.set_library(self.library, str(top) if top else "")
         self.planner_panel.set_library(self.library)
@@ -496,6 +533,8 @@ class MainWindow(QMainWindow):
             self._job_selected(shown)
         self.planner_panel.set_tools(self.tools, self.library)
         self.help_panel.set_tools(self.tools_dir, self.tools)
+        if self.tour is not None:            # a tool set up while the tour is open: offer the sample (#1256)
+            self.tour.refresh()
         sel_row = self._fill_tool_list(tools)
         self._tools_note(tools)
         self.tools_note.setToolTip(f"Tools are read from {self.tools_dir}. After updating AstroProc, start it again.")
@@ -570,14 +609,17 @@ class MainWindow(QMainWindow):
             return False
         if ask:
             names = ", ".join(tool_title(t) for t in need)
-            r = QMessageBox.question(
-                self, "Set up the tools",
+            box = QMessageBox(QMessageBox.Icon.Question, "Set up the tools",
                 f"{len(need)} of {len(self.tools)} tools aren't set up yet ({names}).\n\nSet them all up now? Each "
                 f"gets its own Python environment. This needs internet and takes a while: it downloads Python 3.13 "
                 f"and the tools' packages, and the log shows how it goes. Nothing else on your "
                 f"computer is changed, apart from a desktop shortcut to AstroProc.\n\nNot now: set up a tool later "
-                f"with Set up environment… in its Run tab.")
-            if r != QMessageBox.StandardButton.Yes:
+                f"with Set up environment… in its Run tab.", parent=self)
+            now = box.addButton("Set up now", QMessageBox.ButtonRole.AcceptRole)     # the buttons say what the text does (#1271)
+            box.addButton("Not now", QMessageBox.ButtonRole.RejectRole)
+            box.setDefaultButton(now)
+            box.exec()
+            if box.clickedButton() is not now:
                 return False
         job = Job(tool=SETUP_ALL, command=SETUP_ALL, root=str(self.tools_dir))
         self.queue.add(job, front=True, start=True)
@@ -701,6 +743,64 @@ class MainWindow(QMainWindow):
         dlg.added.connect(added)
         self._add_photos_dialog = dlg
         dlg.open()
+        return dlg
+
+    def finish_again(self, req: dict, ask=None):
+        """Finish again with these… in the Results tab (#1249): a run from finish with the picture check's settings on
+        top of the Run tab's for the tool, after asking. The Job queued, or None."""
+        from ..core import diagnosis
+        tool = self.tools.get(req.get("tool") or "")
+        if tool is None or not tool.ok:
+            self.statusBar().showMessage(f"{req.get('tool') or 'The tool'} isn't set up here, so it can't finish "
+                                         "again.", 15000)
+            return None
+        if not tool.supports("run", "--from"):
+            self.statusBar().showMessage(f"{tool.name} can't start a run from its finish stage.", 15000)
+            return None
+        label, cfg, _dirty, _problems = self.settings_panel.config_for(tool)
+        job = diagnosis.rerun_job(tool.name, req["root"], cfg, req["changes"], label)
+        lines = "\n".join(diagnosis.change_lines(req["changes"]))
+        differ = req["changes"].get("_differ") or []
+        note = (f"\n\nLeft out, since the pictures want them set differently: {', '.join(differ)}." if differ else "")
+        text = (f"Add a run of {tool.name} to the queue, from its finish stage, on\n{req['root']}\n\nwith the Run "
+                f"tab's settings ({label}) and these changes:\n{lines}{note}\n\nIt makes a new run folder; the "
+                "pictures you have stay as they are. It starts when you start the queue.")
+        asker = ask or (lambda t: ask_choice(self, "Finish again", t, "Add to the queue", "Not now"))
+        if not asker(text):
+            return None
+        self.queue.add(job, front=False, start=False)
+        self.statusBar().showMessage(f"Queued {tool.name}'s finish with the picture check's changes. Start the "
+                                     "queue in the Queue tab.", 15000)
+        return job
+
+    def show_disk_use(self):
+        """Tools ▸ Disk use… (#1252): where the space in _processed went, largest first; it removes nothing."""
+        if not self.ensure_library():
+            return None
+        from .diskuse_dialog import DiskUseDialog
+        dlg = DiskUseDialog(processed_dir(Path(self.library)), self)
+        self._disk_use_dialog = dlg
+        dlg.open()
+        dlg.start()
+        return dlg
+
+    def show_overview(self):
+        """File ▸ Library overview… (#1248): what the tools have made of the library, and Process what is new."""
+        if not self.ensure_library():
+            return None
+        from .overview_dialog import OverviewDialog
+        dlg = OverviewDialog(self.library, [t for t in self.tools.values() if t.ok], self.tools_dir, self)
+
+        def queue(jobs) -> None:
+            for job in jobs:
+                self.queue.add(job, front=False, start=False)
+            n = sum(len(j.options.get("--only") or []) for j in jobs)
+            self.statusBar().showMessage(f"Queued {n} folder{'s' if n != 1 else ''} from the library overview. "
+                                         "Start the queue in the Queue tab.", 15000)
+        dlg.queued.connect(queue)
+        self._overview_dialog = dlg
+        dlg.open()
+        dlg.start()
         return dlg
 
     def _help(self) -> HelpWindow:
@@ -975,8 +1075,14 @@ class MainWindow(QMainWindow):
         job = Job(tool=tool.name, command="setup", root=str(tool.folder))       # named by describe(): the title
         self.queue.add(job, front=True, start=True)
 
+    def _setting_up(self) -> bool:
+        """A set-up run (one tool's or all of them) is queued or running."""
+        return any(j.command in ("setup", SETUP_ALL) and j.status in ("queued", "running") for j in self.queue.jobs)
+
     def _job_started(self, job: Job) -> None:
         self.run_panel.set_busy(True)
+        if job.command in ("setup", SETUP_ALL):
+            self.run_panel.show_setup_state()        # a calm line, not "click Set up environment" (#1271)
         tool = self.tools.get(job.tool)
         self.progress.show_job(job, self.queue.tracker(), tool.stages if tool else [])
         self.statusBar().showMessage(f"Running {job.describe()}")
@@ -1026,6 +1132,7 @@ class MainWindow(QMainWindow):
         if self.progress.job is job:
             self.progress.update_job()
         if job.command in ("setup", SETUP_ALL):
+            self.run_panel.show_setup_state()
             self.load_tools(force=True)
         msg = {"done": "finished", STATUS_PAUSED: "paused for review", "failed": "failed",
                "nothing": "found nothing to process", "cancelled": "was cancelled"}.get(job.status, job.status)
@@ -1238,9 +1345,12 @@ class MainWindow(QMainWindow):
         """The tour over the window (Take the tour, in the Help menu and the help window: every step). Returns it, or None if one is showing."""
         if self.tour is not None:
             return None
-        tool = tour_core.sample_tool(self.tools)
+        def sample_title() -> str:
+            tool = tour_core.sample_tool(self.tools)
+            return tool_title(tool) if tool else ""
+        # asked again at the last step: the tools may be set up while the tour is open (#1256)
         self.tour = TourOverlay(self, steps or list(tour_core.STEPS), self._tour_target, self._tour_enter,
-                                sample_ok=self._sample_ready(), tool_title=tool_title(tool) if tool else "")
+                                sample_ok=self._sample_ready, tool_title=sample_title)
         self.tour.finished.connect(self._tour_finished)
         self.tour.start()
         return self.tour
@@ -1287,8 +1397,8 @@ class MainWindow(QMainWindow):
             return False, why
         if tour_core.sample_tool(self.tools) is None:
             if any(j.command in ("setup", SETUP_ALL) and j.status in ("queued", "running") for j in self.queue.jobs):
-                return False, ("The tools are being set up (see the Queue tab). When that's done, Take the tour in "
-                               "Take the tour in the Help menu offers the sample again.")
+                return False, ("The tools are being set up (see the Queue tab). This button can be pressed once "
+                               "that's done.")
             names = ", ".join(tool_title(t) for n in tour_core.SAMPLE_TOOLS if (t := self.tools.get(n)) is not None)
             return False, (f"None of the tools that can run the sample is set up yet ({names or 'none found'}). "
                            f"Set one up with Set up environment… in its Run tab, then take the tour again from "

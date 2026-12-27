@@ -297,7 +297,7 @@ python dev/core_minimums.py          # the oldest astrocore each tool accepts ha
 ```
 
 `pytest` from `_tools` also works in one Python with every tool's requirements
-installed. The one-click setup (`setup.bat`, `setup.command`, `setup.sh`, at the top of the repository) builds each tool's own
+installed. The one-click setup (`Windows/setup.bat`, `macOS/setup.command`, `Linux/setup.sh`) builds each tool's own
 environment. GitHub runs the quick suite and the lint on every push, and on pull requests from forks (a push to your
 fork doesn't run them here), so you will see the result on your pull request. The tools support Python 3.10 and newer; CI runs 3.13 and 3.10
 on every push, and 3.14 on pushes to `main`, on Sundays and by hand, so a fault that only 3.14 has shows up after the merge.
@@ -311,7 +311,9 @@ unless its tool runs pytest on the whole `tests` folder (the `test_*.py` files t
 picked up). `run_all_tests.py` fails with a "runner" line when a test file is in no step, so a test
 cannot sit unrun by mistake. A check that can't do part of its work here (no PySide6, no astroplan
 environment) prints a line starting `SKIP:` with the reason and exits 0; the runner shows that step as
-INCOMPLETE and doesn't end with ALL PASSED (`--allow-skips` makes it exit 0 anyway).
+INCOMPLETE and doesn't end with ALL PASSED (`--allow-skips` makes it exit 0 anyway). The same holds for a
+skipped pytest test. A test that only makes sense on another system says so with a skip reason that starts
+`platform:`, such as `platform: the macOS and Linux scripts`; the runner doesn't count that one.
 
 ### Dependencies and lock files
 
@@ -335,7 +337,9 @@ Bringing a lock file up to date keeps the versions it already has wherever `requ
 them, so a pull request that adds one package changes only the lines for that package. Commit the lock files
 with the `requirements.txt` change. Moving everything with `--upgrade` belongs in a pull request of its own,
 with the quick tests run in a fresh setup (`setup_all.py --rebuild`). If it moves astropy, see *The
-astropy hook* in [Developing the AstroProc window](_tools/astrogui/DEVELOPING.md#the-astropy-hook).
+astropy hook* in [Developing the AstroProc window](_tools/astrogui/DEVELOPING.md#the-astropy-hook). If it moves
+PySide6, run `python dev/licence_texts.py` too:
+[The licences of what is packed](_tools/astrogui/DEVELOPING.md#the-licences-of-what-is-packed).
 
 ### The docs site
 

@@ -14,9 +14,10 @@
 !/LICENSE
 !/README.md
 !/SECURITY.md
-!/setup.bat
-!/setup.command
-!/setup.sh
+# the one-click setup, a folder for each system (each download carries only its own)
+!/Linux/
+!/macOS/
+!/Windows/
 !/zensical.toml
 
 # Python

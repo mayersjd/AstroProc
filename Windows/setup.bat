@@ -2,8 +2,11 @@
 rem One-click setup for Windows: installs uv (a small Python manager) if needed, downloads Python 3.13,
 rem gives every tool its own .venv, then starts AstroProc. Needs internet; nothing else installed first.
 rem Run it again any time: tools that are ready are skipped. Options go to _tools\setup_all.py (e.g. --rebuild).
+rem It works from the AstroProc folder, the one above this Windows folder, wherever it is started from.
 setlocal
-cd /d "%~dp0"
+rem started from PowerShell 7, its module path stops Windows PowerShell (uv's installer, the shortcut) loading its own modules
+set "PSModulePath="
+cd /d "%~dp0.."
 set "UVEXE="
 where uv >nul 2>nul && set "UVEXE=uv"
 if not defined UVEXE if exist "%USERPROFILE%\.local\bin\uv.exe" set "UVEXE=%USERPROFILE%\.local\bin\uv.exe"

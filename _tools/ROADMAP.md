@@ -71,13 +71,8 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   already lists the options a run used; it should also say which layer each came from, so a result can
   be reproduced. A layer could point to a finish preset (deepskyproc's `preset` command saves them); the
   **finishing view** (see *AstroProc*) is where one would be made by eye.
-- **a library overview** (#1248). Which folders have never been processed, which were
-  last processed by an older tool version (every run is stamped with its version), and a **Process what
-  is new** button that queues them. Reads the library and `_processed`; changes nothing.
-- **disk use by target** (#1252). `_processed` only grows, since runs are never
-  overwritten. A view of how much space each target, tool and run takes.
-- **ask (effort S): older runs archived**, after the view above. A zip saves space only when the originals are
-  removed, and the tools never delete anything today.
+- **ask (effort S): older runs archived.** Tools ▸ Disk use… shows where the space went; a zip saves space only
+  when the originals are removed, and the tools never delete anything today.
 - **a sample library that says it is synthetic** (#1282), in the guides' pictures and captions, the Results tab
   and the library's own folder; and **a brighter sample Jupiter** with natural contrast (#1281).
 - **capture advice that says when a target was low in the sky** (#1287). Low targets are dimmer, redder and
@@ -115,7 +110,6 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   FFT library, so deconvolution and noise reduction need one written for it or stay on the CPU at first; it
   works in 32-bit floats only, which the first steps already use in places; and `wgpu-py` is before 1.0, so
   its interface can still change. A new dependency, so optional: installed only when asked for.
-- **a faster row-banding correction** (#1263), which runs each time a frame is loaded.
 - **more gear in the database** (#1283): filters in more sizes and from more makers, telescopes and Dobsonians,
   smart telescopes, mounts and accessories. Every entry needs a source that shows its numbers.
 - **light curves for filters and cameras** (#1284): how much of each colour they pass or record, with the source of
@@ -155,10 +149,6 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
 
 ## deepskyproc
 
-- **result diagnostics, "why does my image look like this?"** (#1249, also cometproc).
-  Rules over the finish report and the linear image: black point clipped, a gradient left, banding left,
-  a colour cast in the sky, bloated stars. Each finding names the `finish.*` setting to change and offers
-  a finish-only re-run. Same findings format as the session health report.
 - **idea (tier 2, effort M-L): finish like this reference.** The `fit` commands of planetproc, solarproc
   and lunarproc learn a finish from a picture processed by hand. For deep-sky: fit the existing `finish.*`
   options (stretch, saturation, sky level, star colour amount, noise) to a hand-processed picture of the
@@ -332,10 +322,8 @@ captures only so far.
   in magnitudes per square arcsecond, measured from plate-solved stacks with the Gaia zero point, logged per site:
   a Bortle class without a light-pollution map. (b) The expected star size for a night from the optics history
   against the forecast (#1301).
-- **a highlights calendar** (#1251). A look ahead of 30 to 60 days (`astroplan
-  highlights`, a view in the Planner tab): close pairs of the Moon and planets, oppositions, greatest
-  elongations, bright comets, meteor peaks, each with "Plan this". Satellite passes need orbital
-  elements from CelesTrak: optional, later.
+- **satellite passes among the highlights** (`astroplan highlights`): they need orbital elements from CelesTrak.
+  Optional, later.
 - **how a filter changes the target's colours** (#1285), in the framing view: the picture without and with the
   filter, marked approximate because a survey picture has three colours and not a spectrum, beside the filter's
   exact curve. Needs the light curves (#1284, *astrocore*).
@@ -379,11 +367,6 @@ captures only so far.
 - **ask (effort L): the finishing view, further.** After the first version: noise controls, more edits
   (curves, masks, crop, local contrast), and the other tools, with RegiStax-style wavelet layer sliders for
   planets. **ask:** the order.
-- **a folder for each system's scripts** (#1275): setup moves into `Windows`, `macOS` and `Linux`, and a download
-  carries only its own.
-- **an uninstaller** (#1264), in those folders, that never touches photos or results, and a page that says how to
-  remove AstroProc.
-- **a red night mode** (#1253) for the window, for using the Planner at the telescope.
 - **Later, for finished features:** a **Warnings only** filter (or a count-and-jump link) for the log, the
   same bullets for the Results tab's gear warnings and the gear-check pause message; a light theme; a
   search across all documents in the help.
@@ -394,8 +377,8 @@ What more than one tool needs goes into astrocore, with each tool keeping only w
 item is its own pull request, with outputs checked byte for byte before and after
 (`dev/compare_runs.py`) where the results should not change.
 
-- **Python 3.11 as the oldest supported version** (#1267), for 2.0.0. Python 3.10 no longer gets fixes. 1.6.0 says
-  that its support ends (#1294).
+- **Python 3.11 as the oldest supported version** (#1267), for 2.0.0. Python 3.10 no longer gets fixes. Check setup
+  and setup already say that its support ends.
 - **the gear record's older keys taken out** (#1295), for 2.0.0: the copies beside `"groups"` in `gear.json`,
   `session.json` and `report.json`. Earlier runs still open.
 - **runs compared within a tolerance** (#1289), which GPU stacking needs, and a check of real stacks whose photos
@@ -412,11 +395,8 @@ item is its own pull request, with outputs checked byte for byte before and afte
   that share one set would let a computer with little free memory use more of its cores.
 - **faster runs, with the same results.** Where the time goes in full runs on a computer with many cores, the
   largest gain first:
-  - the outlier test in a stack's second pass, on fewer rows at a time (#1200, *astrocore*);
-  - the stacking workers' sums handed back through shared memory, and one pool for all groups (#1201, *astrocore*);
-  - steps that don't need each other at the same time: the videos, the contact pictures, the Moon's direction
-    (#1202, *eclipseproc*);
-  - the calibration planned on several cores (#1203, *astrocore*).
+  - steps that don't need each other at the same time: the videos and the Moon's direction (#1202,
+    *eclipseproc*); the contact pictures are done.
 
 ## Ideas pool
 

@@ -10,11 +10,15 @@
 # DRAFT release: look it over on GitHub and publish it. First it checks the suite's version rule (CONTRIBUTING.md,
 # *Releases*); a tag that breaks it makes no release. Its notes: how to install, what the release brings (its
 # section of _tools/CHANGELOG.md), every tool's version, and the pull requests merged since the previous release.
+# They open with a link to each system's file (#1269); in a run by hand those links lead nowhere until a release
+# with that tag exists.
 # Every tool's changelog since then is too long for a release's text (#896), so it is a file of the release:
 #   AstroProc-<version>-changes.md
 # By hand (Actions tab -> Release downloads -> Run workflow) it builds the files from the branch you pick and
 # keeps them as the run's artifacts only, to try them before tagging, and shows the notes (all but the pull
 # requests) in the run's summary. A pull request that changes this file builds them the same way.
+# Every run then checks the Windows download as a new user meets it (First run on Windows, first-run.yml): the
+# draft waits for nothing from it, but look at its result and screenshots before publishing.
 name: Release downloads
 
 on:
@@ -22,7 +26,7 @@ on:
     tags: ["v*"]
   workflow_dispatch:
   pull_request:
-    paths: [".github/workflows/release.yml"]
+    paths: [".github/workflows/release.yml", ".github/workflows/first-run.yml", "_tools/astrogui/astrogui/firstrun.py"]
 
 permissions:
   contents: read
@@ -75,7 +79,7 @@ jobs:
           if [ "$RUNNER_OS" = "Windows" ]; then
             uv run --python 3.13 --no-project _tools/setup_all.py --only astrogui --no-launch --no-shortcut --no-tests
           else
-            ./setup.sh --only astrogui --no-launch --no-shortcut --no-tests
+            ./Linux/setup.sh --only astrogui --no-launch --no-shortcut --no-tests
           fi
           case "$RUNNER_OS" in
             Windows) test -f AstroProc.exe ;;
@@ -83,16 +87,28 @@ jobs:
             *)       test -x AstroProc ;;
           esac
 
+      # the program has other projects' libraries inside, which may only be passed on with their licences (#1421)
+      - name: Every library in the program has its licence text
+        run: |
+          python _tools/astrogui/licences.py --check
+          test -s THIRD-PARTY-LICENSES.txt
+
       - name: Put the download together
         run: |
           mkdir -p "dist/$NAME"
           # the tagged source, without .git and without anything the build left in the working copy
           git archive --format=tar HEAD | tar -x -C "dist/$NAME"
+          # only this system's setup folder (#1275): a clone has all three
+          for os in Windows macOS Linux; do
+            [ "$os" = "$RUNNER_OS" ] || rm -rf "dist/$NAME/$os"
+          done
+          test -d "dist/$NAME/$RUNNER_OS"
           case "$RUNNER_OS" in
             Windows) cp AstroProc.exe "dist/$NAME/" ;;
             macOS)   cp -R AstroProc.app "dist/$NAME/" ;;
             *)       cp AstroProc "dist/$NAME/" ;;
           esac
+          cp THIRD-PARTY-LICENSES.txt "dist/$NAME/"
           ls -la "dist/$NAME"
 
       # started from inside the download, so it finds that copy's _tools (nothing set up there: --selftest only
@@ -132,6 +148,16 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # the Windows download, as a new user meets it: set up, the tour, the sample, with screenshots (#1274)
+  first-run:
+    needs: build
+    # the Windows download alone is needed: a macOS or Linux build that fails or is cancelled doesn't hold it back
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/first-run.yml
+    permissions:
+      contents: read
+      actions: read
+
   # the draft's text, made on every run so a run by hand (or a pull request) shows it in its summary first
   notes:
     name: release notes
@@ -159,8 +185,17 @@ jobs:
           { echo "### Version check"; echo; echo '```'; cat check.txt; echo '```'; echo; } >> "$GITHUB_STEP_SUMMARY"
       - name: Release notes
         run: |
+          VERSION=$(python3 _tools/dev/release_notes.py --suite-version)
+          FILES="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/AstroProc-${VERSION/+/-}"
           {
             echo "## Downloads"
+            echo
+            # each system's file one click from the top, not only under Assets at the bottom (#1269)
+            echo "| System | Download |"
+            echo "|---|---|"
+            echo "| Windows | [AstroProc-${VERSION/+/-}-windows.zip]($FILES-windows.zip) |"
+            echo "| macOS (Apple silicon) | [AstroProc-${VERSION/+/-}-macos.zip]($FILES-macos.zip) |"
+            echo "| Linux | [AstroProc-${VERSION/+/-}-linux.tar.gz]($FILES-linux.tar.gz) |"
             echo
             echo "Unpack the file for your system and start AstroProc in the folder it makes (Windows: \`AstroProc.exe\`,"
             echo "macOS: \`AstroProc.app\`, Linux: \`./AstroProc\`). On its first start it offers to set up the tools,"
@@ -170,7 +205,6 @@ jobs:
             echo
           } > downloads.md
           # what's new and the versions; every change since the previous v* tag goes in a file of its own
-          VERSION=$(python3 _tools/dev/release_notes.py --suite-version)
           python3 _tools/dev/release_notes.py --output new.md --changes "AstroProc-${VERSION/+/-}-changes.md"
           cat downloads.md new.md > notes.md
           cat notes.md

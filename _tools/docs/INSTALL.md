@@ -36,10 +36,12 @@ don't need Python: AstroProc downloads its own.
    | macOS (Apple silicon) | `AstroProc-<version>-macos.zip` |
    | Linux | `AstroProc-<version>-linux.tar.gz` |
 
-2. Unpack it where you want your AstroProc folder.
-3. Start it: double-click `AstroProc.exe` on Windows, or `AstroProc.app` on macOS (do the
-   [macOS step](#macos) first). On Linux, run `./AstroProc` in the folder.
-4. AstroProc offers **Set up all tools**. Say yes. It gives each tool its own Python environment: a
+2. Unpack it where you want your AstroProc folder. The file holds one folder, `AstroProc-<version>-<system>`,
+   with `AstroProc.exe` (or `AstroProc.app`, or `AstroProc`) and `_tools` in it.
+3. Start it: double-click `AstroProc.exe` on Windows (see [Windows](#windows) for the warnings on the first
+   start), or `AstroProc.app` on macOS (do the [macOS step](#macos) first). On Linux, run `./AstroProc` in the
+   folder.
+4. AstroProc offers to set up all the tools. Choose **Set up now**. It gives each tool its own Python environment: a
    private copy of Python and the libraries that tool needs, in a `.venv` folder inside the tool's
    folder. Its log shows the progress. It also makes a desktop shortcut on Windows, or an application menu
    entry on Linux.
@@ -49,8 +51,16 @@ line under it says that all the tools are ready.
 
 ### Windows
 
-The program isn't signed, so the first start shows "Windows protected your PC". Click **More info**,
-then **Run anyway**.
+**Unpacking:** right-click the file and choose **Extract All...**. Windows suggests a folder named after the
+file, so you get a folder inside a folder of the same name, `AstroProc-<version>-windows\AstroProc-<version>-windows`.
+That works: `AstroProc.exe` is in the inner one. To have only one, delete the last
+`\AstroProc-<version>-windows` from the path that **Extract All** suggests before you click **Extract**.
+
+**The first start:** the program isn't signed, so Windows warns about it. Which warning you get depends on
+your settings, and you may get both, one after the other:
+
+- "Windows protected your PC": click **More info**, then **Run anyway**.
+- "Open File - Security Warning", which says "The publisher could not be verified": click **Run**.
 
 ### macOS
 
@@ -83,15 +93,18 @@ Your photos, your results and AstroProc's own settings are kept elsewhere, so th
 
    Without Git, use **Code → Download ZIP** on the GitHub page and unpack it. On Windows, **Extract
    all** makes a folder `AstroProc-main` with another `AstroProc-main` inside it: the inner one is the
-   AstroProc folder, the one that holds `setup.bat`.
+   AstroProc folder, the one that holds the `Windows` folder.
 
 2. Run the one-click setup in that folder:
 
    | System | What to do |
    |---|---|
-   | Windows | Double-click `setup.bat`. Windows hides file extensions unless you turn them on, so it shows as **setup**: pick the one whose type is *Windows Batch File* |
-   | macOS | Double-click `setup.command`, or run `./setup.sh` in Terminal |
-   | Linux | Run `./setup.sh` in a terminal |
+   | Windows | Open the `Windows` folder and double-click `setup.bat`. Windows hides file extensions unless you turn them on, so it shows as **setup**: pick the one whose type is *Windows Batch File* |
+   | macOS | Open the `macOS` folder and double-click `setup.command` |
+   | Linux | Run `./Linux/setup.sh` in a terminal |
+
+   Each system's setup is in a folder of its own, and works from the AstroProc folder above it, wherever you
+   start it from.
 
    It installs uv if you don't have it, downloads Python 3.13, gives every tool its own Python
    environment (a `.venv` folder), builds the AstroProc program, and starts AstroProc. uv's installer comes from `astral.sh`;
@@ -120,9 +133,14 @@ Close AstroProc (it reads the tools again when it starts), get the new code, the
 git pull
 ```
 
-Then double-click `setup.bat` or `setup.command`, or run `./setup.sh`. Tools that are already set up
+Then run the one-click setup again: `setup.bat` in the `Windows` folder, `setup.command` in the `macOS` folder,
+or `./Linux/setup.sh`. Tools that are already set up
 only get the libraries that the new code needs. The program is built again only if the AstroProc window itself changed [[9](#ref-repo-setup_all-3)]. Run the setup
 again too if you move the AstroProc folder, so that the shortcut points to the new place.
+
+Before AstroProc 1.6.0 the setup scripts sat at the top of the AstroProc folder. The first time you update past
+that, run the setup from its new folder once: it builds the program again, and the new program finds the setup
+for **Set up all tools** and **Set up environment…**.
 
 If `git pull` stops with *Your local changes to the following files would be overwritten*, and names a
 `<tool>_settings.json` you edited, move your copy aside, pull, then put it back. Git ignores that name,
@@ -154,13 +172,14 @@ For example, to move every tool to Python 3.12:
 
 | System | Command |
 |---|---|
-| Windows | `setup.bat --rebuild --python 3.12` |
-| macOS and Linux | `./setup.sh --rebuild --python 3.12` |
+| Windows | `Windows\setup.bat --rebuild --python 3.12` |
+| macOS | `./macOS/setup.command --rebuild --python 3.12` |
+| Linux | `./Linux/setup.sh --rebuild --python 3.12` |
 
 ### Setting up one tool by hand
 
 AstroProc can set up one tool: pick it on the left, then press **Set up environment…** on the **Run**
-tab. To do it yourself, you need Python 3.10 or newer [[11](#ref-astrogui-pyproject)]. In the tool's folder (for example
+tab. To do it yourself, you need Python 3.10 or newer (3.11 or newer from AstroProc 2.0.0) [[11](#ref-astrogui-pyproject)]. In the tool's folder (for example
 `_tools/planetproc`):
 
 | System | Commands |
@@ -181,9 +200,14 @@ AstroProc/                 the folder you unpacked or cloned (any name works)
     astro_presets.json     your finish presets, for deep-sky pictures (made when you first save one)
     <tool>/<tool>_settings.json   your own settings for one tool, if you copy one from <tool>_settings.example.json
     doctor.bat, doctor.sh  the setup check (the same as Check setup in AstroProc)
+    setup_uv.sh            the part of the setup that macOS and Linux share
+    uninstall_all.py       the uninstaller, which the uninstall scripts start
   AstroProc.exe            the program (AstroProc.app on macOS, AstroProc on Linux)
   Results                  a link to your photo library's _processed folder
-  setup.bat, setup.command, setup.sh   the one-click setup
+  Windows/setup.bat        the one-click setup for Windows (a download carries only its own system's folder)
+  Windows/uninstall.bat    the uninstaller for Windows
+  macOS/setup.command      the one-click setup for macOS, and uninstall.command beside it
+  Linux/setup.sh           the one-click setup for Linux, and uninstall.sh beside it
 ```
 
 Your photos don't go in this folder. You choose your photo library in AstroProc (**File ▸
@@ -197,8 +221,30 @@ files, and any `<tool>_settings.json` are ignored by Git.
 
 ## Uninstalling AstroProc
 
-There is no uninstaller yet, so you delete AstroProc's files yourself. Your photo library isn't touched, and
-neither are your results, which are in the library's `_processed` folder.
+**Close AstroProc first,** then run the uninstaller for your system:
+
+| System | What to do |
+|---|---|
+| Windows | Open the `Windows` folder and double-click `uninstall.bat` |
+| macOS | Open the `macOS` folder and double-click `uninstall.command` |
+| Linux | Run `./Linux/uninstall.sh` in a terminal |
+
+It lists what it will remove, with sizes, and asks once; type `yes` to go on. It removes only what is
+AstroProc's, by name: the tools and their Python environments, the program, the setup folders' own scripts, the
+`Results` link (as a link, first, never followed), the source's files, AstroProc's settings and logs, and the
+shortcut or menu entry when it starts this copy. The AstroProc folder itself goes only when nothing else is left
+in it.
+
+It never touches your photos, your results (`_processed`), the photo library chosen in AstroProc, or anything
+of yours in the AstroProc folder. Your gear, site and preset files, and the tools' own settings files, stay in
+`_tools` unless you add `--my-files`. `--dry-run` only lists what would go. AstroProc's settings stay when they
+belong to another copy of AstroProc, and a clone's changes that aren't committed are named before anything goes.
+uv and the Python it downloaded stay too, since other programs may use them; the list says how to remove them.
+
+### Uninstalling by hand
+
+Without the uninstaller, or if it can't run, delete AstroProc's files yourself. Your photo library isn't
+touched, and neither are your results, which are in the library's `_processed` folder.
 
 1. **Close AstroProc.**
 2. **Keep what you may want again.** Copy these out of the `_tools` folder, if you have them:

@@ -305,6 +305,7 @@ Most of the window has a key as well as a button. The button's tooltip shows its
 | **Shift+F8** | Continues a paused run to the end, without stopping at later review points | Anywhere, while a run is paused |
 | **Ctrl+L** | Opens or folds the run's full log | Anywhere, while a run is shown |
 | **Ctrl+Shift+F** | Focus on the run: hides the tool list and gives the log most of the window; again to bring the list back | Anywhere |
+| **Ctrl+Shift+N** | Night mode: the whole window in dim red on black, for the telescope; again to turn it off | Anywhere |
 | **Alt+Up**, **Alt+Down** | Moves the selected gear setup up or down the list | The Gear tab |
 | **Left**, **Right** | The previous or next picture | The file viewer's picture tab, and **Check frames…** |
 | **A**, **R**, **T** | Accepts the frame, rejects it, or gives it back to the tool's choice | **Check frames…** |

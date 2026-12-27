@@ -111,8 +111,20 @@ Most development and CI happens on Linux; most users are on Windows. Check what 
 - **Python 3.10:** the quick suite on 3.10.
 - **Windows itself:** run the tests workflow by hand (Actions → *Tests* → Run workflow, suite *full*,
   system *both*) and read the Windows job, and run the release workflow by hand (area 8) so the Windows
-  download is built and started. If the maintainer has a Windows PC, a run of the sample library in the
-  window there is the best check of all.
+  download is built and started.
+- **A first run of the Windows download:** every *Release downloads* run (the dry run of area 8, and a tag's)
+  is followed by *First run on Windows* on its Windows download. On a fresh runner, from a folder whose path has
+  a space and a letter outside ASCII, with empty AstroProc settings and no Python or uv, the program itself presses
+  **Set up all tools**, checks that all seven tools are ready, takes the tour and runs the sample from its last
+  step. It fails on a tool that isn't ready, a failed run, or a warning in the sample run that
+  `_tools/dev/first_run_expected.txt` doesn't list. Read its result, and look through the screenshots of the
+  tour and of each tab in its artifact `first-run-windows`. To check another download, run it by hand
+  (Actions → *First run on Windows* → Run workflow) with a *Release downloads* run's number or a published
+  release's tag.
+- **What's left by hand,** before a minor or major release, on a Windows PC: the warnings Windows gives for a
+  downloaded program (the runner is an administrator with those turned off), screen scaling on a real
+  monitor, the mouse and keyboard, and how the first start feels to someone new: unzip, start, set up, and run
+  the sample in the window.
 
 ### 5. Tests
 
@@ -173,8 +185,9 @@ Also check:
   are at current major versions.
 - **Repository settings** (the maintainer): secret scanning and Dependabot alerts read and dealt with.
 - **A dry run of the release:** run *Release downloads* by hand; the version check passes, all three
-  downloads build and start, and the notes in the run's summary read well.
-- **Setup from scratch:** a fresh clone, `setup.sh --no-launch --no-shortcut` (or `setup.bat`), and
+  downloads build and start, the first run of the Windows download passes (area 4), and the notes in the
+  run's summary read well.
+- **Setup from scratch:** a fresh clone, `./Linux/setup.sh --no-launch --no-shortcut` (or `Windows\setup.bat`, `macOS/setup.command`), and
   `doctor.py` reports nothing wrong.
 
 ### 9. Open issues
@@ -254,7 +267,7 @@ Audited commit: <sha>   Compared with: v<previous>
 - [ ] 1. What changed since the last release (log, release_notes, compare_runs samples and cli)
 - [ ] 2. Privacy and repository hygiene
 - [ ] 3. Structure and code quality (ruff wide, vulture, size, complexity, duplication, boundary, interface, minimums, errors)
-- [ ] 4. Windows and other systems (worker processes, paths, encodings, time zones, 3.10, Windows CI)
+- [ ] 4. Windows and other systems (worker processes, paths, encodings, time zones, 3.10, Windows CI, the first run of the Windows download)
 - [ ] 5. Tests (full suite, coverage, new features tested)
 - [ ] 6. Docs: DOCS-AUDIT.md (docs_audit.py, settings_tables.py --check, refs.py --check and --unused, followed literally, structure, clarity, term and claim check, writing, citation audit); site build, READMEs vs --help, user guide, changelogs, roadmap, CONTRIBUTING vs AGENTS
 - [ ] 7. The AstroProc window (style guide, screenshots, keyboard)

@@ -61,8 +61,10 @@ stacks/stacks.csv lists the groups; set `use` to "no" to leave a stack out of th
 """
 from __future__ import annotations
 
+import contextlib
 import csv
 import math
+import os
 import re
 import shutil
 import time
@@ -80,6 +82,7 @@ from .events import clean, write_json
 from . import program as _program
 from .values import to_float as _f
 from . import workers as _workers
+from . import handback as _handback
 
 STACK_FIELDS = ["group", "use", "frames", "left_out", "iso", "exposure_s", "total_exposure_s", "optics",
                 "fwhm_px", "noise", "reference", "stack", "preview", "notes"]
@@ -229,23 +232,82 @@ def split_frames(frames: list[dict]) -> list[list[dict]]:
 MAX_PARTS = 16
 
 
-def in_order(pool, fn, jobs: list, window: int, on_result) -> None:
+def in_order(pool, fn, jobs: list, window: int, on_result, shared: bool = False) -> None:
     """Run fn on each job in the pool and hand the results to on_result in the jobs' order, so sums are added in
     the same order every run. At most `window` jobs are under way or waiting for an earlier one, so no more
-    results than that are held in memory."""
+    results than that are held in memory.
+
+    shared: the workers hand their large arrays back through shared memory (astrocore.handback, #1201), and
+    on_result gets them as ordinary arrays. If the run stops, the results not taken yet are freed."""
     under_way: deque = deque()
-    for job in jobs:
-        if len(under_way) >= window:
-            on_result(under_way.popleft().result())
-        under_way.append(pool.submit(fn, job))
-    while under_way:
-        on_result(under_way.popleft().result())
+
+    def take(fut):
+        r = fut.result()
+        on_result(_handback.receive(r) if shared else r)
+    try:
+        for job in jobs:
+            if len(under_way) >= window:
+                take(under_way.popleft())
+            under_way.append(pool.submit(_handback.call, fn, job) if shared else pool.submit(fn, job))
+        while under_way:
+            take(under_way.popleft())
+    except BaseException:
+        if shared:                      # a part under way finishes anyway (the pool waits for it): free its sums
+            for fut in under_way:
+                if not fut.cancel():
+                    try:
+                        _handback.free(fut.result())
+                    except BaseException:   # that part failed: nothing to free
+                        pass
+        raise
 
 
 def _per_colour(sw: np.ndarray) -> np.ndarray:
     """Weights for dividing the colour sums: one per pixel (shared by the colours) or, with Bayer
     drizzle (astrocore.drizzle), one per colour."""
     return sw if sw.ndim == 3 else sw[..., None]
+
+
+_HELD: dict | None = None          # the pool that one_pool() keeps for every group, by its number of workers
+
+
+@contextlib.contextmanager
+def one_pool():
+    """Inside, every two_pass reuses one pool of workers for its bands and the next group's (#1201), as long as the
+    number of workers stays the same: a new pool's workers load NumPy, SciPy and OpenCV again, seconds a group.
+    The pool is closed when the block ends, or as soon as a stack fails or is stopped."""
+    global _HELD
+    if _HELD is not None:               # already inside one
+        yield
+        return
+    _HELD = {}
+    try:
+        yield
+    finally:
+        held, _HELD = _HELD, None
+        for p in held.values():
+            p.shutdown(wait=True, cancel_futures=True)
+
+
+@contextlib.contextmanager
+def _band_pool(workers: int):
+    """A band's pool: one_pool()'s when there is one, else a new one that closes with the band."""
+    if _HELD is None:
+        with _workers.pool(max_workers=workers, threads=_workers.THREADS) as p:
+            yield p
+        return
+    p = _HELD.get(workers)
+    if p is None:
+        for old in _HELD.values():      # another number of workers: the old pool goes
+            old.shutdown(wait=True)
+        _HELD.clear()
+        p = _HELD[workers] = _workers.pool(max_workers=workers, threads=_workers.THREADS)
+    try:
+        yield p
+    except BaseException:
+        _HELD.pop(workers, None)
+        p.shutdown(wait=False, cancel_futures=True)
+        raise
 
 
 def two_pass(accumulate_fn, chunks: list[list[dict]], base_job: dict, shape: tuple[int, int], bands: int,
@@ -272,7 +334,7 @@ def two_pass(accumulate_fn, chunks: list[list[dict]], base_job: dict, shape: tup
     done = 0
     for bi, (y0, y1) in enumerate(rows_list):
         band = f", rows {y0}-{y1} ({bi + 1} of {len(rows_list)})" if len(rows_list) > 1 else ""
-        with _workers.pool(max_workers=workers, threads=_workers.THREADS) as pool:
+        with _band_pool(workers) as pool:
             tot = None
 
             def add1(r):
@@ -281,7 +343,8 @@ def two_pass(accumulate_fn, chunks: list[list[dict]], base_job: dict, shape: tup
                 done += 1
                 rep.progress(done, steps, f"{label}: stacking (pass 1{band})", every_s=0)  # noqa: B023 (used in this iteration)
             in_order(pool, accumulate_fn, [{**base_job, "pass": 1, "frames": c, "rows": [y0, y1],
-                                            **((first_band or {}) if bi == 0 else {})} for c in chunks], workers, add1)
+                                            **((first_band or {}) if bi == 0 else {})} for c in chunks], workers, add1,
+                     shared=True)
             for k in first_keys:
                 v = tot.pop(k, None)
                 if bi == 0:
@@ -320,7 +383,7 @@ def two_pass(accumulate_fn, chunks: list[list[dict]], base_job: dict, shape: tup
                     tot2 = add_sums(tot2, r)
                     tick("pass 2")
                 in_order(pool, accumulate_fn, [{**base_job, "pass": 2, "frames": c, "rows": [y0, y1], **files}
-                                               for c in chunks], workers, add2)
+                                               for c in chunks], workers, add2, shared=True)
                 with np.errstate(invalid="ignore", divide="ignore"):
                     st2 = (tot2["swx"] / _per_colour(tot2["sw"])).astype(np.float32)
                 have, nrej = _per_colour(tot2["sw"]) > 0, tot2["nrej"]
@@ -338,6 +401,10 @@ REJECTION_NAMES = {"sigma": "sigma clipping", "winsorized": "Winsorized sigma cl
 WINSOR_CLAMP = 1.5           # each value is pulled in to the centre +- this many times the spread...
 WINSOR_SCALE = 1.134         # ...and the clamped values' spread x this is the spread again (a normal distribution's)
 WINSOR_PASSES = 3            # passes of that before the values are judged
+# rows of a frame that pass 2's outlier test, and the Winsorized passes, work on at a time (#1200): few enough
+# that the arrays stay in a core's own cache, so workers running side by side don't wait for the computer's memory.
+# The arithmetic, and so the result, is the same for any number. dev/pass2_rows.py times the choices.
+PASS2_ROWS = 8
 ESD_MAX_SHARE = 0.3          # ESD rejects at most this share of a pixel's values
 ESD_BAND_BYTES = 128e6       # every frame's values for this many bytes of rows at once
 AUTO_ESD_MAX_FRAMES = 20     # stack.rejection "auto": ESD up to this many frames, Winsorized above
@@ -383,7 +450,7 @@ def _winsorize(pool, accumulate_fn, chunks, base_job: dict, rows: tuple, workers
             tot = add_sums(tot, r)
             tick(f"Winsorized pass {k + 1} of {WINSOR_PASSES}")    # noqa: B023 (used in this iteration)
         in_order(pool, accumulate_fn, [{**base_job, "pass": 3, "frames": c, "rows": [y0, y1], **files}
-                                       for c in chunks], workers, add)
+                                       for c in chunks], workers, add, shared=True)
         centre, scale = _centre_spread(tot["sw"], tot["swx"], tot["swx2"], WINSOR_SCALE, n)
         del tot
     np.save(files["centre_file"], centre)
@@ -403,14 +470,27 @@ def _centre_spread(sw, swx, swx2, factor: float, n) -> tuple[np.ndarray, np.ndar
             (factor * np.sqrt(np.clip(np.nan_to_num(v), 0, None))).astype(np.float32))
 
 
-def _winsor_add(s: dict, f: dict, wgt, c, sc) -> None:
-    """A frame's values pulled in to c +- WINSOR_CLAMP sc, added to the sums (a Winsorized pass)."""
-    x = np.clip(f["rgb"], c - WINSOR_CLAMP * sc, c + WINSOR_CLAMP * sc)
-    g = f["good"].astype(np.float32) * wgt
-    s["sw"] += g
-    gx = x * g[..., None]
-    s["swx"] += gx
-    s["swx2"] += gx * x
+def _band(a, b: slice, h: int):
+    """Rows b of an array that has a row for each of the frame's h rows; anything else (a number, a colour) as
+    it is."""
+    a = np.asarray(a)
+    return a[b] if a.ndim >= 2 and a.shape[0] == h else a
+
+
+def _winsor_add(s: dict, f: dict, wgt, c, sc, rows: int = PASS2_ROWS) -> None:
+    """A frame's values pulled in to c +- WINSOR_CLAMP sc, added to the sums (a Winsorized pass). A few rows at
+    a time, as _pass2_add, with the same operations and so the same result (#1200)."""
+    rgb, good = f["rgb"], f["good"]
+    h = good.shape[0]
+    for r0 in range(0, h, rows):
+        b = slice(r0, min(h, r0 + rows))
+        cb, sb = _band(c, b, h), _band(sc, b, h)
+        x = np.clip(rgb[b], cb - WINSOR_CLAMP * sb, cb + WINSOR_CLAMP * sb)
+        g = good[b].astype(np.float32) * wgt
+        s["sw"][b] += g
+        gx = x * g[..., None]
+        s["swx"][b] += gx
+        s["swx2"][b] += gx * x
 
 
 def _floor(fr: dict, job: dict) -> float:
@@ -421,20 +501,25 @@ def _floor(fr: dict, job: dict) -> float:
     return floor
 
 
-def _pass2_winsor(s: dict, f: dict, fr: dict, wgt, job: dict, c, sc, n, t_table) -> None:
+def _pass2_winsor(s: dict, f: dict, fr: dict, wgt, job: dict, c, sc, n, t_table, rows: int = PASS2_ROWS) -> None:
     """Pass 2 with Winsorized sigma clipping: a value further from the Winsorized centre (in any colour) than its
     spread x the Student-t limit that stack.clip_sigma stands for (as in _pass2_add) is left out, where at least
-    stack.min_clip_frames frames cover the pixel."""
+    stack.min_clip_frames frames cover the pixel. A few rows at a time, with the same result (#1200)."""
     rgb, good = f["rgb"], f["good"]
-    n = np.asarray(n)
-    df = np.clip(n.astype(np.int32) - 1, 1, len(t_table) - 1)
-    lim = (t_table[df] * np.sqrt(1 + 1 / np.maximum(n, 1)))[..., None] * np.maximum(np.asarray(sc), _floor(fr, job))
-    out = (np.abs(rgb - np.asarray(c)) > lim).any(axis=2) & (np.asarray(n) >= job["min_clip_frames"])
-    keep = good & ~out
-    g = keep.astype(np.float32) * wgt
-    s["sw"] += g
-    s["swx"] += rgb * g[..., None]
-    s["nrej"] += good & out
+    h = good.shape[0]
+    floor = _floor(fr, job)
+    least = job["min_clip_frames"]
+    for r0 in range(0, h, rows):
+        b = slice(r0, min(h, r0 + rows))
+        nb = _band(n, b, h)
+        df = np.clip(nb.astype(np.int32) - 1, 1, len(t_table) - 1)
+        lim = (t_table[df] * np.sqrt(1 + 1 / np.maximum(nb, 1)))[..., None] * np.maximum(_band(sc, b, h), floor)
+        out = (np.abs(rgb[b] - _band(c, b, h)) > lim).any(axis=2) & (nb >= least)
+        keep = good[b] & ~out
+        g = keep.astype(np.float32) * wgt
+        s["sw"][b] += g
+        s["swx"][b] += rgb[b] * g[..., None]
+        s["nrej"][b] += good[b] & out
 
 
 def _values(job: dict) -> dict:
@@ -475,7 +560,7 @@ def _gather_values(pool, accumulate_fn, chunks, base_job: dict, rows: tuple, wor
         got.append(r["vals"])
         tick(f"ESD, rows {rows[0]}-{rows[1]}")
     in_order(pool, accumulate_fn, [{**base_job, "pass": "values", "frames": c, "rows": list(rows)} for c in chunks],
-             workers, add)
+             workers, add, shared=True)
     return np.concatenate(got)
 
 
@@ -553,7 +638,7 @@ def _starlight(z: np.ndarray) -> np.ndarray:
 
 
 def deband_rows(img: np.ndarray, mask: np.ndarray | None, segments: int = 8, scale: float = 32.0,
-                min_ratio: float = 1.5) -> tuple[np.ndarray, float]:
+                min_ratio: float = 1.5, cache_dir: Path | None = None) -> tuple[np.ndarray, float]:
     """A DSLR's row banding, removed from one calibrated frame (a Bayer mosaic).
 
     Every sensor row is read out with its own small offset, which also drifts along the row.
@@ -564,12 +649,92 @@ def deband_rows(img: np.ndarray, mask: np.ndarray | None, segments: int = 8, sca
     their faint outskirts left out: counted in, they darkened the sky along each bright star's rows), averaged over each eighth of the row, the eighths blended
     smoothly along the row; only the row-to-row part (what changes faster than ~scale px down the
     frame) is removed. Done only when the rows clearly differ more than their noise allows
-    (min_ratio). Returns (frame, how far the rows stood out: their spread / what noise gives)."""
+    (min_ratio). Returns (frame, how far the rows stood out: their spread / what noise gives).
+
+    cache_dir: when it is there (keep_deband() makes it for a run's stacks), the offsets measured are kept in it, by
+    a digest of the frame, its mask and the settings, so the next
+    load of the same calibrated frame (the stack measures it, then reads it in each pass and band) takes them
+    instead of measuring again (#1263). They are kept only for exactly that frame, so the result is the same."""
+    key = _deband_key(img, mask, segments, scale, min_ratio) if cache_dir is not None and Path(cache_dir).is_dir() \
+        else None
+    got = _deband_cached(cache_dir, key) if key else None
+    if got is None:
+        got = _deband_offsets(img, mask, segments, scale, min_ratio)
+        if key:
+            _deband_keep(cache_dir, key, got)
+    offs, ratio = got
+    if offs is None:
+        return img, ratio
+    import cv2
+    h2, w2 = (img.shape[0] // 2) * 2, (img.shape[1] // 2) * 2
+    field = cv2.resize(offs, (w2, h2), interpolation=cv2.INTER_LINEAR)
+    out = img.astype(np.float32, copy=True)
+    out[:h2, :w2] -= field
+    if mask is not None:
+        out[~mask] = 0.0
+    return out, ratio
+
+
+DEBAND_DIR = "_deband"          # in the calibration folder: the offsets kept during a stack (#1263)
+
+
+def _deband_key(img, mask, segments, scale, min_ratio) -> str:
+    """A digest of exactly what the offsets are measured from."""
+    import hashlib
+    h = hashlib.blake2b(digest_size=16)
+    h.update(f"{img.shape}|{img.dtype}|{segments}|{scale}|{min_ratio}|{mask is None}".encode())
+    h.update(np.ascontiguousarray(img).data)
+    if mask is not None:
+        h.update(np.packbits(mask).data)
+    return h.hexdigest()
+
+
+def _deband_cached(cache_dir: Path, key: str):
+    """(offsets or None, ratio) kept for this frame, or None."""
+    try:
+        with np.load(Path(cache_dir) / f"{key}.npz") as z:
+            offs = z["offs"] if z["offs"].size else None
+            return offs, float(z["ratio"])
+    except (OSError, KeyError, ValueError):
+        return None
+
+
+def _deband_keep(cache_dir: Path, key: str, got) -> None:
+    """Keep the offsets. Another worker may write the same file: each writes its own and renames it."""
+    offs, ratio = got
+    try:
+        tmp = Path(cache_dir) / f"{key}.{os.getpid()}.tmp.npz"
+        np.savez(tmp, offs=offs if offs is not None else np.zeros(0, np.float32), ratio=np.float64(ratio))
+        os.replace(tmp, Path(cache_dir) / f"{key}.npz")
+    except OSError:
+        pass
+
+
+@contextlib.contextmanager
+def keep_deband(cal_dir):
+    """Inside, the row-banding offsets measured for a frame are kept for its next loads (deband_rows, #1263), in a
+    folder of the calibration folder that is emptied first and removed at the end, also when the run stops."""
+    folder = Path(cal_dir) / DEBAND_DIR
+    shutil.rmtree(folder, ignore_errors=True)
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass                            # can't write there: measured each time, as before
+    try:
+        yield
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def _deband_offsets(img: np.ndarray, mask: np.ndarray | None, segments: int, scale: float, min_ratio: float):
+    """The row offsets to take out (rows x segments, before they are spread along the rows), or None when the rows
+    don't stand out enough; and how far they stood out."""
+
     import cv2
     h, w = img.shape
     h2, w2 = (h // 2) * 2, (w // 2) * 2
     if h2 < 64 or w2 < 64:
-        return img, 0.0
+        return None, 0.0
     hp = np.zeros((h2, w2), np.float32)
     ok = np.zeros((h2, w2), np.float32)
     detail = np.zeros((h2 // 2, w2 // 2), np.float32)
@@ -579,8 +744,9 @@ def deband_rows(img: np.ndarray, mask: np.ndarray | None, segments: int = 8, sca
             p = img[dy:h2:2, dx:w2:2].astype(np.float32)
             v = mask[dy:h2:2, dx:w2:2] if mask is not None else np.ones(p.shape, bool)
             if v.sum() < 1000:
-                return img, 0.0
-            fill = np.where(v, p, np.float32(np.median(p[v])))
+                return None, 0.0
+            # nothing masked: nothing to fill (#1263); else the masked pixels at the plane's median
+            fill = p if v.all() else np.where(v, p, np.float32(np.median(p[v], overwrite_input=True)))
             ph, pw = p.shape
             small = cv2.resize(fill, (max(1, pw // 8), max(1, ph // 8)), interpolation=cv2.INTER_AREA)
             bg = cv2.resize(cv2.GaussianBlur(cv2.medianBlur(small, 5), (0, 0), scale / 16),
@@ -606,14 +772,7 @@ def deband_rows(img: np.ndarray, mask: np.ndarray | None, segments: int = 8, sca
     offs = offs - cv2.GaussianBlur(offs, (0, 0), sigmaX=0.01, sigmaY=scale / 2, borderType=cv2.BORDER_REFLECT)
     expected = float(np.median(sig)) / math.sqrt(max(float(np.median(cnt)), 1.0))
     ratio = float(np.std(offs[cnt >= 20])) / max(expected, 1e-12) if (cnt >= 20).any() else 0.0
-    if ratio < min_ratio:
-        return img, ratio
-    field = cv2.resize(offs, (w2, h2), interpolation=cv2.INTER_LINEAR)
-    out = img.astype(np.float32, copy=True)
-    out[:h2, :w2] -= field
-    if mask is not None:
-        out[~mask] = 0.0
-    return out, ratio
+    return (None if ratio < min_ratio else offs), ratio
 
 
 def _load_calibrated(path: str, group: str, cal_dir: str, pattern: str | None = None, deband: bool = False):
@@ -624,7 +783,7 @@ def _load_calibrated(path: str, group: str, cal_dir: str, pattern: str | None = 
     img, mask = calib.apply(mosaic, group, meta)
     meta["deband_ratio"] = None
     if deband:
-        img, meta["deband_ratio"] = deband_rows(img, mask)
+        img, meta["deband_ratio"] = deband_rows(img, mask, cache_dir=Path(cal_dir) / DEBAND_DIR)
     if pattern:
         pat = _PATTERNS.get(pattern)
         if pat is None:
@@ -1174,7 +1333,7 @@ def _pass1_add(s: dict, f: dict, wgt) -> None:
         s["ntrail"] += (unsat & tw) if exw is None else (unsat & tw & ~exw)
 
 
-def _pass2_add(s: dict, f: dict, fr: dict, wgt, job: dict, p: tuple, t_table) -> None:
+def _pass2_add(s: dict, f: dict, fr: dict, wgt, job: dict, p: tuple, t_table, rows: int = PASS2_ROWS) -> None:
     """A frame added to pass 2's sums where it isn't an outlier against the other frames.
 
     Leave-one-out test: with the frame's own value inside the mean and spread, a single outlier can never lie
@@ -1182,32 +1341,56 @@ def _pass2_add(s: dict, f: dict, fr: dict, wgt, job: dict, p: tuple, t_table) ->
     stacks. Half the frame's normalised noise is the least deviation that counts (a guard against a spread
     that came out ~0 by chance); with job["noise_floor"] = "frame" (cometproc) its own noise (fr["noise"]) x k
     when that is more, so noisy frames (short exposures scaled up) are not thrown out piecemeal just for
-    being noisy. Done in bands to bound memory."""
+    being noisy.
+
+    Done `rows` rows at a time, in arrays made once and reused (#1200): the same operations in the same order as
+    the whole-band arithmetic it replaced (m_o = (swx - gw x) / w_o, v_o = (swx2 - gw x x) / w_o - m_o^2, ...), so
+    the same bytes, NaN pixels included."""
     rgb, good = f["rgb"], f["good"]
     p_sw, p_swx, p_swx2, p_n = p
     floor = _floor(fr, job)
-    shape = good.shape
-    out = np.zeros(shape, bool)
-    for r0 in range(0, shape[0], 256):
-        b = slice(r0, min(shape[0], r0 + 256))
-        x = rgb[b].astype(np.float64)
-        gw = np.where(good[b], wgt, 0.0)[..., None]
-        w_o = np.asarray(p_sw[b], np.float64)[..., None] - gw
-        n_o = np.asarray(p_n[b], np.float64) - good[b]
-        with np.errstate(invalid="ignore", divide="ignore"):
-            m_o = (p_swx[b] - gw * x) / w_o
-            v_o = (p_swx2[b] - gw * x * x) / w_o - m_o ** 2
+    h, w = good.shape
+    out = np.zeros((h, w), bool)
+    least = job["min_clip_frames"] - 1
+    top = len(t_table) - 1
+    x_buf, a_buf, m_buf, v_buf = (np.empty((rows, w, 3), np.float64) for _ in range(4))
+    with np.errstate(invalid="ignore", divide="ignore"):
+        for r0 in range(0, h, rows):
+            b = slice(r0, min(h, r0 + rows))
+            k = b.stop - r0
+            x, a, m_o, v_o = x_buf[:k], a_buf[:k], m_buf[:k], v_buf[:k]
+            x[...] = rgb[b]
+            gb = good[b]
+            gw = np.where(gb, wgt, 0.0)[..., None]
+            w_o = np.asarray(p_sw[b], np.float64)[..., None] - gw
+            n_o = np.asarray(p_n[b], np.float64) - gb
+            np.multiply(gw, x, out=a)                       # gw x
+            np.subtract(p_swx[b], a, out=m_o)
+            m_o /= w_o                                      # the others' mean
+            a *= x                                          # gw x x
+            np.subtract(p_swx2[b], a, out=v_o)
+            v_o /= w_o
+            np.multiply(m_o, m_o, out=a)
+            v_o -= a                                        # the others' variance
             v_o *= (n_o / np.maximum(n_o - 1, 1))[..., None]
-        # a new value around the others' mean follows Student's t with n-1 degrees of
-        # freedom, scaled by sqrt(1 + 1/n): thresholds that reject as rarely as kappa sigma would
-        df = np.clip(n_o - 1, 1, len(t_table) - 1).astype(np.int32)
-        fac = t_table[df] * np.sqrt(1 + 1 / np.maximum(n_o, 1))
-        lim = fac[..., None] * np.maximum(np.sqrt(np.clip(np.nan_to_num(v_o), 0, None)), floor)
-        out[b] = (np.abs(x - m_o) > lim).any(axis=2) & (n_o >= job["min_clip_frames"] - 1)
+            # a new value around the others' mean follows Student's t with n-1 degrees of
+            # freedom, scaled by sqrt(1 + 1/n): thresholds that reject as rarely as kappa sigma would
+            df = np.clip(n_o - 1, 1, top).astype(np.int32)
+            fac = t_table[df] * np.sqrt(1 + 1 / np.maximum(n_o, 1))
+            np.nan_to_num(v_o, copy=False)
+            np.maximum(v_o, 0, out=v_o)
+            np.sqrt(v_o, out=v_o)
+            np.maximum(v_o, floor, out=v_o)
+            v_o *= fac[..., None]                           # the limit
+            x -= m_o
+            np.abs(x, out=x)
+            out[b] = (x > v_o).any(axis=2) & (n_o >= least)
     keep = good & ~out
-    g = keep.astype(np.float32) * wgt
-    s["sw"] += g
-    s["swx"] += rgb * g[..., None]
+    for r0 in range(0, h, rows):
+        b = slice(r0, min(h, r0 + rows))
+        g = keep[b].astype(np.float32) * wgt
+        s["sw"][b] += g
+        s["swx"][b] += rgb[b] * g[..., None]
     s["nrej"] += good & out
 
 
@@ -2170,18 +2353,19 @@ def run_stack(out: Path, cal_dir: Path, settings: dict, reporter=None, object_na
     stacks_dir.mkdir(parents=True, exist_ok=True)
     flags = load_use_flags(stacks_dir / "stacks.csv")
     results, skipped = [], []
-    for g, rs in sorted(groups.items()):
-        if len(rs) < settings["stack"]["min_frames"]:
-            skipped.append({"group": g, "reason": f"only {len(rs)} frames"})
-            rep.info(f"{g}: only {len(rs)} frames, not stacked")
-            continue
-        r = stack_group(g, rs, cal_dir, stacks_dir / g, settings, rep, object_name, (gear or {}).get(g), out)
-        if r["status"] != "ok":
-            skipped.append({"group": g, "reason": r.get("reason", "")})
-            rep.warning(f"{g}: not stacked ({r.get('reason', '')})")
-            continue
-        r["use"] = flags.get(g, "yes")
-        results.append(r)
+    with one_pool(), keep_deband(cal_dir):   # one pool for every group (#1201); offsets kept (#1263)
+        for g, rs in sorted(groups.items()):
+            if len(rs) < settings["stack"]["min_frames"]:
+                skipped.append({"group": g, "reason": f"only {len(rs)} frames"})
+                rep.info(f"{g}: only {len(rs)} frames, not stacked")
+                continue
+            r = stack_group(g, rs, cal_dir, stacks_dir / g, settings, rep, object_name, (gear or {}).get(g), out)
+            if r["status"] != "ok":
+                skipped.append({"group": g, "reason": r.get("reason", "")})
+                rep.warning(f"{g}: not stacked ({r.get('reason', '')})")
+                continue
+            r["use"] = flags.get(g, "yes")
+            results.append(r)
     _write_stacks_csv(stacks_dir / "stacks.csv", results)
     summary = _stack_summary(results, skipped, stacks_dir)
     write_json(stacks_dir / "summary.json", summary)

@@ -257,6 +257,26 @@ QApplication.sendEvent(t, QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Right, Qt.K
 QApplication.sendEvent(t, QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Right, Qt.KeyboardModifier.NoModifier))
 QApplication.sendEvent(t, QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Left, Qt.KeyboardModifier.NoModifier))
 check(t.index == 1, "the arrow keys step forward and back")
+# as a keyboard sends them: to the widget with the focus, the card's Next button (#1257)
+from PySide6.QtTest import QTest  # noqa: E402
+w.activateWindow()
+t.show_step(0)
+app.processEvents()
+QTest.keyClick(QApplication.focusWidget() or t, Qt.Key.Key_Right)
+QTest.keyClick(QApplication.focusWidget() or t, Qt.Key.Key_Right)
+QTest.keyClick(QApplication.focusWidget() or t, Qt.Key.Key_Left)
+check(t.index == 1, f"the arrow keys reach the tour with a button focused ({t.index})")
+card_buttons = (t.skip_btn, t.back_btn, t.next_btn, t.sample_btn)
+seen = []
+for _ in range(8):
+    QTest.keyClick(QApplication.focusWidget() or t, Qt.Key.Key_Tab)
+    seen.append(QApplication.focusWidget())
+check(all(f in card_buttons for f in seen) and len(set(seen)) >= 2,
+      f"Tab goes round the card's buttons only ({[w.text() if hasattr(w, 'text') else w for w in seen][:4]})")
+for _ in range(5):
+    QTest.keyClick(QApplication.focusWidget() or t, Qt.Key.Key_Backtab, Qt.KeyboardModifier.ShiftModifier)
+check(QApplication.focusWidget() in card_buttons, "and so does Shift+Tab")
+check(t.index == 1, "Tab doesn't change the step")
 t.show_step(len(t.steps) - 1)
 check(t.sample_btn.isVisible() and t.sample_btn.objectName() == "primary" and t.next_btn.text() == "Finish"
       and not t.skip_btn.isVisible(), "the last step: Try the sample is the main button, then Finish")
@@ -316,6 +336,27 @@ t2.show_step(len(t2.steps) - 1)
 check(not t2.sample_btn.isEnabled() and "Set up environment" in t2.sample_btn.toolTip(),
       "Try the sample is greyed with the reason")
 t2.finish("skipped")
+wait(lambda: w.tour is None, 5)
+
+# the tools are set up while the tour is open (#1256): the last step offers the sample once they are ready
+w.queue.jobs.append(setting_up)
+t4 = w.start_tour()
+t4.show_step(len(t4.steps) - 1)
+check(not t4.sample_btn.isEnabled() and "being set up" in t4.sample_btn.toolTip()
+      and "Take the tour in Take the tour" not in t4.sample_btn.toolTip(),
+      "set-up running: Try the sample greyed, saying so once")
+w.queue.jobs.remove(setting_up)
+w._fill_tools(list(saved_tools.values()), False)          # what the end of a set-up run does (load_tools)
+check(w._sample_ready()[0] is (T.sample_tool(saved_tools) is not None), "a ready tool makes the sample ready")
+check(t4.sample_btn.isEnabled() == w._sample_ready()[0],
+      "set-up ended on the last step: Try the sample can be pressed")
+w.tools = {}
+t4.show_step(0)
+w.tools = saved_tools
+t4.show_step(len(t4.steps) - 1)
+check(t4.sample_btn.isEnabled() == w._sample_ready()[0],
+      "set-up ended earlier in the tour: the last step asks again")
+t4.finish("skipped")
 wait(lambda: w.tour is None, 5)
 w.tools = saved_tools
 

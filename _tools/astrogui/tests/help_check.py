@@ -80,9 +80,16 @@ check(helpdocs.resolve_link(top, None, "_tools/docs/USER-GUIDE.md", tools) == gu
 check(helpdocs.resolve_link(guide, tools, "../../README.md", tools) == top,
       "a link from a guide in _tools up to the top-level README")
 
+(tools.parent / "THIRD-PARTY-LICENSES.txt").write_text("texts\n", encoding="utf-8")
+check(helpdocs.find_doc("THIRD-PARTY-LICENSES.txt", tools) == tools.parent / "THIRD-PARTY-LICENSES.txt"
+      and "THIRD-PARTY-LICENSES.txt" in [d.rel for d in helpdocs.suite_docs(tools)],
+      "the licences of the software inside are listed once a build has put them beside the program")
+
 # the repository's own suite documents all exist, and each tool's "how it works" page is listed with it
 real = Path(__file__).resolve().parents[2]
 for _t, rel in helpdocs.SUITE_DOCS:
+    if rel == "THIRD-PARTY-LICENSES.txt":            # made by the build (licences.py), so not in a clone without one
+        continue
     check(helpdocs.find_doc(rel, real) is not None, f"the suite document {rel} exists")
 tf = Path(tempfile.mkdtemp()) / "sometool"
 tf.mkdir()

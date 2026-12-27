@@ -10,7 +10,7 @@ import re
 
 from PySide6.QtCore import QEvent, QPoint, QRect, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QFrame, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QFrame, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
 from ..core import tour as tour_core
 from .common import PERIWINKLE, TOUR_DIM_ALPHA, FlowLayout, WrapLabel, muted, open_url, scaled_font, set_applies
@@ -29,13 +29,14 @@ def rich(text: str) -> str:
 
 class TourOverlay(QWidget):
     """The tour over `host` (the main window). `steps` from core.tour; `resolve` finds a step's target;
-    `on_enter(step)` lets the window get ready for a step (switch tab). Emits `finished(how)` with "done",
+    `on_enter(step)` lets the window get ready for a step (switch tab). `sample_ok` ((ok, why)) and `tool_title`
+    may be functions: they are then asked again each time the last step is shown, so a tool set up while the tour
+    is open is offered for the sample (#1256). Emits `finished(how)` with "done",
     "skipped" or "sample" (the last step's Try the sample) once, and removes itself."""
 
     finished = Signal(str)
 
-    def __init__(self, host: QWidget, steps: list, resolve, on_enter=None, sample_ok: tuple[bool, str] = (True, ""),
-                 tool_title: str = ""):
+    def __init__(self, host: QWidget, steps: list, resolve, on_enter=None, sample_ok=(True, ""), tool_title=""):
         super().__init__(host)
         self.host = host
         self.steps = list(steps)
@@ -90,6 +91,7 @@ class TourOverlay(QWidget):
         for b in (self.skip_btn, self.back_btn, self.next_btn, self.sample_btn):
             b.setAutoDefault(False)
             b.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+            b.installEventFilter(self)      # a button keeps the arrow keys for itself; the tour takes them (#1257)
         for w in (self.count_lab, self.title_lab, self.text_scroll, self.docs_lab):
             lay.addWidget(w, 1 if w is self.text_scroll else 0)
         row = FlowLayout(right=True)
@@ -114,7 +116,7 @@ class TourOverlay(QWidget):
         self.count_lab.setText(f"Step {self.index + 1} of {len(self.steps)}")
         self.title_lab.setFont(scaled_font(rel=1.25, bold=True))
         self.title_lab.setText(step.title)
-        self.text_lab.setText(rich(step.text.replace("{tool}", self.tool_title or "a tool")))
+        self.text_lab.setText(rich(step.text.replace("{tool}", self._tool_title() or "a tool")))
         self._show_docs_link(step)
         ok = self._set_buttons(step, last)
         self.place()
@@ -137,15 +139,23 @@ class TourOverlay(QWidget):
         self.next_btn.setObjectName("" if last else "primary")
         self.sample_btn.setVisible(last and step.key == "finish")
         self.sample_btn.setObjectName("primary" if self.sample_btn.isVisible() else "")
-        ok, why = self.sample_ok
+        ok, why = self.sample_ok() if callable(self.sample_ok) else self.sample_ok
         set_applies(self.sample_btn, ok, why)
         if ok:
             self.sample_btn.setToolTip("Copy the sample library into AstroProc's own folder and run "
-                                       f"{self.tool_title or 'a tool'} on it")
+                                       f"{self._tool_title() or 'a tool'} on it")
         for b in (self.next_btn, self.sample_btn):         # the object name decides its look
             b.style().unpolish(b)
             b.style().polish(b)
         return ok
+
+    def _tool_title(self) -> str:
+        return self.tool_title() if callable(self.tool_title) else self.tool_title
+
+    def refresh(self) -> None:
+        """Show the current step again: the tools changed (a set-up run ended) while the tour is open (#1256)."""
+        if not self._done:
+            self.show_step(self.index)
 
     def next(self) -> None:
         if self.index >= len(self.steps) - 1:
@@ -254,8 +264,10 @@ class TourOverlay(QWidget):
             p.drawRoundedRect(self.hole, 6, 6)
         p.end()
 
-    def keyPressEvent(self, ev) -> None:  # noqa: N802 (Qt name)
-        k = ev.key()
+    STEP_KEYS = (Qt.Key.Key_Escape, Qt.Key.Key_Right, Qt.Key.Key_PageDown, Qt.Key.Key_Left, Qt.Key.Key_PageUp)
+
+    def _step_key(self, k) -> bool:
+        """Esc, the arrow keys and Page Up/Down: close, or the next or the step before. Whether `k` was one."""
         if k == Qt.Key.Key_Escape:
             self.finish("skipped")
         elif k in (Qt.Key.Key_Right, Qt.Key.Key_PageDown):
@@ -263,7 +275,29 @@ class TourOverlay(QWidget):
         elif k in (Qt.Key.Key_Left, Qt.Key.Key_PageUp):
             self.back()
         else:
+            return False
+        return True
+
+    def keyPressEvent(self, ev) -> None:  # noqa: N802 (Qt name)
+        if not self._step_key(ev.key()):
             super().keyPressEvent(ev)
+
+    def _buttons(self) -> list:
+        """The card's buttons that Tab can reach, in their order."""
+        return [b for b in (self.skip_btn, self.back_btn, self.next_btn, self.sample_btn)
+                if b.isVisible() and b.isEnabled()]
+
+    def focusNextPrevChild(self, forward: bool) -> bool:  # noqa: N802 (Qt name)
+        """Tab and Shift+Tab go round the card's buttons and never reach the window behind the tour (#1257)."""
+        buttons = self._buttons()
+        if not buttons:
+            self.setFocus(Qt.FocusReason.TabFocusReason)
+            return True
+        now = QApplication.focusWidget()
+        i = buttons.index(now) if now in buttons else (-1 if forward else 0)
+        buttons[(i + (1 if forward else -1)) % len(buttons)].setFocus(
+            Qt.FocusReason.TabFocusReason if forward else Qt.FocusReason.BacktabFocusReason)
+        return True
 
     def mousePressEvent(self, ev) -> None:  # noqa: N802 (Qt name)
         ev.accept()                       # the window under the tour waits until it's over
@@ -271,4 +305,7 @@ class TourOverlay(QWidget):
     def eventFilter(self, obj, ev) -> bool:  # noqa: N802 (Qt name)
         if obj is self.host and ev.type() in (QEvent.Type.Resize, QEvent.Type.LayoutRequest):
             self.place()
+        elif (obj is not self.host and ev.type() == QEvent.Type.KeyPress
+              and ev.modifiers() == Qt.KeyboardModifier.NoModifier and ev.key() in self.STEP_KEYS):
+            return self._step_key(ev.key())      # before the button uses the arrow keys to move the focus
         return False

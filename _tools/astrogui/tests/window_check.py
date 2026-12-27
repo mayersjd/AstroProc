@@ -442,8 +442,9 @@ check(not w.update_line.isHidden() and later in w.update_line.text() and "Skip t
 n = len(ui_common.OPENED)
 w._update_link("new")
 w._update_link("how")
-check(ui_common.OPENED[n:] == ["https://github.com/mayersjd/AstroProc/releases/tag/v" + later, updatecheck.INSTALL],
-      "What's new opens the release's page, How to update INSTALL.md")
+check(ui_common.OPENED[n:] == ["https://github.com/mayersjd/AstroProc/releases/tag/v" + later,
+                               updatecheck.how_to_update(False)],
+      "What's new opens the release's page, How to update the install guide's part for a clone (#1277)")
 w._update_link("skip")
 check(w.update_line.isHidden() and w.app_settings.get(updatecheck.SKIP_KEY) == later, "Skip this version hides it")
 w.app_settings.set(updatecheck.SKIP_KEY, "")

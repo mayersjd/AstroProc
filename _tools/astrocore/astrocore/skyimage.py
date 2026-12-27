@@ -186,7 +186,7 @@ def _download(url: str, timeout_s: float) -> bytes:
     reason = getattr(first, "reason", first)
     raise CertificateProblem(
         f"this Python can't verify the server's certificate ({reason}). Run the tool's setup again "
-        "(setup.bat, or AstroProc's Set up environment) to install truststore and certifi, or point the SSL_CERT_FILE "
+        "(the one-click setup, or AstroProc's Set up environment) to install truststore and certifi, or point the SSL_CERT_FILE "
         "environment variable at a CA bundle") from first
 
 

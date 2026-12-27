@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds AstroProc itself (the window, not the processing tools) into one program for this system.
 
-Setup (`setup.bat`, `setup.command`, `setup.sh`, i.e. `_tools/setup_all.py`) runs this with astrogui's
+Setup (`Windows\\setup.bat`, `macOS/setup.command`, `Linux/setup.sh`, i.e. `_tools/setup_all.py`) runs this with astrogui's
 own .venv, so normally you never start it yourself. It does what PyInstaller can do on the system it
 runs on (PyInstaller cannot build for another system):
 
@@ -48,9 +48,11 @@ BUILD_PACKAGES = ["pyinstaller>=6.6"]
 # are left out on purpose: a copy in the tools folder wins over the bundled one, so a guide change needs no rebuild.
 HASHED_FILES = ["astrogui_main.py", "astrogui.spec", "requirements.txt", "requirements.lock", "build_exe.py",
                 "hooks/hook-astropy.py",                            # what of astropy goes in
+                "licences.py", *(f"licences/{n}.txt" for n in ("LGPL-3.0", "GPL-3.0", "qt", "icu", "python")),
                 "icons/AstroProc.ico", "icons/AstroProc.icns"]      # the icons built into the program
 HASHED_TREE = "astrogui"
 NEEDS_BUILD = 10
+LICENCES = "THIRD-PARTY-LICENSES.txt"               # licences.NAME: what is inside the program, and its licence texts
 
 
 def system_key(platform: str | None = None) -> str:
@@ -202,8 +204,13 @@ def build(root: Path = ROOT, force: bool = False, python: str | None = None, gui
     if not built.exists():
         print(f"PyInstaller finished but {built} is not there.")
         return 1
+    listed = BUILD_DIR / "licences" / LICENCES
+    if not listed.is_file():
+        print(f"PyInstaller finished but {listed} is not there.")
+        return 1
     try:
         _place(built, target)
+        shutil.copyfile(listed, root / LICENCES)
     except OSError as exc:
         print(f"Could not put {target.name} in {root}: {exc}\n"
               f"(If AstroProc is running, close it and run setup again.)")

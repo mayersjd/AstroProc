@@ -1,0 +1,156 @@
+# The release audit's check of the Windows download as a new user meets it (#1274): on a fresh GitHub-hosted
+# Windows runner, unzip the download, set up the tools, take the tour, run the sample, and keep the screenshots and
+# logs. The program does the steps itself (`AstroProc.exe --first-run-check`, _tools/astrogui/astrogui/firstrun.py),
+# so its window, its Set up all tools and its sample run are the ones a user gets.
+#
+# - It runs after every Release downloads run (a tag's draft, a run by hand, a pull request that changes it), on
+#   that run's Windows download.
+# - By hand (Actions tab -> First run on Windows -> Run workflow): give a Release downloads run's number (from its
+#   address), or a published release's tag, or nothing for the newest successful Release downloads run on the
+#   branch you pick. A draft's download is in its tag's Release downloads run: give that run's number.
+#
+# It fails when the set-up or the sample run fails, when a tool isn't ready after the set-up, or on a warning in the
+# sample run that _tools/dev/first_run_expected.txt doesn't list. The screenshots, logs and report are the run's
+# artifact "first-run-windows", to be looked at by a person or an assistant. What it can't judge is in
+# _tools/docs/RELEASE-AUDIT.md (4. Windows and other systems).
+name: First run on Windows
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "A Release downloads run's number (empty: the newest successful one on this branch)"
+        required: false
+        default: ""
+      tag:
+        description: "Or a published release's tag, e.g. v1.6.0 (used when no run is given)"
+        required: false
+        default: ""
+  workflow_call:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  first-run:
+    name: first run (windows)
+    runs-on: windows-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      # --- the download: this run's (called from Release downloads), another run's, or a release's
+      - name: Which download
+        id: which
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          $source = "this run"
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            if ($env:RUN_ID) { $source = "run $env:RUN_ID" }
+            elseif ($env:TAG) { $source = "release $env:TAG" }
+            else {
+              $id = gh api "repos/${{ github.repository }}/actions/workflows/release.yml/runs?branch=${{ github.ref_name }}&status=success&per_page=1" --jq '.workflow_runs[0].id'
+              if (-not $id) { Write-Output "::error::No successful Release downloads run on ${{ github.ref_name }}: start one, or give a run or a tag."; exit 1 }
+              $env:RUN_ID = $id
+              $source = "run $id (the newest on ${{ github.ref_name }})"
+            }
+          }
+          "run_id=$env:RUN_ID" >> $env:GITHUB_OUTPUT
+          Write-Output "Checking the Windows download of $source"
+          "Checking the Windows download of $source." >> $env:GITHUB_STEP_SUMMARY
+
+      - name: The download, from this run
+        if: github.event_name != 'workflow_dispatch'
+        uses: actions/download-artifact@v8
+        with:
+          pattern: AstroProc-*-windows
+          path: zip
+          merge-multiple: true
+      - name: The download, from another run
+        if: github.event_name == 'workflow_dispatch' && steps.which.outputs.run_id != ''
+        uses: actions/download-artifact@v8
+        with:
+          pattern: AstroProc-*-windows
+          path: zip
+          merge-multiple: true
+          run-id: ${{ steps.which.outputs.run_id }}
+          github-token: ${{ github.token }}
+      - name: The download, from a release
+        if: github.event_name == 'workflow_dispatch' && steps.which.outputs.run_id == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "${{ inputs.tag }}" --repo "${{ github.repository }}" --pattern "*-windows.zip" --dir zip
+
+      # --- a new user: a folder with a space and letters outside ASCII, no Python or uv, empty AstroProc settings.
+      # The runner's user is new with each runner; its profile is kept, since uv's installer and uv itself find the
+      # profile's folders through Windows, not through USERPROFILE, and a stand-in profile would split them.
+      - name: Unzip it
+        run: |
+          $zip = Get-ChildItem zip -Filter "*-windows.zip" | Select-Object -First 1
+          if (-not $zip) { Write-Output "::error::No *-windows.zip in the download"; exit 1 }
+          $base = Join-Path $env:RUNNER_TEMP "Astro Fotos Ünïcode"
+          New-Item -ItemType Directory -Force -Path $base | Out-Null
+          Expand-Archive -Path $zip.FullName -DestinationPath $base
+          $app = Get-ChildItem $base -Directory | Select-Object -First 1
+          if (-not (Test-Path (Join-Path $app.FullName "AstroProc.exe"))) { Write-Output "::error::No AstroProc.exe in the zip"; exit 1 }
+          $settings = Join-Path $env:RUNNER_TEMP "AstroProc settings"
+          New-Item -ItemType Directory -Force -Path $settings | Out-Null
+          "APP=$($app.FullName)" >> $env:GITHUB_ENV
+          "SETTINGS=$settings" >> $env:GITHUB_ENV
+          "OUT=$(Join-Path $env:RUNNER_TEMP 'first-run')" >> $env:GITHUB_ENV
+          Write-Output "Unzipped to $($app.FullName)"
+
+      # the runner's Python launcher sits in C:\Windows, which a minimal PATH still has, and uv may sit in the profile
+      # where the one-click setup looks for it; a new user has neither
+      - name: Hide the runner's Python and uv
+        run: |
+          $hide = @("C:\Windows\py.exe", "C:\Windows\pyw.exe",
+                    (Join-Path $env:USERPROFILE ".local\bin\uv.exe"), (Join-Path $env:USERPROFILE ".cargo\bin\uv.exe"))
+          foreach ($f in $hide) {
+            if (Test-Path $f) { Rename-Item $f "$f.hidden"; Write-Output "hidden: $f" }
+          }
+          foreach ($d in (Join-Path $env:APPDATA "uv"), (Join-Path $env:LOCALAPPDATA "uv")) {
+            if (Test-Path $d) { Rename-Item $d "$d.hidden"; Write-Output "hidden: $d" }
+          }
+
+      - name: First run (set up all tools, the tour, the sample)
+        run: |
+          $env:PATH = "C:\Windows\system32;C:\Windows;C:\Windows\System32\Wbem;C:\Windows\System32\WindowsPowerShell\v1.0\"
+          foreach ($tool in "python", "py", "uv") {
+            if (Get-Command $tool -ErrorAction SilentlyContinue) { Write-Output "::error::$tool is still found"; exit 1 }
+          }
+          $env:ASTROPROC_HOME = $env:SETTINGS
+          foreach ($v in "UV_CACHE_DIR", "UV_PYTHON_INSTALL_DIR", "UV_TOOL_DIR", "PIP_CACHE_DIR", "PYTHONHOME", "PYTHONPATH", "VIRTUAL_ENV") {
+            Remove-Item "Env:$v" -ErrorAction SilentlyContinue
+          }
+          $exe = Join-Path $env:APP "AstroProc.exe"
+          $p = Start-Process -FilePath $exe -ArgumentList @("--first-run-check", "`"$env:OUT`"") -WorkingDirectory $env:APP -Wait -PassThru
+          $report = Join-Path $env:OUT "report.txt"
+          if (Test-Path $report) {
+            Get-Content $report
+            "### First run on Windows" >> $env:GITHUB_STEP_SUMMARY
+            '```' >> $env:GITHUB_STEP_SUMMARY
+            Get-Content $report >> $env:GITHUB_STEP_SUMMARY
+            '```' >> $env:GITHUB_STEP_SUMMARY
+          } else {
+            Write-Output "::error::The check wrote no report (exit code $($p.ExitCode))"
+          }
+          Select-String -Path $report -Pattern "^FAIL" -ErrorAction SilentlyContinue | ForEach-Object { Write-Output "::error::$($_.Line)" }
+          foreach ($log in Get-ChildItem (Join-Path $env:OUT "logs") -Filter *.txt -ErrorAction SilentlyContinue) {
+            Write-Output "--- the end of $($log.Name)"
+            Get-Content $log.FullName -Tail 60
+          }
+          exit $p.ExitCode
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: first-run-windows
+          path: ${{ env.OUT }}
+          if-no-files-found: warn
+          retention-days: 14

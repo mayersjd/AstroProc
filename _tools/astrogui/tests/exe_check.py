@@ -210,6 +210,9 @@ with tempfile.TemporaryDirectory() as tmp:
         if outcome["make"]:
             build_exe.DIST.mkdir(exist_ok=True)
             (build_exe.DIST / build_exe.output_name()).write_bytes(b"built%d" % len(runs))
+            if outcome.get("list", True):
+                (build_exe.BUILD_DIR / "licences").mkdir(parents=True, exist_ok=True)
+                (build_exe.BUILD_DIR / "licences" / build_exe.LICENCES).write_text(f"licences {len(runs)}", encoding="utf-8")
         return outcome["rc"]
     build_exe._run = fake_run
     build_exe.system_problem = lambda platform=None: None
@@ -222,6 +225,8 @@ with tempfile.TemporaryDirectory() as tmp:
               and str(build_exe.DIST) in runs[0], "with the spec and our own folders")
         out = build_exe.output_path(root)
         check(out.exists() and build_exe.STAMP.is_file(), "the program is placed and the record written")
+        check((root / build_exe.LICENCES).read_text(encoding="utf-8") == "licences 1",
+              "the licences of what is inside go beside it (#1421)")
         check(build_exe.build(root, gui=gui) == 0 and len(runs) == 1, "second time: up to date, PyInstaller not run")
         check(build_exe.build(root, force=True, gui=gui) == 0 and len(runs) == 2, "--force builds again")
         (gui / "astrogui_main.py").write_text("changed\n", encoding="utf-8")
@@ -233,7 +238,10 @@ with tempfile.TemporaryDirectory() as tmp:
               "a failed build returns 1 and leaves the old program alone")
         outcome.update(rc=0, make=False)
         check(build_exe.build(root, gui=gui) == 1, "PyInstaller 'succeeding' without output is a failure")
-        outcome["make"] = True
+        shutil.rmtree(build_exe.BUILD_DIR / "licences")
+        outcome.update(make=True, list=False)
+        check(build_exe.build(root, gui=gui) == 1 and out.read_bytes() == before,
+              "a build that made no list of licences is a failure, and the old program stays")
         build_exe.system_problem = lambda platform=None: "binutils missing"
         n = len(runs)
         check(build_exe.build(root, gui=gui) == 1 and len(runs) == n, "a missing system tool stops before PyInstaller")

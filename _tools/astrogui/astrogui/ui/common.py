@@ -33,6 +33,11 @@ MUTED, DISABLED_TEXT, ATTENTION = "#9aa5b1", "#787d85", "#ef9a9a"
 SURFACE = {"window": "#262a32", "button": "#30353e", "border": "#454b55", "hover": "#3a4150"}
 # the first-run tour: the window dimmed around what a step points at (black, alpha 0-255)
 TOUR_DIM_ALPHA = 165
+# Night mode (#1253): everything drawn in red only, its brightness the grey of the normal colour (Qt's qGray) times
+# NIGHT_RED / 255. The check (tests/nightmode_check.py) lets green and blue reach NIGHT_LEAK at most.
+NIGHT_RED = 200
+NIGHT_LEAK = 2
+NIGHT_SHORTCUT = "Ctrl+Shift+N"
 STATUS_TEXT = {"queued": "Queued", "running": "Running", "done": "Done", "paused": "Paused for review",
                "resumed": "Continued", "nothing": "Nothing to process", "failed": "Failed",
                "cancelled": "Cancelled"}
@@ -873,7 +878,14 @@ def fit_to_screen(win: QWidget, default_w: int = 1400, default_h: int = 900) -> 
     w = min(geo.width() or default_w, max_w)
     h = min(geo.height() or default_h, max_h)
     win.resize(max(w, 200), max(h, 150))
-    win.move(*_kept_on_screen(win.frameGeometry(), target, visible))
+    frame = win.frameGeometry()
+    x, y = _kept_on_screen(frame, target, visible)
+    if not win.isVisible() and (x, y) == (frame.x(), frame.y()):
+        # before the first show Qt doesn't know the frame: frameGeometry() is the area inside it, and moving there
+        # would put the window a title bar lower at every start (#1260). It already fits: leave it where it was
+        # restored; the call after the show places it if it doesn't.
+        return
+    win.move(x, y)
 
 
 def _most_covered(areas, frame):

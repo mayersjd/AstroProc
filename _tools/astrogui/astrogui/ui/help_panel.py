@@ -51,6 +51,7 @@ class HelpPanel(QWidget):
         self.tools_dir: Path | None = None
         self.docs: dict[str, Doc] = {}               # rel -> Doc, in list order
         self._current: Path | None = None            # the file in the reader
+        self._jumps: list[tuple[Path, int]] = []      # places left by a jump within a page, for Back (#1273)
         self._root: Path | None = None               # the folder it was found under (the suite root)
 
         self.list = QListWidget()
@@ -87,10 +88,10 @@ class HelpPanel(QWidget):
         self.fwd_btn.setToolTip("The page after this one")
         set_applies(self.back_btn, False, BACK_WHY)
         set_applies(self.fwd_btn, False, FWD_WHY)
-        self.back_btn.clicked.connect(lambda *_: self.browser.backward())
+        self.back_btn.clicked.connect(lambda *_: self.back())
         self.fwd_btn.clicked.connect(lambda *_: self.browser.forward())
         self.start_btn.clicked.connect(lambda *_: self.show_rel(START_DOC))
-        self.browser.backwardAvailable.connect(lambda on: set_applies(self.back_btn, on, BACK_WHY))
+        self.browser.backwardAvailable.connect(lambda _on: self._apply_back())
         self.browser.forwardAvailable.connect(lambda on: set_applies(self.fwd_btn, on, FWD_WHY))
         self.browser.sourceChanged.connect(self._source_changed)
         self.browser.anchorClicked.connect(self._link_clicked)
@@ -224,7 +225,24 @@ class HelpPanel(QWidget):
                     continue
         return None
 
+    def back(self) -> None:
+        """Back: to the place a jump within the page left (a citation number to its reference, a link to a
+        heading), else to the page before (#1273)."""
+        if self._jumps and self._jumps[-1][0] == self._current:
+            _path, pos = self._jumps.pop()
+            self.browser.verticalScrollBar().setValue(pos)
+            self._apply_back()
+            return
+        self._jumps.clear()
+        self.browser.backward()
+
+    def _apply_back(self) -> None:
+        set_applies(self.back_btn, bool(self._jumps) or self.browser.isBackwardAvailable(), BACK_WHY)
+
     def _show(self, path: Path, root: Path | None) -> None:
+        if path != self._current:
+            self._jumps.clear()             # Back from another page is the browser's own page history
+            self._apply_back()
         self._current, self._root = path, root
         self.note.setText("")
         self._select_path(path)
@@ -251,7 +269,7 @@ class HelpPanel(QWidget):
             return
         path, frag = helpdocs.split_link(href)
         if not path and frag:
-            self.go_to_anchor(frag)
+            self._jump_to(frag)
             return
         if self._current is None:
             return
@@ -260,11 +278,21 @@ class HelpPanel(QWidget):
             self.note.setText(f"That link points to {path}, which isn't there. The other documents in the list still "
                               f"work.")
         elif helpdocs.is_markdown(target):
+            if target == self._current and frag:
+                self._jump_to(frag)             # a link to a place on this page, written with the file's name
+                return
             self._show(target, self._root_of(target) or self._root)
             if frag:
                 self.go_to_anchor(frag)
         else:
             open_path(target, self)             # a folder or a picture: the file manager / viewer
+
+    def _jump_to(self, frag: str) -> None:
+        """Go to a place on this page, and remember where the reader was, for Back (#1273)."""
+        if self._current is not None:
+            self._jumps.append((self._current, self.browser.verticalScrollBar().value()))
+            self._apply_back()
+        self.go_to_anchor(frag)
 
     def go_to_anchor(self, frag: str) -> bool:
         """Scroll to an anchor of the page: Qt's own (headings), or an HTML one Qt dropped, found by the words
