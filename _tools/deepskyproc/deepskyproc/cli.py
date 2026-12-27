@@ -605,7 +605,7 @@ def _end_of_run(rep: Reporter, root: Path, ctx: dict, gen: dict, stages: list[st
         what = review_what.get(pause_at, "check the results")
         gs = f' --gear-setup "{ctx["gear_setup"]}"' if ctx["gear_setup"].lower() != "auto" else ""
         return clitools.paused(rep, f"{what}, then resume with: {clitools.command(TOOL)} run --root \"{root}\" --from {nxt}{gs}"
-                                    + (" --review" if nxt in gen["review_points"] and nxt != stages[-1] else "")
+                                    + (" --review" if review_left(stages, nxt, gen["review_points"]) else "")
                                     + calcheck_note(ctx, pause_at),
                                outputs, {name: o for name, o in outputs.items()})
     rep.run_done({EXIT_OK: "ok", EXIT_NOTHING: "nothing"}.get(worst, "error"), outputs)
@@ -699,6 +699,12 @@ def _run_nights(sessions, night_stages, ctx, settings, rep, args, cache, outputs
             done_ok.append(sess)
         rep.session_done(status, sess.out)
     return worst, done_ok, ran_nights
+
+
+def review_left(stages: list[str], nxt: str, review_points) -> bool:
+    """Whether a run resumed at `nxt` still has a review point to pause at: one from `nxt` on, other than the last
+    stage (#1258). After the inventory, the next stage is calibrate, but the stack is still to come."""
+    return nxt in stages and any(st in review_points for st in stages[stages.index(nxt):-1])
 
 
 def _stages(args, gen):
