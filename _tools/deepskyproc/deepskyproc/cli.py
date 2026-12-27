@@ -266,8 +266,8 @@ def stage_calibrate(sess, ctx: dict, settings: dict, rep: Reporter) -> tuple[int
 
 def _gear_after_stack(sess, ctx: dict, settings: dict, rep, g: dict, prev: dict, s: dict, track) -> list[str]:
     """The gear checked against what the stacks measured: each stack's plate-solved image scale and each frame's
-    focal length. A place that only the plate solve gave goes into the night's reports. Returns what disagrees that
-    wasn't confirmed before."""
+    focal length. A place or a gear setup that only the plate solve gave goes into the night's reports. Returns what
+    disagrees that wasn't confirmed before."""
     from . import gearcheck
     # measured: each stack's plate-solved image scale against the gear's
     msgs = gearcheck.check_stacks(sess.out, g, settings, ctx["library"], sess.object, rep)
@@ -278,7 +278,9 @@ def _gear_after_stack(sess, ctx: dict, settings: dict, rep, g: dict, prev: dict,
     if new and not ctx["gear_confirmed"]:
         g["confirmed"] = False
     gearcheck.write(sess.out, g)
-    if track.missing and not _track(sess).missing:     # the plate solve gave a place that the folder's name didn't
+    settled = gearcheck.report_setups(sess.out, g, rep)
+    placed = track.missing and not _track(sess).missing
+    if placed or settled:       # the plate solve gave a place that the folder's name didn't, or chose the gear setup
         track = _track(sess)
         _health(sess, "stack", settings, None, s, track)
         _advice(sess, None, s, track)
