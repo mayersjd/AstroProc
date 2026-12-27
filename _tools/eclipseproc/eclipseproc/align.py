@@ -723,32 +723,37 @@ def limb_direction(views: list, speed: float, rot0: float = 0.0, run_map=map, at
     sp = speed * float(np.median([v["scale"] for v in views]))
     if sp * span < 6:                                    # the Moon hardly moved: every direction looks alike
         return None
-    pairs = [(i, j) for i in range(len(views)) for j in range(i)]
-    k = min(at_once, len(pairs))
-    shares = [pairs[len(pairs) * i // k:len(pairs) * (i + 1) // k] for i in range(k)]
     with tempfile.TemporaryDirectory(prefix="eclipseproc_limb_") as td:
         file = str(Path(td) / "views.npz")               # each worker reads it once, instead of with every direction
         np.savez(file, r=np.median([v["r"] for v in views]), speed=sp, at=[v["t"] for v in views],
                  t=[v["t"] - t0 for v in views], **{f"img{i}": v["img"] for i, v in enumerate(views)},
                  **{f"mask{i}": v["mask"] > 0 for i, v in enumerate(views)})
-        coarse = np.arange(0.0, 360.0, 4.0)
-        sc = np.array([_mean_agreement([got]) for got in run_map(_agreement, [(file, d, rot0, pairs) for d in coarse])])
-
-        def score(deg, rot):                             # one direction at a time: its pairs are shared out
-            return _mean_agreement(run_map(_agreement, [(file, deg, rot, some) for some in shares]))
-        # The direction and the field's rotation trade off against each other, so both are refined together: steps of
-        # 4 degrees and of 1 mdeg/s
-        best = float(coarse[int(sc.argmax())])
-        fit = minimize(lambda p: -score(best + 4 * p[0], rot0 + 1e-3 * p[1]), [0.0, 0.0], method="Nelder-Mead",
-                       options={"initial_simplex": [[-0.7, -0.6], [0.9, 0.0], [0.0, 0.9]], "xatol": 0.02, "fatol": 1e-5,
-                                "maxfev": 120})
-    best, rot, top = best + 4 * float(fit.x[0]), rot0 + 1e-3 * float(fit.x[1]), -float(fit.fun)
+        coarse, sc, best, rot, top = _search_direction(file, len(views), rot0, run_map, at_once)
     away = np.abs((coarse - best + 180) % 360 - 180) > LIMB_RIVAL_DEG
     rival, typical = float(sc[away].max()), float(np.median(sc))
     out = {"angle_deg": (best + 180) % 360 - 180, "rot_deg_s": rot, "t0": t0, "score": top, "rival": rival, "typical": typical,
            "runs": len(views)}
     out["clear"] = bool(top >= LIMB_MIN_SCORE and top - typical >= LIMB_MIN_LEAD * max(rival - typical, 0.0))
     return out
+
+
+def _search_direction(file: str, n_views: int, rot0: float, run_map, at_once: int) -> tuple:
+    """The search in limb_direction: (the coarse directions, their scores, the best direction, its rotation, its score)."""
+    pairs = [(i, j) for i in range(n_views) for j in range(i)]
+    k = min(at_once, len(pairs))
+    shares = [pairs[len(pairs) * i // k:len(pairs) * (i + 1) // k] for i in range(k)]
+    coarse = np.arange(0.0, 360.0, 4.0)
+    sc = np.array([_mean_agreement([got]) for got in run_map(_agreement, [(file, d, rot0, pairs) for d in coarse])])
+
+    def score(deg, rot):                                 # one direction at a time: its pairs are shared out
+        return _mean_agreement(run_map(_agreement, [(file, deg, rot, some) for some in shares]))
+    # The direction and the field's rotation trade off against each other, so both are refined together: steps of
+    # 4 degrees and of 1 mdeg/s
+    best = float(coarse[int(sc.argmax())])
+    fit = minimize(lambda p: -score(best + 4 * p[0], rot0 + 1e-3 * p[1]), [0.0, 0.0], method="Nelder-Mead",
+                   options={"initial_simplex": [[-0.7, -0.6], [0.9, 0.0], [0.0, 0.9]], "xatol": 0.02, "fatol": 1e-5,
+                            "maxfev": 120})
+    return coarse, sc, best + 4 * float(fit.x[0]), rot0 + 1e-3 * float(fit.x[1]), -float(fit.fun)
 
 
 def _usable_limb(limb, moon_speed, r0: dict):
