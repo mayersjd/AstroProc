@@ -89,6 +89,8 @@ firstrun.EXPECTED_TOOLS = ("fakeproc",)
 tour_core.SAMPLE_TOOLS = ("fakeproc",)
 firstrun.SETUP_MINUTES = 2
 firstrun.SAMPLE_MINUTES = 2
+firstrun.READY_MINUTES = 0.1          # the missing-tool case waits this long for nothing
+firstrun.SETTLE_S = 0.05
 
 # as in a download: the window asks at its start whether to set the tools up (a modal question); the check must
 # not wait for a click on it
@@ -141,7 +143,7 @@ else:
         box.setDefaultButton(_QMB.StandardButton.No)
         asked.append(box)
         box.exec()
-    QTimer.singleShot(2500, ask_something)
+    QTimer.singleShot(1500, ask_something)
     out4 = out.with_name("out4")
     rc = firstrun.run(["--first-run-check", str(out4)])
     for _ in range(20):
