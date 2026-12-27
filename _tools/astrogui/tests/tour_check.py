@@ -377,8 +377,7 @@ else:
     check(job is not None and Path(job.root) == sample_lib and job.before and job.before[0][-3:] ==
           ["--for", "deepskyproc", "--if-missing"], "on the sample library in AstroProc's own folder, made first")
     check(job is not None and job.env.get("ASTRO_GEAR", "").endswith("sample_gear.json"), "with the sample's gear file")
-    check(job is not None and job.config == T.SAMPLE_CONFIG and not T.SAMPLE_CONFIG["platesolve"]["enabled"],
-          "and without plate solving: the sample's stars are invented (#476)")
+    check(job is not None and not job.config, "and the tool's own settings: with ASTAP it is plate-solved (#1425)")
     check(wait(lambda: job is not None and job.status not in ("queued", "running"), 300), "the sample run finishes")
     check(job is not None and job.status == "done", f"and is done ({job and job.status}: {job and job.error})")
     check((sample_lib / "NGC 9999 - Sample Nebula" / "2026-01-15" / "Light_007.fits").is_file()

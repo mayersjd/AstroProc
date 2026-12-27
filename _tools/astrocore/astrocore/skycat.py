@@ -78,7 +78,7 @@ def _key(s: str) -> str:
 
 @lru_cache(maxsize=1)
 def _index() -> tuple[dict, dict, list]:
-    by_name, by_m, commons = {}, {}, []
+    by_name, by_m, commons = {_key(SAMPLE.name): SAMPLE}, {}, []
     for o in catalogue():
         by_name.setdefault(_key(o.name), o)
         if o.messier:
@@ -88,6 +88,10 @@ def _index() -> tuple[dict, dict, list]:
     commons.sort(key=lambda kv: -len(kv[0]))          # longest common name first ("Little Dumbbell" before "Dumbbell")
     return by_name, by_m, commons
 
+
+# The sample library's nebula (sample_data/make_sample_data.py): made up, but in a real star field, so its folder's
+# name tells the plate solver where to look (#1425). It isn't in the catalogue: charts and the planner don't list it
+SAMPLE = SkyObject("NGC 9999", "HII", 105.0, 35.0, common=["Sample Nebula"])
 
 _DESIG = re.compile(r"^\s*(messier|m|ngc|ic|b|c|cl|mel|col|ced|vdb|sh2)\s*[-_ ]?\s*(\d+)\s*([a-z]?)\b", re.I)
 
