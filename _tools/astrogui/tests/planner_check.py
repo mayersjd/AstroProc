@@ -208,8 +208,28 @@ check(spin(lambda: not panel.f_busy_box.isVisibleTo(panel)) and not panel.pendin
 if shots:
     spin(lambda: False, 0.5)
     panel.grab().save(str(shots / "planner_framing.png"))
+# a filter: its picture and words (offline: the curve alone), found by any words of its name (#1285)
+names = [panel.f_filter.itemText(i) for i in range(panel.f_filter.count())]
+check(names[0] == "None" and len(names) > 100 and not any("AstroSolar" in n for n in names), f"filters to preview ({len(names)})")
+panel.f_filter.setEditText("extreme")
+panel.f_filter.lineEdit().editingFinished.emit()
+check(panel._filter() == "" and panel.f_filtered.path is None, "part of a name isn't a filter yet")
+panel.f_filter.setCurrentIndex(panel.f_filter.findText('Optolong L-eXtreme 2"'))
+panel.f_filter.activated.emit(panel.f_filter.currentIndex())
+check(spin(lambda: panel.f_filtered.path and "glowing nebula" in panel.f_filter_words.text()), "a filter's picture and words")
+check(panel.f_pics.currentWidget() is panel.f_filter_page and "With a filter" in panel.f_text.toPlainText(),
+      "its page comes to the front, and the Details have its words")
+if shots:
+    spin(lambda: False, 0.5)
+    panel.grab().save(str(shots / "planner_filter.png"))
 panel._save("frame")
-check(queued and queued[-1].command == "frame" and queued[-1].options["--angle"] == "40"
+check(queued[-1].options["--filter"] == 'Optolong L-eXtreme 2"' and "--filter" in build_args(queued[-1], ap, "cfg.json"),
+      "Save keeps the filter")
+panel.f_filter.setCurrentIndex(0)
+panel.f_filter.activated.emit(0)
+check(spin(lambda: panel.f_filtered.path is None and panel.f_filter_words.text() == ""), "None takes the picture away")
+panel._save("frame")
+check(queued and queued[-1].command == "frame" and queued[-1].options["--angle"] == "40" and not queued[-1].options["--filter"]
       and queued[-1].options["--gear"][0] == "200 mm lens" and queued[-1].options["--panels"] == "2x2",
       "Save queues astroplan frame")
 fargs = build_args(queued[-1], ap, "cfg.json")
