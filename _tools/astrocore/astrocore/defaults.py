@@ -127,6 +127,8 @@ DEFAULTS: dict = {
         "gradient_match": "smooth",   # matching each stack's sky brightness to the reference: "smooth" surface, "quadratic", "plane", "offset"
         "colour_match": "quadratic",  # matching each stack's sky colour to the reference (same choices; "smooth" would
                                       # copy the reference night's large colour blotches onto every stack)
+        "brightness_by_colour": True, # match each stack's brightness to the reference in red, green and blue apart, when
+                                      # its stars are clearly redder or bluer: a target lower in the sky, or haze
         "colour_vignetting": True,    # even out each stack's colour from the middle of the field to its edge
                                       # (a flat that doesn't quite match leaves pink or blue corners)
         "flat_edges": True,           # take away the light that a flat which is a little off leaves along an edge of the

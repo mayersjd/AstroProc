@@ -3,6 +3,14 @@
 Results are never overwritten: every run writes its own stamped folder
 (`<night>_processed-YYYYMMDD-HHMM_v<version>`, since 0.12 the first run too).
 
+## 1.27.0
+
+- Integrate matches a night's brightness in red, green and blue apart when its stars are clearly redder or bluer than the
+reference night's, as with a target lower in the sky or behind haze. When the difference looks like a filter instead,
+it says so and keeps one factor. `report.json` has the factors as `brightness_factor_rgb`, and what was measured as
+`star_colour`. `integrate.brightness_by_colour: false` turns it off. **Results change:** combined pictures of targets
+with such nights; run again from the integrate stage.
+
 ## 1.26.2
 
 - An unused limit on the flat-edge measurement's frames is taken out: astrocore's stacking sets it ([#1439](https://github.com/mayersjd/AstroProc/issues/1439)). Results are unchanged.
