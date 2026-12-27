@@ -120,6 +120,9 @@ def _card(r: dict, out_root: Path) -> str:
     cm = f" &middot; {html.escape(cm)}" if cm else ""
     det = (r.get("detail") or {}).get("text")
     det = f"<br>{html.escape(det)}" if det else ""
+    mo = r.get("moons") or {}
+    if mo.get("checked"):
+        det += f'<br><a href="{html.escape(rel(out / str(mo.get("picture"))))}">moons</a>: {html.escape(str(mo.get("text")))}'
     over = ('<br><span class=w><b>Overexposed</b>: listed after the other captures of its night</span>'
             if overexposed(r) else "")
     return f"""<figure class="card {html.escape(str(r.get('status','')))}{' overexposed' if over else ''}">{img}

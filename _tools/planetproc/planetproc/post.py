@@ -799,6 +799,16 @@ def _crop_and_scale(img, mask, pc):
     return np.clip(img, 0, 1).astype(np.float32)
 
 
+def crop_corner(stack_img, pc) -> tuple[int, int]:
+    """Where the finished picture's top left corner lies in the stack (_crop_and_scale's crop)."""
+    ys, xs = np.nonzero(disc_mask(to_lum(np.asarray(stack_img, np.float32)) if stack_img.ndim == 3 else np.asarray(stack_img, np.float32),
+                                  rel=0.12, dilate=0))
+    if not len(xs):
+        return 0, 0
+    half = int(round((max(xs.max() - xs.min(), ys.max() - ys.min()) + 1) * pc["pad_factor"] / 2))
+    return int(round((xs.min() + xs.max()) / 2)) - half, int(round((ys.min() + ys.max()) / 2)) - half
+
+
 def process(stack_img, noise_img, planet_prof, cfg, scale=1.0, log=print, lossy=False, planet=None,
             params=None, full_frame=False, optics=None, noise_estimated=False):
     """Finish a stack. `planet` (its name) picks the reference; `params` (strength, cut, chroma_strength,
