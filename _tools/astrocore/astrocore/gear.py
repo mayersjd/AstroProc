@@ -532,10 +532,11 @@ def _by_name(gear: dict, part: str, name: str | None) -> dict | None:
 
 
 def norm_model(name: str) -> str:
-    """Model names compare case-blind, with spacing, a "Pro" suffix and a "ZWO "/"QHYCCD-" prefix ignored."""
+    """Model names compare case-blind, with spacing, a "Pro" suffix and a "ZWO "/"QHYCCD-" prefix ignored. A smart
+    telescope's "Pro" stays: the Seestar S50 Pro has another sensor than the S50 (#1283)."""
     m = " ".join((name or "").lower().replace("_", " ").split())
     m = re.sub(r"^(zwo |qhyccd-|player one )", "", m)
-    return m[:-4] if m.endswith(" pro") else m
+    return m[:-4] if m.endswith(" pro") and not m.startswith(("seestar", "vaonis", "vespera")) else m
 
 
 def camera_for_model(gear: dict, model: str) -> list[dict]:
@@ -1208,7 +1209,8 @@ _DB: dict | None = None
 
 
 def database() -> dict:
-    """The built-in gear list (cameras, optics, accessories, mounts), each entry with its source."""
+    """The built-in gear list (cameras, optics, accessories, filters, mounts), each entry with its source, and the
+    ready-made setups (smart telescopes)."""
     global _DB
     if _DB is None:
         try:
@@ -1239,6 +1241,25 @@ def from_database(part: str, name: str) -> dict | None:
             d["from_database"] = True
             return json.loads(json.dumps(d))
     return None
+
+
+def add_ready_made(gear: dict, name: str) -> list[tuple[str, str]] | None:
+    """Put a built-in setup in your gear: a smart telescope, whose camera, telescope, mount and filters come as one
+    (#1283). Its parts come along unless your gear has one of that name, which stays as you have it. Returns what was
+    added, as (part, name), the setup last; None when there is no such setup or you already have it."""
+    s = from_database("setups", name)
+    if s is None or _by_name(gear, "setups", name):
+        return None
+    added = []
+    for part, names in (("cameras", [s["camera"]]), ("optics", [s["optic"]]), ("filters", s.get("wheel") or []),
+                        ("mounts", [s["mount"]])):
+        for n in names:
+            entry = from_database(part, n)
+            if entry and not _by_name(gear, part, n):
+                gear.setdefault(part, []).append({k: v for k, v in entry.items() if k not in ("brand", "model")})
+                added.append((part, n))
+    gear.setdefault("setups", []).append({k: s[k] for k in ("name", "camera", "optic", "wheel", "mount") if k in s})
+    return [*added, ("setups", name)]
 
 
 def database_camera(model: str) -> dict | None:
