@@ -496,6 +496,8 @@ class MainWindow(QMainWindow):
             self._job_selected(shown)
         self.planner_panel.set_tools(self.tools, self.library)
         self.help_panel.set_tools(self.tools_dir, self.tools)
+        if self.tour is not None:            # a tool set up while the tour is open: offer the sample (#1256)
+            self.tour.refresh()
         sel_row = self._fill_tool_list(tools)
         self._tools_note(tools)
         self.tools_note.setToolTip(f"Tools are read from {self.tools_dir}. After updating AstroProc, start it again.")
@@ -1238,9 +1240,12 @@ class MainWindow(QMainWindow):
         """The tour over the window (Take the tour, in the Help menu and the help window: every step). Returns it, or None if one is showing."""
         if self.tour is not None:
             return None
-        tool = tour_core.sample_tool(self.tools)
+        def sample_title() -> str:
+            tool = tour_core.sample_tool(self.tools)
+            return tool_title(tool) if tool else ""
+        # asked again at the last step: the tools may be set up while the tour is open (#1256)
         self.tour = TourOverlay(self, steps or list(tour_core.STEPS), self._tour_target, self._tour_enter,
-                                sample_ok=self._sample_ready(), tool_title=tool_title(tool) if tool else "")
+                                sample_ok=self._sample_ready, tool_title=sample_title)
         self.tour.finished.connect(self._tour_finished)
         self.tour.start()
         return self.tour
@@ -1287,8 +1292,8 @@ class MainWindow(QMainWindow):
             return False, why
         if tour_core.sample_tool(self.tools) is None:
             if any(j.command in ("setup", SETUP_ALL) and j.status in ("queued", "running") for j in self.queue.jobs):
-                return False, ("The tools are being set up (see the Queue tab). When that's done, Take the tour in "
-                               "Take the tour in the Help menu offers the sample again.")
+                return False, ("The tools are being set up (see the Queue tab). This button can be pressed once "
+                               "that's done.")
             names = ", ".join(tool_title(t) for n in tour_core.SAMPLE_TOOLS if (t := self.tools.get(n)) is not None)
             return False, (f"None of the tools that can run the sample is set up yet ({names or 'none found'}). "
                            f"Set one up with Set up environment… in its Run tab, then take the tour again from "

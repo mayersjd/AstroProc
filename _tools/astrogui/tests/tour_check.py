@@ -317,6 +317,27 @@ check(not t2.sample_btn.isEnabled() and "Set up environment" in t2.sample_btn.to
       "Try the sample is greyed with the reason")
 t2.finish("skipped")
 wait(lambda: w.tour is None, 5)
+
+# the tools are set up while the tour is open (#1256): the last step offers the sample once they are ready
+w.queue.jobs.append(setting_up)
+t4 = w.start_tour()
+t4.show_step(len(t4.steps) - 1)
+check(not t4.sample_btn.isEnabled() and "being set up" in t4.sample_btn.toolTip()
+      and "Take the tour in Take the tour" not in t4.sample_btn.toolTip(),
+      "set-up running: Try the sample greyed, saying so once")
+w.queue.jobs.remove(setting_up)
+w._fill_tools(list(saved_tools.values()), False)          # what the end of a set-up run does (load_tools)
+check(w._sample_ready()[0] is (T.sample_tool(saved_tools) is not None), "a ready tool makes the sample ready")
+check(t4.sample_btn.isEnabled() == w._sample_ready()[0],
+      "set-up ended on the last step: Try the sample can be pressed")
+w.tools = {}
+t4.show_step(0)
+w.tools = saved_tools
+t4.show_step(len(t4.steps) - 1)
+check(t4.sample_btn.isEnabled() == w._sample_ready()[0],
+      "set-up ended earlier in the tour: the last step asks again")
+t4.finish("skipped")
+wait(lambda: w.tour is None, 5)
 w.tools = saved_tools
 
 # ---------------------------------------------------------------- the sample run
