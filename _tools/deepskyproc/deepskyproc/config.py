@@ -127,4 +127,5 @@ def write_default_config(path: str | Path) -> None:
 def describe_settings() -> list[dict]:
     """Flat list of settings with types, defaults, a help line and (for some) the allowed values, for
     a GUI to build a form."""
-    return _settings.describe_settings(DEFAULTS, [Path(inspect.getsourcefile(_defaults))], CHOICES, EXTRA_HELP)
+    return _settings.describe_settings(DEFAULTS, [Path(inspect.getsourcefile(_defaults))], CHOICES, EXTRA_HELP,
+                                       _defaults.RANGES, _defaults.NEEDS)

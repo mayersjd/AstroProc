@@ -369,6 +369,38 @@ def _helps() -> dict:
     return comments(Path(__file__))
 
 
+def limits() -> tuple[dict, dict]:
+    """(ranges, needs): the values that make sense for a setting, and the settings it needs to do anything
+    (astrocore.limits' tables; empty without astrocore)."""
+    try:
+        from astrocore.limits import needs, span, unless
+    except ImportError:
+        return {}, {}
+    ranges = {
+        "calibration.max_exposure_mismatch": span(0, 1, 0.05), "calibration.flat_max_days": span(0, 365, 1, "days"),
+        "stack.preselect_fraction": span(0.05, 1, 0.05), "combine.max_scale_difference": span(0, 0.5, 0.01),
+        "derotate.max_turn_deg": span(1, 90, 1, "deg"), "derotate.residual": span(0, 1, 0.05),
+        "derotate.timelapse_step_deg": span(0.5, 30, 0.5, "deg"), "derotate.timelapse_fps": span(1, 30, 1, "frames/s"),
+        "post.adapt": span(0, 1, 0.05), "post.sharpen_strength": span(0, 3, 0.05), "post.denoise": span(0, 3, 0.05),
+        "post.saturation": span(0, 3, 0.05), "post.gamma": span(0.5, 3, 0.05), "post.final_scale": span(0.5, 4, 0.1),
+        "post.pad_factor": span(1, 4, 0.1),
+    }
+    combine, derotate = needs("combine.enabled", True), needs("derotate.enabled", True)
+    sharpen, theirs = unless("post.sharpen", "none"), needs("stack.backend", "autostakkert")
+    return ranges, {
+        "calibration.max_exposure_mismatch": [needs("calibration.use_darks", True)],
+        "calibration.flat_max_days": [needs("calibration.use_flats", True)],
+        "combine.scales_max_rotation_blur": [combine, needs("combine.across_scales", True)],
+        "combine.across_scales": [combine],
+        **{f"derotate.{k}": [derotate] for k in ("min_turn_blur", "timelapse", "max_turn_deg", "residual")},
+        **{f"derotate.{k}": [derotate, needs("derotate.timelapse", True)] for k in
+           ("timelapse_step_deg", "timelapse_max_frames", "timelapse_fps")},
+        "post.adapt": [sharpen, needs("post.style", "reference"), unless("post.reference", "none")],
+        "post.sharpen_strength": [sharpen],
+        "autostakkert.exe": [theirs], "autostakkert.wait_for_output_s": [theirs],
+    }
+
+
 # Help for each entry of a section whose keys are names (a camera, a planet), which can't carry a comment of their own
 _ENTRY_HELP = {
     "cameras": "a known camera: 'match' holds words that name it in a capture's header (SER instrument, the capture "
@@ -386,6 +418,7 @@ def describe_settings() -> list[dict]:
     """Flat list of settings with types, defaults, a help line and (for some) the allowed values, for
     a GUI to build a form."""
     helps = _helps()
+    ranges, needed = limits()
     out = []
     for section, items in DEFAULTS.items():
         for key, val in items.items():
@@ -395,6 +428,9 @@ def describe_settings() -> list[dict]:
                 d["help"] = helps.get((section, key)) or _ENTRY_HELP[section]
             if k in CHOICES:
                 d["choices"] = list(CHOICES[k])
+            d.update(ranges.get(k) or {})
+            if needed.get(k):
+                d["depends_on"] = copy.deepcopy(needed[k])
             out.append(d)
     return out
 
