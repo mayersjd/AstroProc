@@ -16,6 +16,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -181,6 +182,42 @@ def _in_the_way(root: Path, git) -> tuple[str, str]:
     if not code and ahead != "0":
         return ("This clone has commits of its own on main.", "Merge or rebase it yourself (git pull), then run setup.")
     return "", ""
+
+
+def head(root: Path, git=git_run) -> str:
+    """The commit a clone is at; "" when git can't tell."""
+    code, out = git(["rev-parse", "HEAD"], root)
+    return out if not code else ""
+
+
+def window_changed(root: Path, before: str, git=git_run) -> bool:
+    """Whether AstroProc's own window changed since the commit `before`: then its program has to be built again, which
+    needs it closed. True when git can't tell."""
+    if not before:
+        return True
+    code, out = git(["diff", "--name-only", before, "HEAD", "--", "_tools/astrogui"], root)
+    return bool(code or [f for f in out.splitlines() if not f.endswith(".md")])
+
+
+def our_pids(frozen: bool, platform: str | None = None) -> list[int]:
+    """The processes to wait for until this program can be replaced: this one, and in the one-file program on Windows
+    and Linux the one that unpacked it and started it, which keeps the file open."""
+    onefile = frozen and this_system(platform) != "macos"
+    return [os.getpid(), *([os.getppid()] if onefile else [])]
+
+
+def terminal_command(argv: list[str], cwd: Path, folder: Path, platform: str | None = None) -> tuple[list[str], dict] | None:
+    """How to run a command in a terminal window of its own: (argv, Popen's keywords), or None where no terminal is sure
+    to be there (Linux). On macOS, Terminal runs a small script, written into `folder`."""
+    system = this_system(platform)
+    if system == "windows":
+        return argv, {"cwd": str(cwd), "creationflags": 0x00000010}                     # CREATE_NEW_CONSOLE
+    if system == "macos":
+        script = folder / "finish-update.command"
+        script.write_text(f"#!/bin/sh\ncd {shlex.quote(str(cwd))} || exit 2\nexec {shlex.join(argv)}\n", encoding="utf-8")
+        script.chmod(0o755)
+        return ["open", "-a", "Terminal", str(script)], {"cwd": str(cwd)}
+    return None
 
 
 def _same_folder(a: Path, b: Path) -> bool:
