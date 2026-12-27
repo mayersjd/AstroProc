@@ -194,6 +194,35 @@ def _homebrew_part(title: str, folder: Path) -> Part:
 
 
 # --- all of it ---
+def _add_known(found: Found, dest: str, dist) -> bool:
+    """Microsoft's runtime, ICU, Qt and the Python packages: False when the file is none of these."""
+    if MICROSOFT.search(dest):
+        found.add("microsoft", dest, _microsoft)
+    elif re.search(r"(^|/)libicu[a-z0-9]+\.so", dest) and dist is not None:
+        found.add("icu", dest, lambda: Part("ICU", text_version("icu.txt"), "https://icu.unicode.org/",
+                                             [("ICU's licence", read(TEXTS / "icu.txt"))]))
+    elif dist is not None and dist.metadata["Name"].lower().replace("_", "-") in QT_PACKAGES:
+        found.add("qt", dest, lambda d=dist: _qt(d.version))
+    elif dist is not None:
+        found.add("package:" + dist.metadata["Name"].lower(), dest, lambda d=dist: _package(d))
+    else:
+        return False
+    return True
+
+
+def _add_system(found: Found, dest: str, src: str, key: str, python_dirs: list[str]) -> bool:
+    """Python itself, a Homebrew formula or a Debian package: False when the file is from none of them."""
+    if any(key.startswith(d) for d in python_dirs) or re.search(r"(^|/)(libpython3|python3\d*\.dll|Python$)", dest):
+        found.add("python", dest, _python)
+    elif (brew := _homebrew(src)) is not None:
+        found.add("brew:" + brew[0], dest, lambda b=brew: _homebrew_part(*b))
+    elif sys.platform.startswith("linux") and (package := debian_package(src)) is not None:
+        found.add("debian:" + package, dest, lambda p=package: _debian(p))
+    else:
+        return False
+    return True
+
+
 def collect(packed, own: Path, owners: dict | None = None) -> Found:
     """What the program holds, by project. packed: (name in the program, file on disk, ...) for each file; own: the
     AstroProc folder, whose files are AstroProc's (or credited in DATA-CREDITS.md)."""
@@ -209,24 +238,11 @@ def collect(packed, own: Path, owners: dict | None = None) -> Found:
             continue                                          # made by PyInstaller (a link, an option)
         key = _key(src)
         dist = owners.get(key) or owners.get(os.path.normcase(os.path.abspath(src)))
-        if MICROSOFT.search(dest):
-            found.add("microsoft", dest, _microsoft)
-        elif re.search(r"(^|/)libicu[a-z0-9]+\.so", dest) and dist is not None:
-            found.add("icu", dest, lambda: Part("ICU", text_version("icu.txt"), "https://icu.unicode.org/",
-                                                 [("ICU's licence", read(TEXTS / "icu.txt"))]))
-        elif dist is not None and dist.metadata["Name"].lower().replace("_", "-") in QT_PACKAGES:
-            found.add("qt", dest, lambda d=dist: _qt(d.version))
-        elif dist is not None:
-            found.add("package:" + dist.metadata["Name"].lower(), dest, lambda d=dist: _package(d))
-        elif key.startswith(own_dir) and not key.startswith(env_dir):
+        if _add_known(found, dest, dist):
             continue
-        elif any(key.startswith(d) for d in python_dirs) or re.search(r"(^|/)(libpython3|python3\d*\.dll|Python$)", dest):
-            found.add("python", dest, _python)
-        elif (brew := _homebrew(src)) is not None:
-            found.add("brew:" + brew[0], dest, lambda b=brew: _homebrew_part(*b))
-        elif sys.platform.startswith("linux") and (package := debian_package(src)) is not None:
-            found.add("debian:" + package, dest, lambda p=package: _debian(p))
-        else:
+        if key.startswith(own_dir) and not key.startswith(env_dir):
+            continue
+        if not _add_system(found, dest, src, key, python_dirs):
             found.missing.append(dest)
     return found
 

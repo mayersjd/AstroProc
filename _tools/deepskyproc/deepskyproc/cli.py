@@ -250,6 +250,25 @@ def stage_calibrate(sess, ctx: dict, settings: dict, rep: Reporter) -> tuple[int
     return EXIT_OK, s
 
 
+def _gear_after_stack(sess, ctx: dict, settings: dict, rep, g: dict, prev: dict) -> list[str]:
+    """The gear checked against what the stacks measured: each stack's plate-solved image scale and each frame's
+    focal length. Returns what disagrees that wasn't confirmed before."""
+    from . import gearcheck
+    # measured: each stack's plate-solved image scale against the gear's
+    msgs = gearcheck.check_stacks(sess.out, g, settings, ctx["library"], sess.object, rep)
+    # measured: each frame's focal length against the stack's reference (a note, not a pause)
+    for m in gearcheck.frame_focal(sess.out, g, rep):
+        rep.warning(f"{sess.name}: {m}")
+    new = [m for m in msgs if not (prev.get("confirmed") and m in prev.get("mismatches", []))]
+    if new and not ctx["gear_confirmed"]:
+        g["confirmed"] = False
+    gearcheck.write(sess.out, g)
+    write_session_info(sess, TOOL, __version__, gear=gearcheck.record(sess.out))
+    for m in msgs:
+        rep.warning(f"{sess.name}: gear: {m}" + (" (confirmed)" if g["confirmed"] or not new else ""))
+    return new
+
+
 def stage_stack(sess, ctx: dict, settings: dict, rep: Reporter) -> tuple[int, dict]:
     from astrocore.stack import run_stack
 
@@ -278,18 +297,7 @@ def stage_stack(sess, ctx: dict, settings: dict, rep: Reporter) -> tuple[int, di
                     **{k: v for k, v in s["outputs"].items() if k.startswith(("session_health", "capture_advice"))}})
     if s["status"] != "ok":
         return EXIT_NOTHING, s
-    # measured: each stack's plate-solved image scale against the gear's
-    msgs = gearcheck.check_stacks(sess.out, g, settings, ctx["library"], sess.object, rep)
-    # measured: each frame's focal length against the stack's reference (a note, not a pause)
-    for m in gearcheck.frame_focal(sess.out, g, rep):
-        rep.warning(f"{sess.name}: {m}")
-    new = [m for m in msgs if not (prev.get("confirmed") and m in prev.get("mismatches", []))]
-    if new and not ctx["gear_confirmed"]:
-        g["confirmed"] = False
-    gearcheck.write(sess.out, g)
-    write_session_info(sess, TOOL, __version__, gear=gearcheck.record(sess.out))
-    for m in msgs:
-        rep.warning(f"{sess.name}: gear: {m}" + (" (confirmed)" if g["confirmed"] or not new else ""))
+    new = _gear_after_stack(sess, ctx, settings, rep, g, prev)
     if new and not ctx["gear_confirmed"]:
         s["gear_pause"] = new
         return EXIT_PAUSED, s
@@ -718,6 +726,30 @@ def _stages(args, gen):
     return stages, pause_at, first_pass
 
 
+def _nothing_to_do(args, root, gen: dict, rep) -> int:
+    if getattr(args, "night", None) and find_targets(root, gen):
+        rep.warning(f"the target folders have no night {', '.join(args.night)} to process")
+    else:
+        rep.warning(f"no targets with raw files found under {root} (folder names starting with a catalogue "
+                    "designation such as 'M42 - ...' or 'NGC 7000', or listed in general.target_include)")
+    rep.run_done("nothing", {})
+    return EXIT_NOTHING
+
+
+def _run_all(sessions, combined, night_stages, first_pass, ctx, settings, rep, args, cache, outputs, gear_pauses,
+             resuming_confirmed) -> tuple:
+    """The nights, then the combined targets: (the worst exit code, what finished)."""
+    worst, done_ok, ran_nights = _run_nights(sessions, night_stages, ctx, settings, rep, args, cache, outputs,
+                                             gear_pauses, resuming_confirmed)
+    comb_stages = [s for s in first_pass if s in COMBINED_STAGES]
+    if resuming_confirmed:
+        _confirm_nights([s for s in sessions if s.name not in ran_nights])
+    paused_names = {n for n, _st, _m in gear_pauses}
+    worst = max(worst, _run_combined(combined, comb_stages, ctx, settings, rep, args.overwrite, ran_nights,
+                                     paused_names, resuming_confirmed, outputs, done_ok))
+    return worst, done_ok
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     started = _startup(args)
@@ -735,13 +767,7 @@ def main(argv: list[str] | None = None) -> int:
     out_base = library / gen["output_dirname"]
     rep.run_start(stages, root, out_base, [s.as_dict() for s in sessions] + [c.as_dict() for c in combined])
     if not sessions:
-        if getattr(args, "night", None) and find_targets(root, gen):
-            rep.warning(f"the target folders have no night {', '.join(args.night)} to process")
-        else:
-            rep.warning(f"no targets with raw files found under {root} (folder names starting with a catalogue "
-                        "designation such as 'M42 - ...' or 'NGC 7000', or listed in general.target_include)")
-        rep.run_done("nothing", {})
-        return EXIT_NOTHING
+        return _nothing_to_do(args, root, gen, rep)
     night_stages = [s for s in first_pass if s in NIGHT_STAGES]
     ctx = {"library": library, "library_sets": [], "gear_setup": (args.gear_setup or "auto").strip() or "auto",
            "gear_confirmed": bool(args.gear_confirmed)}
@@ -749,14 +775,8 @@ def main(argv: list[str] | None = None) -> int:
     gear_pauses: list = []                     # (night, last stage done, what disagrees)
     outputs: dict = {}
     try:
-        worst, done_ok, ran_nights = _run_nights(sessions, night_stages, ctx, settings, rep, args, cache, outputs,
-                                                 gear_pauses, resuming_confirmed)
-        comb_stages = [s for s in first_pass if s in COMBINED_STAGES]
-        if resuming_confirmed:
-            _confirm_nights([s for s in sessions if s.name not in ran_nights])
-        paused_names = {n for n, _st, _m in gear_pauses}
-        worst = max(worst, _run_combined(combined, comb_stages, ctx, settings, rep, args.overwrite, ran_nights,
-                                         paused_names, resuming_confirmed, outputs, done_ok))
+        worst, done_ok = _run_all(sessions, combined, night_stages, first_pass, ctx, settings, rep, args, cache,
+                                  outputs, gear_pauses, resuming_confirmed)
     except Exception as e:  # noqa: BLE001 - report any failure as an event
         return clitools.failed(rep, e, outputs)
     return _end_of_run(rep, root, ctx, gen, stages, pause_at, gear_pauses, worst, outputs, done_ok)

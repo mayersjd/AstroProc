@@ -173,21 +173,8 @@ def _runs_in(target: Path, processed: Path) -> list[runs.Run]:
     return found
 
 
-def measure(processed, cancel=None, progress=None, time_limit: float = TIME_LIMIT) -> Usage:
-    """The space `processed` takes, by target (with its runs), by tool and in its `_` folders. progress(done, total,
-    name) is told after each top-level folder."""
-    processed = Path(processed)
-    use = Usage(processed=processed, free=free_bytes(processed))
-    if not processed.is_dir():
-        use.short.append(f"{processed} isn't there")
-        return use
-    walk = _Walk(cancel, time.monotonic() + time_limit if time_limit else None)
-    try:
-        tops = sorted(os.scandir(processed), key=lambda e: e.name.lower())
-    except OSError:
-        use.short.append(f"couldn't read {processed}")
-        return use
-    tops = [e for e in tops if not e.name.startswith(".")]
+def _measure_tops(tops: list, processed: Path, use: Usage, walk: _Walk, progress) -> int:
+    """Each top-level folder of _processed measured into `use`; the bytes of loose files at the top."""
     loose = 0
     for k, e in enumerate(tops):
         if walk._stop():
@@ -208,9 +195,10 @@ def measure(processed, cancel=None, progress=None, time_limit: float = TIME_LIMI
             use.targets.append(_target(p, processed, walk))
         if progress is not None:
             progress(k + 1, len(tops), e.name)
-    if loose:
-        use.other.append(("Files at the top of _processed", processed, loose))
-    _mark_newest(use, processed)
+    return loose
+
+
+def _sort_and_total(use: Usage) -> None:
     for t in use.targets:
         t.runs.sort(key=lambda r: -r.bytes)
         for r in t.runs:
@@ -219,6 +207,10 @@ def measure(processed, cancel=None, progress=None, time_limit: float = TIME_LIMI
     use.other.sort(key=lambda o: -o[2])
     use.by_tool = dict(sorted(use.by_tool.items(), key=lambda kv: -kv[1]))
     use.total = sum(t.bytes for t in use.targets) + sum(o[2] for o in use.other)
+
+
+def _note_short(use: Usage, walk: _Walk, time_limit: float) -> None:
+    """What kept the figures from being whole: unreadable folders, a cancel or the time limit."""
     if walk.unread:
         n = len(walk.unread)
         use.short.append(f"{n} folder{'s' if n != 1 else ''} couldn't be read, such as {walk.unread[0]}")
@@ -227,6 +219,29 @@ def measure(processed, cancel=None, progress=None, time_limit: float = TIME_LIMI
         use.short.append("measuring was cancelled")
     elif walk.stopped == "time":
         use.short.append(f"measuring stopped after {time_limit:.0f} s")
+
+
+def measure(processed, cancel=None, progress=None, time_limit: float = TIME_LIMIT) -> Usage:
+    """The space `processed` takes, by target (with its runs), by tool and in its `_` folders. progress(done, total,
+    name) is told after each top-level folder."""
+    processed = Path(processed)
+    use = Usage(processed=processed, free=free_bytes(processed))
+    if not processed.is_dir():
+        use.short.append(f"{processed} isn't there")
+        return use
+    walk = _Walk(cancel, time.monotonic() + time_limit if time_limit else None)
+    try:
+        tops = sorted(os.scandir(processed), key=lambda e: e.name.lower())
+    except OSError:
+        use.short.append(f"couldn't read {processed}")
+        return use
+    tops = [e for e in tops if not e.name.startswith(".")]
+    loose = _measure_tops(tops, processed, use, walk, progress)
+    if loose:
+        use.other.append(("Files at the top of _processed", processed, loose))
+    _mark_newest(use, processed)
+    _sort_and_total(use)
+    _note_short(use, walk, time_limit)
     return use
 
 

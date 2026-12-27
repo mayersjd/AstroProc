@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 2.0.1
+
+- Disk use's measuring, the library overview and the list of the program's licences are split into smaller functions ([#1433](https://github.com/mayersjd/AstroProc/issues/1433)). Nothing you see changes.
+
 ## 2.0.0
 
 - **File ▸ Library overview…** lists the folders of the photo library that the tools would process, each **never processed**, **processed**, **made by an older version** or **started, not finished**. A result counts as older only when a changelog entry after its version, in the tool's changelog or in astrocore's, says **Results change:**, and the **Why** column names the releases; what can't be judged that way is said, not guessed. Each tool's own list gives the folders, and runs are matched to them by what they recorded, so a renamed folder is still found. **Process what is new…** shows the folders and asks before it adds one run of each tool to the Queue; folders made by an older version go in only when ticked. It reads the library and changes nothing (#1248). Results are unchanged.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.55.1
+
+- The session health report of an eclipse and the adding of keywords to an XISF file are split into smaller functions ([#1433](https://github.com/mayersjd/AstroProc/issues/1433)). Results are unchanged.
+
 ## 1.55.0
 
 - **Fix** ([#1200](https://github.com/mayersjd/AstroProc/issues/1200)): a stack's second pass, the longest step of a deep-sky or comet stack, tests each frame for outliers 8 rows at a time in arrays it makes once, instead of 256 rows in new arrays at every step, so its arrays stay in a core's own cache. The Winsorized passes do the same. On a 4-core computer, one 8-megapixel frame's test takes 0.74 s instead of 1.23 s, and 0.74 instead of 1.36 with four workers at once. The arithmetic is the same, in the same order. Results are unchanged.
