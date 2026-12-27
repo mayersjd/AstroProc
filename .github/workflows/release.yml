@@ -87,6 +87,12 @@ jobs:
             *)       test -x AstroProc ;;
           esac
 
+      # the program has other projects' libraries inside, which may only be passed on with their licences (#1421)
+      - name: Every library in the program has its licence text
+        run: |
+          python _tools/astrogui/licences.py --check
+          test -s THIRD-PARTY-LICENSES.txt
+
       - name: Put the download together
         run: |
           mkdir -p "dist/$NAME"
@@ -102,6 +108,7 @@ jobs:
             macOS)   cp -R AstroProc.app "dist/$NAME/" ;;
             *)       cp AstroProc "dist/$NAME/" ;;
           esac
+          cp THIRD-PARTY-LICENSES.txt "dist/$NAME/"
           ls -la "dist/$NAME"
 
       # started from inside the download, so it finds that copy's _tools (nothing set up there: --selftest only

@@ -10,6 +10,8 @@
 import os
 import re
 import sys
+sys.path.insert(0, SPECPATH)
+import licences                    # what is packed, and its licence texts (#1421)
 _TOOLS = os.path.abspath(os.path.join(SPECPATH, ".."))
 _ROOT = os.path.dirname(_TOOLS)
 _HELP = [(os.path.join(_TOOLS, f), d) for f, d in [
@@ -30,10 +32,13 @@ a = Analysis(
     hiddenimports=[],
     hookspath=[os.path.join(SPECPATH, "hooks")],      # hook-astropy.py: astropy without the parts the window doesn't use
     # numpy and astropy are in: the file viewer (#81) reads TIFF and FITS pictures with them
-    excludes=["tkinter", "scipy", "PIL", "cv2", "rawpy",
+    excludes=["tkinter", "readline", "scipy", "PIL", "cv2", "rawpy",
               "deepskyproc", "eclipseproc", "cometproc", "planetproc"],
     noarchive=False,
 )
+a.binaries = [b for b in a.binaries if not licences.left_out(b[0])]
+# the licence text of every library in the program: in Help, and beside the program (build_exe.py puts it there)
+a.datas += [("help/" + licences.NAME, str(licences.write([*a.binaries, *a.datas, *a.pure], _ROOT)), "DATA")]
 pyz = PYZ(a.pure)
 _COMMON = dict(name="AstroProc", console=False, upx=False, debug=False, strip=False)
 # the program's icon (icons/README.md): .ico in the Windows exe, .icns in the macOS bundle. A Linux

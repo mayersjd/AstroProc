@@ -27,7 +27,7 @@ os.environ["ASTROGUI_NO_OPEN"] = "1"
 os.environ.pop("ASTRO_GEAR", None)
 
 try:
-    from PySide6.QtWidgets import QApplication, QLineEdit, QMessageBox, QPushButton, QToolBar
+    from PySide6.QtWidgets import QApplication, QLabel, QLineEdit, QMessageBox, QPushButton, QToolBar
 except ImportError:
     print("SKIP: PySide6 is not installed")
     sys.exit(0)
@@ -175,6 +175,15 @@ shown = []
 dlg.help_requested.connect(shown.append)
 next(b for b in dlg.findChildren(QPushButton) if b.text() == "Data credits").click()
 check(shown == ["DATA-CREDITS.md"] and not dlg.isVisible(), "Data credits opens the credits in the help")
+check(any("Qt for Python (PySide6), used under the GNU LGPL" in lab.text() for lab in dlg.findChildren(QLabel)),
+      "About says that the window is made with Qt, and under which licence")
+(tools_dir.parent / "THIRD-PARTY-LICENSES.txt").write_text("texts\n", encoding="utf-8")
+built_dlg = w.show_about()
+built_dlg.help_requested.connect(shown.append)
+app.processEvents()
+next(b for b in built_dlg.findChildren(QPushButton) if b.text() == "Software licences").click()
+check(shown[-1] == "THIRD-PARTY-LICENSES.txt", "beside a built program, About leads to the licences of what is inside it")
+(tools_dir.parent / "THIRD-PARTY-LICENSES.txt").unlink()
 
 # empty views
 qp = w.queue_panel

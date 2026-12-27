@@ -128,6 +128,27 @@ with the newest astropy that `requirements.txt` allows, so a new astropy that ne
 first. Without PyInstaller, this part prints `SKIP`. Then build the program with setup's `--only astrogui --rebuild-exe` and run
 its self-test. The *Build AstroProc* workflow on GitHub does both on each system.
 
+### The licences of what is packed
+
+The program has other projects' libraries inside: Qt, Python, and on Linux many of the system's own. Their licences
+ask that their text, and for Qt a notice, comes with every copy that is passed on. So each build makes
+`THIRD-PARTY-LICENSES.txt`, puts it beside the program and in its Help tab, and the About box leads to it [@astrogui-licences].
+
+- **How it is made.** `licences.py` gets the list of packed files from PyInstaller, traces each file to the
+  project it came from, and reads that project's licence text from where it is installed. So the list always fits the
+  program. A list written by hand would be wrong as soon as a library changed.
+- **The texts in `licences/`** are the ones no installed package has: what Qt itself uses, ICU's, and what is built
+  into Python. `_tools/dev/licence_texts.py` takes them from the projects' source code [@dev-licence_texts].
+- **What is left out:** GNU readline, which is under the GPL and which a window has no use for, and `opengl32sw.dll`, Qt's
+  stand-in for a graphics driver on Windows, which only programs that draw with OpenGL need.
+- **When a text is missing:** a build on your own computer goes on. The *Release downloads* workflow stops, and names the files.
+
+| What happened | What to do |
+|---|---|
+| `dev/locks.py --upgrade` moved PySide6, or `tests/licences_check.py` says that `qt.txt` is for another Qt | Run `python dev/licence_texts.py` in `_tools`, look through the changes, and commit them. |
+| The workflow names a file without a licence text | Find the project it belongs to. Add its text to `licences/` and a case for it in `licences.py`, or leave the file out if the window doesn't need it. |
+| A new library is under the GPL, or has terms you don't know | Don't ship it. Ask in an issue first. |
+
 ## Changing the window
 
 The [UI style guide](../docs/UI-STYLE-GUIDE.md), also in the help (F1), has the window's colours, text,

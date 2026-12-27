@@ -135,6 +135,7 @@ SUITES = [
                               ("pause, reorder and start time (real Qt)", ["tests/hold_check.py"], False, False),
                               ("setup launcher", ["tests/launcher_check.py"], False, False),
                               ("setup builds the program", ["tests/exe_check.py"], False, False),
+                              ("the licences of what is packed", ["tests/licences_check.py"], False, False),
                               ("a downloaded release sets up its tools", ["tests/release_check.py"], False, False),
                               ("outputs easy to find", ["tests/results_check.py"], False, False),
                               ("the results gallery (real Qt)", ["tests/gallery_check.py"], False, False),
