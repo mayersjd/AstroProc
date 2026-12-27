@@ -36,9 +36,11 @@ don't need Python: AstroProc downloads its own.
    | macOS (Apple silicon) | `AstroProc-<version>-macos.zip` |
    | Linux | `AstroProc-<version>-linux.tar.gz` |
 
-2. Unpack it where you want your AstroProc folder.
-3. Start it: double-click `AstroProc.exe` on Windows, or `AstroProc.app` on macOS (do the
-   [macOS step](#macos) first). On Linux, run `./AstroProc` in the folder.
+2. Unpack it where you want your AstroProc folder. The file holds one folder, `AstroProc-<version>-<system>`,
+   with `AstroProc.exe` (or `AstroProc.app`, or `AstroProc`) and `_tools` in it.
+3. Start it: double-click `AstroProc.exe` on Windows (see [Windows](#windows) for the warnings on the first
+   start), or `AstroProc.app` on macOS (do the [macOS step](#macos) first). On Linux, run `./AstroProc` in the
+   folder.
 4. AstroProc offers **Set up all tools**. Say yes. It gives each tool its own Python environment: a
    private copy of Python and the libraries that tool needs, in a `.venv` folder inside the tool's
    folder. Its log shows the progress. It also makes a desktop shortcut on Windows, or an application menu
@@ -49,8 +51,16 @@ line under it says that all the tools are ready.
 
 ### Windows
 
-The program isn't signed, so the first start shows "Windows protected your PC". Click **More info**,
-then **Run anyway**.
+**Unpacking:** right-click the file and choose **Extract All...**. Windows suggests a folder named after the
+file, so you get a folder inside a folder of the same name, `AstroProc-<version>-windows\AstroProc-<version>-windows`.
+That works: `AstroProc.exe` is in the inner one. To have only one, delete the last
+`\AstroProc-<version>-windows` from the path that **Extract All** suggests before you click **Extract**.
+
+**The first start:** the program isn't signed, so Windows warns about it. Which warning you get depends on
+your settings, and you may get both, one after the other:
+
+- "Windows protected your PC": click **More info**, then **Run anyway**.
+- "Open File - Security Warning", which says "The publisher could not be verified": click **Run**.
 
 ### macOS
 
