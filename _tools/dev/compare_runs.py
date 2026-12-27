@@ -30,7 +30,13 @@ nothing and your results are untouched. Nothing else in the library is written.
 (scripts that support `--keep`: the synthetic checks of cometproc, planetproc, solarproc, lunarproc
 and eclipseproc, and eclipseproc's gear, HDR, phase-composite, timelapse, annular and lunar checks).
 
-Exit code: 0 identical, 1 differences, 2 a run failed or the input was wrong. --report FILE also
+--tolerance asks another question: not "is it the same?" but "is the difference small enough?". It is for a
+second way of doing the same arithmetic, such as stacking on a graphics card, whose last digits differ.
+Pictures may then differ by a tenth of their own noise (or --tolerance 0.05, ...), but not in a way that means
+something: a shift, an edge, a gradient, a change of brightness or colour. dev/tolerance.py has the rules. A
+clean-up or a refactor must pass without it.
+
+Exit code: 0 identical (or within the tolerance), 1 differences, 2 a run failed or the input was wrong. --report FILE also
 writes the full comparison as JSON. The comparison rules are in normalise() and VOLATILE_KEYS below:
 change them only on purpose, and say so in the pull request.
 """
@@ -53,7 +59,9 @@ HERE = Path(__file__).resolve().parent
 TOOLS_DIR = HERE.parent
 REPO = TOOLS_DIR.parent
 sys.path.insert(0, str(TOOLS_DIR / "sample_data"))
+sys.path.insert(0, str(HERE))
 import run_samples
+import tolerance
 
 SAMPLE_TOOLS = run_samples.TOOLS
 ALL_TOOLS = ["astroplan", "cometproc", "deepskyproc", "eclipseproc", "lunarproc", "planetproc", "solarproc"]
@@ -266,10 +274,45 @@ def _text_diff(a: str, b: str) -> str:
     return f"{len(la)} / {len(lb)} lines"
 
 
-def same(ka, a, kb, b) -> tuple[bool, str]:
-    """(equal, how they differ)."""
+def _fits_picture(f: dict):
+    """The picture in a FITS file read by _read_fits, as an array; None when its data isn't one plain picture."""
+    import numpy as np
+    card = {c[:8].strip(): c[10:].split("/")[0].strip() for c in f["header"] if c[8:10] == "= "}
+    try:
+        kind = {8: "u1", 16: ">i2", 32: ">i4", -32: ">f4", -64: ">f8"}[int(card["BITPIX"])]
+        shape = [int(card[f"NAXIS{i}"]) for i in range(int(card["NAXIS"]), 0, -1)]
+    except (KeyError, ValueError):
+        return None
+    n = int(np.prod(shape)) * np.dtype(kind).itemsize if shape else 0
+    if not n or len(f["data"]) != (n + 2879) // 2880 * 2880:
+        return None                                     # no picture, or more than one extension
+    a = np.frombuffer(f["data"][:n], kind).reshape(shape)
+    return a.astype(a.dtype.newbyteorder("="))
+
+
+def close_enough(kind: str, a, b, limit: float, jpeg: bool = False) -> tuple[bool, str]:
+    """(within the tolerance, the difference in words) for two files that aren't equal."""
+    if kind == "pixels":
+        return tolerance.pictures(a, b, limit, jpeg)
+    if kind == "fits":
+        x, y = _fits_picture(a), _fits_picture(b)
+        if x is None or y is None or not tolerance.same_value(a["header"], b["header"]):
+            return _same_fits(a, b)
+        ok, how = tolerance.pictures({"": x}, {"": y}, limit)
+        return ok, how or "header: its numbers differ in the last digits"
+    if kind in ("json", "text") and tolerance.same_value(a, b):
+        return True, "its numbers differ in the last digits"
+    return same(kind, a, kind, b)
+
+
+def same(ka, a, kb, b, limit: float | None = None, jpeg: bool = False) -> tuple[bool, str]:
+    """(equal, how they differ). With a limit, (within the tolerance, the difference in words): the words are
+    empty only for files that are equal."""
     if ka != kb:
         return False, f"different kinds ({ka} / {kb})"
+    if limit is not None:
+        ok, how = same(ka, a, kb, b)
+        return (ok, how) if ok else close_enough(ka, a, b, limit, jpeg)
     if ka == "pixels":
         return _same_pixels(a, b)
     if ka == "fits":
@@ -310,8 +353,10 @@ def key_of(rel: str, norm: Norm) -> str:
     return norm.text(rel.replace("\\", "/"))
 
 
-def compare_trees(old: Path, new: Path, norm_old: Norm, norm_new: Norm, skip_logs: bool = True) -> dict:
-    """Pair the files of two folders by path (run stamps taken out) and compare each pair."""
+def compare_trees(old: Path, new: Path, norm_old: Norm, norm_new: Norm, skip_logs: bool = True,
+                  limit: float | None = None) -> dict:
+    """Pair the files of two folders by path (run stamps taken out) and compare each pair: exactly, or within
+    `limit` of the pictures' noise."""
     def files(root: Path, norm: Norm):
         out: dict[str, list[Path]] = {}
         for p in sorted(root.rglob("*")):
@@ -324,34 +369,39 @@ def compare_trees(old: Path, new: Path, norm_old: Norm, norm_new: Norm, skip_log
             out.setdefault(key_of(p.relative_to(root).as_posix(), norm), []).append(p)
         return out
     fa, fb = files(old, norm_old), files(new, norm_new)
-    res = {"identical": [], "differ": [], "only_old": sorted(set(fa) - set(fb)), "only_new": sorted(set(fb) - set(fa))}
+    res = {"identical": [], "within": [], "differ": [], "only_old": sorted(set(fa) - set(fb)), "only_new": sorted(set(fb) - set(fa))}
     for k in sorted(set(fa) & set(fb)):
         pa, pb = fa[k], fb[k]
         if len(pa) != len(pb):
             res["differ"].append({"file": k, "how": f"{len(pa)} / {len(pb)} files with this name"})
             continue
-        for ok, how in _pair(pa, pb, norm_old, norm_new):
-            (res["identical"].append(k) if ok else res["differ"].append({"file": k, "how": how}))
+        for ok, how in _pair(pa, pb, norm_old, norm_new, limit):
+            if ok and not how:
+                res["identical"].append(k)
+            else:
+                res["within" if ok else "differ"].append({"file": k, "how": how})
     return res
 
 
-def _pair(pa: list[Path], pb: list[Path], norm_old: Norm, norm_new: Norm) -> list[tuple[bool, str]]:
+def _pair(pa: list[Path], pb: list[Path], norm_old: Norm, norm_new: Norm,
+          limit: float | None = None) -> list[tuple[bool, str]]:
     """Compare files that share a name after the stamps are taken out. In the order they were written
     first; when that pairs some differently (two runs of one capture with the same stamp can sort
     either way), each old file is matched with a new one that is the same, if there is one."""
     na = [normalise(x, norm_old) for x in pa]
     nb = [normalise(y, norm_new) for y in pb]
-    ordered = [same(*a, *b) for a, b in zip(na, nb, strict=True)]
+    jpeg = pa[0].suffix.lower() in (".jpg", ".jpeg")
+    ordered = [same(*a, *b, limit, jpeg) for a, b in zip(na, nb, strict=True)]
     if len(pa) == 1 or all(ok for ok, _ in ordered):
         return ordered
     free = list(range(len(nb)))
     matched = []
     for a in na:
-        j = next((j for j in free if same(*a, *nb[j])[0]), None)
-        if j is None:
+        found = next(((j, how) for j in free for ok, how in [same(*a, *nb[j], limit, jpeg)] if ok), None)
+        if found is None:
             return ordered                          # no matching that makes them all the same
-        free.remove(j)
-        matched.append((True, ""))
+        free.remove(found[0])
+        matched.append((True, found[1]))
     return matched
 
 
@@ -359,7 +409,8 @@ def _pair(pa: list[Path], pb: list[Path], norm_old: Norm, norm_new: Norm) -> lis
 TOOK = re.compile(r"\b(done|finished|took|ran|in) \d+(\.\d+)? ?(ms|s|sec|min|m)\b|(\()\d+(\.\d+)? ?(ms|s|sec|min)(\))")
 
 
-def compare_streams(name: str, a: str, b: str, norm_a: Norm, norm_b: Norm) -> dict:
+def compare_streams(name: str, a: str, b: str, norm_a: Norm, norm_b: Norm,
+                    limit: float | None = None) -> dict:
     """Two outputs of a command (event lines, --help text): equal after normalising?
 
     `progress` events are left out: how many there are and their counts depend on how fast the
@@ -391,21 +442,28 @@ def compare_streams(name: str, a: str, b: str, norm_a: Norm, norm_b: Norm) -> di
     pa, pb = parse(a, norm_a), parse(b, norm_b)
     if pa == pb:
         return {"identical": [name], "differ": [], "only_old": [], "only_new": []}
+    if limit is not None and tolerance.same_value(pa, pb):
+        return {"identical": [], "within": [{"file": name, "how": "its numbers differ in the last digits"}],
+                "differ": [], "only_old": [], "only_new": []}
     return {"identical": [], "differ": [{"file": name, "how": _first_json_diff(pa, pb)}], "only_old": [], "only_new": []}
 
 
 def merge(results: list[dict]) -> dict:
-    out = {"identical": [], "differ": [], "only_old": [], "only_new": [], "failed": [], "unstable": []}
+    out = {"identical": [], "within": [], "differ": [], "only_old": [], "only_new": [], "failed": [], "unstable": []}
     for r in results:
         for k in out:
             out[k] += r.get(k, [])
     return out
 
 
-def report(res: dict, path: str | None) -> int:
-    n_same, n_diff = len(res["identical"]), len(res["differ"])
-    print(f"\n{n_same} identical, {n_diff} differ, {len(res['only_old'])} only in the old run, "
+def report(res: dict, path: str | None, limit: float | None = None) -> int:
+    n_same, n_diff, n_within = len(res["identical"]), len(res["differ"]), len(res["within"])
+    res["comparison"] = "exact" if limit is None else f"within a tolerance ({limit:g} x the noise)"
+    print(f"\nComparison: {res['comparison']}")
+    print(f"{n_same} identical, " + (f"{n_within} within the tolerance, " if limit is not None else "") + f"{n_diff} differ, {len(res['only_old'])} only in the old run, "
           f"{len(res['only_new'])} only in the new run, {len(res['failed'])} runs failed")
+    for d in res["within"][:60]:
+        print(f"  WITHIN   {d['file']}: {d['how']}")
     for d in res["differ"][:60]:
         print(f"  DIFFERS  {d['file']}: {d['how']}")
     for f in res["only_old"][:30]:
@@ -426,9 +484,10 @@ def report(res: dict, path: str | None) -> int:
         return 2
     if n_diff or res["only_old"] or res["only_new"]:
         return 1
-    print(("IDENTICAL apart from the UNSTABLE files" if res.get("unstable") else "IDENTICAL") if n_same
+    result = "WITHIN THE TOLERANCE" if n_within else "IDENTICAL"
+    print((f"{result} apart from the UNSTABLE files" if res.get("unstable") else result) if n_same + n_within
           else "nothing compared")
-    return 0 if n_same else 2
+    return 0 if n_same + n_within else 2
 
 
 # ----------------------------------------------------------------------------------- running
@@ -485,7 +544,8 @@ def norm_for(co: Checkout, lib: Path | None, tmp: Path, versions: bool) -> Norm:
     return Norm(roots, versions)
 
 
-def run_tool_pair(cos, tool, lib_for, extra, gear, site, timeout, keep, versions, tmp, *, samples=False) -> dict:
+def run_tool_pair(cos, tool, lib_for, extra, gear, site, timeout, keep, versions, tmp, *, samples=False,
+                  limit=None) -> dict:
     """Run one tool at both versions on a library and compare _processed and the events."""
     results, outs, norms = [], {}, {}
     for co in cos:
@@ -527,14 +587,15 @@ def run_tool_pair(cos, tool, lib_for, extra, gear, site, timeout, keep, versions
                     shutil.rmtree(processed)
                 hold.rename(processed)
     (da, ea), (db, eb) = outs["old"], outs["new"]
-    r = compare_trees(da, db, norms["old"], norms["new"])
+    r = compare_trees(da, db, norms["old"], norms["new"], limit=limit)
     r["identical"] = [f"{tool}/{x}" for x in r["identical"]]
+    r["within"] = [{**d, "file": f"{tool}/{d['file']}"} for d in r["within"]]
     r["differ"] = [{**d, "file": f"{tool}/{d['file']}"} for d in r["differ"]]
     r["only_old"] = [f"{tool}/{x}" for x in r["only_old"]]
     r["only_new"] = [f"{tool}/{x}" for x in r["only_new"]]
     results.append(r)
     for name in ea:
-        results.append(compare_streams(f"{name} --json events", ea[name], eb[name], norms["old"], norms["new"]))
+        results.append(compare_streams(f"{name} --json events", ea[name], eb[name], norms["old"], norms["new"], limit))
     return merge(results)
 
 
@@ -577,10 +638,11 @@ def run_check(a, cos, keep, gear, site, tmp) -> dict:
         n = norm_for(co, None, tmp, a.versions)
         n.roots.insert(0, (str(d), "<kept>"))
         dirs[label], norms[label] = d, n
-    base = compare_trees(dirs["old"], dirs["old-again"], norms["old"], norms["old-again"])
+    base = compare_trees(dirs["old"], dirs["old-again"], norms["old"], norms["old-again"], limit=a.tolerance)
     unstable = {d["file"] for d in base["differ"]} | set(base["only_old"]) | set(base["only_new"])
-    r = compare_trees(dirs["old"], dirs["new"], norms["old"], norms["new"])
+    r = compare_trees(dirs["old"], dirs["new"], norms["old"], norms["new"], limit=a.tolerance)
     r["differ"] = [d for d in r["differ"] if d["file"] not in unstable]
+    r["within"] = [d for d in r["within"] if d["file"] not in unstable]
     r["only_old"] = [f for f in r["only_old"] if f not in unstable]
     r["only_new"] = [f for f in r["only_new"] if f not in unstable]
     r["unstable"] = sorted(unstable)
@@ -589,7 +651,7 @@ def run_check(a, cos, keep, gear, site, tmp) -> dict:
 
 
 # ----------------------------------------------------------------------------------- commands
-def _reexec_with_numpy() -> None:
+def _reexec_with_numpy(script: str = __file__) -> None:
     """The comparison needs numpy (and OpenCV or Pillow for pictures): use a tool's .venv if this Python lacks it."""
     try:
         import numpy  # noqa: F401
@@ -597,8 +659,15 @@ def _reexec_with_numpy() -> None:
         for tool in ("deepskyproc", "planetproc", "cometproc"):
             py = venv_python(tool)
             if py != sys.executable:
-                os.execv(py, [py, str(Path(__file__).resolve()), *sys.argv[1:]])
+                os.execv(py, [py, str(Path(script).resolve()), *sys.argv[1:]])
         raise SystemExit("compare_runs needs numpy: run the one-click setup first, or install numpy and opencv") from None
+
+
+def _limit(s: str) -> float:
+    v = float(s)
+    if not 0 < v < 1:
+        raise argparse.ArgumentTypeError("a share of the noise between 0 and 1, such as 0.1")
+    return v
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -615,6 +684,9 @@ def _parser() -> argparse.ArgumentParser:
         p.add_argument("--report", help="write the comparison as JSON to this file")
         p.add_argument("--versions", action="store_true",
                        help="also compare version numbers (normally taken out, so a version bump is not a difference)")
+        p.add_argument("--tolerance", nargs="?", type=_limit, const=tolerance.LIMIT, metavar="NOISE",
+                       help="ask whether the differences are small enough, not whether there are any: pictures may "
+                            f"differ by this share of their own noise (default {tolerance.LIMIT:g})")
     p = sub.add_parser("samples", help="the sample library, tool by tool")
     common(p)
     p.add_argument("--only", default=",".join(SAMPLE_TOOLS))
@@ -648,8 +720,8 @@ def _compare_folders(a) -> int:
         print("both folders must exist")
         return 2
     r = compare_trees(old, new, Norm({str(old): "<root>"}, a.versions), Norm({str(new): "<root>"}, a.versions),
-                      skip_logs=not a.with_logs)
-    return report(merge([r]), a.report)
+                      skip_logs=not a.with_logs, limit=a.tolerance)
+    return report(merge([r]), a.report, a.tolerance)
 
 
 def _compare_samples(a, cos, gear, site, keep, tmp) -> dict | None:
@@ -674,7 +746,8 @@ def _compare_samples(a, cos, gear, site, keep, tmp) -> dict | None:
                 shutil.rmtree(dst)
             shutil.copytree(src, dst)
             return dst
-        results.append(run_tool_pair(cos, tool, lib_for, [], gear, site, a.timeout, keep, a.versions, tmp, samples=True))
+        results.append(run_tool_pair(cos, tool, lib_for, [], gear, site, a.timeout, keep, a.versions, tmp, samples=True,
+                                     limit=a.tolerance))
     results.append(cli_pair(cos, [t.strip() for t in a.only.split(",") if t.strip()], gear, site, a.versions, tmp))
     return merge(results)
 
@@ -700,7 +773,8 @@ def _compare_library(a, cos, gear, site, keep, tmp) -> dict | None:
         print(f"no library at {lib}")
         return None
     extra = a.extra[1:] if a.extra[:1] == ["--"] else a.extra
-    return run_tool_pair(cos, a.tool, lambda co: lib, extra, gear, site, a.timeout, keep, a.versions, tmp)
+    return run_tool_pair(cos, a.tool, lambda co: lib, extra, gear, site, a.timeout, keep, a.versions, tmp,
+                         limit=a.tolerance)
 
 
 def _compare(a, cos, gear, site, keep, tmp) -> dict | None:
@@ -734,7 +808,7 @@ def main(argv=None) -> int:
         site = Path(getattr(a, "site", None) or sample / "sample_site.json").resolve()
         GEAR_SITE.update({str(gear): "<gear file>", str(site): "<site file>"})
         res = _compare(a, cos, gear, site, keep, tmp)
-        return 2 if res is None else report(res, a.report)
+        return 2 if res is None else report(res, a.report, a.tolerance)
     except subprocess.TimeoutExpired as e:
         print(f"timed out: {e.cmd}")
         return 2
