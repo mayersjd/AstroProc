@@ -88,18 +88,6 @@ def sky_cells(lin: np.ndarray, valid: np.ndarray, cells: int = CELLS) -> dict:
             "quarters": len(quarters)}
 
 
-def _cell_values(img: np.ndarray, valid: np.ndarray, sky: dict) -> np.ndarray:
-    """The median of each colour and of the brightness in each sky cell of img."""
-    c = sky["c"]
-    out = []
-    for y, x in zip(sky["ys"][sky["keep"]], sky["xs"][sky["keep"]], strict=False):
-        sl = (slice(int(y - c / 2), int(y + c / 2)), slice(int(x - c / 2), int(x + c / 2)))
-        v = valid[sl]
-        px = img[sl][v]
-        out.append(list(np.median(px, axis=0)) + [float(np.median(px.mean(axis=1)))])
-    return np.array(out).reshape(-1, 4)
-
-
 def _sky_pixels(look: np.ndarray, valid: np.ndarray, sky: dict, step: int = 2) -> np.ndarray:
     """The picture's brightness at the sky cells' pixels (every step-th pixel)."""
     c = sky["c"]
@@ -215,15 +203,6 @@ def gradient(look: np.ndarray, valid: np.ndarray, fs: dict, regs: list[dict] | N
                        int(deg) + 1, **nums)
     return finding("gradient", f"Gradient left: {what}. The sky model is already at its highest degree: better "
                    "flats, or the gradient taken out by hand, mend it.", level=INFO, **nums)
-
-
-def _side(dx: float, dy: float) -> str:
-    """'towards the top left' and so on, from the dark cell to the bright one (y down)."""
-    if abs(dx) < 1e-6 and abs(dy) < 1e-6:
-        return "unevenly"
-    ang = np.degrees(np.arctan2(-dy, dx)) % 360
-    names = ("right", "top right", "top", "top left", "left", "bottom left", "bottom", "bottom right")
-    return "towards the " + names[int(((ang + 22.5) % 360) // 45)]
 
 
 def colour_cast(look: np.ndarray, valid: np.ndarray, fs: dict, regs: list[dict] | None = None) -> dict | None:

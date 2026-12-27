@@ -45,7 +45,6 @@ GRID = 4                    # E is a grid with a node every GRID cells (256 px)
 REACH = 8                   # a strip reaches this many cells (512 px) in from an edge
 KNOT = 2                    # ... with a value every KNOT cells, straight lines between
 MIN_FRAMES = 8              # fewer frames: not tried
-MAX_FRAMES = 48             # more: this many of them, spread evenly over the night
 PRIOR = 0.01                # how far off a flat is expected to be (a share of the sky)
 DEGREE = 3                  # the smooth surface through the inside, as the finish takes away (finish.background_degree)
 CAUTION = 10.0              # the cells' scatter counts this many times when E is held towards zero: errors of

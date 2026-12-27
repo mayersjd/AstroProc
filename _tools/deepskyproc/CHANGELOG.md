@@ -3,6 +3,10 @@
 Results are never overwritten: every run writes its own stamped folder
 (`<night>_processed-YYYYMMDD-HHMM_v<version>`, since 0.12 the first run too).
 
+## 1.26.2
+
+- An unused limit on the flat-edge measurement's frames is taken out: astrocore's stacking sets it ([#1439](https://github.com/mayersjd/AstroProc/issues/1439)). Results are unchanged.
+
 ## 1.26.1
 
 - The stack stage's gear check, the run's top level and the line-up across optics are split into smaller functions ([#1433](https://github.com/mayersjd/AstroProc/issues/1433)). Results are unchanged.
