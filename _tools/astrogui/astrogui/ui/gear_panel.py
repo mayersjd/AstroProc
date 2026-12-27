@@ -22,6 +22,7 @@ Nothing is written until Save; Save checks the file first and lists anything to 
 from __future__ import annotations
 
 import copy
+import html
 import json
 from pathlib import Path
 
@@ -33,6 +34,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QComplet
 
 from ..core import gearlib, gearseen, paths
 from . import look
+from .curve_plot import CurvePlot
 from .common import (STATUS_COLOUR, EmptyOverlay, FlowLayout, WrapLabel, adjustable_columns, breakable, muted, open_path, relax_combo,
                      set_applies)
 
@@ -277,8 +279,12 @@ class PartEditor(QWidget):
                 self.form.addRow("", muted(extra))      # wrapped under the box, not one 800 px line beside it
         rv.addLayout(self.form)
         self.derived = WrapLabel()
-        self.derived.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.derived.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+        self.derived.setOpenExternalLinks(True)             # a filter curve's source
         rv.addWidget(self.derived)
+        self.plot = CurvePlot() if part == "filters" else None
+        if self.plot is not None:
+            rv.addWidget(self.plot)
         self.source = muted()
         self.source.setOpenExternalLinks(True)
         rv.addWidget(self.source)
@@ -610,8 +616,12 @@ class PartEditor(QWidget):
         self.source.setText("")
         if x is None:
             self.derived.setText("")
+            if self.plot is not None:
+                self.plot.show_curve(None, None)
             return
         self.derived.setText(self._derived_text(x))
+        if self.plot is not None:
+            self.plot.show_curve(*gearlib.filter_curve(self.panel.tools_dir, x))
         if x.get("source"):
             self.source.setText(_source_text(x["source"]))
 
@@ -655,7 +665,12 @@ class PartEditor(QWidget):
         if t is not None:
             od = mod.filter_od(x)
             bits.append(f"lets through {t * 100:.4g} % (OD {od:.2g})")
-        return ", ".join(bits) if bits else "<i>No pass band or density given.</i>"
+        _mod, curve = gearlib.filter_curve(self.panel.tools_dir, x)
+        text = ", ".join(bits) if bits else "" if curve else "<i>No pass band or density given.</i>"
+        if curve is None:
+            return text + ("" if solar else "<br><i>No light curve is known for this filter.</i>")
+        link = f" (<a href='{html.escape(curve.source, quote=True)}'>its page</a>)" if curve.source else ""
+        return text + ("<br>" if text else "") + f"Light curve {html.escape(curve.how)}{link}."
 
     # ---------------------------------------------------------------- actions
     def _unique(self, base: str) -> str:

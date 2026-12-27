@@ -197,6 +197,24 @@ flts.widgets["medium"].setCurrentIndex(flts.widgets["medium"].findData(""))     
 mine = p.gear["filters"][3]
 check(mine == {"name": "My Ha", "kind": "h-alpha", "centre_nm": 656.3, "bandwidth_nm": 7.0}, f"custom filter typed in: {mine}")
 check("6563 Å" in flts.derived.text(), "custom Ha in Å: " + flts.derived.text())
+# a filter's light curve (#1284): from its maker's chart, worked out, and not known
+from astrogui.core import gearlib as GL  # noqa: E402
+
+for entry, words in (({"name": 'Optolong L-Pro 1.25"', "kind": "light-pollution"}, "read off the maker"),
+                     ({"name": "My Ha", "kind": "h-alpha", "centre_nm": 656.3, "bandwidth_nm": 7.0}, "worked out"),
+                     ({"name": "Some filter", "kind": "other"}, "No light curve is known")):
+    mod, curve = GL.filter_curve(p.tools_dir, entry)
+    said = flts._filter_summary(entry)
+    flts.plot.show_curve(mod, curve)
+    check(words in said and flts.plot.isHidden() == (curve is None), f"{entry['name']}: {said[-90:]!r}")
+mod, curve = GL.filter_curve(p.tools_dir, {"name": 'Optolong L-Pro 1.25"'})
+flts.plot.show_curve(mod, curve)
+check("H-alpha (656 nm): 97%" in flts.plot.toolTip() and "sodium lamps (589 nm): 2%" in flts.plot.toolTip(),
+      f"the plot says its curve in words too ({flts.plot.toolTip()!r})")
+flts.plot.resize(520, 170)
+flts.plot.grab().save(str(Path(tempfile.gettempdir()) / "curve_plot.png"))
+check(GL.filter_curve(str(Path(tempfile.gettempdir()) / "no tools"), {"name": "x"}) == (None, None),
+      "an astrocore without curves: no plot, and no error")
 check({"adc", "filter_wheel", "extension"} <= {accs.widgets["kind"].itemData(i) for i in range(accs.widgets["kind"].count())},
       "accessory types include adc, filter wheel, extension")
 
