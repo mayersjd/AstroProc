@@ -52,6 +52,7 @@ Other key files:
    - For a deep-sky night from gear nobody on the project owns, `_tools/dev/synthetic_night.py` writes one with its answers (`_tools/docs/SYNTHETIC-NIGHT.md`).
    - Register a new test file in `SUITES` in `_tools/run_all_tests.py`, unless its tool runs pytest on its whole `tests/` folder. The runner fails when a test file is in no step.
    - A check that can't run part of itself here prints a line starting `SKIP:` with the reason.
+   - A pytest test meant for another system gives a skip reason starting `platform:`, so it doesn't count.
 7. **Changes to the AstroProc window follow `_tools/docs/UI-STYLE-GUIDE.md`:** its colours (from `ui/common.py` only), helpers, icons, wording and checklist.
 8. **One change per pull request,** linked to its issue ("Closes #n"). Bugs found along the way get an issue of their own, and are fixed in the same pull request only when it's about them.
 9. **Credit outside data or methods in `DATA-CREDITS.md`,** after checking their licence.

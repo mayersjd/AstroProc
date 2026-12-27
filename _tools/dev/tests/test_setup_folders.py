@@ -55,7 +55,7 @@ def _copy_setup(root: Path) -> None:
     shutil.copy2(TOOLS / "setup_uv.sh", root / "_tools" / "setup_uv.sh")
 
 
-@pytest.mark.skipif(not POSIX, reason="the macOS and Linux scripts")
+@pytest.mark.skipif(not POSIX, reason="platform: the macOS and Linux scripts")
 @pytest.mark.parametrize("script", ["Linux/setup.sh", "macOS/setup.command"])
 def test_macos_and_linux_setup_run_from_another_folder(tmp_path, script):
     """Started from another folder, through a path with a space: uv runs setup_all.py from the AstroProc folder."""

@@ -112,7 +112,7 @@ def test_a_library_inside_the_tools_folder_is_never_removed(tmp_path):
     assert (lib / "x.fits").is_file()
 
 
-@pytest.mark.skipif(not POSIX, reason="a symbolic link; Windows' junction is checked by hand on Windows")
+@pytest.mark.skipif(not POSIX, reason="platform: a symbolic link; Windows' junction is checked by hand on Windows")
 def test_the_results_link_goes_first_as_a_link(tmp_path):
     lib = tmp_path / "Photos"
     (lib / "_processed" / "run").mkdir(parents=True)
@@ -169,7 +169,7 @@ def test_top_names_match_the_gitignore():
             assert (REPO / system / s).is_file(), f"{system}/{s}"
 
 
-@pytest.mark.skipif(not POSIX, reason="the macOS and Linux scripts")
+@pytest.mark.skipif(not POSIX, reason="platform: the macOS and Linux scripts")
 @pytest.mark.parametrize("script", ["Linux/uninstall.sh", "macOS/uninstall.command"])
 def test_the_real_scripts_on_a_copy(tmp_path, script):
     """The real scripts and uninstall_all.py, on a throwaway copy, started from another folder through a path with a

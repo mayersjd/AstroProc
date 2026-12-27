@@ -20,7 +20,7 @@ from astrocore import stack as S  # noqa: E402
 import test_rejection as TR  # noqa: E402
 
 LINUX = sys.platform.startswith("linux")
-pytestmark = pytest.mark.skipif(not HB.USE, reason="Windows hands results back through the pipe")
+pytestmark = pytest.mark.skipif(not HB.USE, reason="platform: Windows hands results back through the pipe")
 
 
 def _left(names) -> list[str]:
@@ -95,7 +95,7 @@ def test_a_run_that_stops_frees_what_it_didnt_take(monkeypatch):
     assert names and _left(names) == []
 
 
-@pytest.mark.skipif(not LINUX, reason="/dev/shm")
+@pytest.mark.skipif(not LINUX, reason="platform: /dev/shm is Linux's")
 def test_a_result_never_taken_is_freed_when_the_main_process_ends(tmp_path):
     script = tmp_path / "never.py"
     script.write_text(textwrap.dedent(f"""
