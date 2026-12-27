@@ -89,6 +89,8 @@ firstrun.EXPECTED_TOOLS = ("fakeproc",)
 tour_core.SAMPLE_TOOLS = ("fakeproc",)
 firstrun.SETUP_MINUTES = 2
 firstrun.SAMPLE_MINUTES = 2
+firstrun.READY_MINUTES = 0.1          # the missing-tool case waits this long for nothing
+firstrun.SETTLE_S = 0.05
 
 # as in a download: the window asks at its start whether to set the tools up (a modal question); the check must
 # not wait for a click on it
@@ -139,15 +141,18 @@ else:
     def ask_something():
         box = _QMB(_QMB.Icon.Question, "Something new", "Shall I?", _QMB.StandardButton.Yes | _QMB.StandardButton.No)
         box.setDefaultButton(_QMB.StandardButton.No)
+        asked.append(box)
         box.exec()
-        # which button closed it (exec()'s value is a plain number with some PySide6 versions)
-        asked.append(box.standardButton(box.clickedButton()) if box.clickedButton() else None)
-    QTimer.singleShot(2500, ask_something)
+    QTimer.singleShot(1500, ask_something)
     out4 = out.with_name("out4")
     rc = firstrun.run(["--first-run-check", str(out4)])
+    for _ in range(20):
+        app.processEvents()
     report = (out4 / "report.txt").read_text(encoding="utf-8")
-    check("a question: Something new: 'Shall I?', answered No" in report and asked == [_QMB.StandardButton.No],
-          "a question nobody expected is noted, and answered with its default button")
+    noted = "a question: Something new: 'Shall I?', answered No" in report
+    print(f"      asked: {len(asked)}, noted: {noted}, still open: {[b.isVisible() for b in asked]}, exit code: {rc}")
+    check(bool(asked) and noted and not any(b.isVisible() for b in asked) and rc == 0,
+          "a question nobody expected is noted, answered with its default button, and the check goes on")
 
 print("ALL OK" if not fails else f"{len(fails)} FAILED")
 sys.exit(1 if fails else 0)

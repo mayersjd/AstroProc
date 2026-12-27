@@ -31,6 +31,8 @@ from pathlib import Path
 EXPECTED_TOOLS = ("astroplan", "cometproc", "deepskyproc", "eclipseproc", "lunarproc", "planetproc", "solarproc")
 SETUP_MINUTES = 60          # the set-up downloads Python and every tool's packages
 SAMPLE_MINUTES = 30
+READY_MINUTES = 2           # for the tools to be read again after the set-up
+SETTLE_S = 0.3              # for the window to draw before a screenshot
 EXPECTED_FILE = Path("dev") / "first_run_expected.txt"
 # a Python warning on the tool's stderr ("...: RuntimeWarning: ..."), or a line that says it is one
 _PY_WARNING = re.compile(r"\b\w*Warning\b:|^\s*warning\b", re.IGNORECASE)
@@ -141,7 +143,7 @@ class _Check:
 
     def shot(self, name: str, widget=None) -> None:
         """A screenshot of the window (or a widget of it), as drawn now."""
-        self.pump(0.3)
+        self.pump(SETTLE_S)
         w = widget or self.win
         path = self.out / "screenshots" / f"{name}.png"
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -182,7 +184,7 @@ class _Check:
         self.shot("02-after-setup")
         if not done or job.status != "done":
             self.fail("Set up all tools didn't finish" if not done else f"Set up all tools {job.status}")
-        self.wait(lambda: not win._loading and not missing_tools(win.tools), 2)
+        self.wait(lambda: not win._loading and not missing_tools(win.tools), READY_MINUTES)
         miss = missing_tools(win.tools)
         if miss:
             self.fail(f"not ready after Set up all tools: {', '.join(miss)}")
@@ -197,7 +199,7 @@ class _Check:
             self.fail("the tour didn't start")
             return
         for i in range(len(tour.steps)):
-            self.pump(0.5)
+            self.pump(SETTLE_S)
             self.shot(f"tour-{i + 1:02d}")
             if i < len(tour.steps) - 1:
                 tour.next()
@@ -274,6 +276,9 @@ def run(argv: list[str] | None = None) -> int:
         win.close()
     except Exception:       # noqa: BLE001 (whatever went wrong is the report)
         check.fail("\n" + traceback.format_exc())
+    finally:
+        if getattr(check, "_watch", None) is not None:
+            check._watch.stop()         # a later question in this program is not this check's to answer
     check.say("first-run check ok" if check.ok else "first-run check FAILED")
     (out / "report.txt").write_text("\n".join(check.lines) + "\n", encoding="utf-8")
     return 0 if check.ok else 1
