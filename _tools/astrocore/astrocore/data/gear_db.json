@@ -1,7 +1,7 @@
 {
  "version": 1,
- "updated": "2026-12-22",
- "note": "Built-in gear list for astrocore.gear. Each entry names the page its numbers came from (a manufacturer page where one could be reached; otherwise a retailer or Wikipedia page). verified true means the cited page states the numbers (or, for generic entries, that they are nominal); verified false means they were not checked against a page that states them. Camera pixel_um is the pitch the maker gives; for QHY the pixel count includes the optically black area. Filters: wavelengths are nm (1 nm = 10 A), od is optical density (transmission = 10^-od), range_nm is [shortest, longest] passed with null meaning everything above; position says whether the filter sits in front of the aperture (front) or in the converging beam / at the camera (rear).",
+ "updated": "2026-12-25",
+ "note": "Built-in gear list for astrocore.gear. Each entry names the page its numbers came from (a manufacturer page where one could be reached; otherwise a retailer or Wikipedia page). verified true means the cited page states the numbers (or, for generic entries, that they are nominal); verified false means they were not checked against a page that states them. Camera pixel_um is the pitch the maker gives; for QHY the pixel count includes the optically black area. Filters: wavelengths are nm (1 nm = 10 A), od is optical density (transmission = 10^-od), range_nm is [shortest, longest] passed with null meaning everything above; position says whether the filter sits in front of the aperture (front) or in the converging beam / at the camera (rear). curve names a transmission curve in light_curves.json; bands_nm lists the narrow bands of a filter with several, each [centre, width] or [centre, width, peak share].",
  "cameras": [
   {
    "brand": "Canon",
@@ -6052,7 +6052,8 @@
    "source": "https://agenaastro.com/optolong-1-25-l-professional-deep-sky-broadband-filter.html ; https://optolong.com/cms/document/detail/id/13.html",
    "verified": true,
    "size": "1.25\"",
-   "position": "rear"
+   "position": "rear",
+   "curve": "optolong-l-pro"
   },
   {
    "brand": "Baader",
@@ -6088,7 +6089,17 @@
    "size": "1.25\"",
    "position": "rear",
    "source": "https://firstlightoptics.com/light-pollution-reduction-imaging/opt_l-extreme.html ; https://www.astroshop.eu/combinations-sets/optolong-filters-l2-dual-combo-set-2-/p,87712",
-   "verified": true
+   "verified": true,
+   "bands_nm": [
+    [
+     656.3,
+     7
+    ],
+    [
+     500.7,
+     7
+    ]
+   ]
   },
   {
    "brand": "Optolong",
@@ -6100,7 +6111,17 @@
    "size": "1.25\"",
    "position": "rear",
    "source": "https://milehighastro.com/products/optolong-l2-dual-combo-set-l-extreme-l-synergy-for-sho-images",
-   "verified": true
+   "verified": true,
+   "bands_nm": [
+    [
+     500.7,
+     7
+    ],
+    [
+     672.4,
+     7
+    ]
+   ]
   },
   {
    "brand": "Optolong",
@@ -6112,7 +6133,17 @@
    "size": "1.25\"",
    "position": "rear",
    "source": "https://www.highpointscientific.com/optolong-l-ultimate-125-light-pollution-dual-band-filter-lult-125",
-   "verified": true
+   "verified": true,
+   "bands_nm": [
+    [
+     656.3,
+     3
+    ],
+    [
+     500.7,
+     3
+    ]
+   ]
   },
   {
    "brand": "Antlia",
@@ -6124,7 +6155,19 @@
    "size": "1.25\"",
    "position": "rear",
    "source": "https://firstlightoptics.com/antlia/antlia-alp-t-dual-band-5nm-filter.html",
-   "verified": true
+   "verified": true,
+   "bands_nm": [
+    [
+     656.3,
+     5,
+     0.9
+    ],
+    [
+     500.7,
+     5,
+     0.82
+    ]
+   ]
   },
   {
    "brand": "Baader",

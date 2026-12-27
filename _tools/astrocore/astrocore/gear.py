@@ -357,13 +357,14 @@ FIELD_TYPES = {
     "accessories": {"kind": "text", "factor": "number", "mirrors": "bool", "backfocus_mm": "number", "for": "text"},
     "filters": {"kind": "text", "medium": "text", "band": "text", "centre_nm": "number", "bandwidth_nm": "number",
                 "range_nm": "range", "od": "number", "transmission": "number", "position": "text", "fits": "texts",
-                "size": "text"},
+                "size": "text", "curve": "text", "bands_nm": "bands"},
     "mounts": {"kind": "text", "tracking": "bool", "payload_kg": "number"},
     "setups": {"camera": "text", "optic": "text", "accessories": "texts", "filters": "texts", "wheel": "texts",
                "mount": "text", "focal_mm": "number", "locked": "bool", "default": "bool", "mirrored": "bool"},
 }
 _TYPE_WORDS = {"text": "text", "bool": "true or false", "number": "a number", "texts": "a list of names",
-               "pair": "two numbers, [width, height]", "range": "[shortest, longest] in nm"}
+               "pair": "two numbers, [width, height]", "range": "[shortest, longest] in nm",
+               "bands": "a list of bands, each [centre, width] or [centre, width, peak] in nm"}
 TOP_KEYS = ("version",) + PARTS + ("setups", "folders")
 
 
@@ -393,6 +394,9 @@ def _fits_type(value, kind: str) -> bool:
         return kind not in ("bool", "texts")       # an empty number, text or pair is the same as leaving it out
     if kind in ("pair", "range"):
         return _fits_pair(value, kind)
+    if kind == "bands":
+        return isinstance(value, list) and all(isinstance(b, list) and len(b) in (2, 3) and all(_is_number(x) and x > 0 for x in b)
+                                               for b in value)
     check = _TYPE_CHECKS.get(kind)
     return check(value) if check else True
 
