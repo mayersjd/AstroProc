@@ -4257,6 +4257,273 @@
    "source": "https://app.fujifilm-dsc.com/en/manual/x-t50/technical_notes/spec",
    "verified": true,
    "note": "pixel pitch computed from the stated sensor width and pixel count"
+  },
+  {
+   "brand": "ZWO",
+   "model": "Seestar S30",
+   "name": "ZWO Seestar S30",
+   "kind": "astro",
+   "exif": [
+    "Seestar S30"
+   ],
+   "sensor_mm": [
+    5.6,
+    3.1
+   ],
+   "pixels": [
+    1920,
+    1080
+   ],
+   "pixel_um": 2.9,
+   "colour": true,
+   "chip": "IMX662",
+   "source": "https://www.highpointscientific.com/zwo-seestar-s30-all-in-one-smart-telescope ; https://www.zwoastro.com/product/asi662mc/",
+   "verified": true
+  },
+  {
+   "brand": "ZWO",
+   "model": "Seestar S30 Pro",
+   "name": "ZWO Seestar S30 Pro",
+   "kind": "astro",
+   "exif": [
+    "Seestar S30 Pro"
+   ],
+   "sensor_mm": [
+    11.1,
+    6.3
+   ],
+   "pixels": [
+    3840,
+    2160
+   ],
+   "pixel_um": 2.9,
+   "colour": true,
+   "chip": "IMX585",
+   "source": "https://www.highpointscientific.com/zwo-seestar-s30-pro-smart-telescope ; https://www.zwoastro.com/product/asi585mc-mm/",
+   "verified": true
+  },
+  {
+   "brand": "ZWO",
+   "model": "Seestar S50",
+   "name": "ZWO Seestar S50",
+   "kind": "astro",
+   "exif": [
+    "Seestar S50"
+   ],
+   "sensor_mm": [
+    5.6,
+    3.1
+   ],
+   "pixels": [
+    1920,
+    1080
+   ],
+   "pixel_um": 2.9,
+   "colour": true,
+   "chip": "IMX462",
+   "source": "https://www.highpointscientific.com/zwo-seestar-s50-smart-telescope ; https://astronomy-imaging-camera.com/product/asi462mc/",
+   "verified": true
+  },
+  {
+   "brand": "ZWO",
+   "model": "Seestar S50 Pro",
+   "name": "ZWO Seestar S50 Pro",
+   "kind": "astro",
+   "exif": [
+    "Seestar S50 Pro"
+   ],
+   "sensor_mm": [
+    11.1,
+    6.3
+   ],
+   "pixels": [
+    3840,
+    2160
+   ],
+   "pixel_um": 2.9,
+   "colour": true,
+   "chip": "OS08B10",
+   "source": "https://www.highpointscientific.com/zwo-seestar-s50-pro-smart-telescope",
+   "verified": true
+  },
+  {
+   "brand": "DWARFLAB",
+   "model": "DWARF 3",
+   "name": "DWARFLAB DWARF 3",
+   "kind": "astro",
+   "exif": [
+    "DWARF 3",
+    "DWARFIII"
+   ],
+   "sensor_mm": [
+    7.7,
+    4.3
+   ],
+   "pixels": [
+    3840,
+    2160
+   ],
+   "pixel_um": 2.0,
+   "colour": true,
+   "chip": "IMX678",
+   "source": "https://www.dwarflab.com/us/products/dwarf-3-smart-telescope ; https://www.zwoastro.com/product/zwo-asi678mc/",
+   "verified": true
+  },
+  {
+   "brand": "DWARFLAB",
+   "model": "DWARF mini",
+   "name": "DWARFLAB DWARF mini",
+   "kind": "astro",
+   "exif": [
+    "DWARF mini"
+   ],
+   "sensor_mm": [
+    5.6,
+    3.1
+   ],
+   "pixels": [
+    1920,
+    1080
+   ],
+   "pixel_um": 2.9,
+   "colour": true,
+   "chip": "IMX662",
+   "source": "https://www.dwarflab.com/us/products/dwarf-mini-smart-telescope ; https://www.zwoastro.com/product/asi662mc/",
+   "verified": true
+  },
+  {
+   "brand": "DWARFLAB",
+   "model": "Draco",
+   "name": "DWARFLAB Draco",
+   "kind": "astro",
+   "exif": [
+    "Draco",
+    "DWARF Draco"
+   ],
+   "sensor_mm": [
+    9.8,
+    7.3
+   ],
+   "pixels": [
+    4096,
+    3072
+   ],
+   "pixel_um": 2.39,
+   "colour": true,
+   "chip": "OV50Q40",
+   "note": "Its 8192 × 6144 sensor of 1.197 µm pixels, binned 2 × 2 for the deep sky.",
+   "source": "https://www.highpointscientific.com/dwarflab-draco-smart-telescope",
+   "verified": true
+  },
+  {
+   "brand": "Vaonis",
+   "model": "Vespera II",
+   "name": "Vaonis Vespera II",
+   "kind": "astro",
+   "exif": [
+    "Vespera II"
+   ],
+   "sensor_mm": [
+    11.1,
+    6.3
+   ],
+   "pixels": [
+    3840,
+    2160
+   ],
+   "pixel_um": 2.9,
+   "colour": true,
+   "chip": "IMX585",
+   "source": "https://www.highpointscientific.com/vaonis-vespera-ii-smart-telescope ; https://www.zwoastro.com/product/asi585mc-mm/",
+   "verified": true
+  },
+  {
+   "brand": "Vaonis",
+   "model": "Vespera III",
+   "name": "Vaonis Vespera III",
+   "kind": "astro",
+   "exif": [
+    "Vespera III"
+   ],
+   "sensor_mm": [
+    11.1,
+    6.3
+   ],
+   "pixels": [
+    3840,
+    2160
+   ],
+   "pixel_um": 2.9,
+   "colour": true,
+   "chip": "IMX585",
+   "source": "https://www.highpointscientific.com/vaonis-vespera-iii-smart-telescope-ve50-iii ; https://www.zwoastro.com/product/asi585mc-mm/",
+   "verified": true
+  },
+  {
+   "brand": "Vaonis",
+   "model": "Vespera Pro",
+   "name": "Vaonis Vespera Pro",
+   "kind": "astro",
+   "exif": [
+    "Vespera Pro"
+   ],
+   "sensor_mm": [
+    7.1,
+    7.1
+   ],
+   "pixels": [
+    3536,
+    3536
+   ],
+   "pixel_um": 2.0,
+   "colour": true,
+   "chip": "IMX676",
+   "source": "https://www.highpointscientific.com/vaonis-vespera-pro-smart-telescope ; https://www.zwoastro.com/product/asi676/",
+   "verified": true
+  },
+  {
+   "brand": "Vaonis",
+   "model": "Vespera Pro 2",
+   "name": "Vaonis Vespera Pro 2",
+   "kind": "astro",
+   "exif": [
+    "Vespera Pro 2"
+   ],
+   "sensor_mm": [
+    7.1,
+    7.1
+   ],
+   "pixels": [
+    3536,
+    3536
+   ],
+   "pixel_um": 2.0,
+   "colour": true,
+   "chip": "IMX676",
+   "source": "https://www.highpointscientific.com/vaonis-vespera-pro-2-vep50-ii ; https://www.zwoastro.com/product/asi676/",
+   "verified": true
+  },
+  {
+   "brand": "Celestron",
+   "model": "Origin Mark II",
+   "name": "Celestron Origin Mark II",
+   "kind": "astro",
+   "exif": [
+    "Origin Mark II"
+   ],
+   "sensor_mm": [
+    7.7,
+    4.3
+   ],
+   "pixels": [
+    3840,
+    2160
+   ],
+   "pixel_um": 2.0,
+   "colour": true,
+   "chip": "IMX678",
+   "source": "https://www.highpointscientific.com/celestron-origin-smart-telescope ; https://www.zwoastro.com/product/zwo-asi678mc/",
+   "verified": true
   }
  ],
  "optics": [
@@ -7310,6 +7577,150 @@
    "aperture_mm": 37.5,
    "source": "https://www.firstlightoptics.com/svbony-telescopes/svbony-sv535-105mm-f28-septuplet-apo-astrograph-lens.html",
    "verified": true
+  },
+  {
+   "brand": "ZWO",
+   "model": "Seestar S30",
+   "name": "ZWO Seestar S30",
+   "kind": "telescope",
+   "focal_mm": 150,
+   "aperture_mm": 30,
+   "f_ratio": 5.0,
+   "design": "refractor",
+   "source": "https://www.highpointscientific.com/zwo-seestar-s30-all-in-one-smart-telescope",
+   "verified": true
+  },
+  {
+   "brand": "ZWO",
+   "model": "Seestar S30 Pro",
+   "name": "ZWO Seestar S30 Pro",
+   "kind": "telescope",
+   "focal_mm": 160,
+   "aperture_mm": 30,
+   "f_ratio": 5.3,
+   "design": "refractor",
+   "source": "https://www.highpointscientific.com/zwo-seestar-s30-pro-smart-telescope",
+   "verified": true
+  },
+  {
+   "brand": "ZWO",
+   "model": "Seestar S50",
+   "name": "ZWO Seestar S50",
+   "kind": "telescope",
+   "focal_mm": 250,
+   "aperture_mm": 50,
+   "f_ratio": 5.0,
+   "design": "refractor",
+   "source": "https://www.highpointscientific.com/zwo-seestar-s50-smart-telescope",
+   "verified": true
+  },
+  {
+   "brand": "ZWO",
+   "model": "Seestar S50 Pro",
+   "name": "ZWO Seestar S50 Pro",
+   "kind": "telescope",
+   "focal_mm": 260,
+   "aperture_mm": 50,
+   "f_ratio": 5.2,
+   "design": "refractor",
+   "source": "https://www.highpointscientific.com/zwo-seestar-s50-pro-smart-telescope",
+   "verified": true
+  },
+  {
+   "brand": "DWARFLAB",
+   "model": "DWARF 3",
+   "name": "DWARFLAB DWARF 3",
+   "kind": "telescope",
+   "focal_mm": 150,
+   "aperture_mm": 35,
+   "f_ratio": 4.3,
+   "design": "refractor",
+   "source": "https://www.dwarflab.com/us/products/dwarf-3-smart-telescope",
+   "verified": true
+  },
+  {
+   "brand": "DWARFLAB",
+   "model": "DWARF mini",
+   "name": "DWARFLAB DWARF mini",
+   "kind": "telescope",
+   "focal_mm": 150,
+   "aperture_mm": 30,
+   "f_ratio": 5.0,
+   "design": "refractor",
+   "source": "https://www.dwarflab.com/us/products/dwarf-mini-smart-telescope",
+   "verified": true
+  },
+  {
+   "brand": "DWARFLAB",
+   "model": "Draco",
+   "name": "DWARFLAB Draco",
+   "kind": "telescope",
+   "focal_mm": 340,
+   "aperture_mm": 90,
+   "f_ratio": 3.8,
+   "design": "refractor",
+   "source": "https://www.highpointscientific.com/dwarflab-draco-smart-telescope",
+   "verified": true
+  },
+  {
+   "brand": "Vaonis",
+   "model": "Vespera II",
+   "name": "Vaonis Vespera II",
+   "kind": "telescope",
+   "focal_mm": 250,
+   "aperture_mm": 50,
+   "f_ratio": 5.0,
+   "design": "refractor",
+   "source": "https://www.highpointscientific.com/vaonis-vespera-ii-smart-telescope",
+   "verified": true
+  },
+  {
+   "brand": "Vaonis",
+   "model": "Vespera III",
+   "name": "Vaonis Vespera III",
+   "kind": "telescope",
+   "focal_mm": 245,
+   "aperture_mm": 50,
+   "f_ratio": 4.9,
+   "design": "refractor",
+   "source": "https://www.highpointscientific.com/vaonis-vespera-iii-smart-telescope-ve50-iii",
+   "verified": true
+  },
+  {
+   "brand": "Vaonis",
+   "model": "Vespera Pro",
+   "name": "Vaonis Vespera Pro",
+   "kind": "telescope",
+   "focal_mm": 250,
+   "aperture_mm": 50,
+   "f_ratio": 5.0,
+   "design": "refractor",
+   "source": "https://www.highpointscientific.com/vaonis-vespera-pro-smart-telescope",
+   "verified": true
+  },
+  {
+   "brand": "Vaonis",
+   "model": "Vespera Pro 2",
+   "name": "Vaonis Vespera Pro 2",
+   "kind": "telescope",
+   "focal_mm": 245,
+   "aperture_mm": 50,
+   "f_ratio": 4.9,
+   "design": "refractor",
+   "source": "https://www.highpointscientific.com/vaonis-vespera-pro-2-vep50-ii",
+   "verified": true
+  },
+  {
+   "brand": "Celestron",
+   "model": "Origin Mark II",
+   "name": "Celestron Origin Mark II",
+   "kind": "telescope",
+   "focal_mm": 335,
+   "aperture_mm": 152,
+   "f_ratio": 2.2,
+   "design": "astrograph",
+   "source": "https://www.highpointscientific.com/celestron-origin-smart-telescope",
+   "verified": true
   }
  ],
  "accessories": [
@@ -9301,6 +9712,121 @@
    "position": "rear",
    "source": "https://www.firstlightoptics.com/uv-ir-filters/idas-heuib-ii-enhanced-h-alpha-filter-with-uvir-blocking.html",
    "verified": true
+  },
+  {
+   "brand": "ZWO",
+   "model": "Seestar built-in LP (dual band)",
+   "name": "Seestar built-in LP (dual band)",
+   "kind": "narrowband",
+   "medium": "interference",
+   "bands_nm": [
+    [
+     656.3,
+     20
+    ],
+    [
+     500.7,
+     30
+    ]
+   ],
+   "position": "rear",
+   "fits": [
+    "LP"
+   ],
+   "source": "https://www.highpointscientific.com/zwo-seestar-s50-pro-smart-telescope ; https://www.seestar.com/fr/blogs/tutorial/seestar-light-pollution-filter-guide",
+   "verified": true
+  },
+  {
+   "brand": "ZWO",
+   "model": "Seestar built-in UV/IR cut",
+   "name": "Seestar built-in UV/IR cut",
+   "kind": "uv-ir-cut",
+   "position": "rear",
+   "fits": [
+    "IRCUT"
+   ],
+   "source": "https://www.highpointscientific.com/zwo-seestar-s50-pro-smart-telescope",
+   "verified": true
+  },
+  {
+   "brand": "DWARFLAB",
+   "model": "DWARF 3 built-in Duo-Band",
+   "name": "DWARF 3 built-in Duo-Band",
+   "kind": "narrowband",
+   "medium": "interference",
+   "bands_nm": [
+    [
+     656.3,
+     15
+    ],
+    [
+     500.7,
+     30
+    ]
+   ],
+   "position": "rear",
+   "fits": [
+    "Duo-Band",
+    "HO"
+   ],
+   "source": "https://www.dwarflab.com/us/products/dwarf-3-smart-telescope",
+   "verified": true
+  },
+  {
+   "brand": "DWARFLAB",
+   "model": "DWARF 3 built-in Astro",
+   "name": "DWARF 3 built-in Astro",
+   "kind": "uv-ir-cut",
+   "range_nm": [
+    430,
+    690
+   ],
+   "position": "rear",
+   "fits": [
+    "Astro"
+   ],
+   "source": "https://www.dwarflab.com/us/products/dwarf-3-smart-telescope",
+   "verified": true
+  },
+  {
+   "brand": "DWARFLAB",
+   "model": "DWARF mini built-in Duo-Band",
+   "name": "DWARF mini built-in Duo-Band",
+   "kind": "narrowband",
+   "medium": "interference",
+   "bands_nm": [
+    [
+     656,
+     15
+    ],
+    [
+     493,
+     30
+    ]
+   ],
+   "position": "rear",
+   "fits": [
+    "Duo-Band",
+    "HO"
+   ],
+   "source": "https://www.dwarflab.com/us/products/dwarf-mini-smart-telescope",
+   "verified": true
+  },
+  {
+   "brand": "DWARFLAB",
+   "model": "DWARF mini built-in Astro",
+   "name": "DWARF mini built-in Astro",
+   "kind": "uv-ir-cut",
+   "range_nm": [
+    440,
+    680
+   ],
+   "position": "rear",
+   "fits": [
+    "Astro"
+   ],
+   "source": "https://www.dwarflab.com/us/products/dwarf-mini-smart-telescope",
+   "verified": true
   }
  ],
  "mounts": [
@@ -9564,6 +10090,260 @@
    "payload_kg": 4.5,
    "note": "alt-az: field rotation in long exposures",
    "source": "https://www.celestron.com/blogs/knowledgebase/what-are-the-payload-capacities",
+   "verified": true
+  },
+  {
+   "brand": "ZWO",
+   "model": "Seestar S30",
+   "name": "ZWO Seestar S30",
+   "kind": "altaz",
+   "tracking": true,
+   "payload_kg": null,
+   "note": "built in; alt-az, so the field turns, unless it stands polar-aligned in its equatorial mode",
+   "source": "https://www.highpointscientific.com/zwo-seestar-s30-all-in-one-smart-telescope",
+   "verified": true
+  },
+  {
+   "brand": "ZWO",
+   "model": "Seestar S30 Pro",
+   "name": "ZWO Seestar S30 Pro",
+   "kind": "altaz",
+   "tracking": true,
+   "payload_kg": null,
+   "note": "built in; alt-az, so the field turns, unless it stands polar-aligned in its equatorial mode",
+   "source": "https://www.highpointscientific.com/zwo-seestar-s30-pro-smart-telescope",
+   "verified": true
+  },
+  {
+   "brand": "ZWO",
+   "model": "Seestar S50",
+   "name": "ZWO Seestar S50",
+   "kind": "altaz",
+   "tracking": true,
+   "payload_kg": null,
+   "note": "built in; alt-az, so the field turns, unless it stands polar-aligned in its equatorial mode",
+   "source": "https://www.highpointscientific.com/zwo-seestar-s50-smart-telescope",
+   "verified": true
+  },
+  {
+   "brand": "ZWO",
+   "model": "Seestar S50 Pro",
+   "name": "ZWO Seestar S50 Pro",
+   "kind": "altaz",
+   "tracking": true,
+   "payload_kg": null,
+   "note": "built in; alt-az, so the field turns, unless it stands polar-aligned in its equatorial mode",
+   "source": "https://www.highpointscientific.com/zwo-seestar-s50-pro-smart-telescope",
+   "verified": true
+  },
+  {
+   "brand": "DWARFLAB",
+   "model": "DWARF 3",
+   "name": "DWARFLAB DWARF 3",
+   "kind": "altaz",
+   "tracking": true,
+   "payload_kg": null,
+   "note": "built in; alt-az, so the field turns, unless it stands polar-aligned in its equatorial mode",
+   "source": "https://www.dwarflab.com/us/products/dwarf-3-smart-telescope",
+   "verified": true
+  },
+  {
+   "brand": "DWARFLAB",
+   "model": "DWARF mini",
+   "name": "DWARFLAB DWARF mini",
+   "kind": "altaz",
+   "tracking": true,
+   "payload_kg": null,
+   "note": "built in; alt-az, so the field turns, unless it stands polar-aligned in its equatorial mode",
+   "source": "https://www.dwarflab.com/us/products/dwarf-mini-smart-telescope",
+   "verified": true
+  },
+  {
+   "brand": "DWARFLAB",
+   "model": "Draco",
+   "name": "DWARFLAB Draco",
+   "kind": "altaz",
+   "tracking": true,
+   "payload_kg": null,
+   "note": "built in; alt-az, so the field turns, unless it stands polar-aligned in its equatorial mode",
+   "source": "https://www.highpointscientific.com/dwarflab-draco-smart-telescope",
+   "verified": true
+  },
+  {
+   "brand": "Vaonis",
+   "model": "Vespera II",
+   "name": "Vaonis Vespera II",
+   "kind": "altaz",
+   "tracking": true,
+   "payload_kg": null,
+   "note": "built in; alt-az, so the field turns",
+   "source": "https://www.highpointscientific.com/vaonis-vespera-ii-smart-telescope",
+   "verified": true
+  },
+  {
+   "brand": "Vaonis",
+   "model": "Vespera III",
+   "name": "Vaonis Vespera III",
+   "kind": "altaz",
+   "tracking": true,
+   "payload_kg": null,
+   "note": "built in; alt-az, so the field turns",
+   "source": "https://www.highpointscientific.com/vaonis-vespera-iii-smart-telescope-ve50-iii",
+   "verified": true
+  },
+  {
+   "brand": "Vaonis",
+   "model": "Vespera Pro",
+   "name": "Vaonis Vespera Pro",
+   "kind": "altaz",
+   "tracking": true,
+   "payload_kg": null,
+   "note": "built in; alt-az, so the field turns",
+   "source": "https://www.highpointscientific.com/vaonis-vespera-pro-smart-telescope",
+   "verified": true
+  },
+  {
+   "brand": "Vaonis",
+   "model": "Vespera Pro 2",
+   "name": "Vaonis Vespera Pro 2",
+   "kind": "altaz",
+   "tracking": true,
+   "payload_kg": null,
+   "note": "built in; alt-az, so the field turns",
+   "source": "https://www.highpointscientific.com/vaonis-vespera-pro-2-vep50-ii",
+   "verified": true
+  },
+  {
+   "brand": "Celestron",
+   "model": "Origin Mark II",
+   "name": "Celestron Origin Mark II",
+   "kind": "altaz",
+   "tracking": true,
+   "payload_kg": null,
+   "note": "built in; alt-az, so the field turns, unless it stands polar-aligned in its equatorial mode",
+   "source": "https://www.highpointscientific.com/celestron-origin-smart-telescope",
+   "verified": true
+  }
+ ],
+ "setups": [
+  {
+   "name": "ZWO Seestar S30",
+   "camera": "ZWO Seestar S30",
+   "optic": "ZWO Seestar S30",
+   "wheel": [
+    "Seestar built-in LP (dual band)",
+    "Seestar built-in UV/IR cut"
+   ],
+   "mount": "ZWO Seestar S30",
+   "source": "https://www.highpointscientific.com/zwo-seestar-s30-all-in-one-smart-telescope",
+   "verified": true
+  },
+  {
+   "name": "ZWO Seestar S30 Pro",
+   "camera": "ZWO Seestar S30 Pro",
+   "optic": "ZWO Seestar S30 Pro",
+   "wheel": [
+    "Seestar built-in LP (dual band)",
+    "Seestar built-in UV/IR cut"
+   ],
+   "mount": "ZWO Seestar S30 Pro",
+   "source": "https://www.highpointscientific.com/zwo-seestar-s30-pro-smart-telescope",
+   "verified": true
+  },
+  {
+   "name": "ZWO Seestar S50",
+   "camera": "ZWO Seestar S50",
+   "optic": "ZWO Seestar S50",
+   "wheel": [
+    "Seestar built-in LP (dual band)",
+    "Seestar built-in UV/IR cut"
+   ],
+   "mount": "ZWO Seestar S50",
+   "source": "https://www.highpointscientific.com/zwo-seestar-s50-smart-telescope",
+   "verified": true
+  },
+  {
+   "name": "ZWO Seestar S50 Pro",
+   "camera": "ZWO Seestar S50 Pro",
+   "optic": "ZWO Seestar S50 Pro",
+   "wheel": [
+    "Seestar built-in LP (dual band)",
+    "Seestar built-in UV/IR cut"
+   ],
+   "mount": "ZWO Seestar S50 Pro",
+   "source": "https://www.highpointscientific.com/zwo-seestar-s50-pro-smart-telescope",
+   "verified": true
+  },
+  {
+   "name": "DWARFLAB DWARF 3",
+   "camera": "DWARFLAB DWARF 3",
+   "optic": "DWARFLAB DWARF 3",
+   "wheel": [
+    "DWARF 3 built-in Duo-Band",
+    "DWARF 3 built-in Astro"
+   ],
+   "mount": "DWARFLAB DWARF 3",
+   "source": "https://www.dwarflab.com/us/products/dwarf-3-smart-telescope",
+   "verified": true
+  },
+  {
+   "name": "DWARFLAB DWARF mini",
+   "camera": "DWARFLAB DWARF mini",
+   "optic": "DWARFLAB DWARF mini",
+   "wheel": [
+    "DWARF mini built-in Duo-Band",
+    "DWARF mini built-in Astro"
+   ],
+   "mount": "DWARFLAB DWARF mini",
+   "source": "https://www.dwarflab.com/us/products/dwarf-mini-smart-telescope",
+   "verified": true
+  },
+  {
+   "name": "DWARFLAB Draco",
+   "camera": "DWARFLAB Draco",
+   "optic": "DWARFLAB Draco",
+   "mount": "DWARFLAB Draco",
+   "source": "https://www.highpointscientific.com/dwarflab-draco-smart-telescope",
+   "verified": true
+  },
+  {
+   "name": "Vaonis Vespera II",
+   "camera": "Vaonis Vespera II",
+   "optic": "Vaonis Vespera II",
+   "mount": "Vaonis Vespera II",
+   "source": "https://www.highpointscientific.com/vaonis-vespera-ii-smart-telescope",
+   "verified": true
+  },
+  {
+   "name": "Vaonis Vespera III",
+   "camera": "Vaonis Vespera III",
+   "optic": "Vaonis Vespera III",
+   "mount": "Vaonis Vespera III",
+   "source": "https://www.highpointscientific.com/vaonis-vespera-iii-smart-telescope-ve50-iii",
+   "verified": true
+  },
+  {
+   "name": "Vaonis Vespera Pro",
+   "camera": "Vaonis Vespera Pro",
+   "optic": "Vaonis Vespera Pro",
+   "mount": "Vaonis Vespera Pro",
+   "source": "https://www.highpointscientific.com/vaonis-vespera-pro-smart-telescope",
+   "verified": true
+  },
+  {
+   "name": "Vaonis Vespera Pro 2",
+   "camera": "Vaonis Vespera Pro 2",
+   "optic": "Vaonis Vespera Pro 2",
+   "mount": "Vaonis Vespera Pro 2",
+   "source": "https://www.highpointscientific.com/vaonis-vespera-pro-2-vep50-ii",
+   "verified": true
+  },
+  {
+   "name": "Celestron Origin Mark II",
+   "camera": "Celestron Origin Mark II",
+   "optic": "Celestron Origin Mark II",
+   "mount": "Celestron Origin Mark II",
+   "source": "https://www.highpointscientific.com/celestron-origin-smart-telescope",
    "verified": true
   }
  ]
