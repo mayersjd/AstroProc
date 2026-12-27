@@ -181,6 +181,36 @@ app.processEvents()
 err = w.run_panel.error_lab.text()
 check(w.run_panel.error_box.isVisibleTo(w.run_panel) and "can't run yet" in err and "What to do" in err,
       "the Run tab says the tool can't run, and what to do")
+# while the tools are being set up, the Run tab says so calmly, with nothing to click that is greyed (#1271)
+from astrogui.core.jobs import SETUP_ALL  # noqa: E402
+needs = w.run_panel._needs_setup()
+setting_up = Job(tool=SETUP_ALL, command=SETUP_ALL, root=str(w.tools_dir))
+setting_up.status = "running"
+w.queue.jobs.append(setting_up)
+w.run_panel.show_setup_state()
+err2 = w.run_panel.error_lab.text()
+if needs:
+    check("being set up" in err2 and "Set up environment" not in err2 and w.run_panel.error_box.objectName() == "banner",
+          f"set-up running: an amber line says the tools are being set up, not to click a greyed button ({err2[:80]!r})")
+w.queue.jobs.remove(setting_up)
+w.run_panel.show_setup_state()
+check(w.run_panel.error_lab.text() == err and w.run_panel.error_box.objectName() == "errorbanner",
+      "set-up over: the red box and what to do come back")
+
+# the set-up question's buttons match its text (#1271)
+from PySide6.QtWidgets import QMessageBox  # noqa: E402
+from astrogui.ui import main_window as mw_mod  # noqa: E402
+seen = {}
+def _exec(box):
+    seen["buttons"] = [b.text() for b in box.buttons()]
+    return 0
+real_offer, real_exec = mw_mod.offer_setup_all, QMessageBox.exec
+mw_mod.offer_setup_all = lambda tools, tools_dir: list(tools)[:1]
+QMessageBox.exec = _exec
+queued = w.offer_setup_all()
+mw_mod.offer_setup_all, QMessageBox.exec = real_offer, real_exec
+check(sorted(seen.get("buttons", [])) == ["Not now", "Set up now"] and not queued,
+      f"the question offers Set up now and Not now, and nothing is queued without a choice ({seen})")
 w.tabs.setCurrentWidget(w.settings_panel)
 app.processEvents()
 sp = w.settings_panel

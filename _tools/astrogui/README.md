@@ -23,7 +23,8 @@ things [[1](#ref-astrogui-discovery)]:
 
 **A downloaded release** comes with the window but no tool set up. When AstroProc starts and some tools
 have no `.venv`, it offers **Set up all tools**: one run in the queue that sets every tool up. It asks
-once each time AstroProc starts; answer **Not now** to set tools up one by one later [[2](#ref-astrogui-main_window-offer_setup_all)].
+once each time AstroProc starts, with **Set up now** and **Not now**; answer **Not now** to set tools up one by one later [[2](#ref-astrogui-main_window-offer_setup_all)].
+While the set-up runs, the Run tab says that the tools are being set up, instead of asking for a click.
 
 **The menu bar** has **File** (Add photos…, AstroProc settings…, Quit), **View** (Focus on the run),
 **Tools** (Check setup) and **Help** (User guide, Take the tour, About AstroProc). At its right end it names the photo library, shortened in the

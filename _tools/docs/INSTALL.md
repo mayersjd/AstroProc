@@ -41,7 +41,7 @@ don't need Python: AstroProc downloads its own.
 3. Start it: double-click `AstroProc.exe` on Windows (see [Windows](#windows) for the warnings on the first
    start), or `AstroProc.app` on macOS (do the [macOS step](#macos) first). On Linux, run `./AstroProc` in the
    folder.
-4. AstroProc offers **Set up all tools**. Say yes. It gives each tool its own Python environment: a
+4. AstroProc offers to set up all the tools. Choose **Set up now**. It gives each tool its own Python environment: a
    private copy of Python and the libraries that tool needs, in a `.venv` folder inside the tool's
    folder. Its log shows the progress. It also makes a desktop shortcut on Windows, or an application menu
    entry on Linux.
