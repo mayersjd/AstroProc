@@ -119,6 +119,9 @@ with tempfile.TemporaryDirectory() as tmp:
     check(jobs.offer_setup_all(ts, tools, frozen=False) == [], "running from source: no offer")
     check(jobs.offer_setup_all([tool(tools, "bproc", venv=True)], tools, frozen=True) == [], "all set up: no offer")
     check(jobs.offer_setup_all(ts, empty, frozen=True) == [], "no one-click setup here: no offer")
+    check("2.0.0" in setup_all.python_note("3.10") and "3.11" in setup_all.python_note("3.10.12")
+          and setup_all.python_note("3.13") == "" and setup_all.python_note("3.11") == "",
+          "setup with Python 3.10 says that its support ends with 2.0.0, and carries on (#1294)")
     custom = tool(tools, "aproc")
     custom.launcher = discovery.Launcher(["C:/Python313/python.exe", "-m", "aproc"], "custom", "custom")
     check(jobs.offer_setup_all([custom], tools, frozen=True) == [], "a Python chosen in AstroProc settings: no offer")

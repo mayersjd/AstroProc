@@ -99,6 +99,17 @@ two = doctor._one_pytest_line([doctor.Check("Tools", n, "ok", "ready") for n in 
                               + [doctor.Check("Tools", f"{n}: pytest", "ok", "not installed", "setup") for n in ("aproc", "bproc")])
 check(len(two) == 3 and two[2].status == "ok" and "aproc, bproc" in two[2].detail and "process" in two[2].detail,
       f"tools missing pytest are one line, not one each ({[c.name for c in two]})")
+# Python 3.10: ready, and one warning for all the tools that says when its support ends (#1294)
+doctor.run = lambda *a, **k: (0, json.dumps({"python": [3, 10, 12], "missing": [], "broken": {}}), "")
+ten = doctor.check_tool(doctor.ToolEnv("x", tools / "bareproc", ["py"]))
+check(ten[0].status == "ok" and "3.10" in ten[0].detail, "a tool on Python 3.10 is ready")
+together = doctor._one_ending_line(ten + doctor.check_tool(doctor.ToolEnv("y", tools / "bareproc", ["py"])))
+warns = [c for c in together if c.status == "warn"]
+check(len(warns) == 1 and "x, y" in warns[0].detail and "2.0.0" in warns[0].detail and "3.11" in warns[0].detail
+      and "--only x,y --rebuild" in warns[0].fix, f"tools on 3.10: one warning line for all, with the fix ({warns})")
+doctor.run = lambda *a, **k: (0, json.dumps({"python": [3, 11, 9], "missing": [], "broken": {}}), "")
+eleven = doctor._one_ending_line(doctor.check_tool(doctor.ToolEnv("x", tools / "bareproc", ["py"])))
+check([c.status for c in eleven] == ["ok"], f"a tool on Python 3.11: no warning ({[c.status for c in eleven]})")
 doctor.run = lambda *a, **k: (0, json.dumps({"python": [3, 14, 0], "missing": [], "broken": {}}), "")
 check(doctor.check_tool(doctor.ToolEnv("x", tools / "bareproc", ["py"]))[0].status == "warn",
       "a Python setup doesn't support is a warning")
