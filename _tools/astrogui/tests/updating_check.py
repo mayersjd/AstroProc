@@ -202,7 +202,9 @@ else:
 fake = tmp / "with setup"
 (fake / "_tools").mkdir(parents=True)
 (fake / "_tools" / "setup_all.py").write_text("", encoding="utf-8")
-(fake / ("setup.bat" if os.name == "nt" else "setup.sh")).write_text("", encoding="utf-8")
+script = fake / "Windows" / "setup.bat" if os.name == "nt" else fake / "_tools" / "setup_uv.sh"     # (#1275)
+script.parent.mkdir(exist_ok=True)
+script.write_text("", encoding="utf-8")
 job = jobs.update_clone_job(fake / "_tools")
 check(job.describe() == "Update AstroProc" and job.before == [["git", "pull", "--ff-only"]]
       and job.env["GIT_TERMINAL_PROMPT"] == "0", "the job says what it is, and git asks for nothing")
