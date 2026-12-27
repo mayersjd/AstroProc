@@ -590,14 +590,15 @@ def contacts_now(view, contacts: dict, etype: str) -> dict:
     return out
 
 
-def write_realtime(ctx: dict, ts: dict, hs: dict, out: Path, rep) -> tuple[list[str], dict | None]:
-    """Draw and write the video. ctx: what run_timelapse worked out (see its call). Returns (files, report)."""
-    from .timelapse import VideoSink
+def prepare(ctx: dict, ts: dict, hs: dict, out: Path, rep):
+    """The video, ready to be drawn and written (timelapse.Video), or None when it can't be made. ctx: what
+    run_timelapse worked out (see its call)."""
+    from .timelapse import Video, VideoSink
     view, etype, contacts = ctx["view"], ctx["etype"], ctx["contacts"]
     k, why = _real_contacts(ctx)
     if why:
         rep.warning(f"timelapse: {why}")
-        return [], None
+        return None
     # the camera's clock was set by the middle of totality as the smooth Moon has it: now the real one's
     clock = 0.0
     if k["C2"] and contacts.get("C2") and contacts.get("C3"):
@@ -614,18 +615,21 @@ def write_realtime(ctx: dict, ts: dict, hs: dict, out: Path, rep) -> tuple[list[
     scene = Scene((W, H), sky, sharp_limb(ctx["sun"], view.r_out), ctx["colour"], corona, glare)
     fps = int(ts["fps"])
     frames = schedule(k, fps, float(ts["realtime_partial_speed"]), float(ts["realtime_pad_s"]))
-    path = out / "eclipse_realtime.mp4"
-    sink = VideoSink(path, (W, H), fps, None, 0, 1, (out / "frames_realtime") if ts["frame_images"] else None)
-    n = _write(scene, sky, frames, Photos(photos), photos, off_on, sink, view, etype, ts["overlay"], fps, rep)
-    sink.close()
-    real = [s for _t, s in frames if s <= 1.0001]
-    report = {"frames": len(frames), "seconds": round(len(frames) / fps, 1), "real_time_seconds": round(len(real) / fps, 1),
-              "interpolated_frames": n["interpolated"], "photographed_moments": n["photo"], "codec": sink.codec,
-              "contacts_utc": {a: b.isoformat(timespec="milliseconds") if b else None for a, b in k.items()},
-              "clock_moved_s": round(clock, 2), "glare": {"photographs": seen["used"], "scatter": seen["scatter"]}}
-    rep.info(f"realtime: {len(frames)} frames ({len(frames) / fps / 60:.1f} min), {report['real_time_seconds']:.0f} s of it in real "
-             f"time; {n['interpolated']} frames interpolated and marked; MP4 {sink.codec}")
-    return [str(path)], report
+    said = {"contacts_utc": {a: b.isoformat(timespec="milliseconds") if b else None for a, b in k.items()},
+            "clock_moved_s": round(clock, 2), "glare": {"photographs": seen["used"], "scatter": seen["scatter"]}}
+
+    def write(tick):
+        path = out / "eclipse_realtime.mp4"
+        sink = VideoSink(path, (W, H), fps, None, 0, 1, (out / "frames_realtime") if ts["frame_images"] else None)
+        n = _write(scene, sky, frames, Photos(photos), photos, off_on, sink, view, etype, ts["overlay"], fps, tick)
+        sink.close()
+        real = [s for _t, s in frames if s <= 1.0001]
+        report = {"frames": len(frames), "seconds": round(len(frames) / fps, 1), "real_time_seconds": round(len(real) / fps, 1),
+                  "interpolated_frames": n["interpolated"], "photographed_moments": n["photo"], "codec": sink.codec, **said}
+        return [str(path)], report, (
+            f"realtime: {len(frames)} frames ({len(frames) / fps / 60:.1f} min), {report['real_time_seconds']:.0f} s of it in real "
+            f"time; {n['interpolated']} frames interpolated and marked; MP4 {sink.codec}")
+    return Video("realtime", len(frames), write)
 
 
 def _real_contacts(ctx: dict) -> tuple[dict | None, str]:
@@ -684,7 +688,7 @@ def _speed_text(speed: float, off_on, open_: float) -> str:
     return text + (", without solar filter" if open_ >= 0.5 else ", through a solar filter")
 
 
-def _write(scene, sky, frames, says: Photos, photos, off_on, sink, view, etype, overlay, fps, rep) -> dict:
+def _write(scene, sky, frames, says: Photos, photos, off_on, sink, view, etype, overlay, fps, tick) -> dict:
     """Draw every frame, or the last one again while nothing on it changes, and hand it to the video."""
     k = sky.contacts
     t0, t1 = frames[0][0], frames[-1][0]
@@ -694,7 +698,7 @@ def _write(scene, sky, frames, says: Photos, photos, off_on, sink, view, etype, 
     marks = [(n, at(k[n])) for n in ("C1", "C2", "C3", "C4") if k.get(n)]
     count = {"interpolated": 0, "photo": 0}
     drawn = base = last = None
-    for i, (t, speed) in enumerate(frames):
+    for t, speed in frames:
         open_ = _open(t, off_on)
         # Close to the contacts the light changes from frame to frame; elsewhere only the Moon drifts
         busy = speed > 1.001 or 0 < open_ < 1 or any(k.get(n) and abs((t - k[n]).total_seconds()) < 16 for n in ("C2", "C3"))
@@ -712,6 +716,5 @@ def _write(scene, sky, frames, says: Photos, photos, off_on, sink, view, etype, 
             shown = draw_text(base.copy(), sky, info, overlay)
             last = words
         sink.write(shown)
-        if (i + 1) % 200 == 0:
-            rep.progress(i + 1, len(frames), "writing the real-time video", every_s=2)
+        tick()
     return count

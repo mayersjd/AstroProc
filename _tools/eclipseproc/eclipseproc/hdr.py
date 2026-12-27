@@ -1555,9 +1555,11 @@ def _limb_view_one(args) -> dict | None:
     return limb_view(w["lum_sp"], w["bad_sp"], ((moon[0] + 0.5) * b - 0.5, (moon[1] + 0.5) * b - 0.5, moon[2] * b), t)
 
 
-def moon_direction(frames_in: list, prepared: dict, cal, b: int, moon_speed: float | None, run_map=map) -> dict | None:
+def moon_direction(frames_in: list, prepared: dict, cal, b: int, moon_speed: float | None, run_map=map,
+                   at_once: int = 1) -> dict | None:
     """The Moon's direction over the Sun from the detail next to the limb, one frame per exposure run: the one
-    nearest the run's middle whose Moon is fitted. moon_speed: px/s on the work grid."""
+    nearest the run's middle whose Moon is fitted. moon_speed: px/s on the work grid. run_map, at_once: a worker
+    pool's map and its workers."""
     if not moon_speed:
         return None
     runs: dict = {}
@@ -1570,7 +1572,7 @@ def moon_direction(frames_in: list, prepared: dict, cal, b: int, moon_speed: flo
         f = fs[len(fs) // 2]
         m = prepared[f["id"]]["moon"]
         args.append((f["path"], f["iso"], f["exp"], cal, b, (m["cx"], m["cy"], m["r"]), f["t"]))
-    return limb_direction(list(run_map(_limb_view_one, args)), moon_speed * b)
+    return limb_direction(list(run_map(_limb_view_one, args)), moon_speed * b, run_map=run_map, at_once=at_once)
 
 
 def _align_frames(b, frames_in, full, hs, prepared, rep, shape_raw, moon_speed=None, limb=None):
@@ -2009,9 +2011,9 @@ def run_hdr(session_out: Path, settings: dict, reporter=None) -> dict:
     speed = moon_speed_px(hs.get("moon_speed", "auto"), r_guess, summary_inv, settings, rep)
     limb = None
     if speed and hs.get("moon_direction", "auto") == "auto":
-        with worker_pool(max_workers=worker_count("moon", int(shape_raw[0]) * int(shape_raw[1]), hs["workers"],
-                                                  len(runs_rows), rep)) as pool:
-            limb = moon_direction(frames_in, prepared, cal, b, speed, pool.map)
+        workers = worker_count("moon", int(shape_raw[0]) * int(shape_raw[1]), hs["workers"], rep=rep)
+        with worker_pool(max_workers=workers) as pool:
+            limb = moon_direction(frames_in, prepared, cal, b, speed, pool.map, workers)
     o_, pt_out, s_, shape, sol, to_out = _align_frames(b, frames_in, full, hs, prepared, rep, shape_raw, speed, limb)
     for p in prepared.values():
         p["reg"] = None                   # the registration images: stacking needs the memory (#900)

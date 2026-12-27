@@ -7,7 +7,8 @@ Without arguments, its parts, at Dallas on 2024 April 8:
     wrong give back both, and pictures that don't fit the limb's light give nothing;
   * the pictures: totality has no light but the corona and doesn't flicker; Baily's beads lie where the Moon's real
     limb lets the Sun through, on both sides; neighbouring frames never jump;
-  * every frame says whether it is interpolated.
+  * every frame says whether it is interpolated;
+  * videos written at the same time are the same files as one after another, in the same order (#1202).
 
 With --video, the timelapse stage end to end on timelapse_check's eclipse, in a folder with accents in its
 name: one MP4 whose frames match its schedule and are counted as interpolated or photographed.
@@ -17,6 +18,7 @@ Run from the eclipseproc folder:  python tests/realtime_check.py [--video]
 from __future__ import annotations
 
 import datetime as dt
+import functools
 import io
 import math
 import sys
@@ -227,6 +229,30 @@ def words_check(sky):
     check(rt.draw_text(img, sky, info, "none").any(), "the mark on interpolated frames stays when the other text is off")
 
 
+def together_check():
+    rng = np.random.default_rng(1202)
+    pictures = rng.integers(0, 255, (12, 90, 160, 3), np.uint8)
+    said = {}
+    with tempfile.TemporaryDirectory() as td:
+        def videos(folder):
+            def write(name, shift, tick):
+                sink = tl.VideoSink(folder / f"{name}.mp4", (160, 90), 12, folder / f"{name}.gif", 80, 6)
+                for i in range(12):
+                    sink.write(np.roll(pictures[i], shift, axis=1))
+                    tick()
+                return [str(folder / f"{name}.mp4"), *sink.close()], {"frames": 12}, f"{name} written"
+            return [tl.Video(n, 12, functools.partial(write, n, k)) for k, n in enumerate(("stepping", "smooth", "realtime"))]
+        for workers in (1, 3):
+            folder = Path(td) / str(workers)
+            folder.mkdir()
+            log = io.StringIO()
+            files, stats = tl.write_videos(videos(folder), (160, 90), workers, tl.Reporter("t", stream_human=log))
+            said[workers] = [(Path(f).name, Path(f).read_bytes()) for f in files], list(stats), log.getvalue().splitlines()
+    check(said[1][:2] == said[3][:2], "three videos at once: the same files, in the same order, as one after another")
+    check(said[3][2][0] == "  writing the videos (stepping, smooth, realtime) 36/36"
+          and said[3][2][1:] == ["stepping written", "smooth written", "realtime written"], "one line of progress for them all")
+
+
 def video_check():
     import cv2
 
@@ -280,6 +306,7 @@ def main() -> int:
         picture_check(sky)
         limb_check()
         words_check(sky)
+        together_check()
     print("real-time video: " + (f"{BAD} FAILED" if BAD else "all passed"))
     return 1 if BAD else 0
 

@@ -24,6 +24,7 @@ The output is turned zenith-up for mid-eclipse and held there
 """
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 import functools
 import json
@@ -31,13 +32,16 @@ import math
 import os
 import shutil
 import subprocess
+import threading
+from collections.abc import Callable
 from pathlib import Path
 
 import cv2
 import numpy as np
 
 from astrocore import sunmoon as ephem
-from astrocore import cvfiles
+from astrocore import cvfiles, resources
+from astrocore.workers import threads
 from . import imaging as im
 from . import render as rd
 from .imaging import smoothstep as _smooth01
@@ -1198,33 +1202,74 @@ def _timelines(centre_steps, contacts, fps, site, steps, still, t_mid, tot_seq, 
     return smooth_timeline, stepping_timeline
 
 
-def _write_videos(H, W, disc_frame, fps, moon_alpha, out, real_tot, rendered_tile, rep, site, smooth_timeline,
-                  stepping_timeline, still, ts, view):
-    """Step 4: each version's video (MP4 and GIF) from its timeline."""
-    # ---- 4. write the videos
-    versions = [v for v in ts["versions"] if v != "realtime" and not (v == "smooth" and not site)]
-    files, stats, timelines = [], {}, {}
-    cache: dict = {}
-    frame = functools.partial(_frame_image, disc_frame=disc_frame, moon_alpha=moon_alpha, real_tot=real_tot,
-                              rendered_tile=rendered_tile, still=still, cache=cache)
-    for version in versions:
+@dataclasses.dataclass
+class Video:
+    """A video ready to be drawn and written. write(tick) does it, calls tick() after every frame and returns
+    (the files written, its part of the report, what to say about it)."""
+    version: str
+    frames: int
+    write: Callable
+
+
+def _videos(H, W, disc_frame, fps, moon_alpha, out, real_tot, rendered_tile, site, smooth_timeline,
+            stepping_timeline, still, ts, view):
+    """Step 4: the smooth and the stepping version (Video) from their timelines, and those for timeline.json."""
+    videos, timelines = [], {}
+    for version in ts["versions"]:
+        if version == "realtime" or (version == "smooth" and not site):
+            continue
         tl = stepping_timeline() if version == "stepping" else smooth_timeline()
         if not tl:
             continue
         timelines[version] = [_timeline_entry(t, kind, payload) for t, kind, payload in tl]
-        written, stats[version] = _write_version(version, tl, frame, (W, H), fps, out, rep, site, ts, view)
-        files += written
-    return files, stats, timelines
+        frame = functools.partial(_frame_image, disc_frame=disc_frame, moon_alpha=moon_alpha, real_tot=real_tot,
+                                  rendered_tile=rendered_tile, still=still, cache={})
+        videos.append(Video(version, len(tl), functools.partial(_write_version, version, tl, frame, (W, H), fps, out,
+                                                                site, ts, view)))
+    return videos, timelines
 
 
-def _write_version(version: str, tl: list, frame, size: tuple, fps, out, rep, site, ts, view) -> tuple[list, dict]:
-    """One version's video, each frame with its time and phase on it: (the files written, its counts)."""
+# A video's memory while it is written, bytes per pixel of the video: the encoder's (FFmpeg holds a few frames for
+# each of its threads) and the frame being drawn. Measured at 1920 x 1080 with 24 encoder threads (FFmpeg's choice on a
+# processor with 16), rounded up.
+WRITING_BYTES_PER_PX = 500
+
+
+def write_videos(videos: list[Video], size: tuple, workers: int, rep) -> tuple[list, dict]:
+    """Draw and write the videos at the same time, a thread each, as far as the processor and the memory allow:
+    (the files, each version's part of the report), in the videos' order. Every video is the same as when they
+    are written one after another."""
+    if not videos:
+        return [], {}
+    total = sum(v.frames for v in videos)
+    what = f"writing the {videos[0].version} video" if len(videos) == 1 else f"writing the videos ({', '.join(v.version for v in videos)})"
+    done, lock = 0, threading.Lock()
+
+    def tick():
+        nonlocal done
+        with lock:                                       # one line of progress for them all
+            done += 1
+            if done % 50 == 0 or done == total:
+                rep.progress(done, total, what, every_s=2)
+    at_once = resources.plan("video", 0, workers, cap=len(videos), reporter=rep, what="videos",
+                             worker_bytes=WRITING_BYTES_PER_PX * size[0] * size[1])
+    files, stats = [], {}
+    with threads(at_once) as pool:
+        for v, (written, stat, text) in zip(videos, pool.map(lambda v: v.write(tick), videos), strict=True):
+            files += written
+            stats[v.version] = stat
+            rep.info(text)
+    return files, stats
+
+
+def _write_version(version: str, tl: list, frame, size: tuple, fps, out, site, ts, view, tick) -> tuple[list, dict, str]:
+    """One version's video, each frame with its time and phase on it (Video.write)."""
     overlay = ts["overlay"]
     base = out / f"eclipse_timelapse_{version}"
     sink = VideoSink(base.with_suffix(".mp4") if ts["mp4"] else None, size, fps,
                      base.with_suffix(".gif") if ts["gif"] else None, int(ts["gif_width"]), int(ts["gif_fps"]),
                      (out / f"frames_{version}") if ts["frame_images"] else None)
-    for i, (t, kind, payload) in enumerate(tl):
+    for t, kind, payload in tl:
         img8, phase_kind = frame(t, kind, payload)
         # photographs carry the time they were taken; rendered frames the clock's time
         t_lab = payload["t"] if isinstance(payload, dict) and "t" in payload else t   # blends: their own time
@@ -1232,16 +1277,14 @@ def _write_version(version: str, tl: list, frame, size: tuple, fps, out, rep, si
                 "phase": _phase_text(view, t_lab, phase_kind) if overlay == "time+phase" else "",
                 "rendered": kind == "render"}
         sink.write(_overlay(img8, info, overlay, size[1]))
-        if (i + 1) % 50 == 0:
-            rep.progress(i + 1, len(tl), f"writing {version} video", every_s=2)
+        tick()
     written = sink.close()
     if ts["mp4"]:
         written.insert(0, str(base.with_suffix(".mp4")))
     n_render = sum(kind == "render" for _t, kind, _p in tl)
-    rep.info(f"{version}: {len(tl)} frames ({len(tl) / fps:.1f} s), "
-             f"{n_render} rendered between bursts; MP4 {sink.codec}")
     return written, {"frames": len(tl), "seconds": round(len(tl) / fps, 1), "rendered_frames": n_render,
-                     "photo_frames": sum(kind not in ("render", "still") for _t, kind, _p in tl), "codec": sink.codec}
+                     "photo_frames": sum(kind not in ("render", "still") for _t, kind, _p in tl), "codec": sink.codec}, (
+        f"{version}: {len(tl)} frames ({len(tl) / fps:.1f} s), {n_render} rendered between bursts; MP4 {sink.codec}")
 
 
 def _timeline_entry(t, kind: str, payload) -> dict:
@@ -1381,8 +1424,8 @@ def _video_sun_radius(wanted: float, comp: dict, rep) -> float:
 
 
 def _realtime(session_out, out, ts, hs, rep, classes, cal, view, contacts, utc, t_mid, r_sun_sp, clean_sun, colour):
-    """The real-time version (realtime.py): its files and its part of the report."""
-    from .realtime import write_realtime
+    """The real-time version (realtime.py), ready to be written (Video), or None when it can't be made."""
+    from .realtime import prepare
     hdr_v = None
     hdr_dir = resolve_hdr(session_out) if view.etype == "total" else None
     if hdr_dir is not None:
@@ -1390,10 +1433,9 @@ def _realtime(session_out, out, ts, hs, rep, classes, cal, view, contacts, utc, 
         fmap = json.loads(fm.read_text(encoding="utf-8")) if fm.exists() else None
         hg = _hdr_geometry(hdr_dir, fmap, view.c, contacts, view.r_out, view.site, t_mid, classes["totality"], utc, view)
         hdr_v = _hdr_in_video(hdr_dir, hg, view.r_out, int(ts["width"]), int(ts["height"]))
-    return write_realtime({"view": view, "etype": view.etype, "contacts": contacts, "hdr": hdr_v, "cal": cal, "utc": utc,
-                           "contact": classes["contact"], "photos": [utc(r) for rows in classes.values() for r in rows],
-                           "r_sun_sp": r_sun_sp, "sun": clean_sun, "colour": colour},
-                          ts, hs, out, rep)
+    return prepare({"view": view, "etype": view.etype, "contacts": contacts, "hdr": hdr_v, "cal": cal, "utc": utc,
+                    "contact": classes["contact"], "photos": [utc(r) for rows in classes.values() for r in rows],
+                    "r_sun_sp": r_sun_sp, "sun": clean_sun, "colour": colour}, ts, hs, out, rep)
 
 
 def run_timelapse(session_out: Path, settings: dict, reporter: Reporter | None = None) -> dict:
@@ -1455,15 +1497,12 @@ def run_timelapse(session_out: Path, settings: dict, reporter: Reporter | None =
     smooth_timeline, stepping_timeline = _timelines(centre_steps, contacts, fps, site, steps, still, t_mid,
                                                     tot_seq, ts)
 
-    files, stats, timelines = _write_videos(H, W, disc_frame, fps, moon_alpha, out, real_tot, rendered_tile, rep,
-                                            site, smooth_timeline, stepping_timeline, still, ts, view)
-
+    videos, timelines = _videos(H, W, disc_frame, fps, moon_alpha, out, real_tot, rendered_tile, site, smooth_timeline,
+                                stepping_timeline, still, ts, view)
     if "realtime" in ts["versions"]:
-        more, stat = _realtime(session_out, out, ts, hs, rep, classes, cal, view, contacts, utc, t_mid, r_sun_sp,
-                               clean_sun, colour)
-        files += more
-        if stat:
-            stats["realtime"] = stat
+        videos.append(_realtime(session_out, out, ts, hs, rep, classes, cal, view, contacts, utc, t_mid, r_sun_sp,
+                                clean_sun, colour))
+    files, stats = write_videos([v for v in videos if v], (W, H), workers, rep)
 
     report = _timelapse_report(files, stats, bursts, steps, real_tot, clean_cov, mode, resid, model, tot_shift,
                                band, tot_track, W, H, fps)
