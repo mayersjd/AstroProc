@@ -14,6 +14,10 @@ typical field, but not for a field full of hot blue stars (the Pleiades) or of r
    gains are read off for a white star, from a line through what the stars ask for against their colour,
    with outliers (blends, variable stars, stars in nebulosity) clipped. The median of them all would
    depend on which stars happen to be in the field (#1038).
+4. The gains are found and used before the camera's colour matrix, which mixes the colours: only there does one
+   number per colour undo what a filter dims. The matrix then keeps white white (#1290).
+5. Behind a light-pollution filter that the gear setup names, the matrix is adjusted for it, when the stars agree
+   that it was there (filtercolour.py).
 
 Because dust reddening is part of the catalogue colours too, reddened stars stay reddened, and
 a blue cluster stays blue. Stars must be isolated (no comparably bright Gaia neighbour within
@@ -26,6 +30,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import filtercolour as _fc
 from . import gaia as _gaia
 from .skycat import _sep
 from .starcolour import blackbody_srgb_linear
@@ -136,12 +141,19 @@ def _gains_at_white(lg: np.ndarray, colour: np.ndarray, keep_min: int) -> tuple[
     return np.array([a * white + b for a, b in lines]), sc, use
 
 
-def _colour_slope(exp: np.ndarray, meas: np.ndarray, gains: np.ndarray) -> float:
-    """The slope of the measured (after the gains) against the expected blue/red colour (NaN when the
-    stars' colours span too little to tell)."""
-    ci_e = np.log(exp[:, 1] / exp[:, 0])
-    ci_m = np.log(meas[:, 1] * gains[2] / (meas[:, 0] * gains[0]))
-    return float(np.polyfit(ci_e, ci_m, 1)[0]) if np.ptp(ci_e) > 0.05 else float("nan")
+def _blue_red(seen: np.ndarray) -> np.ndarray:
+    """ln blue/red of colours as finished (NaN where a strong matrix left one without red or blue)."""
+    with np.errstate(all="ignore"):
+        c = np.log(seen[:, 2] / seen[:, 0])
+    return np.where((seen[:, 0] > 0) & (seen[:, 2] > 0), c, np.nan)
+
+
+def _colour_slope(exp: np.ndarray, seen: np.ndarray) -> float:
+    """The slope of the finished against the expected blue/red colour (NaN when the stars' colours span
+    too little to tell)."""
+    ci_e, ci_m = np.log(exp[:, 1] / exp[:, 0]), _blue_red(seen)
+    ok = np.isfinite(ci_m)
+    return float(np.polyfit(ci_e[ok], ci_m[ok], 1)[0]) if ok.sum() > 2 and np.ptp(ci_e[ok]) > 0.05 else float("nan")
 
 
 def gains_from(rows: list[dict], white_k: float, min_stars: int = 20) -> dict:
@@ -157,22 +169,57 @@ def gains_from(rows: list[dict], white_k: float, min_stars: int = 20) -> dict:
     if n < min_stars:
         return {"ok": False, "error": f"only {n} of {len(rows)} matched stars agree on a colour balance", "n": n}
     gains = np.array([math.exp(med[0]), 1.0, math.exp(med[1])], np.float32)
-    # how well one balance explains every star: slope of measured (after the gains) against
-    # expected blue/red colour; 1 when the camera+matrix sees colours as the catalogue predicts
-    slope = _colour_slope(exp[use], meas[use], gains)
     for r, u in zip(rows, use, strict=True):
         r["used"] = bool(u)
     return {"ok": True, "gains": [float(g) for g in gains], "n": n, "matched": len(rows),
             "scatter": [float(s) for s in sc], "error_of_gains": [float(s / math.sqrt(n)) for s in sc],
-            "colour_slope": round(slope, 3) if math.isfinite(slope) else None, "white_k": float(white_k),
-            "stars": rows}
+            "white_k": float(white_k), "stars": rows, **_through(rows, gains, np.eye(3), white_k)}
+
+
+def _through(rows: list[dict], gains, matrix: np.ndarray, white_k: float) -> dict:
+    """The stars' colours after the gains and the colour matrix (put in each row as "seen"), and how well they
+    follow the catalogue: the slope of the finished against the expected blue/red colour, 1 when camera and
+    matrix see colours as the catalogue predicts."""
+    seen = (np.array([r["flux"] for r in rows], np.float64) * np.asarray(gains, np.float64)) @ np.asarray(matrix).T
+    for r, v in zip(rows, seen, strict=True):
+        r["seen"] = [float(c) for c in v]
+    use = np.array([r.get("used", True) for r in rows])
+    slope = _colour_slope(expected_ratios(np.array([r["bprp"] for r in rows]), white_k)[use], seen[use])
+    return {"colour_slope": round(slope, 3) if math.isfinite(slope) else None}
+
+
+def _keeps_white(matrix) -> np.ndarray:
+    """The colour matrix with each row's sum at 1, so that a balanced white stays white."""
+    m = np.asarray(matrix, np.float64)
+    total = m.sum(axis=1, keepdims=True)
+    return m / total if (total > 0.05).all() else m
+
+
+def _for_the_filter(rows: list[dict], matrix: np.ndarray, light: dict | None, white_k: float) -> tuple[np.ndarray, dict]:
+    """The colour matrix for the filter that the gear setup names, when the stars agree that it was in use; and the
+    record for report.json. light: {"camera": gear entry, "filters": [gear entries]} or {"why": ...}."""
+    if light is None:
+        return matrix, {"used": False, "why": "the camera's gear setup isn't known"}
+    if light.get("why"):
+        return matrix, {"used": False, "why": light["why"]}
+    adj = _fc.adjustment(light["camera"], light["filters"], white_k)
+    info = {"used": False, **{k: adj[k] for k in ("filters", "camera", "change", "curves", "why") if k in adj}}
+    if not adj["ok"]:
+        return matrix, info
+    said = _fc.agrees(np.array([r["flux"] for r in rows]), np.array([r["bprp"] for r in rows]), adj)
+    info.update({k: said[k] for k in ("drift", "drift_without", "stars")})
+    if not said["agrees"]:
+        return matrix, {**info, "why": "the stars don't show it" if said["drift"] is not None
+                        else "too few stars to check it by"}
+    return adj["matrix"] @ matrix, {**info, "used": True}
 
 
 def calibrate(x: np.ndarray, valid: np.ndarray, sat, wcs, settings: dict, cache_dir: Path | None,
-              star_photometry, fetch=None) -> dict:
-    """Gains for a colour-matrixed linear picture x whose plate solve is wcs. star_photometry:
-    finish.star_photometry (passed in to keep this module free of finish's imports); fetch:
-    gaia.fetch_catalog (replaceable in tests)."""
+              star_photometry, fetch=None, matrix=None, light: dict | None = None) -> dict:
+    """Gains, and the colour matrix to use after them ("matrix"), for a linear picture x in the camera's own
+    colours whose plate solve is wcs. star_photometry: finish.star_photometry (passed in to keep this module free
+    of finish's imports); fetch: gaia.fetch_catalog (replaceable in tests); matrix: the camera's colour matrix
+    (None: it has none, and no filter can be allowed for); light: see _for_the_filter."""
     fs = settings["finish"]
     fetch = fetch or _gaia.fetch_catalog
     fld = field_of(wcs, valid.shape)
@@ -184,7 +231,13 @@ def calibrate(x: np.ndarray, valid: np.ndarray, sat, wcs, settings: dict, cache_
     if phot is None:
         return {"ok": False, "error": "fewer than 10 stars detected"}
     rows = match(phot, wcs, cat["stars"])
-    res = gains_from(rows, float(fs.get("eye_reference_k", 5800)), int(fs.get("photometric_min_stars", 20)))
+    white_k = float(fs.get("eye_reference_k", 5800))
+    res = gains_from(rows, white_k, int(fs.get("photometric_min_stars", 20)))
+    if res["ok"] and matrix is not None:
+        m, info = _keeps_white(matrix), {"used": False, "why": "turned off (finish.filter_colour)"}
+        if str(fs.get("filter_colour", "auto")).lower() != "off":
+            m, info = _for_the_filter(rows, m, light, white_k)
+        res.update({"matrix": m.tolist(), "filter": info, **_through(rows, res["gains"], m, white_k)})
     res.update({"catalog": cat.get("source"), "catalog_stars": len(cat["stars"]), "mag_limit": float(lim),
                 "field": fld})
     return res
@@ -200,8 +253,11 @@ def plot(res: dict, path: Path, size: int = 640) -> str | None:
     g = res["gains"]
     exp = expected_ratios(np.array([s["bprp"] for s in stars]), res["white_k"])
     ce = np.log(exp[:, 1] / exp[:, 0])
-    f = np.array([s["flux"] for s in stars])
-    cm = np.log(f[:, 2] * g[2] / (f[:, 0] * g[0]))
+    cm = _blue_red(np.array([s["seen"] for s in stars]))
+    shown = np.isfinite(cm)
+    if not shown.any():
+        return None
+    stars, ce, cm = [s for s, k in zip(stars, shown, strict=True) if k], ce[shown], cm[shown]
     lo = float(min(np.percentile(ce, 1), np.percentile(cm, 1))) - 0.1
     hi = float(max(np.percentile(ce, 99), np.percentile(cm, 99))) + 0.1
     im = Image.new("RGB", (size, size), (24, 24, 28))

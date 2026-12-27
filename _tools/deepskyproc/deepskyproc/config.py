@@ -48,6 +48,7 @@ CHOICES = {
     "finish.crop": ["auto", "none"],
     "finish.colour": ["auto", "photometric", "matrix", "none"],
     "platesolve.enabled": ["auto", True, False],
+    "finish.filter_colour": ["auto", "off"],
     "finish.star_white_balance": ["auto", "image", "equipment", "none"],
     "finish.star_colour": ["measured", "true", "white"],
     "finish.star_reduction": ["off", "light", "strong"],
