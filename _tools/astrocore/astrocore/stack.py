@@ -338,6 +338,10 @@ REJECTION_NAMES = {"sigma": "sigma clipping", "winsorized": "Winsorized sigma cl
 WINSOR_CLAMP = 1.5           # each value is pulled in to the centre +- this many times the spread...
 WINSOR_SCALE = 1.134         # ...and the clamped values' spread x this is the spread again (a normal distribution's)
 WINSOR_PASSES = 3            # passes of that before the values are judged
+# rows of a frame that pass 2's outlier test, and the Winsorized passes, work on at a time (#1200): few enough
+# that the arrays stay in a core's own cache, so workers running side by side don't wait for the computer's memory.
+# The arithmetic, and so the result, is the same for any number. dev/pass2_rows.py times the choices.
+PASS2_ROWS = 8
 ESD_MAX_SHARE = 0.3          # ESD rejects at most this share of a pixel's values
 ESD_BAND_BYTES = 128e6       # every frame's values for this many bytes of rows at once
 AUTO_ESD_MAX_FRAMES = 20     # stack.rejection "auto": ESD up to this many frames, Winsorized above
@@ -403,14 +407,27 @@ def _centre_spread(sw, swx, swx2, factor: float, n) -> tuple[np.ndarray, np.ndar
             (factor * np.sqrt(np.clip(np.nan_to_num(v), 0, None))).astype(np.float32))
 
 
-def _winsor_add(s: dict, f: dict, wgt, c, sc) -> None:
-    """A frame's values pulled in to c +- WINSOR_CLAMP sc, added to the sums (a Winsorized pass)."""
-    x = np.clip(f["rgb"], c - WINSOR_CLAMP * sc, c + WINSOR_CLAMP * sc)
-    g = f["good"].astype(np.float32) * wgt
-    s["sw"] += g
-    gx = x * g[..., None]
-    s["swx"] += gx
-    s["swx2"] += gx * x
+def _band(a, b: slice, h: int):
+    """Rows b of an array that has a row for each of the frame's h rows; anything else (a number, a colour) as
+    it is."""
+    a = np.asarray(a)
+    return a[b] if a.ndim >= 2 and a.shape[0] == h else a
+
+
+def _winsor_add(s: dict, f: dict, wgt, c, sc, rows: int = PASS2_ROWS) -> None:
+    """A frame's values pulled in to c +- WINSOR_CLAMP sc, added to the sums (a Winsorized pass). A few rows at
+    a time, as _pass2_add, with the same operations and so the same result (#1200)."""
+    rgb, good = f["rgb"], f["good"]
+    h = good.shape[0]
+    for r0 in range(0, h, rows):
+        b = slice(r0, min(h, r0 + rows))
+        cb, sb = _band(c, b, h), _band(sc, b, h)
+        x = np.clip(rgb[b], cb - WINSOR_CLAMP * sb, cb + WINSOR_CLAMP * sb)
+        g = good[b].astype(np.float32) * wgt
+        s["sw"][b] += g
+        gx = x * g[..., None]
+        s["swx"][b] += gx
+        s["swx2"][b] += gx * x
 
 
 def _floor(fr: dict, job: dict) -> float:
@@ -421,20 +438,25 @@ def _floor(fr: dict, job: dict) -> float:
     return floor
 
 
-def _pass2_winsor(s: dict, f: dict, fr: dict, wgt, job: dict, c, sc, n, t_table) -> None:
+def _pass2_winsor(s: dict, f: dict, fr: dict, wgt, job: dict, c, sc, n, t_table, rows: int = PASS2_ROWS) -> None:
     """Pass 2 with Winsorized sigma clipping: a value further from the Winsorized centre (in any colour) than its
     spread x the Student-t limit that stack.clip_sigma stands for (as in _pass2_add) is left out, where at least
-    stack.min_clip_frames frames cover the pixel."""
+    stack.min_clip_frames frames cover the pixel. A few rows at a time, with the same result (#1200)."""
     rgb, good = f["rgb"], f["good"]
-    n = np.asarray(n)
-    df = np.clip(n.astype(np.int32) - 1, 1, len(t_table) - 1)
-    lim = (t_table[df] * np.sqrt(1 + 1 / np.maximum(n, 1)))[..., None] * np.maximum(np.asarray(sc), _floor(fr, job))
-    out = (np.abs(rgb - np.asarray(c)) > lim).any(axis=2) & (np.asarray(n) >= job["min_clip_frames"])
-    keep = good & ~out
-    g = keep.astype(np.float32) * wgt
-    s["sw"] += g
-    s["swx"] += rgb * g[..., None]
-    s["nrej"] += good & out
+    h = good.shape[0]
+    floor = _floor(fr, job)
+    least = job["min_clip_frames"]
+    for r0 in range(0, h, rows):
+        b = slice(r0, min(h, r0 + rows))
+        nb = _band(n, b, h)
+        df = np.clip(nb.astype(np.int32) - 1, 1, len(t_table) - 1)
+        lim = (t_table[df] * np.sqrt(1 + 1 / np.maximum(nb, 1)))[..., None] * np.maximum(_band(sc, b, h), floor)
+        out = (np.abs(rgb[b] - _band(c, b, h)) > lim).any(axis=2) & (nb >= least)
+        keep = good[b] & ~out
+        g = keep.astype(np.float32) * wgt
+        s["sw"][b] += g
+        s["swx"][b] += rgb[b] * g[..., None]
+        s["nrej"][b] += good[b] & out
 
 
 def _values(job: dict) -> dict:
@@ -1174,7 +1196,7 @@ def _pass1_add(s: dict, f: dict, wgt) -> None:
         s["ntrail"] += (unsat & tw) if exw is None else (unsat & tw & ~exw)
 
 
-def _pass2_add(s: dict, f: dict, fr: dict, wgt, job: dict, p: tuple, t_table) -> None:
+def _pass2_add(s: dict, f: dict, fr: dict, wgt, job: dict, p: tuple, t_table, rows: int = PASS2_ROWS) -> None:
     """A frame added to pass 2's sums where it isn't an outlier against the other frames.
 
     Leave-one-out test: with the frame's own value inside the mean and spread, a single outlier can never lie
@@ -1182,32 +1204,56 @@ def _pass2_add(s: dict, f: dict, fr: dict, wgt, job: dict, p: tuple, t_table) ->
     stacks. Half the frame's normalised noise is the least deviation that counts (a guard against a spread
     that came out ~0 by chance); with job["noise_floor"] = "frame" (cometproc) its own noise (fr["noise"]) x k
     when that is more, so noisy frames (short exposures scaled up) are not thrown out piecemeal just for
-    being noisy. Done in bands to bound memory."""
+    being noisy.
+
+    Done `rows` rows at a time, in arrays made once and reused (#1200): the same operations in the same order as
+    the whole-band arithmetic it replaced (m_o = (swx - gw x) / w_o, v_o = (swx2 - gw x x) / w_o - m_o^2, ...), so
+    the same bytes, NaN pixels included."""
     rgb, good = f["rgb"], f["good"]
     p_sw, p_swx, p_swx2, p_n = p
     floor = _floor(fr, job)
-    shape = good.shape
-    out = np.zeros(shape, bool)
-    for r0 in range(0, shape[0], 256):
-        b = slice(r0, min(shape[0], r0 + 256))
-        x = rgb[b].astype(np.float64)
-        gw = np.where(good[b], wgt, 0.0)[..., None]
-        w_o = np.asarray(p_sw[b], np.float64)[..., None] - gw
-        n_o = np.asarray(p_n[b], np.float64) - good[b]
-        with np.errstate(invalid="ignore", divide="ignore"):
-            m_o = (p_swx[b] - gw * x) / w_o
-            v_o = (p_swx2[b] - gw * x * x) / w_o - m_o ** 2
+    h, w = good.shape
+    out = np.zeros((h, w), bool)
+    least = job["min_clip_frames"] - 1
+    top = len(t_table) - 1
+    x_buf, a_buf, m_buf, v_buf = (np.empty((rows, w, 3), np.float64) for _ in range(4))
+    with np.errstate(invalid="ignore", divide="ignore"):
+        for r0 in range(0, h, rows):
+            b = slice(r0, min(h, r0 + rows))
+            k = b.stop - r0
+            x, a, m_o, v_o = x_buf[:k], a_buf[:k], m_buf[:k], v_buf[:k]
+            x[...] = rgb[b]
+            gb = good[b]
+            gw = np.where(gb, wgt, 0.0)[..., None]
+            w_o = np.asarray(p_sw[b], np.float64)[..., None] - gw
+            n_o = np.asarray(p_n[b], np.float64) - gb
+            np.multiply(gw, x, out=a)                       # gw x
+            np.subtract(p_swx[b], a, out=m_o)
+            m_o /= w_o                                      # the others' mean
+            a *= x                                          # gw x x
+            np.subtract(p_swx2[b], a, out=v_o)
+            v_o /= w_o
+            np.multiply(m_o, m_o, out=a)
+            v_o -= a                                        # the others' variance
             v_o *= (n_o / np.maximum(n_o - 1, 1))[..., None]
-        # a new value around the others' mean follows Student's t with n-1 degrees of
-        # freedom, scaled by sqrt(1 + 1/n): thresholds that reject as rarely as kappa sigma would
-        df = np.clip(n_o - 1, 1, len(t_table) - 1).astype(np.int32)
-        fac = t_table[df] * np.sqrt(1 + 1 / np.maximum(n_o, 1))
-        lim = fac[..., None] * np.maximum(np.sqrt(np.clip(np.nan_to_num(v_o), 0, None)), floor)
-        out[b] = (np.abs(x - m_o) > lim).any(axis=2) & (n_o >= job["min_clip_frames"] - 1)
+            # a new value around the others' mean follows Student's t with n-1 degrees of
+            # freedom, scaled by sqrt(1 + 1/n): thresholds that reject as rarely as kappa sigma would
+            df = np.clip(n_o - 1, 1, top).astype(np.int32)
+            fac = t_table[df] * np.sqrt(1 + 1 / np.maximum(n_o, 1))
+            np.nan_to_num(v_o, copy=False)
+            np.maximum(v_o, 0, out=v_o)
+            np.sqrt(v_o, out=v_o)
+            np.maximum(v_o, floor, out=v_o)
+            v_o *= fac[..., None]                           # the limit
+            x -= m_o
+            np.abs(x, out=x)
+            out[b] = (x > v_o).any(axis=2) & (n_o >= least)
     keep = good & ~out
-    g = keep.astype(np.float32) * wgt
-    s["sw"] += g
-    s["swx"] += rgb * g[..., None]
+    for r0 in range(0, h, rows):
+        b = slice(r0, min(h, r0 + rows))
+        g = keep[b].astype(np.float32) * wgt
+        s["sw"][b] += g
+        s["swx"][b] += rgb[b] * g[..., None]
     s["nrej"] += good & out
 
 
