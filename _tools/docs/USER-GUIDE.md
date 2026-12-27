@@ -69,8 +69,8 @@ recovers the shapes that were put into the frames, and the calibration takes out
 and the optics added.
 
 **When there's a new version.** Once a day AstroProc asks GitHub whether a newer release is out. When
-one is, a line at the bottom of the window says so, with **What's new** and **How to update**
-(`INSTALL.md`); **Skip this version** hides it until the next one. Nothing about your computer or your
+one is, a line at the bottom of the window says so, with **What's new** and **Update…**, which
+says what it would do and asks first; **Skip this version** hides it until the next one. Nothing about your computer or your
 photos is sent, and **New versions** in **File ▸ AstroProc settings…** turns the check off
 [[6](#ref-astrogui-updatecheck)].
 

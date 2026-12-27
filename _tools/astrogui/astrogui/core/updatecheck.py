@@ -3,7 +3,7 @@
 AstroProc asks GitHub for the newest published release (drafts and pre-releases don't count), at most once
 a day, off the window's thread, with a short time limit. When it is newer than the suite's version
 (_tools/VERSION, core/suite.py), the window shows a quiet line with links to what's new (the release's page)
-and how to update (the part of _tools/docs/INSTALL.md for a download or for a clone, #1277); Skip this version hides it until the next one. Nothing about the computer or
+and to Update AstroProc… (ui/update_dialog.py); Skip this version hides it until the next one. Nothing about the computer or
 the library is sent: it is one request to GitHub's public API, which sees the address it comes from.
 
 A version ending in +dev is that release plus later changes (a clone of main): it is compared as the release
@@ -69,18 +69,21 @@ def release_of(answer: bytes | str) -> dict | None:
     return {"version": tag.lstrip("v").split("+")[0], "url": url}
 
 
-def fetch(url: str = API, timeout: float = TIMEOUT_S, opener=None) -> dict | None:
-    """The newest published release, or None on any failure (no internet, a proxy, a certificate problem, the
-    rate limit, a time-out, an answer that can't be read). Run it off the window's thread."""
+def ask(url: str = API, timeout: float = TIMEOUT_S, opener=None) -> bytes:
+    """GitHub's answer about the newest published release, as it came; b"" on any failure (no internet, a proxy, a
+    certificate problem, the rate limit, a time-out). Run it off the window's thread."""
     req = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json",
                                                "User-Agent": "AstroProc-update-check"})
     try:
         with (opener or urllib.request.build_opener()).open(req, timeout=timeout) as r:
-            if r.status != 200:
-                return None
-            return release_of(r.read(1 << 20))
+            return r.read(1 << 20) if r.status == 200 else b""
     except (urllib.error.URLError, OSError, ValueError):
-        return None
+        return b""
+
+
+def fetch(url: str = API, timeout: float = TIMEOUT_S, opener=None) -> dict | None:
+    """The newest published release, or None when there is no answer (see `ask`) or it can't be read."""
+    return release_of(ask(url, timeout, opener))
 
 
 def anchor(heading: str) -> str:
