@@ -10,7 +10,7 @@ The versions before 0.15.0 are not listed here.
 
 - **`info` says which values of a setting are usual and which settings it needs** (#1288): `min`, `max`, `step`, `unit` and
   `depends_on`. The README's settings tables show them, and AstroProc's Settings tab greys what does nothing. Needs
-  astrocore 1.59. Results are unchanged.
+  astrocore 1.61. Results are unchanged.
 
 ## 1.25.1
 

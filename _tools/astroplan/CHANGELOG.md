@@ -4,11 +4,11 @@
 
 - **`info` says which values of a setting are usual and which settings it needs** (#1288): `min`, `max`, `step`, `unit` and
   `depends_on`. The README's settings tables show them, and AstroProc's Settings tab greys what does nothing. Needs
-  astrocore 1.59. Results are unchanged.
+  astrocore 1.61. Results are unchanged.
 
 ## 1.6.1
 
-- The code that brings catalogue positions to the date moved to astrocore, where the other tools use it too (#1287). Results are unchanged. Needs astrocore 1.56.
+- The code that brings catalogue positions to the date moved to astrocore, where the other tools use it too (#1287). Results are unchanged. Needs astrocore 1.58.
 
 ## 1.6.0
 
