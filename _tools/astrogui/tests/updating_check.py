@@ -5,6 +5,7 @@ and downloads, and the list of a download's files. No Qt, no internet.
 """
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -14,9 +15,11 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE.parents[1] / "dev"))
+sys.path.insert(0, str(HERE.parents[1]))
 import release_files  # noqa: E402
+import setup_all  # noqa: E402
 
-from astrogui.core import updating as U  # noqa: E402
+from astrogui.core import jobs, runner, updating as U  # noqa: E402
 
 fails = []
 
@@ -154,6 +157,77 @@ else:
     check(not c.can and "wasn't found" in c.why, "no Git on the computer")
     c = U.look(root / "_tools", git=lambda a, r: (128, "fatal: detected dubious ownership\nmore"))
     check(not c.can and "dubious ownership" in c.why and "more" not in c.why, "what git says is passed on, in a line")
+
+    # the update of a clone, for real: a repository beside it that has gone on
+    ahead = tmp / "ahead"
+    subprocess.run(["git", "clone", "-q", str(root), str(ahead)], check=True, capture_output=True)
+    old = U.head(root)
+
+    def on(cwd, *a):
+        return subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x@example.com", "-c", "commit.gpgsign=false", *a],
+                              cwd=cwd, check=True, capture_output=True, text=True).stdout
+    (ahead / "_tools" / "VERSION").write_text("1.8.0\n", encoding="utf-8")
+    on(ahead, "commit", "-q", "-am", "three")
+    git("remote", "set-url", "origin", str(ahead))
+    git("fetch", "-q", "origin")
+    git("branch", "-q", "--set-upstream-to=origin/main")
+    pull = jobs.update_clone_job(root / "_tools").before[0]
+    r = subprocess.run(pull, cwd=root / "_tools", capture_output=True, text=True)
+    check(r.returncode == 0 and U.head(root) != old and (root / "_tools" / "VERSION").read_text(encoding="utf-8") == "1.8.0\n",
+          "the pull brings the new code" + (r.stderr if r.returncode else ""))
+    check(not U.window_changed(root, old) and U.window_changed(root, "") and U.window_changed(root, "0" * 40),
+          "the window didn't change; when git can't tell, it may have")
+    (ahead / "_tools" / "astrogui").mkdir()
+    (ahead / "_tools" / "astrogui" / "README.md").write_text("x\n", encoding="utf-8")
+    on(ahead, "add", ".")
+    on(ahead, "commit", "-q", "-m", "docs")
+    old = U.head(root)
+    subprocess.run(pull, cwd=root / "_tools", capture_output=True, check=True)
+    check(not U.window_changed(root, old), "nor when only its README did")
+    (ahead / "_tools" / "astrogui" / "a.py").write_text("x\n", encoding="utf-8")
+    on(ahead, "add", ".")
+    on(ahead, "commit", "-q", "-m", "window")
+    subprocess.run(pull, cwd=root / "_tools", capture_output=True, check=True)
+    check(U.window_changed(root, old), "a changed window is noticed")
+    (root / "notes.txt").write_text("my own\n", encoding="utf-8")
+    git("commit", "-q", "-am", "mine")
+    (ahead / "notes.txt").write_text("theirs\n", encoding="utf-8")
+    on(ahead, "commit", "-q", "-am", "theirs")
+    old = U.head(root)
+    r = subprocess.run(pull, cwd=root / "_tools", capture_output=True, text=True)
+    check(r.returncode != 0 and U.head(root) == old and (root / "notes.txt").read_text(encoding="utf-8") == "my own\n",
+          "a clone that went its own way is left as it is, and the job fails")
+
+# ---------------------------------------------------------------- its job, and building the window again
+fake = tmp / "with setup"
+(fake / "_tools").mkdir(parents=True)
+(fake / "_tools" / "setup_all.py").write_text("", encoding="utf-8")
+(fake / ("setup.bat" if os.name == "nt" else "setup.sh")).write_text("", encoding="utf-8")
+job = jobs.update_clone_job(fake / "_tools")
+check(job.describe() == "Update AstroProc" and job.before == [["git", "pull", "--ff-only"]]
+      and job.env["GIT_TERMINAL_PROMPT"] == "0", "the job says what it is, and git asks for nothing")
+steps = runner.JobProcess(job, jobs.setup_all_tool(fake / "_tools"), None, None, None)._steps(tmp)
+check(steps[0] == ["git", "pull", "--ff-only"] and len(steps) == 2 and "--keep-exe" in steps[1] and "--no-launch" in steps[1],
+      "it pulls, then sets the tools up, with the running program left alone")
+argv = jobs.window_setup(fake / "_tools", [11, 12], frozen=True)
+check(argv[-4:] == ["--after", "11", "--after", "12"] and "--no-exe" not in argv and "astrogui" in argv,
+      "the window's own setup waits for the running one")
+check("--no-exe" in jobs.window_setup(fake / "_tools", [11], frozen=False), "without a program, none is built")
+check(U.our_pids(False) == [os.getpid()] and len(U.our_pids(True, "win32")) == 2 and len(U.our_pids(True, "darwin")) == 1,
+      "a one-file program is two processes")
+cmd, kw = U.terminal_command(argv, fake / "_tools", tmp, "win32")
+check(cmd == argv and kw["creationflags"] == 0x10, "Windows: a console window of its own")
+cmd, kw = U.terminal_command(["sh", "it's here/setup.sh", "--after", "3"], tmp / "a b", tmp, "darwin")
+text = Path(cmd[-1]).read_text(encoding="utf-8")
+check(cmd[:3] == ["open", "-a", "Terminal"] and shlex.split(text.splitlines()[2])[1:] == ["sh", "it's here/setup.sh", "--after", "3"],
+      "macOS: a script for Terminal, its paths quoted")
+check(U.terminal_command(argv, tmp, tmp, "linux") is None, "Linux: no terminal is sure to be there")
+
+# setup's waiting
+p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(1.5)"])
+check(setup_all._running(p.pid) and not setup_all.wait_for([p.pid], 0.3), "setup: a program that is still running is said to be")
+p.wait()
+check(not setup_all._running(p.pid) and setup_all.wait_for([p.pid], 5), "setup: once it has ended, on it goes")
 
 shutil.rmtree(tmp, ignore_errors=True)
 print("\nALL OK" if not fails else f"\n{len(fails)} FAILED: {fails}")
