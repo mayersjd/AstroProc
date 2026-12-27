@@ -135,7 +135,7 @@ in order [[19](#ref-deepskyproc-gearcheck-prepare)]:
 - for frames with no focal length (a DSLR on a telescope), the camera's locked setup, or its only
   telescope setup;
 - with several setups and none locked, the one whose image scale best fits the stack's plate solve,
-  within 35 %.
+  within 35 %. The stack's `report.json` then names it, as it does a setup known before.
 
 The gear is checked, and the run **pauses** even without review points when it disagrees [[20](#ref-deepskyproc-gear_check)]:
 

@@ -187,6 +187,45 @@ def FakeWCS(scale):                                     # noqa: N802 - a plate s
     return WCS(185.0, 15.0, 100.0, 80.0, [[-s, 0.0], [0.0, -s]])
 
 
+def chosen_after_stacking(lib: Path, base: list[str], nights: Path) -> None:
+    """Two telescope setups fit the frames, and the stack's plate solve chooses one (#1419)."""
+    print("\n-- the plate solve chooses between two setups: the stack's report has it, and the finish its hint")
+    from astrocore import gear, platesolve
+    from astrocore.sessions import run_folders
+    for p in (lib / "M99 - Test Nebula" / NIGHT).glob("*.CR2"):     # no lens focal length, as on a telescope
+        p.write_text(json.dumps({**json.loads(p.read_text(encoding="utf-8")), "focal": 0.0}), encoding="utf-8")
+    g = json.loads(json.dumps(GEAR))
+    g["setups"] = [{k: v for k, v in s.items() if k != "locked"} for s in g["setups"]]
+    Path(os.environ["ASTRO_GEAR"]).write_text(json.dumps(g), encoding="utf-8")
+    scale, hints = 206.265 * 3.0 / 800, []
+
+    def solve(lum, settings, library, workdir, hint=None, *a, **k):
+        hints.append((Path(workdir).parent.name, hint))
+        return FakeWCS(scale), "solved"
+
+    orig, platesolve.solve_picture = platesolve.solve_picture, solve
+    try:
+        code, ev = run_json(["run", *base, "--set", "finish.colour=matrix"])
+    finally:
+        platesolve.solve_picture = orig
+    check(code == 0, f"the run goes through (exit {code})")
+    night = run_folders(nights)[-1]
+    (grp, e), = gearrecord.to_check(json.loads((night / "gear.json").read_text()))["groups"].items()
+    rep = json.loads((night / "stacks" / grp / "report.json").read_text())
+    check(e["setup"] == "Test scope + reducer" and e["how"] == gear.BY_SCALE_DONE, f"the scale chose the reducer ({e['how']})")
+    check((rep["gear_setup"], rep["focal_mm"], rep["pixel_um"], rep["gear_source"]) ==
+          ("Test scope + reducer", 800.0, 3.0, "gear file"), f"the stack's report names it ({rep['gear_setup']})")
+    check(rep["image_scale_arcsec_px"] == rep["stack_scale_arcsec_px"] == round(scale, 3)
+          and rep["fwhm_arcsec_median"] == round(rep["fwhm_px_median"] * scale, 2) and rep.get("sky"),
+          f"with its image scale ({rep['image_scale_arcsec_px']}) and star size, and the sky kept")
+    check(hints[-1][0] != grp and hints[-1][1] == round(scale, 3), f"the finish's plate solve gets it as a hint ({hints})")
+    import csv
+    with open(lib / "_processed" / "_calibration" / "optics_history.csv", newline="", encoding="utf-8") as fh:
+        row = [r for r in csv.DictReader(fh) if r["setup"] == "Test scope + reducer"]
+    check(len(row) == 1 and abs(float(row[0]["scale_arcsec_px"]) - scale) < 0.001,
+          f"one row in the optics history, with the scale ({[r['scale_arcsec_px'] for r in row]})")
+
+
 def main() -> int:
     os.environ["ASTROCORE_TEST_READERS"] = str((HERE / "synthetic_check.py").resolve())
     S.install(S.F)
@@ -272,6 +311,8 @@ def main() -> int:
         ff = e.get("frame_focal") or {}
         check(ff.get("reference_focal_mm") == 1250 and (newest / "stacks" / "focal_lengths.csv").exists(),
               f"per-frame focal lengths from the plate-solved reference ({ff})")
+
+        chosen_after_stacking(lib, base, n2b)
 
     print(f"\n{len(FAILS)} failed" + (":\n  " + "\n  ".join(FAILS) if FAILS else ""))
     return 1 if FAILS else 0

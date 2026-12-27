@@ -209,6 +209,41 @@ def _keep_sky(d: Path, report: dict, w, shape, rep, grp: str) -> None:
             rep.warning(f"{grp}: the stack's sky coordinates weren't written ({e})")
 
 
+def _with_setup(report: dict, gear: dict) -> dict:
+    """A stack's report with the entries that astrocore.stack fills in when it knows the setup ({"setup", "pixel_um",
+    "focal_mm"}) before it stacks."""
+    px, focal = gear.get("pixel_um") or report.get("pixel_um"), gear.get("focal_mm")
+    out = {**report, "pixel_um": px, "focal_mm": focal, "gear_setup": gear["setup"], "gear_source": "gear file"}
+    if px and focal:
+        scale = 206.265 * px * int(report.get("binned") or 1) / focal
+        dz = float((report.get("drizzle") or {}).get("scale") or 1)        # a drizzled stack's pixels are smaller
+        out.update(image_scale_arcsec_px=round(scale, 3), stack_scale_arcsec_px=round(scale / dz, 3))
+        if report.get("fwhm_px_median"):
+            out["fwhm_arcsec_median"] = round(report["fwhm_px_median"] * scale, 2)
+    return out
+
+
+def report_setups(out: Path, info: dict, rep=None) -> list[str]:
+    """Each stack's own report given the setup that was settled only after stacking, as gear.json has it (#1419): the
+    finish takes its plate solve's hint from there. The groups whose report changed."""
+    changed = []
+    for grp, entry in group_gear(info).items():
+        p = Path(out) / "stacks" / grp / "report.json"
+        try:
+            report = json.loads(p.read_text(encoding="utf-8"))
+            if report.get("gear_setup"):
+                continue                       # known when it was stacked
+            p.write_text(json.dumps(_with_setup(report, entry), indent=1), encoding="utf-8")
+        except FileNotFoundError:
+            continue                           # a group without a stack
+        except (OSError, ValueError) as e:
+            if rep:
+                rep.warning(f"{grp}: the gear setup wasn't written into the stack's report ({e})")
+            continue
+        changed.append(grp)
+    return changed
+
+
 def _unsettled(out: Path | None, info: dict, why: str) -> list[str]:
     """The groups whose setup the plate solve's scale was to choose but didn't measure: a pause
     message each (recorded in gear.json when out is given)."""
