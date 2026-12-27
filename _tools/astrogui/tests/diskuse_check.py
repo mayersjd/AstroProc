@@ -11,6 +11,7 @@ import os
 import sys
 import tempfile
 import time
+import types
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -46,7 +47,7 @@ cover_c = len(json.dumps({"tool": "cometproc"}))
 m42a = run(proc / "M42" / "2026-01-15_processed-20260116-0100_v1.0", "deepskyproc", 1000)
 m42b = run(proc / "M42" / "2026-01-15_processed-20260117-0100_v1.1", "deepskyproc", 3000)
 comb = run(proc / "M42" / "combined_processed-20260118-0100_v1.1", "deepskyproc", 5000)
-(m42a / "starred.txt").write_text("keep\n", encoding="utf-8")
+(m42a / "starred.txt").write_bytes(b"keep\n")          # bytes: the same size on every system
 neo = run(proc / "C2020 F3" / "2020-07-18_processed-20260101-0100_v0.3", "cometproc", 2000)
 put(proc / "M42" / "notes.txt", 7)                         # a file of the target's own, outside its runs
 put(proc / "_plans" / "_sky" / "sky.json", 400)
@@ -76,6 +77,42 @@ check(D.note(runs_[m42a.name]) == "starred", "the note says starred")
 check(use.complete and use.free is not None and use.free > 0, "complete, with the free space")
 
 real = os.scandir
+
+
+class AsOnWindows:
+    """A listing entry as Windows gives it: its stat has no inode, device or link count (#1427)."""
+
+    def __init__(self, e):
+        self._e = e
+
+    def __getattr__(self, name):
+        return getattr(self._e, name)
+
+    def stat(self, *, follow_symlinks=True):
+        s = self._e.stat(follow_symlinks=follow_symlinks)
+        kept = {k: getattr(s, k) for k in dir(s) if k.startswith("st_")}      # Windows' file attributes too
+        return types.SimpleNamespace(**{**kept, "st_ino": 0, "st_dev": 0, "st_nlink": 0})
+
+
+class Listing(list):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+
+def windows_scandir(p):
+    with real(p) as it:
+        return Listing(AsOnWindows(e) for e in it)
+
+
+os.scandir = windows_scandir
+try:
+    use_win = D.measure(proc)
+finally:
+    os.scandir = real
+check(use_win.total == use.total, f"listed as on Windows, a hard link is still counted once ({use_win.total} vs {use.total})")
 
 
 def denied(p):

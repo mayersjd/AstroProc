@@ -3,6 +3,12 @@
 Results are never overwritten: every run writes its own stamped folder
 (`<night>_processed-YYYYMMDD-HHMM_v<version>`, since 0.12 the first run too).
 
+## 1.26.0
+
+- `finished/diagnosis.md` says why the natural picture looks the way it does: a clipped black point, a gradient or banding left, a colour cast in the sky, bloated or soft stars, with the `finish` setting to change and to what. The limits come from synthetic pictures; see How it works (#1249). Results are unchanged.
+- **Fix** ([#1258](https://github.com/mayersjd/AstroProc/issues/1258)): With `--review`, the command that the pause after the inventory prints keeps `--review`, so a run continued from there pauses after the stack as well; AstroProc's **Continue to the end** is offered there too (#1258). Results are unchanged.
+- **Fix** ([#1327](https://github.com/mayersjd/AstroProc/issues/1327)): a flat master over a night's own bias or flat dark got a new name in every run, since its key took that master's path, which lies in the run's folder. It now takes that master's own key, which says what it is made of. So what earlier runs measured of a flat's edges (`integrate.flat_edges`) is found again, a shared flat isn't built again in each run, and `dev/compare_runs.py samples` no longer reports `flat_edges.json` as different. Every flat master gets one new name, and is built once more, at the first run after the update. Results are unchanged.
+
 ## 1.25.1
 
 - **Fix** ([#1388](https://github.com/mayersjd/AstroProc/issues/1388)): `--night` with a date that no target folder has no longer says that no

@@ -50,7 +50,7 @@ SOURCE_NAMES = (".github", ".gitignore", "AGENTS.md", "CLAUDE.md", "CODE_OF_COND
                 "DATA-CREDITS.md", "LICENSE", "README.md", "SECURITY.md", "zensical.toml")
 # ... and what setup, git and the docs build add there
 MADE_NAMES = (".git", "AstroProc.exe", "AstroProc.app", "AstroProc", "AstroProc.bat", "AstroProc.command",
-              "AstroProc.sh", "_site")
+              "AstroProc.sh", "THIRD-PARTY-LICENSES.txt", "_site")
 RESULTS_LINK = "Results"                        # astrogui's core/resultslink.NAME
 # each system's folder, and the scripts in it that are AstroProc's (#1275)
 SETUP_FOLDERS = {"Windows": ("setup.bat", "uninstall.bat"), "macOS": ("setup.command", "uninstall.command"),

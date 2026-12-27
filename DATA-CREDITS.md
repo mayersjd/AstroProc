@@ -112,4 +112,10 @@ window), tzdata, truststore and certifi (the system's and Mozilla's certificates
 services). Python itself is fetched with [uv](https://docs.astral.sh/uv) by the one-click
 setup. The tests also use pytest.
 
+The AstroProc program, which setup builds and which is in each release's downloads, does have
+libraries inside: Qt and Qt for Python (used under the GNU LGPL, version 3), Python, NumPy, Astropy,
+psutil and what these need, and on Linux some of the system's libraries. The file
+`THIRD-PARTY-LICENSES.txt` beside the program lists each one, with its licence text and where its
+source code is. AstroProc's Help tab shows it too.
+
 If you spot a source that should be credited and is not, please open an issue.

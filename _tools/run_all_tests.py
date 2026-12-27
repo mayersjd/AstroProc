@@ -135,6 +135,7 @@ SUITES = [
                               ("pause, reorder and start time (real Qt)", ["tests/hold_check.py"], False, False),
                               ("setup launcher", ["tests/launcher_check.py"], False, False),
                               ("setup builds the program", ["tests/exe_check.py"], False, False),
+                              ("the licences of what is packed", ["tests/licences_check.py"], False, False),
                               ("a downloaded release sets up its tools", ["tests/release_check.py"], False, False),
                               ("outputs easy to find", ["tests/results_check.py"], False, False),
                               ("the results gallery (real Qt)", ["tests/gallery_check.py"], False, False),
@@ -290,12 +291,16 @@ def skips_in(text: str) -> list[str]:
     """What a step left out: each check script's 'SKIP: reason' lines, and pytest's 'N skipped'.
 
     A check that can't do its work (no PySide6, no astroplan environment, no sample library) says
-    so on a line starting 'SKIP:' and exits 0; counted as passed, a broken install would look green."""
+    so on a line starting 'SKIP:' and exits 0; counted as passed, a broken install would look green.
+    A pytest test meant for another system says so with a skip reason that starts 'platform:', and
+    isn't counted (#1429)."""
     out = [ln.strip()[5:].strip() for ln in text.splitlines() if ln.strip().startswith("SKIP:")]
     for ln in reversed([ln for ln in text.splitlines() if ln.strip()]):
         m = re.search(r"\b(\d+) skipped\b", ln)
         if m and re.search(r"\b\d+ (passed|failed|error)", ln):
-            out.append(f"{m.group(1)} pytest test{'s' if m.group(1) != '1' else ''} skipped (pytest -rs says why)")
+            n = int(m.group(1)) - sum(int(k) for k in re.findall(r"^SKIPPED \[(\d+)\] .*?: platform: ", text, re.M))
+            if n > 0:
+                out.append(f"{n} pytest test{'s' if n != 1 else ''} skipped (pytest -rs says why)")
             break
     return out
 
@@ -309,6 +314,8 @@ def failure_lines(text: str, last: int = 25) -> list[str]:
 
 
 def run_step(py: list[str], args: list[str], cwd: Path, log: Path, env: dict) -> tuple[int, str, float]:
+    if args[:2] == ["-m", "pytest"]:
+        args = [*args, "-rs"]                       # each skip's reason, which skips_in reads
     t0 = time.time()
     with open(log, "a", encoding="utf-8", errors="replace") as fh:
         fh.write(f"$ {' '.join(py + args)}   (in {cwd})\n")

@@ -118,6 +118,8 @@ class _Walk:
                             stack.append(e.path)
                         elif e.is_file(follow_symlinks=False):
                             st = e.stat(follow_symlinks=False)
+                            if st.st_ino == 0:          # Windows: a listing gives no inode and no link count (#1427)
+                                st = os.stat(e.path, follow_symlinks=False)
                             if st.st_nlink > 1:
                                 k = (st.st_dev, st.st_ino)
                                 if k in self.seen_files:

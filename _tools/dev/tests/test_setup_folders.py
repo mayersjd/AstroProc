@@ -55,7 +55,7 @@ def _copy_setup(root: Path) -> None:
     shutil.copy2(TOOLS / "setup_uv.sh", root / "_tools" / "setup_uv.sh")
 
 
-@pytest.mark.skipif(not POSIX, reason="the macOS and Linux scripts")
+@pytest.mark.skipif(not POSIX, reason="platform: the macOS and Linux scripts")
 @pytest.mark.parametrize("script", ["Linux/setup.sh", "macOS/setup.command"])
 def test_macos_and_linux_setup_run_from_another_folder(tmp_path, script):
     """Started from another folder, through a path with a space: uv runs setup_all.py from the AstroProc folder."""
@@ -85,7 +85,21 @@ def _release_step() -> str:
     return "\n".join(line[len(m.group(1)):] for line in m.group(2).splitlines())
 
 
-@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash, as the workflow does")
+def _bash() -> str | None:
+    """The bash the workflow uses. On Windows a plain "bash" starts System32's, the Linux subsystem's launcher, so
+    take the one that comes with Git (#1428)."""
+    if os.name != "nt":
+        return shutil.which("bash")
+    git = shutil.which("git")
+    if git is None:
+        return None
+    for up in Path(git).resolve().parents:
+        if (up / "bin" / "bash.exe").is_file():
+            return str(up / "bin" / "bash.exe")
+    return None
+
+
+@pytest.mark.skipif(_bash() is None, reason="needs bash, as the workflow does")
 @pytest.mark.parametrize("system", list(SCRIPTS))
 def test_each_download_carries_only_its_own_folder(tmp_path, system):
     """A dry run of the release step: the download for `system` keeps its folder and _tools, and nothing else."""
@@ -97,7 +111,7 @@ def test_each_download_carries_only_its_own_folder(tmp_path, system):
     (dl / "_tools").mkdir()
     (dl / "_tools" / "setup_uv.sh").write_text("", encoding="utf-8")
     env = {**os.environ, "NAME": name, "RUNNER_OS": system}
-    out = subprocess.run(["bash", "-e", "-c", _release_step()], cwd=tmp_path, env=env, capture_output=True, text=True,
+    out = subprocess.run([_bash(), "-e", "-c", _release_step()], cwd=tmp_path, env=env, capture_output=True, text=True,
                          timeout=60)
     assert out.returncode == 0, out.stderr
     assert sorted(p.name for p in dl.iterdir()) == sorted([system, "_tools"])

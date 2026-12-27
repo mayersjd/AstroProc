@@ -128,6 +128,28 @@ with the newest astropy that `requirements.txt` allows, so a new astropy that ne
 first. Without PyInstaller, this part prints `SKIP`. Then build the program with setup's `--only astrogui --rebuild-exe` and run
 its self-test. The *Build AstroProc* workflow on GitHub does both on each system.
 
+### The licences of what is packed
+
+The program has other projects' libraries inside: Qt, Python, and on Linux many of the system's own. Their licences
+ask that their text, and for Qt a notice, comes with every copy that is passed on. So each build makes
+`THIRD-PARTY-LICENSES.txt`, puts it beside the program and in its Help tab, and the About box leads to it [[15](#ref-astrogui-licences)].
+
+- **How it is made.** `licences.py` gets the list of packed files from PyInstaller, traces each file to the
+  project it came from, and reads that project's licence text from where it is installed. So the list always fits the
+  program. A list written by hand would be wrong as soon as a library changed.
+- **The texts in `licences/`** are the ones no installed package has: what Qt itself uses, ICU's, and what is built
+  into Python. `_tools/dev/licence_texts.py` takes them from the projects' source code [[16](#ref-dev-licence_texts)].
+- **What is left out:** GNU readline, which is under the GPL and which a window has no use for, and `opengl32sw.dll`, Qt's
+  stand-in for a graphics driver on Windows, which only programs that draw with OpenGL need. Also an OpenSSL from the build computer's own folders on Windows, which
+  PyInstaller packs for Qt's networking: the window downloads with Python, which has its own.
+- **When a text is missing:** a build on your own computer goes on. The *Release downloads* workflow stops, and names the files.
+
+| What happened | What to do |
+|---|---|
+| `dev/locks.py --upgrade` moved PySide6, or `tests/licences_check.py` says that `qt.txt` is for another Qt | Run `python dev/licence_texts.py` in `_tools`, look through the changes, and commit them. |
+| The workflow names a file without a licence text | Find the project it belongs to. Add its text to `licences/` and a case for it in `licences.py`, or leave the file out if the window doesn't need it. |
+| A new library is under the GPL, or has terms you don't know | Don't ship it. Ask in an issue first. |
+
 ## Changing the window
 
 The [UI style guide](../docs/UI-STYLE-GUIDE.md), also in the help (F1), has the window's colours, text,
@@ -136,7 +158,7 @@ layout helpers, icons and empty states, and a checklist for a change. Its pictur
 
 The first-run tour links each step to a heading of [the AstroProc window](README.md). When you rename a
 heading there, change the tour's link in `astrogui/core/tour.py`; `tests/tour_check.py` fails on a link to
-a heading that doesn't exist [[15](#ref-astrogui-tour-window)].
+a heading that doesn't exist [[17](#ref-astrogui-tour-window)].
 
 ## Tests
 
@@ -149,12 +171,12 @@ One command runs every tool's tests, each with its own Python, from the `_tools`
 
 `--quick` skips the slow end-to-end runs. Setup installs pytest into every tool's `.venv` except astrogui's
 (`Windows\setup.bat --no-tests` skips it); without pytest, the steps that need it are listed as "not run" and the
-run fails. `run_all_tests.py --install-pytest` adds it to an older `.venv` [[16](#ref-repo-run_all_tests)].
+run fails. `run_all_tests.py --install-pytest` adds it to an older `.venv` [[18](#ref-repo-run_all_tests)].
 
 **Qt without a screen:** the checks with real Qt run offscreen (`QT_QPA_PLATFORM=offscreen`). On Windows,
 offscreen Qt has to be told where the fonts are (`tests/realfonts.py`, which `run_all_tests.py` uses for
 every Qt check); without them it draws each character as a wide square, and layout checks fail
-[[17](#ref-astrogui-realfonts)].
+[[19](#ref-astrogui-realfonts)].
 
 The main checks of the window, in `astrogui/tests` (each file says at its top what it covers; `run_all_tests.py`
 lists and runs them all):
@@ -201,6 +223,8 @@ lists and runs them all):
 12. <a id="ref-astrogui-selftest"></a>Code: [`astrogui/selftest.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/astrogui/selftest.py). Test: [`astrogui/tests/exe_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/tests/exe_check.py).
 13. <a id="ref-astrogui-firstrun"></a>Code: [`astrogui/firstrun.py`](https://github.com/mayersjd/AstroProc/blob/ab43385aeb0ad926a00b6182c371af83a9342275/_tools/astrogui/astrogui/firstrun.py) and [the First run on Windows workflow](https://github.com/mayersjd/AstroProc/blob/ab43385aeb0ad926a00b6182c371af83a9342275/.github/workflows/first-run.yml). Test: [`astrogui/tests/firstrun_check.py`](https://github.com/mayersjd/AstroProc/blob/ab43385aeb0ad926a00b6182c371af83a9342275/_tools/astrogui/tests/firstrun_check.py).
 14. <a id="ref-astrogui-hook-astropy"></a>Code: [`astrogui/hooks/hook-astropy.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/hooks/hook-astropy.py) and [`astrogui/astrogui.spec`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/astrogui.spec#L31). Test: [`astrogui/tests/exe_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/tests/exe_check.py#L64-L89).
-15. <a id="ref-astrogui-tour-window"></a>Code: [`astrogui/core/tour.py, WINDOW`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/astrogui/core/tour.py#L40). Test: [`astrogui/tests/tour_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/tests/tour_check.py).
-16. <a id="ref-repo-run_all_tests"></a>Code: [`run_all_tests.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/run_all_tests.py).
-17. <a id="ref-astrogui-realfonts"></a>Code: [`astrogui/tests/realfonts.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/tests/realfonts.py).
+15. <a id="ref-astrogui-licences"></a>Code: [`astrogui/licences.py`](https://github.com/mayersjd/AstroProc/blob/825e40ac7260c0d3963013be14d0eb01625ee1fb/_tools/astrogui/licences.py#L197) and [`astrogui/build_exe.py`](https://github.com/mayersjd/AstroProc/blob/825e40ac7260c0d3963013be14d0eb01625ee1fb/_tools/astrogui/build_exe.py#L207). Test: [`astrogui/tests/licences_check.py`](https://github.com/mayersjd/AstroProc/blob/825e40ac7260c0d3963013be14d0eb01625ee1fb/_tools/astrogui/tests/licences_check.py).
+16. <a id="ref-dev-licence_texts"></a>Code: [`dev/licence_texts.py`](https://github.com/mayersjd/AstroProc/blob/cfc36cfd1bc01bbb2901761ac555923becbc6686/_tools/dev/licence_texts.py). Test: [`dev/tests/test_licence_texts.py`](https://github.com/mayersjd/AstroProc/blob/cfc36cfd1bc01bbb2901761ac555923becbc6686/_tools/dev/tests/test_licence_texts.py).
+17. <a id="ref-astrogui-tour-window"></a>Code: [`astrogui/core/tour.py, WINDOW`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/astrogui/core/tour.py#L40). Test: [`astrogui/tests/tour_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/tests/tour_check.py).
+18. <a id="ref-repo-run_all_tests"></a>Code: [`run_all_tests.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/run_all_tests.py).
+19. <a id="ref-astrogui-realfonts"></a>Code: [`astrogui/tests/realfonts.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/tests/realfonts.py).

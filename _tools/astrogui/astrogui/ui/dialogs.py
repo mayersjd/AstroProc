@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
                                QVBoxLayout, QWidget)
 
 from .. import __version__
-from ..core import suite
+from ..core import helpdocs, suite
 from ..core.bundle import astrocore_version
 from ..core.paths import app_dir, default_tools_dir
 from . import look
@@ -286,9 +286,13 @@ class AboutDialog(QDialog):
         self.tools_lab.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         lay.addWidget(self.tools_lab)
         lay.addWidget(muted("MIT licensed (LICENSE in the AstroProc folder). The catalogues, maps and online data "
-                            "it uses keep their own terms: see Data credits."))
+                            "it uses keep their own terms: see Data credits. The window is made with Qt and Qt for "
+                            "Python (PySide6), used under the GNU LGPL, version 3."))
         row = FlowLayout(right=True)
-        for text, rel in (("User guide", "docs/USER-GUIDE.md"), ("Data credits", "DATA-CREDITS.md")):
+        links = [("User guide", "docs/USER-GUIDE.md"), ("Data credits", "DATA-CREDITS.md")]
+        if helpdocs.find_doc("THIRD-PARTY-LICENSES.txt", tools_dir) is not None:      # the build makes it
+            links.append(("Software licences", "THIRD-PARTY-LICENSES.txt"))
+        for text, rel in links:
             b = QPushButton(text)
             b.clicked.connect(lambda _=False, r=rel: (self.help_requested.emit(r), self.close()))
             row.addWidget(b)
