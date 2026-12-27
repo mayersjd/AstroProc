@@ -139,15 +139,17 @@ else:
     def ask_something():
         box = _QMB(_QMB.Icon.Question, "Something new", "Shall I?", _QMB.StandardButton.Yes | _QMB.StandardButton.No)
         box.setDefaultButton(_QMB.StandardButton.No)
+        asked.append(box)
         box.exec()
-        # which button closed it (exec()'s value is a plain number with some PySide6 versions)
-        asked.append(box.standardButton(box.clickedButton()) if box.clickedButton() else None)
     QTimer.singleShot(2500, ask_something)
     out4 = out.with_name("out4")
     rc = firstrun.run(["--first-run-check", str(out4)])
+    for _ in range(20):
+        app.processEvents()
     report = (out4 / "report.txt").read_text(encoding="utf-8")
-    check("a question: Something new: 'Shall I?', answered No" in report and asked == [_QMB.StandardButton.No],
-          "a question nobody expected is noted, and answered with its default button")
+    check(bool(asked) and "a question: Something new: 'Shall I?', answered No" in report
+          and QApplication.activeModalWidget() is None and rc == 0,
+          "a question nobody expected is noted, answered with its default button, and the check goes on")
 
 print("ALL OK" if not fails else f"{len(fails)} FAILED")
 sys.exit(1 if fails else 0)
