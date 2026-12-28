@@ -8,7 +8,7 @@ The views share the night and the gear setups chosen at the top:
   second because the process stays running.
 * Target: one target's nights ahead (type to search: planets, Messier and named objects, comets
   and asteroids from the orbit lists), with the gear ranking and its charts.
-* Eclipses: lunar and solar eclipses ahead, worked out for your site.
+* Eclipses: lunar and solar eclipses ahead, worked out for your site, and where to go for one (planner_path.py).
 * Highlights: the weeks ahead's close pairs, oppositions, elongations, meteor peaks, eclipses and bright comets,
   each with whether and when it is seen from the site, and Plan this (#1251).
 * Moon: when a named crater or valley is well lit, or what is on the day-night line that night (planner_moon.py).
@@ -40,6 +40,7 @@ from .common import (STATUS_COLOUR, ElidedLabel, EmptyOverlay, FlowLayout, WordC
                      muted, relax_combo, scaled_font, set_applies)
 from .picture import ImageView
 from .planner_moon import MoonView
+from .planner_path import PathView
 
 PROTOCOL = "astroplan/1"
 NO_PLANNER = ("No planning tool found. The Planner needs astroplan (0.3 or later) in the tools folder. "
@@ -142,6 +143,7 @@ def _table(headers: list[str], key: str = "") -> QTableWidget:
 
 KIND_TEXT = {"sky": "What's up", "plan": "Planning", "eclipses": "Working out eclipses", "frame": "Framing",
              "highlights": "Highlights", "moon": "The Moon's features", "features": "Looking up names",
+             "path": "Where to go",
              "names": "Looking up names", "update": "Updating the orbit lists", "hello": "Starting"}
 PLAN_EMPTY = ("Type a target (Jupiter, M 42, a comet's name…) and press Plan: its best nights and times "
               "appear here.")
@@ -244,6 +246,7 @@ class PlannerPanel(QWidget):
                                                          ("eclipses", self._request_eclipses),
                                                          ("highlights", self._request_highlights),
                                                          ("moon", self._request_moon),
+                                                         ("path", self._request_path),
                                                          ("names", self._request_names),
                                                          ("frame", self._request_frame),
                                                          ("restart", self.restart))}
@@ -707,8 +710,16 @@ class PlannerPanel(QWidget):
         self.ecl_image = ImageView("A chart of the selected eclipse appears here (eclipses visible from your site)")
         right = QSplitter(Qt.Orientation.Vertical)
         right.addWidget(self.ecl_list)
-        right.addWidget(self.ecl_image)
-        right.setSizes([260, 490])
+        self.path = PathView(self.app_settings)
+        self.path.changed.connect(self.timers["path"].start)
+        self.path.plan_wanted.connect(self._plan_place)
+        self.path.save_wanted.connect(lambda: self._save("path"))
+        self.ecl_tabs = QTabWidget()
+        self.ecl_tabs.addTab(self.ecl_image, "At your site")
+        self.ecl_tabs.addTab(self.path, "Where to go")
+        self.ecl_tabs.currentChanged.connect(lambda _i: self._path_eclipse())
+        right.addWidget(self.ecl_tabs)
+        right.setSizes([200, 550])
         h = QHBoxLayout(w)
         h.addWidget(left)
         h.addWidget(right, 1)
@@ -795,6 +806,7 @@ class PlannerPanel(QWidget):
         self.site_box.addItem(SITE_AUTO, "auto")
         for n in names:
             self.site_box.addItem(n, n)
+        self.path.set_sites(names)
         i = self.site_box.findData(cur)
         self.site_box.setCurrentIndex(max(i, 0))
         self.site_box.blockSignals(False)
@@ -852,7 +864,7 @@ class PlannerPanel(QWidget):
         """The status line: the tools' own prefix ("eclipses: …") taken off and a capital put on, in the
         warning or error colour for those (UI style guide: Meaning), the whole text in the tooltip."""
         text = str(text or "")
-        m = re.match(r"^(sky|plan|eclipses|frame|framing|moon|names|update|hello)\s*:\s*", text)
+        m = re.match(r"^(sky|plan|eclipses|frame|framing|moon|path|names|update|hello)\s*:\s*", text)
         if m:
             text = text[m.end():]
         text = text[:1].upper() + text[1:]
@@ -883,12 +895,13 @@ class PlannerPanel(QWidget):
         self.latest[kind] = rid
         if kind == "frame":
             self._frame_busy(True)
-        if kind in ("sky", "plan", "eclipses", "update", "frame", "highlights", "moon"):
+        if kind in ("sky", "plan", "eclipses", "update", "frame", "highlights", "moon", "path"):
             self._say({"sky": "Working out what's up…", "plan": "Planning…",
                                  "frame": "Framing (the first look at a field downloads its sky image)…",
                                  "eclipses": "Working out eclipses…",
                                  "highlights": "Working out the highlights ahead…",
                                  "moon": "Working out the light on the Moon…",
+                                 "path": "Working out where the eclipse is seen…",
                                  "update": "Downloading the comet and asteroid lists…"}[kind])
 
     def _night_iso(self) -> str:
@@ -961,6 +974,11 @@ class PlannerPanel(QWidget):
     def _request_moon(self) -> None:
         if not self.no_site:
             self._send("moon", "moon", start=self._night_iso(), **self.moon.request())
+
+    def _request_path(self) -> None:
+        req = self.path.request()
+        if req and not self.no_site:
+            self._send("path", "path", **req)
 
     def _request_names(self) -> None:
         q = self.target.text().strip()
@@ -1130,6 +1148,8 @@ class PlannerPanel(QWidget):
             self._frame_busy(False)                  # the newest framing is back (drawn, or an error)
         warnings = [m["message"] for m in msg.get("messages") or [] if m.get("level") == "warning"]
         if not msg.get("ok"):
+            if kind == "path":
+                self.path.refused()
             self._say(f"{KIND_TEXT.get(kind, kind.capitalize())} didn't work: {msg.get('error')}", "error")
             return
         res = msg.get("result") or {}
@@ -1438,6 +1458,7 @@ class PlannerPanel(QWidget):
     def _eclipse_selected(self, item, _prev=None) -> None:
         e = item.data(Qt.ItemDataRole.UserRole) if item else None
         self.ecl_image.show_file((e or {}).get("image"))
+        self._path_eclipse()
 
     def _show_highlights(self, res: dict) -> None:
         self.hl_list.clear()
@@ -1482,6 +1503,23 @@ class PlannerPanel(QWidget):
             self.views.setCurrentIndex(2)
         return view
 
+    def _path_eclipse(self) -> None:
+        """The eclipse for Where to go: the one selected, once that tab is open."""
+        if self.ecl_tabs.currentWidget() is self.path:
+            it = self.ecl_list.currentItem()
+            self.path.set_eclipse(it.data(Qt.ItemDataRole.UserRole) if it else None)
+
+    def _show_path(self, res: dict) -> None:
+        self.path.show_result(res)
+
+    def _plan_place(self, place: dict) -> None:
+        """The shooting plan at a place of Where to go, with the first gear setup ticked above."""
+        site = {"name": "", "latitude": place["lat"], "longitude": place["lon"], "elevation_m": place["h"],
+                "timezone": place.get("zone") or "UTC", "horizon": []}
+        gear = self._gear() or []
+        self._queue("shoot", {"--date": place["date"], "--gear": gear[0] if gear else None},
+                    f"Eclipse plan for {place['name']}", dict(site=site))
+
     def _show_moon(self, res: dict) -> None:
         self.moon.show_result(res)
 
@@ -1502,16 +1540,16 @@ class PlannerPanel(QWidget):
 
     # ------------------------------------------------------------------ saving
     def _save(self, what: str) -> None:
+        req = self._save_request(what, self._night_iso(), self._gear() or [])
+        if req is not None:
+            self._queue(what, *req)
+
+    def _queue(self, what: str, opts: dict, title: str, over: dict | None = None) -> None:
+        """Run a command of the planner as a run of its own; `over`: sections of the settings to use instead."""
         if self.tool is None or not self.library_gate():
             return
         label, cfg, _dirty, _problems = self.config_provider(self.tool)
-        cfg = self._site_cfg(cfg)
-        gear = self._gear() or []
-        night = self._night_iso()
-        req = self._save_request(what, night, gear)
-        if req is None:
-            return
-        opts, title = req
+        cfg = {**self._site_cfg(cfg), **(over or {})}
         job = Job(tool=self.tool.name, command=what, root=self.library, options=opts, profile=label, config=cfg,
                   title_of_command=title)          # named by describe(): "Target planning: Plan Jupiter · …"
         self.run_requested.emit(job, True)
@@ -1535,6 +1573,8 @@ class PlannerPanel(QWidget):
                     "--offline": True if self.offline.isChecked() else None}, f"Highlights from {night}"
         if what == "moon":
             return self.moon.save_request(night)
+        if what == "path":
+            return self.path.save_request()
         return {"--start": night, "--months": str(self.months.value())}, f"Eclipses from {night}"
 
     def _sky_request(self, night: str, gear: list):

@@ -34,7 +34,7 @@ version = {attr = "astroplan.__version__"}
 include = ["astroplan*"]
 
 [tool.setuptools.package-data]
-astroplan = ["data/maps/*.jpg", "data/maps/*.png", "data/maps/*.txt"]
+astroplan = ["data/maps/*.jpg", "data/maps/*.png", "data/maps/*.txt", "data/*.xz", "data/*.csv"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

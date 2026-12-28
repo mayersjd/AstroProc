@@ -68,7 +68,7 @@ def tool_info() -> dict:
         "rerun_out": "every plan gets a new stamped folder (earlier plans are kept; --overwrite reuses the newest)",
         "stages": STAGES,
         "review_points": [],
-        "commands": ["info", "init-config"] + STAGES + ["run", "sky", "frame", "eclipses", "highlights", "moon", "shoot", "untracked",
+        "commands": ["info", "init-config"] + STAGES + ["run", "sky", "frame", "eclipses", "path", "highlights", "moon", "shoot", "untracked",
                                                         "update", "serve"],
         # a live, interactive view: AstroProc's Planner tab runs `serve` and speaks this protocol to it
         "interactive": {"command": "serve", "protocol": "astroplan/1", "title": "Planner"},
@@ -90,6 +90,13 @@ def tool_info() -> dict:
              "description": "Lunar and solar eclipses in the coming months (--months), worked out for your site: "
                             "type, contact times, how high the Moon or Sun is, how much of the Sun is covered "
                             "(JPL Horizons; needs internet once).",
+             "root": "optional", "outputs": "<library>/_processed/_plans/_eclipses/"},
+            {"name": "path", "title": "Where to go for an eclipse",
+             "description": "For the eclipse on one date (--date): a solar one's path over the Earth, its centre line, "
+                            "limits and how long totality or the ring lasts along it, as a table, a map and files for "
+                            "other map programs (KML, GeoJSON); for a lunar one, a map of where all of it is seen. "
+                            "Places (--place) are compared: a saved site, or a name with coordinates. Worked out "
+                            "offline.",
              "root": "optional", "outputs": "<library>/_processed/_plans/_eclipses/"},
             {"name": "highlights", "title": "Highlights ahead",
              "description": "The coming weeks (--ahead, 45 days by default) seen from your site: close pairs of the Moon "
@@ -119,7 +126,7 @@ def tool_info() -> dict:
         "requires": ["astrocore >= 1.63.0 (next to astroplan in _tools)"],
         "settings": describe_settings(),
         # the options that only set one setting for a run (#843): a GUI keeps them with the settings
-        "setting_flags": {"--days": "plan.days", "--ahead": "highlights.days", "--count": "moon.count", "--nights": "moon.nights", "--kind": "sky.kinds", "--limit": "sky.limit",
+        "setting_flags": {"--days": "plan.days", "--ahead": "highlights.days", "--count": "moon.count", "--nights": "moon.nights", "--step": "path.step_min", "--kind": "sky.kinds", "--limit": "sky.limit",
                           "--min-alt": "sky.min_altitude_deg", "--survey": "frame.survey",
                           "--overlap": "frame.overlap_pct", "--filter": "frame.filter", "--iso": "shoot.iso",
                           "--filter-nd": "shoot.filter_nd"},
@@ -222,6 +229,22 @@ def build_parser() -> argparse.ArgumentParser:
     ec.add_argument("--json", action="store_true", help="JSON-lines events on stdout")
     ec.add_argument("--overwrite", action="store_true", help="write into the newest eclipses folder instead of a new one")
     ec.add_argument("--set", dest="sets", action="append", default=[], metavar="SECTION.KEY=VALUE",
+                    help="change one setting (repeatable; the value is JSON, else text)")
+
+    pa = sub.add_parser("path", help="where to go for an eclipse: its path over the Earth, and places compared (offline)")
+    pa.add_argument("day", nargs="?", metavar="DATE", help="the eclipse's date (YYYY-MM-DD, UT)")
+    pa.add_argument("--date", default=None, metavar="YYYY-MM-DD", help="the same as DATE, as an option")
+    pa.add_argument("--place", action="append", default=[], metavar="PLACE",
+                    help="a place to compare: a saved site's name, or NAME=LAT,LON[,ELEV_M][,ZONE] (west negative; without "
+                         "a time zone its times are UT). Repeatable; with none, your own site")
+    pa.add_argument("--step", type=float, default=None, metavar="MIN", help="minutes between the points along the path (default path.step_min)")
+    pa.add_argument("--root", type=Path, default=None, metavar="DIR",
+                    help="photo library (the result goes to its _processed/_plans/_eclipses/ folder)")
+    pa.add_argument("--out", type=Path, default=None, metavar="DIR", help="folder for the result")
+    pa.add_argument("--config", type=Path, default=None, metavar="FILE", help="JSON settings file")
+    pa.add_argument("--json", action="store_true", help="JSON-lines events on stdout")
+    pa.add_argument("--overwrite", action="store_true", help="write into the newest folder for that date instead of a new one")
+    pa.add_argument("--set", dest="sets", action="append", default=[], metavar="SECTION.KEY=VALUE",
                     help="change one setting (repeatable; the value is JSON, else text)")
 
     hl = sub.add_parser("highlights", help="the highlights ahead: close pairs, oppositions, elongations, meteor "
@@ -344,6 +367,8 @@ def _sky_overrides(args, over: dict) -> None:
     for opt in ("count", "nights"):
         if getattr(args, opt, None) is not None:
             over.setdefault("moon", {})[opt] = getattr(args, opt)
+    if getattr(args, "step", None) is not None:
+        over.setdefault("path", {})["step_min"] = args.step
     if getattr(args, "kind", None):
         over.setdefault("sky", {})["kinds"] = list(dict.fromkeys(args.kind))
     if getattr(args, "limit", None):
@@ -494,7 +519,7 @@ def main(argv: list[str] | None = None) -> int:
     rep = Reporter(TOOL, json_mode=args.json)
     other = {"untracked": untracked_command, "eclipses": eclipses_command, "shoot": shoot_command,
              "sky": sky_command, "update": update_command, "frame": frame_command,
-             "highlights": highlights_command, "moon": moon_command}.get(args.command)
+             "highlights": highlights_command, "moon": moon_command, "path": path_command}.get(args.command)
     if other is not None:
         return other(args, rep)
     return _plan_command(args, rep)
@@ -824,6 +849,39 @@ def moon_command(args, rep) -> int:
         rep.crash(e, f"moon failed: {type(e).__name__}: {e}")
         return _session_failed(rep, out, EXIT_FAILED)
     rep.stage_done({k: s[k] for k in ("feature", "windows")}, s["outputs"])
+    rep.session_done("ok", out)
+    rep.run_done("ok", s["outputs"])
+    return EXIT_OK
+
+
+def path_command(args, rep) -> int:
+    """An eclipse's path over the Earth, or where a lunar one is seen, and places compared (#1297)."""
+    from . import trip as T
+    try:
+        settings = settings_from_args(args, rep)
+        text = args.day or args.date
+        if not text:
+            raise ValueError("give the eclipse's DATE (YYYY-MM-DD): `astroplan eclipses` lists the ones ahead")
+        day = dt.date.fromisoformat(text)
+        lib = _library(args, settings)
+        places = [T.read_place(p) for p in args.place] or T.own_site(settings["site"])
+    except (OSError, ValueError, json.JSONDecodeError) as e:
+        rep.error(f"bad arguments: {e}")
+        return EXIT_ARGS
+    out = args.out or _new_folder(lib / "_plans" / "_eclipses", day.isoformat(), "path", args.overwrite)
+    label = f"the eclipse of {day.isoformat()}"
+    rep.run_start(["path"], args.root or Path.cwd(), out, [{"session": label, "out": str(out)}])
+    rep.session_start(label, args.root or Path.cwd(), out, day.isoformat())
+    rep.stage_start("path", text=f"where to see the eclipse of {day.isoformat()}")
+    try:
+        s = T.run(day, places, float(settings["path"]["step_min"]), out, rep)
+    except T.NoPath as e:
+        rep.error(str(e))
+        return _session_failed(rep, out, EXIT_NOTHING)
+    except Exception as e:  # noqa: BLE001
+        rep.crash(e, f"path failed: {type(e).__name__}: {e}")
+        return _session_failed(rep, out, EXIT_FAILED)
+    rep.stage_done({"kind": s["kind"], "type": s["type"], "places": len(s["places"])}, s["outputs"])
     rep.session_done("ok", out)
     rep.run_done("ok", s["outputs"])
     return EXIT_OK

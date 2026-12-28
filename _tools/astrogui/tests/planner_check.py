@@ -183,6 +183,42 @@ panel.views.setCurrentIndex(2)
 check(spin(lambda: panel.ecl_list.count() > 0), f"eclipses listed ({panel.ecl_list.count()})")
 from astrogui.core.jobs import build_args  # noqa: E402
 
+# where to go for one of them (#1297): the path of 2027 August 2, with places compared and one planned
+path = panel.path
+panel.ecl_tabs.setCurrentWidget(path)
+check(not path.save_btn.isEnabled() and "Pick an eclipse" in path.save_btn.toolTip(), "with no eclipse picked, it says to")
+row = next(i for i in range(panel.ecl_list.count()) if "2027-08-02" in panel.ecl_list.item(i).text())
+panel.ecl_list.setCurrentRow(row)
+check(spin(lambda: path.map.path and path.table.rowCount() == 1), "the path of 2027-08-02, with the own site")
+check(path.date == "2027-08-02" and not path.remove_btn.isEnabled(), "and the own site can't be taken out")
+path.place.setText("Luxor=25.69,32.64,80,Africa/Cairo")
+path.add_place()
+check(spin(lambda: path.table.rowCount() == 1 and path.table.item(0, 0).text() == "Luxor"), "a place added")
+check(path.table.item(0, 1).text() == "Total" and path.table.item(0, 2).text().startswith("6 min 1")
+      and path.table.item(0, 3).text() == "2027-08-02 13:05" and path.place.text() == "",
+      f"Luxor: {[path.table.item(0, c).text() for c in range(7)]}")
+path.place.setText("Nowhere=95,0")
+path.add_place()
+check(spin(lambda: "latitude is -90 to 90" in panel.status.text()) and path.places() == ["Luxor=25.69,32.64,80,Africa/Cairo"]
+      and path.place.text() == "Nowhere=95,0", "a place that doesn't read is said, and stays in the box")
+path.place.clear()
+check(not path.plan_btn.isEnabled() and "Select a place" in path.plan_btn.toolTip(), "Plan this place greyed with none selected")
+path.table.selectRow(0)
+path.plan_btn.click()
+job = queued[-1]
+check(job.command == "shoot" and job.options["--date"] == "2027-08-02" and job.config["site"]["latitude"] == 25.69
+      and job.config["site"]["timezone"] == "Africa/Cairo" and config["site"]["latitude"] == 51.48,
+      f"Plan this place queues shoot there, and the own site stays ({job.describe()})")
+panel._save("path")
+pargs = build_args(queued[-1], ap, "cfg.json")
+check(pargs[:3] == ["path", "--root", str(lib)] and pargs[pargs.index("--date") + 1] == "2027-08-02"
+      and "Luxor=25.69,32.64,80,Africa/Cairo" in pargs, f"Save queues astroplan path {pargs}")
+if shots:
+    spin(lambda: False, 0.5)
+    panel.grab().save(str(shots / "planner_path.png"))
+path.remove_place()
+check(spin(lambda: path.table.rowCount() == 1 and path.table.item(0, 0).text() == "Your site"), "taken out again")
+
 # framing (offline: no sky image, the chart with the fields and panels)
 panel.target.setText("M 42")
 panel.views.setCurrentIndex(3)
