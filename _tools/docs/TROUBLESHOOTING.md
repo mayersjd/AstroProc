@@ -102,7 +102,8 @@ from a star catalogue. Without them, they use the stars' own balance [[6](#ref-a
   A field's Gaia stars are downloaded once and kept: a later run of the same target needs no download,
   also when its plate solve moves a little [[19](#ref-astrocore-gaia-cache)]. The first time, a wide field (a 200 mm
   lens) can take a minute or two.
-- Target planning's sky pictures come from SkyView or hips2fits.
+- Target planning's sky pictures come from SkyView or hips2fits. For a trip to a place without internet,
+  [`astroplan prepare`](../astroplan/README.md#prepare-for-a-trip) fetches them ahead, with the positions and eclipses.
 - A chart's nebula lists come from VizieR and its asteroids and comets from JPL, once each, and are kept. Without them the
   chart has the NGC, IC and Messier objects and the named stars only, and the log says so. JPL's search can take a minute.
 

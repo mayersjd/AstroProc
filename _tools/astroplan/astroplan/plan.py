@@ -244,7 +244,7 @@ def _moon_tip(n: dict, tgt: T.Target) -> str | None:
                                                                              "planetary nebula") else ""))
 
 
-NEAR_DEG = 0.5            # a kept ephemeris does for a site this near (50 km moves the nearest target, the Moon, by 0.01 deg)
+NEAR_DEG = 0.5            # a kept ephemeris does for a site this near (50 km moves the nearest target, the Moon, by about 0.01 deg)
 
 
 def quantities(tgt: T.Target) -> str:
