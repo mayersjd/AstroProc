@@ -65,7 +65,7 @@ DEFAULTS = {
         "min_altitude_deg": 10,       # an event counts as seen when its body is this high in the dark (twilight for
                                       # Mercury and Venus)
     },
-    "path": {                         # astroplan path: a solar eclipse's path over the Earth, and places compared
+    "eclipse_path": {                 # astroplan path: a solar eclipse's path over the Earth, and places compared
         "step_min": 10,               # how many minutes apart the points along the centre line are (1 to 60)
     },
     "moon": {                         # astroplan moon: when a feature of the Moon is well lit, and what is lit tonight
@@ -208,8 +208,8 @@ def check(cfg: dict) -> None:
     if cfg["frame"]["survey"] not in CHOICES["frame.survey"]:
         raise ValueError(f"frame.survey: '{cfg['frame']['survey']}' (choose from {', '.join(CHOICES['frame.survey'])})")
     _check_moon(cfg["moon"])
-    if not 1 <= float(cfg["path"]["step_min"]) <= 60:
-        raise ValueError("path.step_min must be 1 to 60")
+    if not 1 <= float(cfg["eclipse_path"]["step_min"]) <= 60:
+        raise ValueError("eclipse_path.step_min must be 1 to 60")
     from .framing import parse_panels
     parse_panels(cfg["frame"]["panels"])
     _check_gear_use(cfg)

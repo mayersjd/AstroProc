@@ -272,7 +272,7 @@ class Server:
         try:
             places = [T.read_place(str(p)) for p in req.get("places") or []] or T.own_site(s["site"])
             out = self.folder(req.get("id"))
-            r = T.run(dt.date.fromisoformat(str(req.get("date"))), places, float(req.get("step") or s["path"]["step_min"]), out, rep)
+            r = T.run(dt.date.fromisoformat(str(req.get("date"))), places, float(req.get("step") or s["eclipse_path"]["step_min"]), out, rep)
         except ValueError as e:                     # no eclipse then, or a place that doesn't read
             return {"_error": str(e)}
         return {**json.loads((out / "path.json").read_text(encoding="utf-8")), "text": "\n".join(r["lines"]),

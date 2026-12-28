@@ -225,13 +225,46 @@ value; NASA's eclipse catalog uses Danjon's method, which enlarges the Earth's r
 slightly smaller umbra [[49](#ref-espenak2009-shadow)]. A reference test compares the 2025 March 14 lunar eclipse with NASA's
 published contacts and umbral magnitude, allowing for differences in the shadow model and ephemeris [[50](#ref-espenak-le2025)].
 
+## Where to go for an eclipse
+
+**The method.** The Moon's full shadow is a cone round the line from the Sun's centre through the Moon's
+[[51](#ref-espenak2006)]. `path` follows it over the Earth with the Sun and the Moon of astrocore's ephemeris [[52](#ref-astroplan-path)]:
+
+- **The centre line** is where the cone's middle line meets the Earth, taken as the ellipsoid of maps and satellite
+  navigation at sea level.
+- **The limits** are the points where the edge of the shadow only touches the ground: for a moment it comes no nearer and
+  leaves no further. They are found on the edge of the cone, at each moment, from how the shadow moves over the turning
+  Earth in the 5 seconds either side.
+- **How long it lasts** on the centre line is the time that a point there is inside the cone. Past the cone's tip the Moon
+  is too small to cover the Sun, and the eclipse is annular there; an eclipse that has both is hybrid.
+- **The path is for a smooth Moon**, with the same size as in NASA's tables. The Moon's mountains and valleys move the
+  limits by 1 to 3 km [[53](#ref-nasa-path-2027)], so within 10 km of a limit the text warns that totality is unsure.
+- **The Earth's rotation** isn't quite even, and its error (delta T) is a forecast for the years ahead. One second more
+  moves the whole path 0.004° west. The text says which value was used.
+- **At a place**, the contact times are the shooting plan's, with
+  [the Moon's real edge](#contact-times-with-the-moons-real-edge). Second and third contact are given only where the real
+  and the smooth edge both have them.
+- **A lunar eclipse** is seen from wherever the Moon is up. The map tries 25 moments between the first and last touch of
+  the umbra, or of the outer shadow for a penumbral eclipse, over a flat horizon.
+- **The map** is Natural Earth's land [[54](#ref-natural-earth)] in Lambert's azimuthal equal-area projection [[55](#ref-snyder1987)] round
+  the path's middle, so a path over a pole or the date line is drawn as well as any other.
+
+A test compares the path with NASA's tables for a total eclipse (2027), two annular ones (2023 and 2028) and a hybrid one
+(2023), with NASA's own delta T: the centre line and both limits agree within 2 km across the shadow, the length of
+totality within 1.5 seconds and the Sun's height within a degree [[53](#ref-nasa-path-2027), [56](#ref-astroplan-test_path-nasa)]. Others check
+places in the path, 5 km inside a limit, on it and outside it.
+
+**Why.** Published tables give the path but not what you get at your own place. With the shadow worked out here, any place
+and any eclipse can be compared without the internet, and the times agree with the plan that `shoot` then makes. The map
+is a plain one on purpose: map tiles would need the internet and their owners' terms.
+
 ## The eclipse shooting plan
 
 **The method.** The eclipse is worked out offline with astrocore's ephemeris; the test checks the 2024
-total eclipse from Dallas, with totality between 226 and 231 seconds [[51](#ref-astroplan-test_shoot-test_total_2024_dallas)]. Exposures follow Espenak's
+total eclipse from Dallas, with totality between 226 and 231 seconds [[57](#ref-astroplan-test_shoot-test_total_2024_dallas)]. Exposures follow Espenak's
 eclipse exposure guide, `t = f² / (ISO × 2^Q)`, with a brightness value Q for each subject, bracketed a stop
-either side [[52](#ref-espenak2004-tab23), [53](#ref-astroplan-shoot-exposure_s)]. The lunar values are from Espenak's lunar eclipse guide, as written out
-in the code. The tests check the formula against the published tables [[54](#ref-astroplan-test_shoot-test_espenak_solar_table_iso100_f16)].
+either side [[58](#ref-espenak2004-tab23), [59](#ref-astroplan-shoot-exposure_s)]. The lunar values are from Espenak's lunar eclipse guide, as written out
+in the code. The tests check the formula against the published tables [[60](#ref-astroplan-test_shoot-test_espenak_solar_table_iso100_f16)].
 
 **Why.** The guide's values come from eclipse photographs, and are the usual starting point. Haze and a
 low Sun or Moon need more light, so every exposure is bracketed.
@@ -239,8 +272,8 @@ low Sun or Moon need more light, so every exposure is bracketed.
 ### Contact times with the Moon's real edge
 
 **The method.** For second and third contact, astrocore works out the Moon's outline as seen from the site, from
-NASA's map of the Moon's heights [[55](#ref-lola-ldem16)], and finds when the last sunlight in its valleys goes out and
-when the first comes back [[56](#ref-astroplan-edge)]. The plan and the list of eclipses give these times. The plan's JSON
+NASA's map of the Moon's heights [[61](#ref-lola-ldem16)], and finds when the last sunlight in its valleys goes out and
+when the first comes back [[62](#ref-astroplan-edge)]. The plan and the list of eclipses give these times. The plan's JSON
 has those of a smooth Moon as well (`contacts_smooth`).
 
 The times for your eyes go by both outlines, whichever is the more careful: the glasses come off at the later of the
@@ -255,23 +288,23 @@ The real outline is used for the solar eclipses of 1980 to 2060, for which astro
 other years the plan uses a smooth Moon, and warns that totality can end several seconds sooner.
 
 **Why.** For a smooth Moon, the times can be several seconds off: at Cádiz on 2 August 2027, totality ends 6.9 seconds
-sooner than for a smooth one [[57](#ref-astroplan-test_edge-cadiz)]. That matters for a line that says when to protect your
+sooner than for a smooth one [[63](#ref-astroplan-test_edge-cadiz)]. That matters for a line that says when to protect your
 eyes. A test compares the shift with photographs of the 2024 eclipse, taken by volunteers all along its path: second contact came
-0.4 to 1.0 seconds early on average against times for a round Moon, and third contact 2.0 to 2.1 seconds early [[58](#ref-emslie2026)].
-The real outline shifts them by the same amount, within 0.8 seconds [[59](#ref-astroplan-test_edge-photographed)]. Close to the limit of
-the path the outline decides whether there is any totality [[60](#ref-quaglia2021)], so no time is given there for taking the
+0.4 to 1.0 seconds early on average against times for a round Moon, and third contact 2.0 to 2.1 seconds early [[64](#ref-emslie2026)].
+The real outline shifts them by the same amount, within 0.8 seconds [[65](#ref-astroplan-test_edge-photographed)]. Close to the limit of
+the path the outline decides whether there is any totality [[66](#ref-quaglia2021)], so no time is given there for taking the
 glasses off. Another test takes nine places, six of them close to a limit, and checks that no sunlight can be seen, by either
-outline, between the times that the plan prints [[61](#ref-astroplan-test_edge-never)]. The 5 and 20 seconds are margins chosen for safety, for a slow
+outline, between the times that the plan prints [[67](#ref-astroplan-test_edge-never)]. The 5 and 20 seconds are margins chosen for safety, for a slow
 reaction and a clock that is a little off.
 
 ## Framing
 
 **The method.** Fields and mosaic panels are laid out on the tangent plane around the target, at the camera
-angle; the best angle is the one, in 5° steps, that needs the fewest panels [[62](#ref-astroplan-framing-panels)]. The sky image is a
+angle; the best angle is the one, in 5° steps, that needs the fewest panels [[68](#ref-astroplan-framing-panels)]. The sky image is a
 survey cut-out from SkyView, else hips2fits, at that projection. The Sun, the Moon and the planets aren't
 where a survey shows them, so each is drawn from a map projected onto its globe as seen at that time. The
-globe has the body's size, the face turned to us, its pole and its phase [[63](#ref-astroplan-discs)]. The tests check the panels' spacing at any
-angle, and the Moon's map facing us and lit from the Sun's side [[64](#ref-astroplan-test_frame-test_rotation_and_panels)].
+globe has the body's size, the face turned to us, its pole and its phase [[69](#ref-astroplan-discs)]. The tests check the panels' spacing at any
+angle, and the Moon's map facing us and lit from the Sun's side [[70](#ref-astroplan-test_frame-test_rotation_and_panels)].
 
 **Why.** On the tangent plane, a camera's rectangular field is a rectangle, so panels and angles are simple
 to lay out. A survey image shows what the camera will see, with the right stars; an alternative such as a
@@ -281,14 +314,14 @@ plain star chart shows positions but not how faint nebulosity fills the frame.
 
 **The method.** A filter works on the spectrum, but a camera and a sky survey record only three colours. So the
 planner takes the target's light from its type, and adds up that light times the filter's curve times the camera's
-sensitivity, wavelength by wavelength, with and without the filter [[65](#ref-astroplan-filterview)]. The ratio, for red, green
+sensitivity, wavelength by wavelength, with and without the filter [[71](#ref-astroplan-filterview)]. The ratio, for red, green
 and blue each, is the change shown.
 
 - **Nebulae that glow** (emission and planetary nebulae, supernova remnants) shine in lines. Their strengths are
-  those of the whole Orion Nebula as observed [[66](#ref-sanchez2007)].
-- **Everything else** in the deep sky shines by starlight, taken as a black body at the Sun's 5772 K [[67](#ref-prsa2016)].
+  those of the whole Orion Nebula as observed [[72](#ref-sanchez2007)].
+- **Everything else** in the deep sky shines by starlight, taken as a black body at the Sun's 5772 K [[73](#ref-prsa2016)].
 - **Stars in a nebula's field** get starlight's change. They are told from the nebula by an opening by
-  reconstruction, which removes what is narrow and gives wide shapes back whole [[68](#ref-vincent1993)]. A target as small as
+  reconstruction, which removes what is narrow and gives wide shapes back whole [[74](#ref-vincent1993)]. A target as small as
   a star, such as a planetary nebula, is left out of that.
 - **The sky's glow** is taken as starlight too, which is what the Moon and, roughly, white lamps give.
 
@@ -297,7 +330,7 @@ helps shows a darker sky. The colours are as the camera records them, before any
 
 **How far to trust it.** The curve and what it passes at each line are as exact as the filter's data. The picture is an
 estimate. The tests compare it with nebulae whose O III, N II and S II lines run from weak to strong, and with stars
-from 3500 to 10,000 K [[69](#ref-astroplan-test_filterview)]. For light-pollution filters, the share kept of a nebula's red is
+from 3500 to 10,000 K [[75](#ref-astroplan-test_filterview)]. For light-pollution filters, the share kept of a nebula's red is
 within 0.02, of its green within 0.04 and of its blue within 0.15, and for starlight all three are within 0.08. For
 dual-band filters it is up to 0.32 off in a nebula's blue, because that depends on how strong its O III is. A galaxy's
 red knots, a comet's gas and a filter without a curve are beyond it: the first is said in words, and the others get
@@ -361,22 +394,28 @@ for every target. Changing the survey picture's three colours by a fixed tint wo
 48. <a id="ref-meeus1998-ch54"></a>J. Meeus (1998), *Astronomical Algorithms*, 2nd edition, Willmann-Bell: chapter 54, eclipses.
 49. <a id="ref-espenak2009-shadow"></a>F. Espenak and J. Meeus (2009), *Five Millennium Canon of Lunar Eclipses: −1999 to +3000*, NASA/TP-2009-214172, [eclipse.gsfc.nasa.gov/LEcat5/shadow.html](https://eclipse.gsfc.nasa.gov/LEcat5/shadow.html): "Enlargement of Earth's shadows".
 50. <a id="ref-espenak-le2025"></a>F. Espenak, NASA/GSFC, [Total Lunar Eclipse of 2025 Mar 14](https://eclipse.gsfc.nasa.gov/LEplot/LEplot2001/LE2025Mar14T.pdf). The offline comparison uses the published UT contacts and umbral magnitude with bundled [NASA/JPL Horizons](https://ssd.jpl.nasa.gov/horizons) samples.
-51. <a id="ref-astroplan-test_shoot-test_total_2024_dallas"></a>Test: [`astroplan/tests/test_shoot.py, test_total_2024_dallas`](https://github.com/mayersjd/AstroProc/blob/430ff60012620fa02ea646f8118c458ded368c7e/_tools/astroplan/tests/test_shoot.py#L95).
-52. <a id="ref-espenak2004-tab23"></a>F. Espenak and J. Anderson (2004), *Total Solar Eclipse of 2006 March 29*, NASA/TP-2004-212762, [eclipse.gsfc.nasa.gov](https://eclipse.gsfc.nasa.gov/SEmono/TSE2006/TSE2006tab/TSE2006-tab23.html): Table 23, solar eclipse exposure guide.
-53. <a id="ref-astroplan-shoot-exposure_s"></a>Code: [`astroplan/shoot.py, exposure_s`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/shoot.py#L48) and [`astroplan/shoot.py, bracket`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/shoot.py#L87).
-54. <a id="ref-astroplan-test_shoot-test_espenak_solar_table_iso100_f16"></a>Tests: [`astroplan/tests/test_shoot.py, test_espenak_solar_table_iso100_f16`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_shoot.py#L40); [`astroplan/tests/test_shoot.py, test_espenak_lunar_partial_iso400_f8`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_shoot.py#L46).
-55. <a id="ref-lola-ldem16"></a>G. A. Neumann (2010), *Lunar Reconnaissance Orbiter Lunar Orbiter Laser Altimeter gridded data records*, NASA Planetary Data System, data set LRO-L-LOLA-4-GDR-V1.0: elevation map [LDEM_16](https://imbrium.mit.edu/DATA/LOLA_GDR/CYLINDRICAL/IMG/LDEM_16.LBL), 16 pixels per degree (1.9 km).
-56. <a id="ref-astroplan-edge"></a>Code: [`astroplan/edge.py, contacts`](https://github.com/mayersjd/AstroProc/blob/430ff60012620fa02ea646f8118c458ded368c7e/_tools/astroplan/astroplan/edge.py#L78) and [`astroplan/shoot.py, with_real_edge`](https://github.com/mayersjd/AstroProc/blob/430ff60012620fa02ea646f8118c458ded368c7e/_tools/astroplan/astroplan/shoot.py#L226). Tests: [`astroplan/tests/test_edge.py, test_never_glasses_off_outside_totality`](https://github.com/mayersjd/AstroProc/blob/430ff60012620fa02ea646f8118c458ded368c7e/_tools/astroplan/tests/test_edge.py#L73) and [`astroplan/tests/test_edge.py, test_short_totality_keeps_the_glasses_on`](https://github.com/mayersjd/AstroProc/blob/430ff60012620fa02ea646f8118c458ded368c7e/_tools/astroplan/tests/test_edge.py#L97).
-57. <a id="ref-astroplan-test_edge-cadiz"></a>Test: [`astroplan/tests/test_edge.py, test_cadiz_2027_has_the_glasses_back_on_in_time`](https://github.com/mayersjd/AstroProc/blob/430ff60012620fa02ea646f8118c458ded368c7e/_tools/astroplan/tests/test_edge.py#L58).
-58. <a id="ref-emslie2026"></a>A. G. Emslie, H. S. Hudson et al. (2026), "SunSketcher: a citizen science network project for the heliophysics big year", *Frontiers in Astronomy and Space Sciences* 12, 1724714, [doi:10.3389/fspas.2025.1724714](https://doi.org/10.3389/fspas.2025.1724714): table 3, the mean difference between the contact times measured in 2024 and those the app had worked out.
-59. <a id="ref-astroplan-test_edge-photographed"></a>Test: [`astroplan/tests/test_edge.py, test_2024_as_photographed`](https://github.com/mayersjd/AstroProc/blob/430ff60012620fa02ea646f8118c458ded368c7e/_tools/astroplan/tests/test_edge.py#L42).
-60. <a id="ref-quaglia2021"></a>L. Quaglia, J. Irwin, K. Emmanouilidis and A. Pessi (2021), "Estimation of the eclipse solar radius by flash spectrum video analysis", *The Astrophysical Journal Supplement Series* 256(2), 36, [doi:10.3847/1538-4365/ac1279](https://doi.org/10.3847/1538-4365/ac1279).
-61. <a id="ref-astroplan-test_edge-never"></a>Test: [`astroplan/tests/test_edge.py, test_never_glasses_off_outside_totality`](https://github.com/mayersjd/AstroProc/blob/430ff60012620fa02ea646f8118c458ded368c7e/_tools/astroplan/tests/test_edge.py#L73).
-62. <a id="ref-astroplan-framing-panels"></a>Code: [`astroplan/framing.py, panels`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/framing.py#L118), [`astroplan/framing.py, auto_panels`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/framing.py#L86) and [`astroplan/framing.py, best_angle`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/framing.py#L105).
-63. <a id="ref-astroplan-discs"></a>Code: [`astroplan/discs.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/discs.py).
-64. <a id="ref-astroplan-test_frame-test_rotation_and_panels"></a>Tests: [`astroplan/tests/test_frame.py, test_rotation_and_panels`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_frame.py#L60); [`astroplan/tests/test_frame.py, test_moon_map_faces_us_and_is_lit_toward_the_sun`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_frame.py#L267).
-65. <a id="ref-astroplan-filterview"></a>Code: [`astroplan/filterview.py, study`](https://github.com/mayersjd/AstroProc/blob/d991fc48ba33c7146a52bca24b7aded617377141/_tools/astroplan/astroplan/filterview.py#L96) and [`recolour`](https://github.com/mayersjd/AstroProc/blob/d991fc48ba33c7146a52bca24b7aded617377141/_tools/astroplan/astroplan/filterview.py#L200); the sum over the wavelengths, [`astrocore/curves.py, recorded`](https://github.com/mayersjd/AstroProc/blob/d991fc48ba33c7146a52bca24b7aded617377141/_tools/astrocore/astrocore/curves.py#L184).
-66. <a id="ref-sanchez2007"></a>S. F. Sánchez, N. Cardiel, M. A. W. Verheijen, D. Martín-Gordón, J. M. Vilchez and J. Alves (2007), "PPAK integral field spectroscopy survey of the Orion nebula", *Astronomy & Astrophysics* 465, 207-217, [doi:10.1051/0004-6361:20066620](https://doi.org/10.1051/0004-6361:20066620). tables 1 and 3.
-67. <a id="ref-prsa2016"></a>A. Prša, P. Harmanec, G. Torres et al. (2016), "Nominal values for selected solar and planetary quantities: IAU 2015 Resolution B3", *The Astronomical Journal* 152, 41, [doi:10.3847/0004-6256/152/2/41](https://doi.org/10.3847/0004-6256/152/2/41).
-68. <a id="ref-vincent1993"></a>L. Vincent (1993), "Morphological grayscale reconstruction in image analysis: applications and efficient algorithms", *IEEE Transactions on Image Processing* 2, 176-201, [doi:10.1109/83.217222](https://doi.org/10.1109/83.217222).
-69. <a id="ref-astroplan-test_filterview"></a>Tests: [`astroplan/tests/test_filterview.py, test_a_light_pollution_filters_change_is_close_for_any_nebula_and_star`](https://github.com/mayersjd/AstroProc/blob/d991fc48ba33c7146a52bca24b7aded617377141/_tools/astroplan/tests/test_filterview.py#L44), [`test_a_dual_band_filters_change_is_rougher`](https://github.com/mayersjd/AstroProc/blob/d991fc48ba33c7146a52bca24b7aded617377141/_tools/astroplan/tests/test_filterview.py#L52) and [`test_the_picture_changes_as_the_spectra_say`](https://github.com/mayersjd/AstroProc/blob/d991fc48ba33c7146a52bca24b7aded617377141/_tools/astroplan/tests/test_filterview.py#L69).
+51. <a id="ref-espenak2006"></a>F. Espenak and J. Meeus (2006), *Five Millennium Canon of Solar Eclipses: −1999 to +3000*, NASA/TP-2006-214141, [NTRS 20070003587](https://ntrs.nasa.gov/citations/20070003587).
+52. <a id="ref-astroplan-path"></a>Code: [`astroplan/shadow.py, path`](https://github.com/mayersjd/AstroProc/blob/598dadaacb81c612307bfcba2f3fe68e81fb4c24/_tools/astroplan/astroplan/shadow.py#L185), [`limits`](https://github.com/mayersjd/AstroProc/blob/598dadaacb81c612307bfcba2f3fe68e81fb4c24/_tools/astroplan/astroplan/shadow.py#L119) and [`centre`](https://github.com/mayersjd/AstroProc/blob/598dadaacb81c612307bfcba2f3fe68e81fb4c24/_tools/astroplan/astroplan/shadow.py#L83); [`astroplan/trip.py, at_place`](https://github.com/mayersjd/AstroProc/blob/598dadaacb81c612307bfcba2f3fe68e81fb4c24/_tools/astroplan/astroplan/trip.py#L185) and [`moon_up`](https://github.com/mayersjd/AstroProc/blob/598dadaacb81c612307bfcba2f3fe68e81fb4c24/_tools/astroplan/astroplan/trip.py#L242); [`astroplan/landmap.py`](https://github.com/mayersjd/AstroProc/blob/598dadaacb81c612307bfcba2f3fe68e81fb4c24/_tools/astroplan/astroplan/landmap.py). Tests: [`astroplan/tests/test_path.py`](https://github.com/mayersjd/AstroProc/blob/598dadaacb81c612307bfcba2f3fe68e81fb4c24/_tools/astroplan/tests/test_path.py).
+53. <a id="ref-nasa-path-2027"></a>F. Espenak, NASA/GSFC, [Path of the Total Solar Eclipse of 2027 Aug 02](https://eclipse.gsfc.nasa.gov/SEpath/SEpath2001/SE2027Aug02Tpath.html), and the same table for 2023 April 20, 2023 October 14 and 2028 January 26. The tables leave the Moon's outline out, which they say moves the limits by 1 to 3 km.
+54. <a id="ref-natural-earth"></a>"Natural Earth", free vector and raster map data, [naturalearthdata.com](https://www.naturalearthdata.com/).
+55. <a id="ref-snyder1987"></a>J. P. Snyder (1987), *Map Projections: A Working Manual*, US Geological Survey, Professional Paper 1395, [pubs.usgs.gov](https://pubs.usgs.gov/publication/pp1395): pages 182--190, the Lambert azimuthal equal-area projection.
+56. <a id="ref-astroplan-test_path-nasa"></a>Test: [`astroplan/tests/test_path.py, test_nasas_path_tables`](https://github.com/mayersjd/AstroProc/blob/598dadaacb81c612307bfcba2f3fe68e81fb4c24/_tools/astroplan/tests/test_path.py#L36).
+57. <a id="ref-astroplan-test_shoot-test_total_2024_dallas"></a>Test: [`astroplan/tests/test_shoot.py, test_total_2024_dallas`](https://github.com/mayersjd/AstroProc/blob/430ff60012620fa02ea646f8118c458ded368c7e/_tools/astroplan/tests/test_shoot.py#L95).
+58. <a id="ref-espenak2004-tab23"></a>F. Espenak and J. Anderson (2004), *Total Solar Eclipse of 2006 March 29*, NASA/TP-2004-212762, [eclipse.gsfc.nasa.gov](https://eclipse.gsfc.nasa.gov/SEmono/TSE2006/TSE2006tab/TSE2006-tab23.html): Table 23, solar eclipse exposure guide.
+59. <a id="ref-astroplan-shoot-exposure_s"></a>Code: [`astroplan/shoot.py, exposure_s`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/shoot.py#L48) and [`astroplan/shoot.py, bracket`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/shoot.py#L87).
+60. <a id="ref-astroplan-test_shoot-test_espenak_solar_table_iso100_f16"></a>Tests: [`astroplan/tests/test_shoot.py, test_espenak_solar_table_iso100_f16`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_shoot.py#L40); [`astroplan/tests/test_shoot.py, test_espenak_lunar_partial_iso400_f8`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_shoot.py#L46).
+61. <a id="ref-lola-ldem16"></a>G. A. Neumann (2010), *Lunar Reconnaissance Orbiter Lunar Orbiter Laser Altimeter gridded data records*, NASA Planetary Data System, data set LRO-L-LOLA-4-GDR-V1.0: elevation map [LDEM_16](https://imbrium.mit.edu/DATA/LOLA_GDR/CYLINDRICAL/IMG/LDEM_16.LBL), 16 pixels per degree (1.9 km).
+62. <a id="ref-astroplan-edge"></a>Code: [`astroplan/edge.py, contacts`](https://github.com/mayersjd/AstroProc/blob/430ff60012620fa02ea646f8118c458ded368c7e/_tools/astroplan/astroplan/edge.py#L78) and [`astroplan/shoot.py, with_real_edge`](https://github.com/mayersjd/AstroProc/blob/430ff60012620fa02ea646f8118c458ded368c7e/_tools/astroplan/astroplan/shoot.py#L226). Tests: [`astroplan/tests/test_edge.py, test_never_glasses_off_outside_totality`](https://github.com/mayersjd/AstroProc/blob/430ff60012620fa02ea646f8118c458ded368c7e/_tools/astroplan/tests/test_edge.py#L73) and [`astroplan/tests/test_edge.py, test_short_totality_keeps_the_glasses_on`](https://github.com/mayersjd/AstroProc/blob/430ff60012620fa02ea646f8118c458ded368c7e/_tools/astroplan/tests/test_edge.py#L97).
+63. <a id="ref-astroplan-test_edge-cadiz"></a>Test: [`astroplan/tests/test_edge.py, test_cadiz_2027_has_the_glasses_back_on_in_time`](https://github.com/mayersjd/AstroProc/blob/430ff60012620fa02ea646f8118c458ded368c7e/_tools/astroplan/tests/test_edge.py#L58).
+64. <a id="ref-emslie2026"></a>A. G. Emslie, H. S. Hudson et al. (2026), "SunSketcher: a citizen science network project for the heliophysics big year", *Frontiers in Astronomy and Space Sciences* 12, 1724714, [doi:10.3389/fspas.2025.1724714](https://doi.org/10.3389/fspas.2025.1724714): table 3, the mean difference between the contact times measured in 2024 and those the app had worked out.
+65. <a id="ref-astroplan-test_edge-photographed"></a>Test: [`astroplan/tests/test_edge.py, test_2024_as_photographed`](https://github.com/mayersjd/AstroProc/blob/430ff60012620fa02ea646f8118c458ded368c7e/_tools/astroplan/tests/test_edge.py#L42).
+66. <a id="ref-quaglia2021"></a>L. Quaglia, J. Irwin, K. Emmanouilidis and A. Pessi (2021), "Estimation of the eclipse solar radius by flash spectrum video analysis", *The Astrophysical Journal Supplement Series* 256(2), 36, [doi:10.3847/1538-4365/ac1279](https://doi.org/10.3847/1538-4365/ac1279).
+67. <a id="ref-astroplan-test_edge-never"></a>Test: [`astroplan/tests/test_edge.py, test_never_glasses_off_outside_totality`](https://github.com/mayersjd/AstroProc/blob/430ff60012620fa02ea646f8118c458ded368c7e/_tools/astroplan/tests/test_edge.py#L73).
+68. <a id="ref-astroplan-framing-panels"></a>Code: [`astroplan/framing.py, panels`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/framing.py#L118), [`astroplan/framing.py, auto_panels`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/framing.py#L86) and [`astroplan/framing.py, best_angle`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/framing.py#L105).
+69. <a id="ref-astroplan-discs"></a>Code: [`astroplan/discs.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/discs.py).
+70. <a id="ref-astroplan-test_frame-test_rotation_and_panels"></a>Tests: [`astroplan/tests/test_frame.py, test_rotation_and_panels`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_frame.py#L60); [`astroplan/tests/test_frame.py, test_moon_map_faces_us_and_is_lit_toward_the_sun`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_frame.py#L267).
+71. <a id="ref-astroplan-filterview"></a>Code: [`astroplan/filterview.py, study`](https://github.com/mayersjd/AstroProc/blob/d991fc48ba33c7146a52bca24b7aded617377141/_tools/astroplan/astroplan/filterview.py#L96) and [`recolour`](https://github.com/mayersjd/AstroProc/blob/d991fc48ba33c7146a52bca24b7aded617377141/_tools/astroplan/astroplan/filterview.py#L200); the sum over the wavelengths, [`astrocore/curves.py, recorded`](https://github.com/mayersjd/AstroProc/blob/d991fc48ba33c7146a52bca24b7aded617377141/_tools/astrocore/astrocore/curves.py#L184).
+72. <a id="ref-sanchez2007"></a>S. F. Sánchez, N. Cardiel, M. A. W. Verheijen, D. Martín-Gordón, J. M. Vilchez and J. Alves (2007), "PPAK integral field spectroscopy survey of the Orion nebula", *Astronomy & Astrophysics* 465, 207-217, [doi:10.1051/0004-6361:20066620](https://doi.org/10.1051/0004-6361:20066620). tables 1 and 3.
+73. <a id="ref-prsa2016"></a>A. Prša, P. Harmanec, G. Torres et al. (2016), "Nominal values for selected solar and planetary quantities: IAU 2015 Resolution B3", *The Astronomical Journal* 152, 41, [doi:10.3847/0004-6256/152/2/41](https://doi.org/10.3847/0004-6256/152/2/41).
+74. <a id="ref-vincent1993"></a>L. Vincent (1993), "Morphological grayscale reconstruction in image analysis: applications and efficient algorithms", *IEEE Transactions on Image Processing* 2, 176-201, [doi:10.1109/83.217222](https://doi.org/10.1109/83.217222).
+75. <a id="ref-astroplan-test_filterview"></a>Tests: [`astroplan/tests/test_filterview.py, test_a_light_pollution_filters_change_is_close_for_any_nebula_and_star`](https://github.com/mayersjd/AstroProc/blob/d991fc48ba33c7146a52bca24b7aded617377141/_tools/astroplan/tests/test_filterview.py#L44), [`test_a_dual_band_filters_change_is_rougher`](https://github.com/mayersjd/AstroProc/blob/d991fc48ba33c7146a52bca24b7aded617377141/_tools/astroplan/tests/test_filterview.py#L52) and [`test_the_picture_changes_as_the_spectra_say`](https://github.com/mayersjd/AstroProc/blob/d991fc48ba33c7146a52bca24b7aded617377141/_tools/astroplan/tests/test_filterview.py#L69).

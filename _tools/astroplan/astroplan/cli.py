@@ -126,7 +126,7 @@ def tool_info() -> dict:
         "requires": ["astrocore >= 1.63.0 (next to astroplan in _tools)"],
         "settings": describe_settings(),
         # the options that only set one setting for a run (#843): a GUI keeps them with the settings
-        "setting_flags": {"--days": "plan.days", "--ahead": "highlights.days", "--count": "moon.count", "--nights": "moon.nights", "--step": "path.step_min", "--kind": "sky.kinds", "--limit": "sky.limit",
+        "setting_flags": {"--days": "plan.days", "--ahead": "highlights.days", "--count": "moon.count", "--nights": "moon.nights", "--step": "eclipse_path.step_min", "--kind": "sky.kinds", "--limit": "sky.limit",
                           "--min-alt": "sky.min_altitude_deg", "--survey": "frame.survey",
                           "--overlap": "frame.overlap_pct", "--filter": "frame.filter", "--iso": "shoot.iso",
                           "--filter-nd": "shoot.filter_nd"},
@@ -237,7 +237,7 @@ def build_parser() -> argparse.ArgumentParser:
     pa.add_argument("--place", action="append", default=[], metavar="PLACE",
                     help="a place to compare: a saved site's name, or NAME=LAT,LON[,ELEV_M][,ZONE] (west negative; without "
                          "a time zone its times are UT). Repeatable; with none, your own site")
-    pa.add_argument("--step", type=float, default=None, metavar="MIN", help="minutes between the points along the path (default path.step_min)")
+    pa.add_argument("--step", type=float, default=None, metavar="MIN", help="minutes between the points along the path (default eclipse_path.step_min)")
     pa.add_argument("--root", type=Path, default=None, metavar="DIR",
                     help="photo library (the result goes to its _processed/_plans/_eclipses/ folder)")
     pa.add_argument("--out", type=Path, default=None, metavar="DIR", help="folder for the result")
@@ -368,7 +368,7 @@ def _sky_overrides(args, over: dict) -> None:
         if getattr(args, opt, None) is not None:
             over.setdefault("moon", {})[opt] = getattr(args, opt)
     if getattr(args, "step", None) is not None:
-        over.setdefault("path", {})["step_min"] = args.step
+        over.setdefault("eclipse_path", {})["step_min"] = args.step
     if getattr(args, "kind", None):
         over.setdefault("sky", {})["kinds"] = list(dict.fromkeys(args.kind))
     if getattr(args, "limit", None):
@@ -874,7 +874,7 @@ def path_command(args, rep) -> int:
     rep.session_start(label, args.root or Path.cwd(), out, day.isoformat())
     rep.stage_start("path", text=f"where to see the eclipse of {day.isoformat()}")
     try:
-        s = T.run(day, places, float(settings["path"]["step_min"]), out, rep)
+        s = T.run(day, places, float(settings["eclipse_path"]["step_min"]), out, rep)
     except T.NoPath as e:
         rep.error(str(e))
         return _session_failed(rep, out, EXIT_NOTHING)
