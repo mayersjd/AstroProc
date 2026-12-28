@@ -68,23 +68,31 @@ def fitted_matrix(rgb: np.ndarray, white_k: float) -> np.ndarray:
     return m
 
 
+def _responses(camera: dict, filters: list[dict], names: list[str]):
+    """(the camera's response, each filter's light curve, "") for these, or (None, None, why there is none)."""
+    if not filters:
+        return None, None, "no filter in the gear setup"
+    other = [n for n, f in zip(names, filters, strict=True) if f.get("kind", "other") not in KINDS]
+    if other:
+        return None, None, f"{other[0]} isn't a filter this works for (it is for light-pollution filters)"
+    shapes = [curves.filter_curve(f) for f in filters]
+    if None in shapes:
+        return None, None, f"there is no light curve for {names[shapes.index(None)]}"
+    camera_response = curves.camera_response(str(camera.get("name") or ""), str(camera.get("kind") or ""),
+                                             camera.get("colour", True) is not False)
+    if camera_response is None:
+        return None, None, f"there is no light curve for the camera ({camera.get('name') or 'not named'})"
+    return camera_response, shapes, ""
+
+
 def adjustment(camera: dict, filters: list[dict], white_k: float = 5800.0) -> dict:
     """What to do for a gear file's camera and the filters in front of it: {"ok": True, "matrix": what to multiply
     the camera's colour matrix by, "with", "without": the responses at NM, "names"}, or {"ok": False, "why"}."""
     names = [str(f.get("name") or "filter") for f in filters]
     out = {"ok": False, "filters": names, "camera": camera.get("name")}
-    if not filters:
-        return {**out, "why": "no filter in the gear setup"}
-    other = [n for n, f in zip(names, filters, strict=True) if f.get("kind", "other") not in KINDS]
-    if other:
-        return {**out, "why": f"{other[0]} isn't a filter this works for (it is for light-pollution filters)"}
-    shapes = [curves.filter_curve(f) for f in filters]
-    if None in shapes:
-        return {**out, "why": f"there is no light curve for {names[shapes.index(None)]}"}
-    camera_response = curves.camera_response(str(camera.get("name") or ""), str(camera.get("kind") or ""),
-                                             camera.get("colour", True) is not False)
-    if camera_response is None:
-        return {**out, "why": f"there is no light curve for the camera ({camera.get('name') or 'not named'})"}
+    camera_response, shapes, why = _responses(camera, filters, names)
+    if why:
+        return {**out, "why": why}
     plain = np.array([camera_response.at(nm) for nm in NM]).T
     passes = np.prod([[c.at(nm) or 0.0 for nm in NM] for c in shapes], axis=0)
     behind = plain * passes
