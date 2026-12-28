@@ -314,7 +314,7 @@ W._keep(W.cache_dir(lib / "_processed"), (51.5, 0.0), dt.datetime.now(dt.timezon
 panel.weather.on.setChecked(True)
 check(spin(lambda: panel.weather.hours.rowCount() > 12), f"ticked: the night's hours are listed ({panel.weather.words.text()})")
 check("Clear from 16:00 to 02:00. Dew likely all night" in panel.weather.words.text() and "36 km/h" in panel.weather.words.text()
-      and "Open-Meteo.com" in panel.weather.credit.text(), f"in words, with the credit ({panel.weather.words.text()})")
+      and "Weather data by" in panel.weather.credit.text(), f"in words, with the credit ({panel.weather.words.text()})")
 check([panel.weather.hours.item(0, c).text() for c in range(10)] == ["16:00", "10 %", "0 %", "0 %", "10 %", "80 %", "5\u00b0C", "4\u00b0C", "7 km/h", "36 km/h"],
       "each hour's row")
 check(panel.app_settings.get("planner_weather") is True and panel.weather.request()["compare"] is False, "remembered; no other site is asked for")
