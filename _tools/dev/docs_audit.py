@@ -84,7 +84,8 @@ def doc_flags(text: str) -> set[str]:
     return set(FLAG_IN_DOC.findall(text))
 
 
-FILE_SUFFIXES = {"txt", "json", "csv", "png", "jpg", "jpeg", "tif", "tiff", "fits", "md", "gif", "mp4", "npz", "npy"}
+FILE_SUFFIXES = {"txt", "json", "csv", "png", "jpg", "jpeg", "tif", "tiff", "fits", "md", "gif", "mp4", "npz", "npy",
+                 "pdf"}
 RETIRED = re.compile(r"\b(?:ignored|no longer used|older?|legacy)\b", re.IGNORECASE)
 
 
