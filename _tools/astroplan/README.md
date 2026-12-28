@@ -422,6 +422,7 @@ The options of `plan`:
 | `--json` | JSON-lines events on stdout |
 | `--overwrite` | Write into the target's newest plan folder instead of a new one |
 | `--set SECTION.KEY=VALUE` | Change one setting (repeatable; the value is JSON, else text) |
+| `--offline` | Ask nothing of JPL or the forecast: use what was fetched before (see prepare) |
 | `--paper {a4,letter}` | The paper of the page to print (default print.paper) |
 | `--with-coordinates` | Put the site's coordinates on the page to print (default print.coordinates) |
 <!-- options plan: end -->
