@@ -120,10 +120,10 @@ def test_your_settings_files_are_ignored_and_the_examples_are_not():
         assert ignored and not shown, (mine, ignored, path, shown)
 
 
-# where the repository keeps pictures and other binary files on purpose: program data, icons, the guides' pictures
-# and the comet tests' star fields
-BINARY_FOLDERS = ("_tools/astrocore/astrocore/data/", "_tools/astrogui/icons/", "_tools/astroplan/astroplan/data/maps/",
-                  "_tools/cometproc/tests/data/", "_tools/docs/images/", "_tools/eclipseproc/eclipseproc/data/")
+# where the repository keeps pictures and other binary files on purpose: program data, icons, the guides' pictures,
+# the comet tests' star fields and the pictures of the window that its test compares with (#1304)
+BINARY_FOLDERS = ("_tools/astrocore/astrocore/data/", "_tools/astrogui/icons/", "_tools/astrogui/tests/screenshots/pictures/",
+                  "_tools/astroplan/astroplan/data/maps/", "_tools/cometproc/tests/data/", "_tools/docs/images/", "_tools/eclipseproc/eclipseproc/data/")
 
 
 def test_no_results_are_committed():
