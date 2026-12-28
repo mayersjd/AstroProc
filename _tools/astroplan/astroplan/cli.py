@@ -68,7 +68,7 @@ def tool_info() -> dict:
         "rerun_out": "every plan gets a new stamped folder (earlier plans are kept; --overwrite reuses the newest)",
         "stages": STAGES,
         "review_points": [],
-        "commands": ["info", "init-config"] + STAGES + ["run", "sky", "frame", "eclipses", "path", "highlights", "moon", "shoot", "untracked",
+        "commands": ["info", "init-config"] + STAGES + ["run", "sky", "frame", "eclipses", "path", "highlights", "moon", "shoot", "weather", "untracked",
                                                         "update", "serve"],
         # a live, interactive view: AstroProc's Planner tab runs `serve` and speaks this protocol to it
         "interactive": {"command": "serve", "protocol": "astroplan/1", "title": "Planner"},
@@ -116,6 +116,12 @@ def tool_info() -> dict:
                             "bracketed), and every time also as your camera's clock shows it (--clock-offset). "
                             "Worked out offline.",
              "root": "optional", "outputs": "<library>/_processed/_plans/_eclipses/shoot-<date>_..."},
+            {"name": "weather", "title": "The night's weather",
+             "description": "Cloud, humidity, dew and wind hour by hour through a night at your site, and in words, from "
+                            "Open-Meteo; --compare sets your other saved sites beside it. Off until weather.enabled is "
+                            "true, because it sends each site's position, rounded to 0.1 degree, to that service, which "
+                            "is free for non-commercial use only.",
+             "root": "optional", "outputs": "nothing: the forecast is printed"},
             {"name": "update", "title": "Update comet and asteroid lists",
              "description": "Download the comet and asteroid orbit lists from JPL's Small-Body Database again "
                             "(sky does it by itself once a day).",
@@ -330,6 +336,18 @@ def build_parser() -> argparse.ArgumentParser:
     un.add_argument("--json", action="store_true",
                     help="JSON-lines events on stdout, the human lines on stderr")
 
+    we = sub.add_parser("weather", help="the night's weather at your site, hour by hour (Open-Meteo; off until weather.enabled is true)")
+    we.add_argument("--root", type=Path, default=None, metavar="DIR", help="photo library (forecasts are kept in its _processed)")
+    we.add_argument("--start", default=None, metavar="YYYY-MM-DD", help="the night (default: tonight)")
+    we.add_argument("--compare", action="store_true", help="your other saved sites too (AstroProc's Site tab)")
+    we.add_argument("--site", default=None, metavar="LAT,LON[,ELEV_M]", help="observing site (west negative)")
+    we.add_argument("--site-name", default=None, metavar="NAME", help="use this saved site (a name from AstroProc's Site tab) for this run, over the locked one; not with --site")
+    we.add_argument("--offline", action="store_true", help="don't ask for a forecast, use the last one")
+    we.add_argument("--config", type=Path, default=None, metavar="FILE", help="JSON settings file")
+    we.add_argument("--json", action="store_true", help="JSON-lines events on stdout, the forecast on stderr")
+    we.add_argument("--set", dest="sets", action="append", default=[], metavar="SECTION.KEY=VALUE",
+                    help="change one setting (repeatable; the value is JSON, else text)")
+
     sv = sub.add_parser("serve", help="the live planner (AstroProc's Planner tab): JSON requests on stdin")
     sv.add_argument("--root", type=Path, default=None, metavar="DIR", help="photo library")
     sv.add_argument("--config", type=Path, default=None, metavar="FILE", help="JSON settings file")
@@ -531,7 +549,7 @@ def main(argv: list[str] | None = None) -> int:
     rep = Reporter(TOOL, json_mode=args.json)
     other = {"untracked": untracked_command, "eclipses": eclipses_command, "shoot": shoot_command,
              "sky": sky_command, "update": update_command, "frame": frame_command,
-             "highlights": highlights_command, "moon": moon_command, "path": path_command}.get(args.command)
+             "highlights": highlights_command, "moon": moon_command, "path": path_command, "weather": weather_command}.get(args.command)
     if other is not None:
         return other(args, rep)
     return _plan_command(args, rep)
@@ -556,6 +574,36 @@ def _plan_command(args, rep) -> int:
         worst = EXIT_FAILED
     rep.run_done("ok" if worst == EXIT_OK else "error", {"plans": done, "images": images})
     return worst
+
+
+def weather_command(args, rep) -> int:
+    """The night's forecast at the site, and with --compare at the other saved sites (#1301). It writes no plan."""
+    from . import weather as W
+    from .sky import tzinfo_for
+    try:
+        settings = settings_from_args(args, rep)
+        day = dt.date.fromisoformat(args.start) if args.start else _tonight()
+        lib = _library(args, settings)
+        site, ws = settings["site"], settings["weather"]
+        if site.get("latitude") is None or site.get("longitude") is None:
+            raise ValueError("the forecast needs your site: --site LAT,LON, or AstroProc's Site tab")
+        if not ws["enabled"]:
+            raise ValueError(f"the forecast is off. {W.SENT} To switch it on: --set weather.enabled=true, or the setting of that name")
+        places = W.places_to_ask(site, args.compare)
+    except (OSError, ValueError, json.JSONDecodeError) as e:
+        rep.error(f"bad arguments: {e}")
+        return EXIT_ARGS
+    got = W.for_sites(places, day, settings, lib, args.offline)
+    if rep.json_mode:
+        rep.run_start(["weather"], "", "")            # it writes no files of its own
+    human = sys.stderr if rep.json_mode else sys.stdout
+    zones = [tzinfo_for(s.get("timezone") or "local") for s in places]
+    print(f"The night of {day.isoformat()}", file=human)
+    for w, tzi in zip(got, zones, strict=True):
+        print("\n".join(["", *W.lines(w, tzi, ws["units"])]), file=human, flush=True)
+    if rep.json_mode:
+        rep.run_done("ok", {"sites": got})
+    return EXIT_OK
 
 
 def untracked_command(args, rep) -> int:

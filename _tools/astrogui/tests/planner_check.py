@@ -99,8 +99,8 @@ panel.set_tools(tools, str(lib))
 panel.offline.setChecked(True)          # no downloads in the test
 panel.night.setDate(panel.night.date().fromString("2026-11-04", "yyyy-MM-dd"))
 panel.activate()
-check(spin(lambda: panel.sky_table.rowCount() > 20), "what's up: targets listed")
-check(len(panel.gear_actions) == 2, "gear setups from the shared gear file")
+check(spin(lambda: panel.sky_table.rowCount() > 20 and panel.gear_actions), "what's up: targets listed")      # in either order
+check([a.text() for a in panel.gear_actions] == ["Mak", "200 mm lens"], f"gear setups from the shared gear file ({[a.text() for a in panel.gear_actions]})")
 names = [t["target"]["name"] for t in panel.sky["targets"]]
 check(any("M 31" in n for n in names) and "Saturn" in names, "M 31 and Saturn are up on 2026-11-04")
 check(panel.sky_table.rowCount() == panel.limit.value(), "the table shows the 'Targets listed' best")
@@ -175,7 +175,7 @@ if shots:
 
 # Print… (#1299): the box's choices, and a PDF of AstroProc's own, opened
 from PySide6.QtWidgets import QDialog  # noqa: E402
-from astrogui.ui import planner_print  # noqa: E402
+from astrogui.ui import planner_print, planner_weather  # noqa: E402
 opened = []
 planner_print.open_path = lambda p, _parent=None: opened.append(Path(p))
 box = planner_print.PrintDialog("Jupiter", panel.app_settings, panel)
@@ -298,6 +298,42 @@ check(queued and queued[-1].command == "sky" and queued[-1].options["--time"] ==
       and queued[-1].options["--gear"] == ["Mak"] and queued[-1].config == config, "Save queues astroplan sky")
 args = build_args(queued[-1], ap, "cfg.json")
 check(args[:3] == ["sky", "--root", str(lib)] and "--kind" in args and "--offline" in args, f"command line {args}")
+
+# the weather (#1301): off at first, nothing asked for; then the forecast kept for this night, without a network
+import datetime as dt  # noqa: E402
+sys.path.insert(0, str(tools_dir / "astroplan"))
+from astroplan import weather as W  # noqa: E402
+panel.night.setDate(panel.night.date().fromString("2026-11-04", "yyyy-MM-dd"))
+check(not panel.weather.enabled() and "weather" not in panel.latest and not panel.weather.compare_btn.isEnabled(),
+      "the forecast is off at first, and nothing asked for it")
+check("0.1 degree" in planner_weather.SENT and "non-commercial" in planner_weather.SENT, "the page says what is sent, and to whom")
+t0 = dt.datetime(2026, 11, 4, tzinfo=dt.timezone.utc)
+made = [{"t": t0 + dt.timedelta(hours=k), "cloud": 10.0 if k < 27 else 95.0, "low": 0.0, "mid": 0.0, "high": 10.0, "humidity": 80.0, "temp": 5.0,
+         "dew": 4.0, "wind": 2.0, "gust": 10.0} for k in range(72)]
+W._keep(W.cache_dir(lib / "_processed"), (51.5, 0.0), dt.datetime.now(dt.timezone.utc), made)
+panel.weather.on.setChecked(True)
+check(spin(lambda: panel.weather.hours.rowCount() > 12), f"ticked: the night's hours are listed ({panel.weather.words.text()})")
+check("Clear from 16:00 to 02:00. Dew likely all night" in panel.weather.words.text() and "36 km/h" in panel.weather.words.text()
+      and "Open-Meteo.com" in panel.weather.credit.text(), f"in words, with the credit ({panel.weather.words.text()})")
+check([panel.weather.hours.item(0, c).text() for c in range(10)] == ["16:00", "10 %", "0 %", "0 %", "10 %", "80 %", "5\u00b0C", "4\u00b0C", "7 km/h", "36 km/h"],
+      "each hour's row")
+check(panel.app_settings.get("planner_weather") is True and panel.weather.request()["compare"] is False, "remembered; no other site is asked for")
+panel.weather.show_result({"units": "us", "sites": [{"site": "Greenwich", "words": ["Clear all night."], "hours": [{"t": "2026-11-04T17:00:00+00:00",
+                           "cloud": 0, "temp": 10, "gust": 10}], "asked": "2026-11-04T12:00:00+00:00"},
+                          {"site": "New York", "words": [], "note": "no forecast yet for this night", "hours": []}]})
+check(panel.weather.site_table.isVisibleTo(panel.weather) and panel.weather.hours.item(0, 6).text() == "50\u00b0F", "two sites side by side, in US units")
+panel.weather.site_table.selectRow(1)
+check(panel.weather.words.text() == "New York: No forecast yet for this night." and panel.weather.hours.rowCount() == 0, "a site without one says why")
+if shots:
+    panel.views.setCurrentIndex(0)
+    panel.weather.site_table.selectRow(0)
+    panel.weather.parentWidget().parentWidget().setCurrentWidget(panel.weather)
+    spin(lambda: False, 0.5)
+    panel.grab().save(str(shots / "planner_weather.png"))
+panel.night.setDate(panel.night.date().fromString("2026-12-24", "yyyy-MM-dd"))
+check(spin(lambda: "no forecast yet" in panel.weather.words.text().lower()) and panel.sky_table.rowCount() > 0, "beyond its reach, it says so")
+panel.weather.on.setChecked(False)
+check(panel.weather.hours.rowCount() == 0 and not panel.weather.hours.isVisibleTo(panel.weather), "off again: the forecast goes")
 
 # highlights (#1251): the weeks ahead, offline, and Plan this
 panel.night.setDate(panel.night.date().fromString("2025-01-01", "yyyy-MM-dd"))

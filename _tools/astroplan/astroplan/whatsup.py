@@ -484,8 +484,14 @@ def _sky_result(day, when, cands, up, out: Path, images: list[str]) -> dict:
                         "images": images}}
 
 
+def _weather(settings: dict, day: dt.date, lib: Path, offline: bool, fetch) -> dict | None:
+    """The night's forecast at the site, when weather.enabled asks for it."""
+    from .weather import for_nights
+    return for_nights([day], settings, lib, offline, fetch).get(day.isoformat())
+
+
 def run_sky(settings: dict, day: dt.date, at: dt.time | None, lib: Path, out: Path, rep, offline: bool = False,
-            fetch=None, hz_fetch=None) -> dict:
+            fetch=None, hz_fetch=None, weather_fetch=None, weather_too: bool = True) -> dict:
     site, ss, cs = dict(settings["site"]), settings["sky"], settings["catalogs"]
     if site.get("latitude") is None or site.get("longitude") is None:
         return {"status": "no_site", "error": "the sky list needs your site: --site LAT,LON (west negative), "
@@ -515,11 +521,16 @@ def run_sky(settings: dict, day: dt.date, at: dt.time | None, lib: Path, out: Pa
     tzname = ref_t.tzname()
     lines = _text(day, when, tzi, tzname, site, ts, sun, setups, up, cands, met, conj, moon_info, lists_note, ss,
                   minalt, ecl)
+    weather = _weather(settings, day, lib, offline, weather_fetch) if weather_too else None
+    if weather:
+        from .weather import lines as weather_lines
+        lines[lines.index("") + 1:lines.index("") + 1] = [*weather_lines(weather, tzi, settings["weather"]["units"]), ""]
     (out / "sky.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     _write_csv(out / "sky.csv", up, tzi, when is not None)
     images = _sky_charts(out, ss, up, cands, ref_t, lat, lon, tzi, minalt, illum, ts, sun, moon_alt, day, when, rep)
     from astrocore.events import write_json
-    write_json(out / "sky.json", _sky_json(day, when, site, setups, ss, lists_note, moon_info, met, conj, ecl, up, tzi))
+    write_json(out / "sky.json", _sky_json(day, when, site, setups, ss, lists_note, moon_info, met, conj, ecl, up, tzi) | (
+        {"weather": weather} if weather else {}))
     for ln in lines[:40]:
         rep.say(ln)
     return _sky_result(day, when, cands, up, out, images)

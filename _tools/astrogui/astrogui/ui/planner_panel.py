@@ -42,6 +42,7 @@ from .picture import ImageView
 from .planner_moon import MoonView
 from .planner_path import PathView, eclipse_date
 from .planner_print import PrintDialog, keep_and_open
+from .planner_weather import WeatherView
 
 PROTOCOL = "astroplan/1"
 NO_PLANNER = ("No planning tool found. The Planner needs astroplan (0.3 or later) in the tools folder. "
@@ -144,7 +145,7 @@ def _table(headers: list[str], key: str = "") -> QTableWidget:
 
 KIND_TEXT = {"sky": "What's up", "plan": "Planning", "eclipses": "Working out eclipses", "frame": "Framing",
              "highlights": "Highlights", "moon": "The Moon's features", "features": "Looking up names",
-             "path": "Where to go", "print": "The page to print",
+             "path": "Where to go", "print": "The page to print", "weather": "The forecast",
              "names": "Looking up names", "update": "Updating the orbit lists", "hello": "Starting"}
 PLAN_EMPTY = ("Type a target (Jupiter, M 42, a comet's name…) and press Plan: its best nights and times "
               "appear here.")
@@ -247,6 +248,7 @@ class PlannerPanel(QWidget):
                                                          ("eclipses", self._request_eclipses),
                                                          ("highlights", self._request_highlights),
                                                          ("moon", self._request_moon),
+                                                         ("weather", self._request_weather),
                                                          ("path", self._request_path),
                                                          ("names", self._request_names),
                                                          ("frame", self._request_frame),
@@ -450,6 +452,9 @@ class PlannerPanel(QWidget):
         pics.addTab(self.tonight, "Through the night")
         pics.addTab(self.events, "Events and full list")
         pics.addTab(self.details, "Selected target")
+        self.weather = WeatherView(self.app_settings)
+        self.weather.wanted.connect(self._request_weather)
+        pics.addTab(self.weather, "Weather")
         right = QSplitter(Qt.Orientation.Vertical)
         right.addWidget(self.sky_table)
         right.addWidget(pics)
@@ -877,7 +882,7 @@ class PlannerPanel(QWidget):
         """The status line: the tools' own prefix ("eclipses: …") taken off and a capital put on, in the
         warning or error colour for those (UI style guide: Meaning), the whole text in the tooltip."""
         text = str(text or "")
-        m = re.match(r"^(sky|plan|eclipses|frame|framing|moon|path|print|names|update|hello)\s*:\s*", text)
+        m = re.match(r"^(sky|plan|eclipses|frame|framing|moon|path|print|weather|names|update|hello)\s*:\s*", text)
         if m:
             text = text[m.end():]
         text = text[:1].upper() + text[1:]
@@ -945,6 +950,11 @@ class PlannerPanel(QWidget):
         self._send("sky", "sky", night=self._night_iso(), time=t.strftime("%H:%M") if t else None, kinds=kinds,
                    gear=self._gear(), min_alt=self.min_alt.value(), limit=self.limit.value(),
                    offline=self.offline.isChecked())
+
+    def _request_weather(self) -> None:
+        """The night's forecast, when its box is ticked: apart from the list, which never waits for it."""
+        if not self.no_site and self.weather.enabled():
+            self._send("weather", "weather", night=self._night_iso(), offline=self.offline.isChecked(), **self.weather.request())
 
     def _fill_recent_menu(self) -> None:
         """The targets planned recently, newest first (#30); picking one plans it."""
@@ -1094,6 +1104,8 @@ class PlannerPanel(QWidget):
     # ------------------------------------------------------------------ changes
     def _changed_all(self, *_):
         self.timers["sky"].start()
+        self.weather.new_night()
+        self.timers["weather"].start()
         if self.views.currentIndex() == 1 and self.target.text().strip():
             self.timers["plan"].start()
         if self.views.currentIndex() == 2:
@@ -1164,13 +1176,16 @@ class PlannerPanel(QWidget):
         if not msg.get("ok"):
             if kind == "path":
                 self.path.refused()
+            if kind == "weather":
+                self.weather.refused(str(msg.get("error")))
+                return
             self._say(f"{KIND_TEXT.get(kind, kind.capitalize())} didn't work: {msg.get('error')}", "error")
             return
         res = msg.get("result") or {}
         getattr(self, f"_show_{kind}")(res)
         if warnings:
             self._say(warnings[-1], "warning")
-        elif kind not in ("names", "features") and not self.no_site:   # with no site, the line on the page says what's needed (#1272)
+        elif kind not in ("names", "features", "weather") and not self.no_site:   # with no site, the line on the page says what's needed (#1272)
             self._say("Ready")
 
     def _on_exit(self, code: int, err: str) -> None:
@@ -1187,6 +1202,7 @@ class PlannerPanel(QWidget):
             self._say(res["gear_error"], "warning")
         self._fill_sky(res)
         self.moon.fill(res.get("moon") or {})
+        self.weather.fill(res.get("weather") or {})
         lists = res.get("lists") or {}
         parts = [f"{k}: {v['count']} ({v['age_h']:.0f} h old)" if v.get("age_h") is not None else f"{k}: none yet"
                  for k, v in lists.items()]
@@ -1201,6 +1217,7 @@ class PlannerPanel(QWidget):
         self.sky_note.setText(f"Site {_deg(site['latitude'])}, {_deg(site['longitude'])}.{hz} Orbit lists: "
                               + "; ".join(parts))
         self._request_sky()
+        self._request_weather()
         if self.views.currentIndex() == 2:
             self._request_eclipses()
         if self.views.currentIndex() == HIGHLIGHTS:
@@ -1563,6 +1580,9 @@ class PlannerPanel(QWidget):
             keep_and_open(res["pdf"], str(res.get("title") or "Plan"), self)
         except OSError as e:
             self._say(f"The page couldn't be kept in AstroProc's folder: {e}", "error")
+
+    def _show_weather(self, res: dict) -> None:
+        self.weather.show_result(res)
 
     def _show_moon(self, res: dict) -> None:
         self.moon.show_result(res)

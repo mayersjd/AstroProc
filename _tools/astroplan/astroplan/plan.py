@@ -363,6 +363,9 @@ def _best_night_lines(i: int, n: dict, tgt: T.Target, ps: dict, tzi, best_setup,
     if ex:
         lines.append("   " + ex)
     lines += [f"   - {t}" for t in advice(n, best_setup, tgt, ranking)]
+    if n.get("weather"):
+        w = n["weather"]
+        lines.append(f"   - Weather: {' '.join(w['words']) if w['hours'] else w['note'] + '.'}" + (f" {w['credit']}." if w["hours"] else ""))
     lines.append("")
     return lines
 
@@ -407,7 +410,7 @@ def _plan_result(title, tgt, ns, ranked, ps, best_setup, out: Path, images: list
 
 
 def run_plan(tgt: T.Target, start: dt.date, days: int, settings: dict, out: Path, rep, cache_dir: Path | None = None,
-             fetch=None, lib: Path | None = None) -> dict:
+             fetch=None, lib: Path | None = None, offline: bool = False, weather_fetch=None) -> dict:
     ps, site = settings["plan"], dict(settings["site"])
     if site.get("latitude") is None or site.get("longitude") is None:
         return {"status": "no_site", "error": "the planner needs your site: --site LAT,LON (west negative), "
@@ -429,12 +432,18 @@ def run_plan(tgt: T.Target, start: dt.date, days: int, settings: dict, out: Path
     tzname = dt.datetime(start.year, start.month, start.day, 22, tzinfo=tzi).tzname()
     _write_csv(out / "plan.csv", ns, tzi)
     ranked = sorted([n for n in ns if n["observable"]], key=lambda n: -n["score"])
+    best = ranked[:int(ps["best_nights"])]
+    from .weather import for_nights
+    weather = for_nights([dt.date.fromisoformat(n["date"]) for n in best], settings, lib or out, offline, weather_fetch)
+    for n in best:
+        if n["date"] in weather:
+            n["weather"] = weather[n["date"]]
     lines = _plan_head(title, tgt, site, tzname) + _gear_lines(ranking)
     samp = G.sampling_notes(best_setup, tgt, float(ps["seeing_arcsec"]))
     lines += _sampling_lines(samp, best_setup)
     if not ranked:
         lines.append(_not_observable(ns, days, ps, site))
-    for i, n in enumerate(ranked[:int(ps["best_nights"])], 1):
+    for i, n in enumerate(best, 1):
         lines += _best_night_lines(i, n, tgt, ps, tzi, best_setup, ranking)
     lines += _all_nights(ns)
     if ranked:
