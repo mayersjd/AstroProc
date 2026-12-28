@@ -238,3 +238,21 @@ def test_captures_side_by_side_give_the_same_results(tmp_path, sample_ser):
     for cap in made[1]:
         for name in ("final.png", "stack_linear.tif", "noise_linear.tif"):
             assert (made[1][cap] / name).read_bytes() == (made[2][cap] / name).read_bytes(), (cap, name)
+
+
+def test_a_library_given_as_a_relative_path_keeps_its_results(tmp_path, sample_ser):
+    """#1452: `--root library` from the folder above it, whose results went into library/library/_processed."""
+    import shutil
+    day = tmp_path / "library" / "Moon" / "2026-05-26"
+    day.mkdir(parents=True)
+    shutil.copy(sample_ser, day / sample_ser.name)
+    env = dict(os.environ, ASTRO_GEAR=str(HERE.parents[1] / "sample_data" / "sample_gear.json"),
+               ASTRO_SITE=str(HERE.parents[1] / "sample_data" / "sample_site.json"), PYTHONUTF8="1", PYTHONPATH=str(HERE.parent))
+    lib = tmp_path / "library"
+    for root, cwd in (("library", tmp_path), ("Moon", lib)):                 # the library, and a folder in it
+        r = subprocess.run([sys.executable, "-m", "lunarproc", "run", "--root", root, "--review"],
+                           capture_output=True, text=True, env=env, cwd=str(cwd))
+        assert r.returncode == 3, r.stdout[-2000:] + r.stderr[-2000:]         # paused after the scan
+        assert (lib / "_processed" / "Moon" / "catalog.csv").is_file()
+        assert sorted(p.name for p in lib.iterdir()) == ["Moon", "_processed"]
+        assert not (lib / "Moon" / "_processed").exists()
