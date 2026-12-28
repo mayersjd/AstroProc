@@ -2,6 +2,11 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.26.2
+
+- **Fix** ([#1446](https://github.com/mayersjd/AstroProc/issues/1446)): this changelog's entry for 1.26.0 now names the astrocore version that eclipseproc needs. The program always asked for the right one. Results are unchanged.
+- The search for the Moon's direction (`align.limb_direction`) is split in two ([#1448](https://github.com/mayersjd/AstroProc/issues/1448)). Results are unchanged.
+
 ## 1.26.1
 
 - **Fix** ([#1202](https://github.com/mayersjd/AstroProc/issues/1202)): the timelapse stage writes its three videos at the same time, as many as the processor and the memory allow, and the HDR stage tries the directions of the Moon's motion in its pool of workers. Both were done one after another. The `workers` settings still cap them, and the log has one line of progress for all the videos together. Results are unchanged.

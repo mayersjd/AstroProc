@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.1
+
+- **Fix** ([#1446](https://github.com/mayersjd/AstroProc/issues/1446)): this changelog's entries for 1.6.1 and 1.7.0 now name the astrocore version that astroplan needs. The program always asked for the right one. Results are unchanged.
+
 ## 1.7.0
 
 - **`info` says which values of a setting are usual and which settings it needs** (#1288): `min`, `max`, `step`, `unit` and

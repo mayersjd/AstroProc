@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.62.2
+
+- A long function of the filter's colour adjustment (`filtercolour.adjustment`) is split ([#1448](https://github.com/mayersjd/AstroProc/issues/1448)). Results are unchanged.
+- **Fix** ([#1452](https://github.com/mayersjd/AstroProc/issues/1452)): lunarproc and solarproc write into the library's `_processed` folder also when `--root` is a relative path, such as `../photos` or `Moon`. Before, the results went into a new folder outside the library, or into one inside the target's folder. Runs from the AstroProc window were never affected. Results are unchanged.
+
 ## 1.62.1
 
 - **Fix** ([#1425](https://github.com/mayersjd/AstroProc/issues/1425)): the plate solver is told where the sample library's
