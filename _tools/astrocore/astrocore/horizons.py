@@ -12,6 +12,8 @@ the Moon), shared by cometproc (where it began) and astroplan.
 * at(rows, t), motion(row): interpolation and sky motion.
 * vectors(command, ...): heliocentric state vectors (the dust-tail model).
 
+* covering(command, ...): rows from a kept answer for a longer time, for working without a network (#1300).
+
 Answers are cached in the folder the caller gives (each tool keeps its own under
 <library>\\_processed\\_calibration\\<tool>\\horizons\\), so re-runs work offline.
 """
@@ -24,6 +26,7 @@ import math
 import re
 from pathlib import Path
 
+NOT_REACHABLE = "Horizons not reachable"       # how the error starts when no answer came
 API = "https://ssd.jpl.nasa.gov/api/horizons.api"
 
 # 1 astrometric RA/Dec, 3 rates, 9 magnitude, 19 r, 20 delta, 23 elongation, 27 position angles
@@ -86,7 +89,7 @@ def _fetch(params: dict, timeout_s: float) -> tuple[str | None, str | None]:
         with urllib.request.urlopen(url, timeout=timeout_s) as r:
             body = json.loads(r.read().decode("utf-8", "replace"))
     except Exception as e:  # noqa: BLE001 - offline, blocked, server error
-        return None, f"Horizons not reachable ({type(e).__name__}: {e})"
+        return None, f"{NOT_REACHABLE} ({type(e).__name__}: {e})"
     if "error" in body:
         return None, f"Horizons: {body['error']}"
     return body.get("result", ""), None
@@ -94,10 +97,11 @@ def _fetch(params: dict, timeout_s: float) -> tuple[str | None, str | None]:
 
 def query(command: str, start_utc: dt.datetime, stop_utc: dt.datetime, site: dict, step_min: int = 5,
           timeout_s: float = 30, cache_dir: Path | None = None, quantities: str = DEFAULT_QUANTITIES,
-          fetch=None) -> dict:
+          fetch=None, near_deg: float | None = None) -> dict:
     """Horizons observer table between two UTC times. Returns {"ok", "rows", "source", "target",
     "center"} or {"ok": False, "error"}. `fetch(params, timeout_s) -> (text, error)` replaces the
-    web request (tests)."""
+    web request (tests). With `near_deg`, when Horizons can't be reached a kept answer for a longer time will do
+    (`covering`), for a site this near; the answer then has "asked", when that was."""
     start = (start_utc - dt.timedelta(minutes=step_min)).replace(second=0, microsecond=0, tzinfo=None)
     stop = (stop_utc + dt.timedelta(minutes=2 * step_min)).replace(second=0, microsecond=0, tzinfo=None)
     params = observer_params(command, start, stop, step_min, site, quantities)
@@ -113,16 +117,93 @@ def query(command: str, start_utc: dt.datetime, stop_utc: dt.datetime, site: dic
     if text is None:
         text, err = (fetch or _fetch)(params, timeout_s)
         if err:
-            return {"ok": False, "error": err}
+            got = covering(params, cache_dir, near_deg) if near_deg is not None and err.startswith(NOT_REACHABLE) else None
+            return got or {"ok": False, "error": err}
     try:
         rows = parse(text)
     except ValueError as e:
         return {"ok": False, "error": f"Horizons answer not understood: {e}"}
     if cached and source == "horizons":
-        cached.parent.mkdir(parents=True, exist_ok=True)
-        cached.write_text(json.dumps({"params": params, "result": text}), encoding="utf-8")
+        _keep(cached, params, text)
     target = re.search(r"Target body name:\s*(.+?)\s{2,}", text)
     return {"ok": True, "rows": rows, "source": source, "target": target[1].strip() if target else command,
+            "center": "topocentric" if "coord@399" in params["CENTER"] else "geocentric"}
+
+
+def _keep(file: Path, params: dict, text: str) -> None:
+    """Write an answer to the cache, beside and then moved, so that a stopped write leaves no broken file. When it was
+    asked for stands before the long result, where `_kept` finds it without reading the rest."""
+    file.parent.mkdir(parents=True, exist_ok=True)
+    part = file.with_suffix(".part")
+    part.write_text(json.dumps({"params": params, "asked": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+                                "result": text}), encoding="utf-8")
+    part.replace(file)
+
+
+# --------------------------------------------------------------------------- without a network
+
+def _kept(file: Path) -> tuple[dict, dt.datetime] | None:
+    """A cached answer's request and when it was asked, from the start of the file."""
+    try:
+        with open(file, encoding="utf-8") as fh:
+            head = fh.read(4096)
+        params, end = json.JSONDecoder().raw_decode(head[head.index("{", 1):])
+        rest = head[head.index("{", 1) + end:]
+        m = re.match(r'\s*,\s*"asked":\s*"([^"]+)"', rest)          # (kept before 1.8.0: the file's own time)
+        return params, dt.datetime.fromisoformat(m[1]) if m else dt.datetime.fromtimestamp(file.stat().st_mtime, dt.timezone.utc)
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def _span(params: dict) -> tuple[dt.datetime, dt.datetime, int]:
+    a, b = (dt.datetime.strptime(params[k].strip("'"), "%Y-%m-%d %H:%M").replace(tzinfo=dt.timezone.utc)
+            for k in ("START_TIME", "STOP_TIME"))
+    return a, b, int(params["STEP_SIZE"].strip("'").split()[0])
+
+
+def _same_question(want: dict, have: dict, near_deg: float) -> bool:
+    """Whether a kept answer is for the same body and values, over all of the time wanted at the same step or a finer
+    one, for a site within near_deg in latitude and longitude."""
+    if any(want.get(k) != have.get(k) for k in ("COMMAND", "QUANTITIES", "CENTER", "EPHEM_TYPE")):
+        return False
+    (a, b, step), (c, d, fine) = _span(want), _span(have)
+    if not (c <= a and b <= d and fine <= step):
+        return False
+    here, there = ([float(x) for x in p.get("SITE_COORD", "'0,0,0'").strip("'").split(",")] for p in (want, have))
+    return all(abs(x - y) <= near_deg + 1e-9 for x, y in zip(here[:2], there[:2], strict=True))
+
+
+def find_kept(params: dict, cache_dir: Path | None, near_deg: float) -> tuple[Path, dt.datetime] | None:
+    """The newest kept answer that covers this request, and when it was asked."""
+    best = None
+    for f in sorted(Path(cache_dir).glob("*.json")) if cache_dir and Path(cache_dir).is_dir() else []:
+        got = None if f.name.startswith("vec_") else _kept(f)
+        try:
+            if got and _same_question(params, got[0], near_deg) and (best is None or got[1] > best[1]):
+                best = (f, got[1])
+        except (KeyError, ValueError, AttributeError):
+            continue
+    return best
+
+
+def covering(params: dict, cache_dir: Path | None, near_deg: float) -> dict | None:
+    """The answer to a request from a kept one that covers it, at the times asked for: rows that fall on the kept
+    ones as they are, others between two of them. None when nothing covers it."""
+    best = find_kept(params, cache_dir, near_deg)
+    if best is None:
+        return None
+    try:
+        text = json.loads(best[0].read_text(encoding="utf-8"))["result"]
+        rows = parse(text)
+    except (OSError, ValueError, KeyError):
+        return None
+    start, stop, step = _span(params)
+    near = [r for r in rows if start - dt.timedelta(hours=1) <= r["time"] <= stop + dt.timedelta(hours=1)]
+    exact = {r["time"]: r for r in near}
+    times = [start + dt.timedelta(minutes=step * k) for k in range(int((stop - start).total_seconds() // (60 * step)) + 1)]
+    target = re.search(r"Target body name:\s*(.+?)\s{2,}", text)
+    return {"ok": True, "rows": [exact.get(t) or at(near, t) for t in times], "source": f"kept {best[0].name}", "asked": best[1],
+            "target": target[1].strip() if target else params["COMMAND"].strip("'"),
             "center": "topocentric" if "coord@399" in params["CENTER"] else "geocentric"}
 
 

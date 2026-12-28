@@ -7,6 +7,7 @@ TOOLS_DIR holds astroplan and astrocore (default: the _tools folder this AstroPr
 PySide6 (AstroProc's .venv has it) and astroplan's packages in the Python that runs astroplan.
 Prints SKIP and exits 0 when PySide6 isn't installed.
 """
+import datetime as dt
 import os
 import shutil
 import sys
@@ -188,6 +189,48 @@ panel.plan_print.click()
 check(spin(lambda: len(opened) == 1) and opened[0].name.startswith("Jupiter") and b"612 792" in opened[0].read_bytes(),
       f"the target's page is made on US Letter and opened ({opened})")
 
+# Prepare for a trip… (#1300): what is ready, the run behind Prepare, and the marks in the list while working offline
+panel.at_time.setChecked(False)
+panel.kind_boxes["deep sky"].setChecked(True)
+marks = lambda: [panel.sky_table.item(r, 2).toolTip() for r in range(panel.sky_table.rowCount())]    # noqa: E731
+check(spin(lambda: any("sky images aren't here" in m for m in marks())) and "need the internet" in panel.sky_note.text() and "" in marks(),
+      f"offline: what needs the internet is marked ({sum(map(bool, marks()))} of {len(marks())})")
+panel.kind_boxes["deep sky"].setChecked(False)
+panel.at_time.setChecked(True)
+from astrogui.ui import planner_prepare  # noqa: E402
+
+
+def a_trip(box):
+    """In place of the box's exec: check a trip, change it, and press Prepare."""
+    a_trip.box = box
+    box.places.setPlainText("Luxor=25.69,32.64,80,Africa/Cairo")
+    box.targets.setPlainText("M 42\nC/2099 Z9")
+    box.nights.setValue(3)
+    box.check_btn.click()
+    a_trip.busy = not box.check_btn.isEnabled()
+    a_trip.found = spin(lambda: "Missing" in box.list.toPlainText())
+    a_trip.text, a_trip.note = box.list.toPlainText(), box.note.text()
+    box.places.setPlainText("Nowhere=95,0")
+    a_trip.changed = box.note.text()
+    box.check_btn.click()
+    a_trip.refused = spin(lambda: "latitude is -90 to 90" in box.note.text())
+    box.places.setPlainText("Luxor=25.69,32.64,80,Africa/Cairo")
+    box._ok()
+    return QDialog.DialogCode.Accepted
+
+
+planner_prepare.PrepareDialog.exec = a_trip
+panel.prepare_btn.click()
+check(a_trip.found and a_trip.busy and "Positions of C/2099 Z9 at Luxor" in a_trip.text and "requests" in a_trip.note, f"what is missing for the trip ({a_trip.note})")
+check(a_trip.refused and "press Check again" in a_trip.changed, "a changed trip asks for another Check; a place that doesn't read is said")
+job = queued[-1]
+check(job.command == "prepare" and job.options["--place"] == ["Luxor=25.69,32.64,80,Africa/Cairo"] and job.options["--target"] == ["M 42", "C/2099 Z9"]
+      and job.options["--gear"] == ["Mak"] and "--set" not in job.options, f"Prepare queues the run ({job.describe()})")
+first = dt.date.fromisoformat(job.options["--start"])
+check((dt.date.fromisoformat(job.options["--end"]) - first).days == 2 and panel.prepare_box is None, "for three nights")
+check(planner_prepare.PrepareDialog(panel.app_settings, first, [], ["M 31"]).request()["targets"] == ["M 31", "M 42", "C/2099 Z9"],
+      "the trip is remembered")
+
 # completion
 panel.target.setText("andro")
 panel._request_names()
@@ -300,7 +343,6 @@ args = build_args(queued[-1], ap, "cfg.json")
 check(args[:3] == ["sky", "--root", str(lib)] and "--kind" in args and "--offline" in args, f"command line {args}")
 
 # the weather (#1301): off at first, nothing asked for; then the forecast kept for this night, without a network
-import datetime as dt  # noqa: E402
 sys.path.insert(0, str(tools_dir / "astroplan"))
 from astroplan import weather as W  # noqa: E402
 panel.night.setDate(panel.night.date().fromString("2026-11-04", "yyyy-MM-dd"))

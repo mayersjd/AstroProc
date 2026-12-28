@@ -26,6 +26,10 @@ Requests:           {"id": 7, "op": "...", ...}      answers: {"id": 7, "ok": tr
                                  the night's forecast at the site ("sites": one, and with compare the other saved ones
                                  too): "hours", "words", "note" when there is none. Nothing is asked for while
                                  weather.enabled is off
+  prepare   start, end, places, targets, months, refresh
+                                 what a trip without internet needs, and whether it is here: "items", "text", and how much
+                                 there is to fetch ("requests", "mb"). It asks nothing of any service: the ordinary
+                                 `prepare` command fetches. (sky with offline: each target's "lacks" says what needs it)
   moon      feature, start, nights
                                  when a feature of the Moon is well lit, or with none what is on the day-night line that
                                  night (moon.json's content + "text" + "images")
@@ -200,11 +204,28 @@ class Server:
         res["text"] = (out / "sky.txt").read_text(encoding="utf-8")
         res["images"] = {Path(p).stem: p for p in r["outputs"]["images"]}
         res["dark"] = _dark_window(s, day)
+        if req.get("offline"):
+            from .prepare import lacking
+            lacking(res["targets"], s, self.lib, day)
         return res
+
+    def op_prepare(self, req, rep) -> dict:
+        from . import prepare as P
+        s = self.settings(req)
+        try:
+            trip = P.trip_for(s, self.lib, req.get("start"), req.get("end"), [str(p) for p in req.get("places") or []],
+                              [str(t) for t in req.get("targets") or []], float(req.get("months") or 24), bool(req.get("refresh")))
+        except ValueError as e:                     # a place, a date or a target that doesn't read
+            return {"_error": str(e)}
+        now = dt.datetime.now(dt.timezone.utc)
+        items = P.survey(trip, now)
+        requests, mb = P.size(items)
+        return {"items": [i.to_dict(now) for i in items], "text": "\n".join(P.text(trip, items, now)), "requests": requests, "mb": mb}
 
     def op_plan(self, req, rep) -> dict:
         from . import targets as T
         from .plan import run_plan
+        from .prepare import no_network
         s = self.settings(req)
         try:
             t = T.resolve(req.get("target", ""))
@@ -214,8 +235,7 @@ class Server:
         days = int(req.get("days") or s["plan"]["days"])
         out = self.folder(req.get("id"))
         cache = self.lib / "_calibration" / "astroplan" / "horizons"
-        offline = (lambda p, t_: (None, "Horizons not reachable (offline)")) if req.get("offline") else None
-        r = run_plan(t, start, days, s, out, rep, cache, fetch=offline, lib=self.lib, offline=True)   # `weather` asks for the forecast
+        r = run_plan(t, start, days, s, out, rep, cache, fetch=no_network if req.get("offline") else None, lib=self.lib, offline=True)   # `weather` asks for the forecast
         if r["status"] != "ok":
             return {"_error": r.get("error", r["status"])}
         res = json.loads((out / "plan.json").read_text(encoding="utf-8"))
