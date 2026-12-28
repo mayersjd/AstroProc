@@ -46,7 +46,7 @@ class PathView(QWidget):
         self.place.setToolTip("A place to compare: a name, then = and its latitude and longitude (west negative), with its "
                               "height and time zone if you like (Luxor=25.69,32.64,80,Africa/Cairo). Or the name of "
                               "a saved site")
-        self.place.setMinimumWidth(180)
+        self.place.setMinimumWidth(150)
         self.sites = QStringListModel(self)
         comp = QCompleter(self.sites, self)
         comp.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
@@ -133,8 +133,9 @@ class PathView(QWidget):
         self.sites.setStringList(names)
 
     def _selected(self) -> dict | None:
-        r = self.table.currentRow()
-        return self.found[r] if 0 <= r < len(self.found) and self.table.selectedItems() else None
+        if not self.found or not self.table.selectedItems():
+            return None
+        return self.found[self.table.currentRow()]
 
     def _plan(self) -> None:
         if self._selected():
