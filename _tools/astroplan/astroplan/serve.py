@@ -19,6 +19,9 @@ Requests:           {"id": 7, "op": "...", ...}      answers: {"id": 7, "ok": tr
                                  the highlights ahead for the site (highlights.json's "events", each with "text")
   path      date, places, step  where to go for the eclipse on that date (path.json's content + "text" + "images"); a
                                  place is a saved site's name or "NAME=LAT,LON[,ELEV_M][,ZONE]"; none: the site
+  print     what, paper, coordinates, ...
+                                 a page to print, a PDF: "pdf" and "title". what "plan": the target's best night, with
+                                 plan's keys; "shoot": the eclipse on date, at the site or at place (one of path's)
   moon      feature, start, nights
                                  when a feature of the Moon is well lit, or with none what is on the day-night line that
                                  night (moon.json's content + "text" + "images")
@@ -207,7 +210,49 @@ class Server:
         res = json.loads((out / "plan.json").read_text(encoding="utf-8"))
         res["text"] = (out / "plan.txt").read_text(encoding="utf-8")
         res["images"] = {Path(p).stem: p for p in r["outputs"]["images"]}
+        res["print"] = r["outputs"].get("print")
         return res
+
+    def op_print(self, req, rep) -> dict:
+        """The page to print for a target (what "plan", as op_plan) or an eclipse (what "shoot")."""
+        sets = {**(req.get("set") or {}), "print.coordinates": bool(req.get("coordinates"))}
+        if req.get("paper"):
+            sets["print.paper"] = req["paper"]
+        req = dict(req, set=sets)
+        if req.get("what") == "shoot":
+            res = self._shoot_page(req, rep)
+        else:
+            res = self.op_plan(req, rep)
+            res = res if res.get("_error") else {"pdf": res.get("print"), "title": res.get("title"), "nights": len(res["best"])}
+        if not res.get("_error") and not res.get("pdf"):
+            why = next((m["message"] for m in rep.messages if "page to print" in m["message"]), "")
+            return {"_error": why or "there is nothing to print: the target isn't up in the dark on any of these nights"}
+        return res
+
+    def _shoot_page(self, req, rep) -> dict:
+        from . import shoot as SH
+        from .cli import _shoot_setup, shoot_page
+        from .sky import tzinfo_for
+        s = self.settings(req)
+        place = req.get("place")
+        if place:                                      # one of Where to go, not the settings' site
+            s["site"] = {**s["site"], "name": place["name"], "latitude": place["lat"], "longitude": place["lon"],
+                         "elevation_m": place.get("h") or 0.0, "timezone": place.get("zone") or "UTC", "horizon": []}
+        st = s["site"]
+        if st.get("latitude") is None or st.get("longitude") is None:
+            return {"_error": "the plan needs your site"}
+        day = dt.date.fromisoformat(str(req.get("date")))
+        tz = str(st.get("timezone") or "local")
+        tzi = None if tz.strip().lower() == "local" else tzinfo_for(tz)
+        try:
+            name, ratio, fixed, scale, fov = _shoot_setup(s)
+            opt = s["shoot"]
+            plan = SH.make_plan(day, {"lat": float(st["latitude"]), "lon": float(st["longitude"]), "h": float(st.get("elevation_m") or 0)},
+                                ratio, float(opt["iso"]), name, opt, tzi, SH.parse_offset(opt.get("clock_offset")), fixed, scale, fov)
+        except ValueError as e:                        # no eclipse there, or no gear to plan it for
+            return {"_error": str(e)}
+        got = shoot_page(self.folder(req.get("id")), plan, tzi, day, s, rep)
+        return {"pdf": got.get("print"), "title": f"Eclipse of {day.isoformat()}"}
 
     def op_frame(self, req, rep) -> dict:
         from . import targets as T

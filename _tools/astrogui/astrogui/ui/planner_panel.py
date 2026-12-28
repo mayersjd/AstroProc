@@ -40,7 +40,8 @@ from .common import (STATUS_COLOUR, ElidedLabel, EmptyOverlay, FlowLayout, WordC
                      muted, relax_combo, scaled_font, set_applies)
 from .picture import ImageView
 from .planner_moon import MoonView
-from .planner_path import PathView
+from .planner_path import PathView, eclipse_date
+from .planner_print import PrintDialog, keep_and_open
 
 PROTOCOL = "astroplan/1"
 NO_PLANNER = ("No planning tool found. The Planner needs astroplan (0.3 or later) in the tools folder. "
@@ -143,7 +144,7 @@ def _table(headers: list[str], key: str = "") -> QTableWidget:
 
 KIND_TEXT = {"sky": "What's up", "plan": "Planning", "eclipses": "Working out eclipses", "frame": "Framing",
              "highlights": "Highlights", "moon": "The Moon's features", "features": "Looking up names",
-             "path": "Where to go",
+             "path": "Where to go", "print": "The page to print",
              "names": "Looking up names", "update": "Updating the orbit lists", "hello": "Starting"}
 PLAN_EMPTY = ("Type a target (Jupiter, M 42, a comet's name…) and press Plan: its best nights and times "
               "appear here.")
@@ -504,7 +505,12 @@ class PlannerPanel(QWidget):
         prow.addWidget(go, 1)
         prow.addWidget(self.recent_btn)
         form.addRow(prow)
+        self.plan_print = QPushButton("Print…")
+        self.plan_print.setToolTip("The best of these nights on one page: the time to shoot, the height chart, the gear, the "
+                                   "field and the calibration frames to take, as a PDF")
+        self.plan_print.clicked.connect(self._print_plan)
         form.addRow(save_b)
+        form.addRow(self.plan_print)
         form.addRow(frame_b)
         self.plan_note = muted("")
         lv.addWidget(self.plan_note)
@@ -699,6 +705,13 @@ class PlannerPanel(QWidget):
                           "its own")
         save_b.clicked.connect(lambda: self._save("eclipses"))
         form.addRow(save_b)
+        self.ecl_print = QPushButton("Print…")
+        self.ecl_print.setToolTip("The selected eclipse's shooting plan as a PDF: the contact times, and each step with a "
+                                  "square to tick, the filter and the exposures. For your site, or for the place "
+                                  "selected in Where to go, with your first ticked gear setup")
+        self.ecl_print.clicked.connect(self._print_eclipse)
+        set_applies(self.ecl_print, False, "Select an eclipse in the list first.")
+        form.addRow(self.ecl_print)
         lv.addWidget(muted("From the night chosen above. Worked out with JPL Horizons (internet once, then "
                           "cached). Never look at the Sun without a proper solar filter."))
         lv.addStretch(1)
@@ -864,7 +877,7 @@ class PlannerPanel(QWidget):
         """The status line: the tools' own prefix ("eclipses: …") taken off and a capital put on, in the
         warning or error colour for those (UI style guide: Meaning), the whole text in the tooltip."""
         text = str(text or "")
-        m = re.match(r"^(sky|plan|eclipses|frame|framing|moon|path|names|update|hello)\s*:\s*", text)
+        m = re.match(r"^(sky|plan|eclipses|frame|framing|moon|path|print|names|update|hello)\s*:\s*", text)
         if m:
             text = text[m.end():]
         text = text[:1].upper() + text[1:]
@@ -895,13 +908,14 @@ class PlannerPanel(QWidget):
         self.latest[kind] = rid
         if kind == "frame":
             self._frame_busy(True)
-        if kind in ("sky", "plan", "eclipses", "update", "frame", "highlights", "moon", "path"):
+        if kind in ("sky", "plan", "eclipses", "update", "frame", "highlights", "moon", "path", "print"):
             self._say({"sky": "Working out what's up…", "plan": "Planning…",
                                  "frame": "Framing (the first look at a field downloads its sky image)…",
                                  "eclipses": "Working out eclipses…",
                                  "highlights": "Working out the highlights ahead…",
                                  "moon": "Working out the light on the Moon…",
                                  "path": "Working out where the eclipse is seen…",
+                                 "print": "Making the page to print…",
                                  "update": "Downloading the comet and asteroid lists…"}[kind])
 
     def _night_iso(self) -> str:
@@ -1268,7 +1282,7 @@ class PlannerPanel(QWidget):
 
     def _apply_targets(self) -> None:
         """Plan, Frame and Save are greyed until their target box says what to work on."""
-        for edit, buttons in ((self.target, (self.plan_btn, self.plan_save, self.plan_frame)),
+        for edit, buttons in ((self.target, (self.plan_btn, self.plan_save, self.plan_print, self.plan_frame)),
                               (self.f_target, (self.f_go, self.f_save))):
             have = bool(edit.text().strip())
             for b in buttons:
@@ -1458,6 +1472,7 @@ class PlannerPanel(QWidget):
     def _eclipse_selected(self, item, _prev=None) -> None:
         e = item.data(Qt.ItemDataRole.UserRole) if item else None
         self.ecl_image.show_file((e or {}).get("image"))
+        set_applies(self.ecl_print, bool(eclipse_date(e)), "Select an eclipse in the list first.")
         self._path_eclipse()
 
     def _show_highlights(self, res: dict) -> None:
@@ -1519,6 +1534,35 @@ class PlannerPanel(QWidget):
         gear = self._gear() or []
         self._queue("shoot", {"--date": place["date"], "--gear": gear[0] if gear else None},
                     f"Eclipse plan for {place['name']}", dict(site=site))
+
+    def _ask_print(self, title: str) -> dict | None:
+        """Print…'s box: the paper and the coordinates, or None."""
+        box = PrintDialog(title, self.app_settings, self)
+        return box.choice() if box.exec() else None
+
+    def _print_plan(self) -> None:
+        name = self.target.text().strip()
+        choice = self._ask_print(f"{name}, its best night") if name and not self.no_site else None
+        if choice:
+            self._send("print", "print", what="plan", target=name, start=self._night_iso(), days=self.days.value(),
+                       gear=self._gear(), offline=self.offline.isChecked(), **choice)
+
+    def _print_eclipse(self) -> None:
+        it = self.ecl_list.currentItem()
+        date = eclipse_date(it.data(Qt.ItemDataRole.UserRole) if it else None)
+        place = self.path.selected() if self.ecl_tabs.currentWidget() is self.path else None
+        where = f" at {place['name']}" if place else ""
+        choice = self._ask_print(f"The eclipse of {date}{where}") if date else None
+        if choice:
+            self._send("print", "print", what="shoot", date=place["date"] if place else date, gear=(self._gear() or [
+                a.text() for a in self.gear_actions])[:1], place=place and {k: place.get(k) for k in ("name", "lat", "lon", "h", "zone")},
+                       **choice)
+
+    def _show_print(self, res: dict) -> None:
+        try:
+            keep_and_open(res["pdf"], str(res.get("title") or "Plan"), self)
+        except OSError as e:
+            self._say(f"The page couldn't be kept in AstroProc's folder: {e}", "error")
 
     def _show_moon(self, res: dict) -> None:
         self.moon.show_result(res)

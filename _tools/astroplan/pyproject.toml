@@ -14,6 +14,7 @@ dependencies = [
     "astrocore>=1.63.0",
     "numpy>=1.24",
     "pillow>=10.0",
+    "reportlab>=4.0",
     "tzdata",
     "truststore>=0.9",
     "certifi",

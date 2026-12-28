@@ -135,6 +135,7 @@ The setup scripts install these from PyPI into each tool's own environment. They
 this repository and each keeps its own licence: NumPy, SciPy, OpenCV (`opencv-python-headless`),
 Pillow, rawpy (LibRaw), ExifRead, imageio-ffmpeg (FFmpeg), PySide6 (Qt for Python, AstroProc's
 window), Astropy (FITS files in AstroProc's viewer, with PyERFA, PyYAML and astropy-iers-data),
+ReportLab (the planner's pages to print; BSD licence, with the Bitstream Vera fonts that the pages use),
 psutil (a running tool's processor and memory use), tzdata, truststore and certifi (the system's and
 Mozilla's certificates, for the online services). Python itself is fetched with
 [uv](https://docs.astral.sh/uv) by the one-click
