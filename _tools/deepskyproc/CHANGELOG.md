@@ -3,6 +3,10 @@
 Results are never overwritten: every run writes its own stamped folder
 (`<night>_processed-YYYYMMDD-HHMM_v<version>`, since 0.12 the first run too).
 
+## 1.31.2
+
+- **Fix** ([#1446](https://github.com/mayersjd/AstroProc/issues/1446)): this changelog's entries for 1.28.0, 1.29.0 and 1.30.0 now name the astrocore version that deepskyproc needs. The program always asked for the right one. Results are unchanged.
+
 ## 1.31.1
 
 - **Fix** ([#1419](https://github.com/mayersjd/AstroProc/issues/1419)): when two telescope setups fit the photos and the

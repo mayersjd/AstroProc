@@ -1,5 +1,11 @@
 # planetproc changelog
 
+## 1.20.1
+
+- **Fix** ([#1446](https://github.com/mayersjd/AstroProc/issues/1446)): this changelog's entries for 1.19.0 and 1.20.0 now name the astrocore version that planetproc needs. The program always asked for the right one. Results are unchanged.
+- The search for Jupiter's moons (`moons.find`) is split ([#1448](https://github.com/mayersjd/AstroProc/issues/1448)). Results are unchanged.
+- **Fix** ([#1452](https://github.com/mayersjd/AstroProc/issues/1452)): the results go into the library's `_processed` folder also when `--root` is a relative path, such as `../photos`. Before, they went into a new folder outside the library, and a relative planet folder (`--root Jupiter`) found no captures. Runs from the AstroProc window were never affected. Results are unchanged.
+
 ## 1.20.0
 
 - **`info` says which values of a setting are usual and which settings it needs** (#1288): `min`, `max`, `step`, `unit` and

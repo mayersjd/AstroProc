@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.38.1
+
+- **Fix** ([#1446](https://github.com/mayersjd/AstroProc/issues/1446)): this changelog's entries for 0.36.0, 0.37.0 and 0.38.0 now name the astrocore version that cometproc needs. The program always asked for the right one. Results are unchanged.
+
 ## 0.38.0
 
 - **`info` says which values of a setting are usual and which settings it needs** (#1288): `min`, `max`, `step`, `unit` and
