@@ -331,6 +331,9 @@ A live view of the planner, astroplan [[22](#ref-astrogui-live-liveclient)]:
     the dark; a tick marks the ones you can. **Plan this**, or a double-click, plans a planet, the Moon's
     partner or a comet from that night in the Target view, opens What's up on a meteor shower's night, or the
     Eclipses view for an eclipse.
+  - **Moon:** type a crater, valley, range or sea of the Moon for the coming times it is well lit from your site,
+    or leave the box empty for what is on the Moon's day-night line on the night chosen. A picture of the Moon,
+    north up, marks them.
   - **Framing:** a target over a colour sky image with every setup's field; turn the camera, and set the
     panels and overlap of a mosaic. The first look at a field downloads its image; after that it is
     kept. **Use the best angle** turns the camera to the angle that covers the target with the fewest panels.

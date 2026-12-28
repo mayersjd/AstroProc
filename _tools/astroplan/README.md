@@ -167,11 +167,34 @@ as possible, and the comets come from the last orbit list downloaded.
 python -m astroplan highlights --root "D:\Astrophotography" --ahead 60
 ```
 
+### The Moon's features
+
+A crater or a valley of the Moon stands out while the Sun is low over it: for a night or two after its sunrise,
+and again before its sunset two weeks later. `moon` works out when that happens while the Moon is up at your site
+[[11](#ref-astroplan-moon)]:
+
+```
+python -m astroplan moon Copernicus --root "D:\Astrophotography"
+python -m astroplan moon --tonight --root "D:\Astrophotography"
+```
+
+- **With a feature's name:** the times in the next `--nights` (60 by default) when the Sun stands between
+  `moon.sun_min_deg` (1°) and `moon.sun_max_deg` (10°) over it, the sky is at least as dark as `moon.darkness` asks
+  (civil twilight), and the Moon is above `moon.min_altitude_deg` (15°) and your horizon profile. A part of a name
+  is enough when it fits only one feature, and common names work too, such as "Straight Wall" for Rupes Recta.
+- **A feature near the Moon's edge**, such as Mare Orientale, is seen well only when the Moon is tipped towards us
+  there (libration). For one of those it also lists the five nights with the best view.
+- **With no name, or `--tonight`:** the largest features on the Moon's day-night line when the Moon stands highest
+  on the night of `--start`; `--count` sets how many (12 by default).
+
+`moon.png` is the Moon at the first of those times, north up, with the features marked. A star diagonal mirrors
+that view. It all works offline. See [how the times are worked out](HOW-IT-WORKS.md#the-moons-features).
+
 ### Untracked exposures
 
 Without a tracking mount a star trails once the exposure is long enough. `untracked` gives the two usual
 limits, for a setup from the gear file (`--setup NAME`) or for numbers you give (`--focal`, `--fnumber`,
-`--pixel-um`) [[11](#ref-astroplan-untracked-npf)]:
+`--pixel-um`) [[12](#ref-astroplan-untracked-npf)]:
 
 | System | Command |
 |---|---|
@@ -179,22 +202,22 @@ limits, for a setup from the gear file (`--setup NAME`) or for numbers you give 
 | macOS and Linux | `.venv/bin/python -m astroplan untracked --focal 24 --fnumber 2.8 --pixel-um 4.3 --dec 40` |
 
 - The **500 rule** is 500 divided by the focal length, in seconds. It ignores the camera, so it is a
-  rough limit [[12](#ref-price2017)].
+  rough limit [[13](#ref-price2017)].
 - The **NPF rule** also uses the aperture and the pixel pitch, (35 x N + 30 x p) / f, with N the
   f-number, p the pixel pitch in micrometres and f the focal length in millimetres, so a fine-pitch camera
-  behind a fast lens gets a shorter exposure [[12](#ref-price2017)].
+  behind a fast lens gets a shorter exposure [[13](#ref-price2017)].
 - `--dec DEG` is the declination of that part of the sky. A star there moves cos(declination) times as
   fast, so its NPF exposure is that much longer. Without `--dec` the celestial equator is used, which is
-  the worst case. The 500 rule does not use the declination [[11](#ref-astroplan-untracked-npf)].
+  the worst case. The 500 rule does not use the declination [[12](#ref-astroplan-untracked-npf)].
 
 `untracked` writes no files and reads no settings file, so it takes no `--config`: it prints the two
 numbers. With `--json` they go in the `run_start` and `run_done` events as `five_hundred_s` and `npf_s`,
-and the text goes to stderr [[11](#ref-astroplan-untracked-npf)]. For one particular target, the plan already works out `max_exp_fixed_s`.
+and the text goes to stderr [[12](#ref-astroplan-untracked-npf)]. For one particular target, the plan already works out `max_exp_fixed_s`.
 
 ## The Planner tab
 
 The first time you open AstroProc's **Planner** tab, it starts the planner and keeps it running, so a
-change answers in a fraction of a second [[13](#ref-astroplan-serve)]. It uses the planner's settings profile from the
+change answers in a fraction of a second [[14](#ref-astroplan-serve)]. It uses the planner's settings profile from the
 Settings tab and your setups from the Gear tab, and starts again when you change either.
 
 - **Top row:** the night, the gear setups to compare, and *Work offline* for no downloads.
@@ -210,6 +233,8 @@ Settings tab and your setups from the Gear tab, and starts again when you change
 - **Highlights:** the [highlights ahead](#highlights-ahead), with **Plan this**: a planet, the Moon's partner or
   a comet planned from its night in Target, What's up on a meteor shower's night, the Eclipses view for an
   eclipse.
+- **Moon:** [a feature of the Moon](#the-moons-features) and the coming times it is well lit, or, with the box empty,
+  what is on the day-night line that night.
 - **Framing:** a target with your setups' fields, the camera angle, the panels, the overlap and a filter's effect.
 - **Save to library** runs the ordinary command as a queued run, so the result is kept in
   `_processed/_plans` and shows up in Results.
@@ -226,6 +251,8 @@ Settings tab and your setups from the Gear tab, and starts again when you change
   _eclipses/shoot-<date>_<date and time>_v<version>/       one eclipse's shooting plan
   _highlights/highlights-<start>_<date and time>_v<version>/  the highlights ahead
     highlights.txt, highlights.json                         the calendar, and each event with when it's seen
+  _moon/<feature or moon>-<start>_<date and time>_v<version>/  the Moon's features
+    moon.txt, moon.json, moon.png                           the times, all of it, and the Moon with them marked
   <target>/plan-<first night>_<date and time>_v<version>/  one target's nights
     plan.txt, plan.csv, plan.json                           gear ranked, the best nights, every night
     best_night.png, field.png                               the best night's altitudes; the field with your setups
@@ -369,6 +396,17 @@ with `--site` or with `--site-name`, replaces the Site tab's for the planner.
 | `highlights.comet_max_mag` | `8.0` | Comets forecast brighter than this at their brightest are listed |
 | `highlights.min_altitude_deg` | `10` | An event counts as seen when its body is this high in the dark (twilight for Mercury and Venus) |
 
+**`moon`**
+
+| Setting | Default | What it does |
+|---|---|---|
+| `moon.nights` | `60` | How many nights ahead to look for a feature (1 to 400). Usually 1 to 400. |
+| `moon.sun_min_deg` | `1.0` | A feature counts as well lit with the Sun at least this high over it... Usually -1 to 20 deg. |
+| `moon.sun_max_deg` | `10.0` | ... and at most this high (lower: longer shadows, a shorter time). Usually 1 to 45 deg. |
+| `moon.min_altitude_deg` | `15` | The Moon counts as up above this. Usually 0 to 80 deg. |
+| `moon.darkness` | `"civil"` | How dark the sky has to be: "civil" (Sun below -6), "nautical" (-12) or "astronomical" (-18). Choices: `"civil"`, `"nautical"`, `"astronomical"`. |
+| `moon.count` | `12` | How many features on tonight's day-night line are listed, the largest first. Usually 1 to 40. |
+
 **`shoot`**
 
 | Setting | Default | What it does |
@@ -418,7 +456,7 @@ with `--site` or with `--site-name`, replaces the Site tab's for the planner.
 ## Limits
 
 - **Accurate for planning, not for pointing a mount:** altitudes include the usual refraction, but leave
-  out nutation and aberration, which are under a minute of arc [[14](#ref-astroplan-sky-refraction-2)].
+  out nutation and aberration, which are under a minute of arc [[15](#ref-astroplan-sky-refraction-2)].
 - **Comets** are often a magnitude or more off their published brightness law, and their size is guessed
   from their brightness.
 - **Deep-sky sizes** are the full extent in the catalogue, not the bright part; M 42 is listed at 90′.
@@ -462,7 +500,8 @@ licences, are in [`DATA-CREDITS.md`](../../DATA-CREDITS.md) and `astroplan/data/
 8. <a id="ref-astroplan-shoot-make_plan"></a>Code: [`astroplan/shoot.py, make_plan`](https://github.com/mayersjd/AstroProc/blob/430ff60012620fa02ea646f8118c458ded368c7e/_tools/astroplan/astroplan/shoot.py#L505). Tests: [`astroplan/tests/test_shoot.py, test_total_2024_dallas`](https://github.com/mayersjd/AstroProc/blob/430ff60012620fa02ea646f8118c458ded368c7e/_tools/astroplan/tests/test_shoot.py#L95); [`astroplan/tests/test_shoot.py, test_annular_2023_albuquerque_keeps_the_filter_on`](https://github.com/mayersjd/AstroProc/blob/430ff60012620fa02ea646f8118c458ded368c7e/_tools/astroplan/tests/test_shoot.py#L127).
 9. <a id="ref-astroplan-edge"></a>Code: [`astroplan/edge.py, contacts`](https://github.com/mayersjd/AstroProc/blob/430ff60012620fa02ea646f8118c458ded368c7e/_tools/astroplan/astroplan/edge.py#L78) and [`astroplan/shoot.py, with_real_edge`](https://github.com/mayersjd/AstroProc/blob/430ff60012620fa02ea646f8118c458ded368c7e/_tools/astroplan/astroplan/shoot.py#L226). Tests: [`astroplan/tests/test_edge.py, test_never_glasses_off_outside_totality`](https://github.com/mayersjd/AstroProc/blob/430ff60012620fa02ea646f8118c458ded368c7e/_tools/astroplan/tests/test_edge.py#L73) and [`astroplan/tests/test_edge.py, test_short_totality_keeps_the_glasses_on`](https://github.com/mayersjd/AstroProc/blob/430ff60012620fa02ea646f8118c458ded368c7e/_tools/astroplan/tests/test_edge.py#L97).
 10. <a id="ref-astroplan-highlights"></a>Code: [`astroplan/highlights.py, find`](https://github.com/mayersjd/AstroProc/blob/5a8e6c00793d6965f3121e0e0bc46331863a3984/_tools/astroplan/astroplan/highlights.py#L286), [`close_pairs`](https://github.com/mayersjd/AstroProc/blob/5a8e6c00793d6965f3121e0e0bc46331863a3984/_tools/astroplan/astroplan/highlights.py#L90), [`oppositions`](https://github.com/mayersjd/AstroProc/blob/5a8e6c00793d6965f3121e0e0bc46331863a3984/_tools/astroplan/astroplan/highlights.py#L134), [`greatest_elongations`](https://github.com/mayersjd/AstroProc/blob/5a8e6c00793d6965f3121e0e0bc46331863a3984/_tools/astroplan/astroplan/highlights.py#L166) and [`seen_from`](https://github.com/mayersjd/AstroProc/blob/5a8e6c00793d6965f3121e0e0bc46331863a3984/_tools/astroplan/astroplan/highlights.py#L256). Tests: [`astroplan/tests/test_highlights.py`](https://github.com/mayersjd/AstroProc/blob/5a8e6c00793d6965f3121e0e0bc46331863a3984/_tools/astroplan/tests/test_highlights.py).
-11. <a id="ref-astroplan-untracked-npf"></a>Code: [`astroplan/untracked.py, npf`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/untracked.py#L28) and [`five_hundred`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/untracked.py#L22). Tests: [`astroplan/tests/test_untracked.py, test_npf_matches_the_worked_example`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_untracked.py#L24); [`astroplan/tests/test_untracked.py, test_npf_at_a_declination_divides_by_cos`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_untracked.py#L30); [`astroplan/tests/test_untracked.py, test_cli_prints_both_rules`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_untracked.py#L58).
-12. <a id="ref-price2017"></a>A. D. Price (2017), "The NPF Rule: A Formula for Sharp Star Photos Every Time", PetaPixel, [petapixel.com/2017/04/07/npf-rule-formula-sharp-star-photos-every-time](https://petapixel.com/2017/04/07/npf-rule-formula-sharp-star-photos-every-time): the 500 rule, and the NPF rule (35 x aperture + 30 x pixel pitch) / focal length.
-13. <a id="ref-astroplan-serve"></a>Code: [`astroplan/serve.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/serve.py). Test: [`astroplan/tests/test_live.py, test_serve_protocol`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_live.py#L185).
-14. <a id="ref-astroplan-sky-refraction-2"></a>Code: [`astroplan/sky.py, refraction`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/sky.py#L60). Test: [`astroplan/tests/test_sky.py, test_refraction`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_sky.py#L281).
+11. <a id="ref-astroplan-moon"></a>Code: [`astroplan/moon.py, windows`](https://github.com/mayersjd/AstroProc/blob/517fde8f26750a4b4916563e8f6ac39ef830bd1f/_tools/astroplan/astroplan/moon.py#L109), [`best_tilts`](https://github.com/mayersjd/AstroProc/blob/517fde8f26750a4b4916563e8f6ac39ef830bd1f/_tools/astroplan/astroplan/moon.py#L143) and [`tonight`](https://github.com/mayersjd/AstroProc/blob/517fde8f26750a4b4916563e8f6ac39ef830bd1f/_tools/astroplan/astroplan/moon.py#L171). Tests: [`astroplan/tests/test_moon.py`](https://github.com/mayersjd/AstroProc/blob/517fde8f26750a4b4916563e8f6ac39ef830bd1f/_tools/astroplan/tests/test_moon.py).
+12. <a id="ref-astroplan-untracked-npf"></a>Code: [`astroplan/untracked.py, npf`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/untracked.py#L28) and [`five_hundred`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/untracked.py#L22). Tests: [`astroplan/tests/test_untracked.py, test_npf_matches_the_worked_example`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_untracked.py#L24); [`astroplan/tests/test_untracked.py, test_npf_at_a_declination_divides_by_cos`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_untracked.py#L30); [`astroplan/tests/test_untracked.py, test_cli_prints_both_rules`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_untracked.py#L58).
+13. <a id="ref-price2017"></a>A. D. Price (2017), "The NPF Rule: A Formula for Sharp Star Photos Every Time", PetaPixel, [petapixel.com/2017/04/07/npf-rule-formula-sharp-star-photos-every-time](https://petapixel.com/2017/04/07/npf-rule-formula-sharp-star-photos-every-time): the 500 rule, and the NPF rule (35 x aperture + 30 x pixel pitch) / focal length.
+14. <a id="ref-astroplan-serve"></a>Code: [`astroplan/serve.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/serve.py). Test: [`astroplan/tests/test_live.py, test_serve_protocol`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_live.py#L185).
+15. <a id="ref-astroplan-sky-refraction-2"></a>Code: [`astroplan/sky.py, refraction`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/sky.py#L60). Test: [`astroplan/tests/test_sky.py, test_refraction`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_sky.py#L281).
