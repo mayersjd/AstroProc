@@ -68,7 +68,7 @@ def tool_info() -> dict:
         "rerun_out": "every plan gets a new stamped folder (earlier plans are kept; --overwrite reuses the newest)",
         "stages": STAGES,
         "review_points": [],
-        "commands": ["info", "init-config"] + STAGES + ["run", "sky", "frame", "eclipses", "highlights", "shoot", "untracked",
+        "commands": ["info", "init-config"] + STAGES + ["run", "sky", "frame", "eclipses", "highlights", "moon", "shoot", "untracked",
                                                         "update", "serve"],
         # a live, interactive view: AstroProc's Planner tab runs `serve` and speaks this protocol to it
         "interactive": {"command": "serve", "protocol": "astroplan/1", "title": "Planner"},
@@ -97,6 +97,12 @@ def tool_info() -> dict:
                             "peaks, eclipses and comets forecast to be bright, each with whether and when it can be "
                             "seen in the dark. Worked out offline (eclipses confirmed and comets listed with internet).",
              "root": "optional", "outputs": "<library>/_processed/_plans/_highlights/"},
+            {"name": "moon", "title": "The Moon's features",
+             "description": "When a named crater, valley or range of the Moon is well lit, a low Sun over it, with the "
+                            "Moon up at your site in a dark or twilight sky (--nights ahead); for one near the edge, the "
+                            "nights when the Moon is tipped best towards it. With no name, what is on the Moon's "
+                            "day-night line that night. A picture of the Moon marks them. Worked out offline.",
+             "root": "optional", "outputs": "<library>/_processed/_plans/_moon/"},
             {"name": "shoot", "title": "Eclipse shooting plan",
              "description": "For the eclipse on one date (--date): what to photograph when, when the solar filter "
                             "comes off and goes back on, exposures for your gear setup and ISO (F. Espenak's guides, "
@@ -110,10 +116,10 @@ def tool_info() -> dict:
         "events": ["run_start", "session_start", "stage_start", "progress", "message", "stage_done", "session_done",
                    "run_done", "error"],
         "exit_codes": {"0": "ok", "1": "nothing to plan", "2": "bad arguments", "4": "a target failed"},
-        "requires": ["astrocore >= 1.61.0 (next to astroplan in _tools)"],
+        "requires": ["astrocore >= 1.63.0 (next to astroplan in _tools)"],
         "settings": describe_settings(),
         # the options that only set one setting for a run (#843): a GUI keeps them with the settings
-        "setting_flags": {"--days": "plan.days", "--ahead": "highlights.days", "--kind": "sky.kinds", "--limit": "sky.limit",
+        "setting_flags": {"--days": "plan.days", "--ahead": "highlights.days", "--count": "moon.count", "--nights": "moon.nights", "--kind": "sky.kinds", "--limit": "sky.limit",
                           "--min-alt": "sky.min_altitude_deg", "--survey": "frame.survey",
                           "--overlap": "frame.overlap_pct", "--filter": "frame.filter", "--iso": "shoot.iso",
                           "--filter-nd": "shoot.filter_nd"},
@@ -236,6 +242,26 @@ def build_parser() -> argparse.ArgumentParser:
     hl.add_argument("--set", dest="sets", action="append", default=[], metavar="SECTION.KEY=VALUE",
                     help="change one setting (repeatable; the value is JSON, else text)")
 
+    mo = sub.add_parser("moon", help="when a feature of the Moon is well lit, or what is on its day-night line tonight")
+    mo.add_argument("feature", nargs="*", metavar="FEATURE",
+                    help='a crater, valley, range or sea: Copernicus, "Rupes Recta" (or "Straight Wall"); none: what is '
+                         "on the day-night line on the night of --start")
+    mo.add_argument("--feature", dest="named", default=None, metavar="NAME", help="the same as FEATURE, as an option")
+    mo.add_argument("--tonight", action="store_true", help="what is on the day-night line tonight (the same as no FEATURE)")
+    mo.add_argument("--root", type=Path, default=None, metavar="DIR",
+                    help="photo library (the result goes to its _processed/_plans/_moon/ folder)")
+    mo.add_argument("--start", default=None, metavar="YYYY-MM-DD", help="from this night (default: tonight)")
+    mo.add_argument("--nights", type=int, default=None, help="how many nights ahead for a feature, 1 to 400 (default moon.nights)")
+    mo.add_argument("--count", type=int, default=None, help="how many features to list for a night (default moon.count)")
+    mo.add_argument("--site", default=None, metavar="LAT,LON[,ELEV_M]", help="observing site (west negative)")
+    mo.add_argument("--site-name", default=None, metavar="NAME", help="use this saved site (a name from AstroProc's Site tab) for this run, over the locked one; not with --site")
+    mo.add_argument("--out", type=Path, default=None, metavar="DIR", help="folder for the result")
+    mo.add_argument("--config", type=Path, default=None, metavar="FILE", help="JSON settings file")
+    mo.add_argument("--json", action="store_true", help="JSON-lines events on stdout")
+    mo.add_argument("--overwrite", action="store_true", help="write into the newest folder for this night instead of a new one")
+    mo.add_argument("--set", dest="sets", action="append", default=[], metavar="SECTION.KEY=VALUE",
+                    help="change one setting (repeatable; the value is JSON, else text)")
+
     so = sub.add_parser("shoot", help="a shooting plan for the eclipse on one date (offline)")
     so.add_argument("--date", required=True, metavar="YYYY-MM-DD", help="the eclipse's date (local)")
     so.add_argument("--root", type=Path, default=None, metavar="DIR",
@@ -310,11 +336,14 @@ def _site_overrides(args, over: dict) -> None:
 
 
 def _sky_overrides(args, over: dict) -> None:
-    """--days, --kind, --limit and --min-alt into the settings overrides."""
+    """--days, --count, --nights, --kind, --limit and --min-alt into the settings overrides."""
     if getattr(args, "days", None):
         over.setdefault("plan", {})["days"] = args.days
     if getattr(args, "ahead", None):
         over.setdefault("highlights", {})["days"] = args.ahead
+    for opt in ("count", "nights"):
+        if getattr(args, opt, None) is not None:
+            over.setdefault("moon", {})[opt] = getattr(args, opt)
     if getattr(args, "kind", None):
         over.setdefault("sky", {})["kinds"] = list(dict.fromkeys(args.kind))
     if getattr(args, "limit", None):
@@ -465,7 +494,7 @@ def main(argv: list[str] | None = None) -> int:
     rep = Reporter(TOOL, json_mode=args.json)
     other = {"untracked": untracked_command, "eclipses": eclipses_command, "shoot": shoot_command,
              "sky": sky_command, "update": update_command, "frame": frame_command,
-             "highlights": highlights_command}.get(args.command)
+             "highlights": highlights_command, "moon": moon_command}.get(args.command)
     if other is not None:
         return other(args, rep)
     return _plan_command(args, rep)
@@ -768,10 +797,43 @@ def highlights_command(args, rep) -> int:
     return EXIT_OK
 
 
-def _eclipse_inputs(args, rep, what: str = "eclipses") -> tuple[dict, dt.date, Path]:
-    """The settings, the first day and the library for `eclipses`; ValueError without a site."""
+def moon_command(args, rep) -> int:
+    """When a feature of the Moon is well lit, or what is on its day-night line (#1302): moon.txt, .json and .png."""
+    from . import moon as M
+    from .sky import tzinfo_for
+    name = " ".join(args.feature).strip() or (args.named or "").strip()
+    try:
+        settings, day, lib = _eclipse_inputs(args, rep, "the Moon's features", tonight=True)
+        if name and args.tonight:
+            raise ValueError("give a FEATURE or --tonight, not both")
+        if name:
+            name = M.resolve(name)["name"]
+        tzi = tzinfo_for(settings["site"].get("timezone", "local"))
+    except (OSError, ValueError, json.JSONDecodeError) as e:
+        rep.error(f"bad arguments: {e}")
+        return EXIT_ARGS
+    from .framing import _safe
+    out = args.out or _new_folder(lib / "_plans" / "_moon", day.isoformat(), _safe(name) if name else "moon", args.overwrite)
+    label = f"{name or 'the Moon'} {day.isoformat()}"
+    rep.run_start(["moon"], args.root or Path.cwd(), out, [{"session": label, "out": str(out)}])
+    rep.session_start(label, args.root or Path.cwd(), out, day.isoformat())
+    rep.stage_start("moon", text=f"{name}: when it is well lit" if name else f"the Moon on the night of {day.isoformat()}")
+    try:
+        s = M.run(settings, name, day, int(settings["moon"]["nights"]), tzi, out, rep)
+    except Exception as e:  # noqa: BLE001
+        rep.crash(e, f"moon failed: {type(e).__name__}: {e}")
+        return _session_failed(rep, out, EXIT_FAILED)
+    rep.stage_done({k: s[k] for k in ("feature", "windows")}, s["outputs"])
+    rep.session_done("ok", out)
+    rep.run_done("ok", s["outputs"])
+    return EXIT_OK
+
+
+def _eclipse_inputs(args, rep, what: str = "eclipses", tonight: bool = False) -> tuple[dict, dt.date, Path]:
+    """The settings, the first day (with `tonight`, the night it is now) and the library for `eclipses`; ValueError
+    without a site."""
     settings = settings_from_args(args, rep)
-    d0 = dt.date.fromisoformat(args.start) if args.start else dt.date.today()
+    d0 = dt.date.fromisoformat(args.start) if args.start else (_tonight() if tonight else dt.date.today())
     lib = _library(args, settings)
     if settings["site"].get("latitude") is None or settings["site"].get("longitude") is None:
         raise ValueError(f"{what} need your site: --site LAT,LON (west negative)")

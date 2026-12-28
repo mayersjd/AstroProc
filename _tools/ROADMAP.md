@@ -284,8 +284,6 @@ captures only so far.
   and a list of what is still missing, so that the planner works with no network.
 - **a weather forecast in the Planner** (#1301), for your saved sites: cloud, humidity, dew and wind through the
   night. Off until switched on, because it sends a rounded position to a forecast service.
-- **the Moon's features** (#1302): when a crater or valley is near the line between day and night, and when the
-  Moon tips a feature at its edge into view.
 - **idea (tier 2, effort M): site conditions: measured sky brightness, and expected star size.** (a) Sky brightness
   in magnitudes per square arcsecond, measured from plate-solved stacks with the Gaia zero point, logged per site:
   a Bortle class without a light-pollution map. (b) The expected star size for a night from the optics history

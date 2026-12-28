@@ -271,6 +271,37 @@ check(highlight_target({"kind": "close pair", "bodies": ["Moon", "Saturn"], "see
       == ("target", "Saturn", "2025-01-04") and highlight_target({"kind": "close pair", "bodies": ["Moon"]}) is None,
       "a pair with the Moon plans its planet")
 
+# the Moon's features (#1302): the night's day-night line, then one feature's times, offline
+panel.night.setDate(panel.night.date().fromString("2027-01-14", "yyyy-MM-dd"))
+moon = panel.moon
+panel.views.setCurrentWidget(moon)
+check(not moon.nights.isEnabled() and "type its name" in moon.nights.toolTip(), "Nights ahead greyed with no feature, and why")
+check(spin(lambda: "day-night line on the night of 2027-01-14" in moon.text.toPlainText()) and moon.image.path,
+      "with no name: what is on the day-night line that night, with a picture")
+moon.feature.setText("coper")
+moon.feature.textEdited.emit("coper")
+check(spin(lambda: "Copernicus" in moon.names.stringList()), "typing 'coper' offers Copernicus")
+moon.feature.setText("Copernicus")
+moon.feature.returnPressed.emit()
+check(spin(lambda: moon.text.toPlainText().startswith("Copernicus (crater") and "sunrise on it" in moon.text.toPlainText())
+      and moon.nights.isEnabled(), "Copernicus: the coming times it is well lit")
+if shots:
+    spin(lambda: False, 0.5)
+    panel.grab().save(str(shots / "planner_moon.png"))
+panel._save("moon")
+margs = build_args(queued[-1], ap, "cfg.json")
+check(margs[:3] == ["moon", "--root", str(lib)] and margs[margs.index("--feature") + 1] == "Copernicus"
+      and margs[margs.index("--nights") + 1] == "60", f"Save queues astroplan moon {margs}")
+moon.feature.setText("nowhere at all")
+moon.feature.returnPressed.emit()
+check(spin(lambda: "no feature of the Moon" in panel.status.text()), "an unknown name says so")
+moon.feature.setText("")
+moon.feature.textEdited.emit("")
+check(spin(lambda: "day-night line" in moon.text.toPlainText()), "emptied, it is the night's line again")
+panel._save("moon")
+check("--feature" not in queued[-1].options and queued[-1].describe().count("The Moon on 2027-01-14") == 1,
+      f"and Save keeps that ({queued[-1].describe()})")
+
 # restart after a settings change, still answering
 panel.settings_changed("astroplan")
 check(spin(lambda: panel.status.text().startswith("Planner ready") or panel.status.text() == "Ready", 30),

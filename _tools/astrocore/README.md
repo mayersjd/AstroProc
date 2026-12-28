@@ -89,7 +89,8 @@ The *Used by* column names the tools that use a module, directly or through anot
 | Module | What it does | Used by |
 |---|---|---|
 | `sunmoon` | The Sun and the Moon offline, eclipses and their contacts, the discs' angles, ΔT | eclipseproc, solarproc, lunarproc, astroplan |
-| `lunarlimb` | The Moon's real limb, mountains and valleys, seen from a site: Baily's beads, and second and third contact with them [[5](#ref-astrocore-lunarlimb)] | eclipseproc |
+| `lunarlimb` | The Moon's real limb, mountains and valleys, seen from a site: Baily's beads, and second and third contact with them [@astrocore-lunarlimb] | eclipseproc, astroplan |
+| `moonfeatures` | The Moon's named features: where they are, the Sun's height over them, and how the Moon's tilt shows them [@astrocore-moonfeatures] | lunarproc, astroplan |
 | `horizons` | JPL Horizons: tables for any body, cached | cometproc, planetproc, astroplan |
 | `skyimage` | Colour sky images around a position, from SkyView and hips2fits | astroplan |
 

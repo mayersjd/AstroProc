@@ -543,7 +543,7 @@ What each tool reports in `info`, checked against the tools themselves (`python 
 | eclipseproc | `eclipse` | inventory, calibrate, hdr, composite, timelapse | inventory | `list` | one eclipse session |
 | solarproc | `solar` | scan, process | scan | `list`, `file`, `fit` | a capture id, then each mosaic (`"Sun/<date>/mosaic_HHMM-HHMM"`) |
 | lunarproc | `lunar` | scan, process | scan | `list`, `file`, `fit`, `earthshine` | a capture id, then each mosaic and colour set (`"Moon/<date>/colour_HHMM-HHMM"`) |
-| astroplan | `planning` | plan | none | `sky`, `frame`, `eclipses`, `highlights`, `shoot`, `untracked`, `update`, `serve` | a target's name |
+| astroplan | `planning` | plan | none | `sky`, `frame`, `eclipses`, `highlights`, `moon`, `shoot`, `untracked`, `update`, `serve` | a target's name |
 
 - **`list` and `--only`:** every processing tool offers them, with `info.choose`; the ids are described
   under *Choosing what to process*.
