@@ -429,7 +429,7 @@ with `--site` or with `--site-name`, replaces the Site tab's for the planner.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `eclipse_path.step_min` | `10` | How many minutes apart the points along the centre line are (1 to 60) |
+| `eclipse_path.step_min` | `10` | How many minutes apart the points along the centre line are (1 to 60). Usually 1 to 60 min. |
 
 **`moon`**
 
