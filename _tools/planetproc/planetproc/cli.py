@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import copy
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -420,7 +421,7 @@ def _cmd_list(args, cfg, rep: Reporter) -> int:
         rep.error(f"folder not found: {root}" if root else "--root is required")
         rep.run_done("error", {})
         return EXIT_ARGS
-    root = Path(root)
+    root = Path(os.path.abspath(root))
     cat = _list_catalog(cfg, root, rep)
     items = _list_items(cat)
     if not items:                                         # say why the list is empty, as scan does (#121)
@@ -501,7 +502,7 @@ def _pipeline_root(cfg, rep: Reporter):
         rep.error("--root is required (or set general.root in the config)")
         rep.run_done("error", {})
         return None
-    root = Path(root)
+    root = Path(os.path.abspath(root))
     if not root.is_dir():
         rep.error(f"folder not found: {root}")
         rep.run_done("error", {})

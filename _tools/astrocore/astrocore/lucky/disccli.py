@@ -14,6 +14,7 @@ Exit codes: 0 ok, 1 nothing to process, 2 bad arguments or config, 3 paused for 
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from .. import clitools
@@ -153,7 +154,7 @@ def _list_root(cfg, rep):
         rep.error(f"folder not found: {root}" if root else "--root is required")
         rep.run_done("error", {})
         return None
-    return Path(root)
+    return Path(os.path.abspath(root))
 
 
 def _folder_items(cat, parts, seen):
@@ -245,13 +246,13 @@ def cmd_list(T: D.DiscTool, args, cfg, rep) -> int:
 
 
 def _pipeline_root(cfg, rep) -> Path | None:
-    """The library folder, or None (after saying why) when it is missing."""
+    """The library folder with its whole path (#1452), or None (after saying why) when it is missing."""
     root = cfg["general"].get("root")
     if not root:
         rep.error("--root is required (or set general.root in the config)")
         rep.run_done("error", {})
         return None
-    root = Path(root)
+    root = Path(os.path.abspath(root))
     if not root.is_dir():
         rep.error(f"folder not found: {root}")
         rep.run_done("error", {})

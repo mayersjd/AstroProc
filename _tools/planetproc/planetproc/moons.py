@@ -157,37 +157,46 @@ def _shadows(lum, view, disc, end, mirrored) -> list[tuple[JM.Moon, float, tuple
     return [(m, *darkness(lum, place(*m.shadow, view, disc, end, mirrored), m.radius * k, disc["blur"])) for m in view.moons if m.shadow]
 
 
+def _expected(view) -> dict:
+    """The report's lists of the moons and their shadows where the ephemeris puts them, none seen yet."""
+    where = lambda name, x, y: {"name": name, "x_arcsec": round(x, 1), "y_arcsec": round(y, 1), "seen": False}      # noqa: E731
+    return {"moons": [{"name": m.name, "where": m.state, **where(m.name, m.x, m.y)} for m in view.moons],
+            "shadows": [where(m.name, *m.shadow) for m in view.moons if m.shadow]}
+
+
+def _seen(rep: dict, lum, view, disc: dict, b: dict, mir: bool) -> list:
+    """Write what the match found into the report's lists. Returns the marks for `picture`: (label, place, radius, kind)."""
+    r_of = lambda m: m.radius * disc["R"] / view.equator                                                            # noqa: E731
+    marks = []
+    for m, s in b["moons"]:
+        next(r for r in rep["moons"] if r["name"] == m.name).update(seen=True, x_px=round(s[0], 1), y_px=round(s[1], 1))
+        marks.append((m.name, s[:2], r_of(m), "moon"))
+    for m, dark, p in _shadows(lum, view, disc, b["end"], mir):
+        if dark >= DARK:
+            next(r for r in rep["shadows"] if r["name"] == m.name).update(seen=True, x_px=p[0], y_px=p[1], darker_by=round(dark, 2))
+            marks.append((f"{m.name}'s shadow", p, r_of(m), "shadow"))
+    for m in view.moons:                                # in front of the disc a moon hardly shows: its place, not a sighting
+        if m.state == JM.IN_FRONT:
+            marks.append((f"{m.name}, in front", place(m.x, m.y, view, disc, b["end"], mir), r_of(m), "front"))
+    return marks
+
+
 def find(stack, when: dt.datetime) -> dict:
     """What the moons show in a stack of Jupiter taken at `when` (aware): the report, with "_" keys for `picture`."""
     view = JM.at(when)
-    rep: dict = {"time_utc": when.astimezone(dt.timezone.utc).isoformat(timespec="seconds"), "checked": False, "moons": [], "shadows": []}
-    for m in view.moons:
-        rep["moons"].append({"name": m.name, "where": m.state, "x_arcsec": round(m.x, 1), "y_arcsec": round(m.y, 1), "seen": False})
-        if m.shadow:
-            rep["shadows"].append({"name": m.name, "x_arcsec": round(m.shadow[0], 1), "y_arcsec": round(m.shadow[1], 1), "seen": False})
+    rep: dict = {"time_utc": when.astimezone(dt.timezone.utc).isoformat(timespec="seconds"), "checked": False, **_expected(view)}
     lum = to_lum(np.asarray(stack, np.float32)) if stack.ndim == 3 else np.asarray(stack, np.float32)
     disc = disc_of(lum)
     if disc is None:
         return dict(rep, text="Jupiter's moons aren't labelled: the whole disc isn't in the picture.")
     found = spots(lum, disc)
     ways = {mir: match(view, disc, found, lum.shape, mir) for mir in (False, True)}
-    best = _best(ways, found)
-    if best is None:
-        best = _by_shadows(lum, view, disc)
+    best = _best(ways, found) or _by_shadows(lum, view, disc)
     if best is None:
         return dict(rep, **_not_found(view, disc, found, lum.shape, when))
     mir, b = best
     rep["checked"] = True
-    for m, s in b["moons"]:
-        next(r for r in rep["moons"] if r["name"] == m.name).update(seen=True, x_px=round(s[0], 1), y_px=round(s[1], 1))
-    marks = [(m.name, s[:2], m.radius * disc["R"] / view.equator, "moon") for m, s in b["moons"]]
-    for m, dark, p in _shadows(lum, view, disc, b["end"], mir):
-        if dark >= DARK:
-            next(r for r in rep["shadows"] if r["name"] == m.name).update(seen=True, x_px=p[0], y_px=p[1], darker_by=round(dark, 2))
-            marks.append((f"{m.name}'s shadow", p, m.radius * disc["R"] / view.equator, "shadow"))
-    for m in view.moons:                                # in front of the disc a moon hardly shows: its place, not a sighting
-        if m.state == JM.IN_FRONT:
-            marks.append((f"{m.name}, in front", place(m.x, m.y, view, disc, b["end"], mir), m.radius * disc["R"] / view.equator, "front"))
+    marks = _seen(rep, lum, view, disc, b, mir)
     other = ways[not mir]
     both = _sure(other, found) and len(other["moons"]) >= len(b["moons"]) and other["rms"] <= 1.5 * max(b["rms"], 1.0)
     north = (b["end"] - (-view.pole_deg if mir else view.pole_deg)) % 360

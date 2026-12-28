@@ -221,6 +221,24 @@ def test_captures_side_by_side_give_the_same_results(tmp_path):
             assert (made[1][name] / pic).read_bytes() == (made[2][name] / pic).read_bytes(), (name, pic)
 
 
+def test_a_library_given_as_a_relative_path_keeps_its_results(tmp_path):
+    """#1452: `--root library` from the folder above it, whose results went into library/library/_processed."""
+    import shutil
+    day = tmp_path / "library" / "Jupiter" / "2026-01-10"
+    day.mkdir(parents=True)
+    shutil.copy(SER, day / SER.name)
+    env = dict(os.environ, ASTRO_GEAR=str(SAMPLES / "sample_gear.json"), ASTRO_SITE=str(SAMPLES / "sample_site.json"),
+               PYTHONUTF8="1")
+    lib = tmp_path / "library"
+    for root, cwd in (("library", tmp_path), ("Jupiter", lib)):                 # the library, and a folder in it
+        r = subprocess.run([sys.executable, str(TOOL / "planetproc_main.py"), "run", "--root", root, "--review"],
+                           capture_output=True, text=True, env=env, cwd=str(cwd))
+        assert r.returncode == 3, r.stdout[-2000:] + r.stderr[-2000:]         # paused after the scan
+        assert (lib / "_processed" / "catalog.csv").is_file()
+        assert sorted(p.name for p in lib.iterdir()) == ["Jupiter", "_processed"]
+        assert not (lib / "Jupiter" / "_processed").exists()
+
+
 def _started_where_it_ran(folder):
     """#1051: stage_times.json's start of the capture's processing is when its own process began it, not
     when its result came back: before its first file, and its time ending by its last one (to the second)."""
