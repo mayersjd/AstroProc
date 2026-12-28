@@ -284,7 +284,7 @@ def solar_plan(lc: dict, site: dict, f_ratio: float, iso: float, opt: dict,
     nd = opt["filter_nd"]
     q_part = partial_q(nd)
     steps, facts = [], []
-    c1, c2, c3, c4, tmax = lc["C1"], lc["C2"], lc["C3"], lc["C4"], lc["max"]
+    c1, c2, c4, tmax = lc["C1"], lc["C2"], lc["C4"], lc["max"]
     typ = lc["type"]
     partial_exp = bracket(f"Sun through ND {nd:g}", q_part, f_ratio, iso, stops, fastest)
     facts.append(f"{typ} solar eclipse here: magnitude {lc['magnitude']:.3f}, {lc['obscuration'] * 100:.1f} % "
