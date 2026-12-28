@@ -2,7 +2,7 @@
 the Moon), shared by cometproc (where it began) and astroplan.
 
 * query(command, ...): an observer table between two UTC times. `command` is Horizons' own:
-  "DES=C/2022 E3;CAP;NOFRAG" (a comet), "12P;CAP;NOFRAG" (a numbered periodic comet),
+  "DES=C/2022 E3;CAP;NOFRAG" or "DES=12P;CAP;NOFRAG" (a comet: its orbit nearest the time, no fragments),
   "1;" (asteroid number 1, Ceres), "Vesta;" (a small body by name), "599" (Jupiter),
   "301" (the Moon). comet_command() and small_body_command() build them.
 * parse(text): rows of {"time", "ra", "dec", "ra_rate", "dec_rate", "tmag", "r", "delta", "sot",
@@ -49,8 +49,9 @@ def designation_from_name(name: str) -> str | None:
 
 
 def comet_command(des: str) -> str:
-    """Horizons COMMAND for a comet designation ("C/2022 E3", "12P")."""
-    return f"{des};CAP;NOFRAG" if des[:1].isdigit() else f"DES={des};CAP;NOFRAG"
+    """Horizons COMMAND for a comet designation ("C/2022 E3", "12P"). A numbered one needs DES= too: Horizons answers
+    "12P;CAP;NOFRAG" with "Missing operator" (#1469)."""
+    return f"DES={des};CAP;NOFRAG"
 
 
 def small_body_command(name: str) -> str:

@@ -72,7 +72,7 @@ def test_resolve(name, kind, title, folder):
 
 def test_resolve_commands_and_errors():
     assert T.resolve("C/2023 A3").command == "DES=C/2023 A3;CAP;NOFRAG"
-    assert T.resolve("12P").command == "12P;CAP;NOFRAG"
+    assert T.resolve("12P").command == "DES=12P;CAP;NOFRAG"
     assert T.resolve("Saturn").command == "699" and T.resolve("Moon").command == "301"
     assert T.resolve("4 Vesta").command == "4;" and T.resolve("2024 YR4").command == "DES=2024 YR4;"
     assert T.resolve("Ceres").command == "1;"

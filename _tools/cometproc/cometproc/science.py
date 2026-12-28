@@ -30,6 +30,7 @@ from pathlib import Path
 import numpy as np
 
 from astrocore.gaia import VIZIER, fetch_catalog, gaia_v, parse_vizier  # noqa: F401  (now astrocore's)
+from astrocore.horizons import comet_command
 
 K = 0.01720209895                       # Gaussian gravitational constant: GM_sun = K^2 au^3/day^2
 M_SUN_V = -26.76
@@ -407,7 +408,7 @@ def _tail(sc, sky, settings, hcache, look, fdir, xy, scale, report) -> dict | No
     from . import ephem as _ephem
     t_obs = dt.datetime.fromisoformat(sky["utc_reference"])
     des = sky["designation"]
-    cmd = f"DES={des};CAP;NOFRAG" if not des[:1].isdigit() else f"{des};CAP;NOFRAG"
+    cmd = comet_command(des)
     days = float(sc["tail_days"])
     q = _ephem.vectors(cmd, t_obs - dt.timedelta(days=days), t_obs + dt.timedelta(hours=6), "6 h",
                        settings["ephemeris"]["timeout_s"], hcache)
