@@ -5,6 +5,34 @@ has a version and a changelog of its own, which has every change.
 
 Releases up to 1.4.0 are described on the [Releases page](https://github.com/mayersjd/AstroProc/releases).
 
+## 1.7.0
+
+- **Updating from now on:** this is the first version that can update itself, with **Help ▸ Update AstroProc…**. It asks
+  first, keeps the version before, and can go back to it. Update to 1.7.0 itself by hand once more.
+  [How to update](https://github.com/mayersjd/AstroProc/blob/main/_tools/docs/INSTALL.md).
+- **Results change** in astrocore, cometproc, deepskyproc:
+  - deep sky: finished pictures of raw frames with colours from Gaia. Run deepskyproc again from its finish stage;
+  - deep sky: pictures that combine several nights, when one night's stars are clearly redder or bluer than the
+    others'. Run deepskyproc again from its integrate stage;
+  - deep sky and comets: the labelled charts, the capture advice, the session health report and the optics history. The
+    finished comet pictures stay the same.
+
+  Your earlier results stay as they are.
+- **Truer colours:** photometric colour is steadier, and corrects for a light-pollution filter that your gear setup
+  names, when the stars show that it was in use. A night with a lower target or some haze is matched to the others in
+  each colour.
+- **What is in your picture:** click an object in a finished deep-sky or comet picture to see its name, type, size and
+  magnitude. Charts also label named stars, more nebulae, and the asteroids and comets that were passing.
+- **Planets:** each result says how fine a detail in it can be trusted. Jupiter's moons and their shadows are named on an
+  extra picture.
+- **Capture advice** says when the target stood low, and when it stands higher.
+- **Gear:** the built-in lists are more than twice as long, now with smart telescopes as ready-made setups. The Gear tab
+  shows a filter's light curve, and the planner's framing view shows what the filter does to a target's colours.
+- **Settings:** a setting that does nothing because of another one is greyed and says which, and a number outside its usual
+  range is marked.
+- **The sample library:** its results say that they are synthetic, and its nebula is plate-solved when ASTAP is installed.
+- **Eclipses:** the three time-lapse videos are written at the same time, where the computer has room for it.
+
 ## 1.6.0
 
 - **Breaking change** in astrogui: the one-click setup moved from the top of the AstroProc folder into a folder for
