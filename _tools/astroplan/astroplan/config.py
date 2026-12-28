@@ -138,7 +138,7 @@ def limits() -> tuple[dict, dict]:
         "frame.margin": span(1, 4, 0.1),
         "moon.nights": span(1, 400, 1), "moon.min_altitude_deg": span(0, 80, 5, "deg"),
         "moon.sun_min_deg": span(-1, 20, 0.5, "deg"), "moon.sun_max_deg": span(1, 45, 1, "deg"),
-        "moon.count": span(1, 40, 1), "eclipse_path.step_min": span(1, 60, 5, "min"),
+        "moon.count": span(1, 40, 1), "eclipse_path.step_min": span(1, 60, 1, "min"),
     }
 
     def listed(kind):
