@@ -1,8 +1,8 @@
 """An eclipse shooting plan: what to photograph when, through which filter, at which exposures.
 
 The eclipse is worked out offline (astrocore.sunmoon: the Sun and Moon from VSOP87/ELP main terms;
-the 2024 total eclipse's contacts within seconds of the published ones). Exposures follow
-F. Espenak's eclipse exposure guides (NASA eclipse bulletins; mreclipse.com):
+the 2024 total eclipse's contacts within seconds of the published ones), second and third contact with the
+Moon's real edge (edge.py). Exposures follow F. Espenak's eclipse exposure guides (NASA eclipse bulletins; mreclipse.com):
 
     t = f^2 / (I * 2^Q)      f = focal ratio, I = ISO, Q = the subject's brightness exponent
 
@@ -24,11 +24,15 @@ from dataclasses import dataclass, field
 
 from astrocore import sunmoon as SM
 
+from . import edge as E
+
 ND_REFERENCE = (5.0, 8.0)           # Espenak: a filter of density 5.0 -> Q 8 (4.0 -> 11)
 SOLAR_Q = {"beads": 11, "chromosphere": 10, "prominences": 9}
 CORONA_Q = [(0.1, 7), (0.2, 5), (0.5, 3), (1.0, 1), (2.0, 0), (4.0, -1), (8.0, -3)]
 DANJON_Q = {4: -3, 3: -5, 2: -7, 1: -9, 0: -11}
 LUNAR_FULL_Q, LUNAR_UMBRAL_Q = 8, 7
+BURST_LEAD_S = 10                  # the diamond ring's burst starts this long before the first beads
+BURST_S = 15                       # ... or this long before second contact, where the beads aren't worked out
 MOON_RATE_ARCSEC_S = 0.55          # the Moon against the stars (a tracking mount follows the stars)
 SIDEREAL_ARCSEC_S = 15.04          # the sky on a fixed tripod, at the equator
 
@@ -170,6 +174,8 @@ class Plan:
     facts: list[str]
     steps: list[Step]
     warnings: list[str]
+    moon_edge: str = ""                # solar: the Moon's edge that C2 and C3 are for, "real" or "smooth"
+    contacts_smooth: dict = field(default_factory=dict)   # C2 and C3 for a smooth Moon, when they are for the real one
 
 
 def _alt_sun(t, site) -> float:
@@ -217,8 +223,62 @@ def _ever_up(a: dt.datetime, b: dt.datetime, alt) -> bool:
     return any(alt(t) > 0 for t in _times(a, b, 120) + [b])
 
 
-def solar_plan(lc: dict, site: dict, f_ratio: float, iso: float, opt: dict) -> tuple[list[Step], list[str], list[str]]:
-    """Steps for a solar eclipse seen from the site (local_circumstances `lc`)."""
+def with_real_edge(lc: dict, site: dict) -> tuple[dict, E.Edge, list[str]]:
+    """The eclipse at the site (local_circumstances `lc`) with second and third contact by the Moon's real
+    edge: (lc for the plan, the contacts, warnings). It is planned as total only where both the real edge and a
+    smooth Moon give totality at the same time. The plan's lc has the times that are safe by both as C2 and C3."""
+    edge = E.contacts(lc, site["lat"], site["lon"], site.get("h", 0.0))
+    warn = []
+    if lc["type"] == "annular":
+        if edge.kind == "real" and edge.c2 is None:
+            warn.append("close to the limit of the ring's path: mountains on the Moon's edge break the ring, so it is "
+                        "never whole here. The times of C2 and C3 are for a smooth Moon")
+            edge = E.Edge("smooth", lc["C2"], lc["C3"])
+        return dict(lc, C2=edge.c2, C3=edge.c3), edge, warn
+    if edge.safe_c2:
+        if edge.kind == "smooth":
+            warn.append("totality's times are for a smooth Moon (its real edge is worked out for the eclipses of 1980 "
+                        "to 2060): totality can end several seconds sooner than given here")
+        return dict(lc, C2=edge.safe_c2, C3=edge.safe_c3), edge, warn
+    if lc["type"] == "total" or edge.c2:
+        warn.append("ON THE LIMIT OF TOTALITY: whether the Sun is ever fully covered here depends on the mountains at "
+                    "the Moon's edge. Keep the eclipse glasses and the filter on all the time, or go nearer to the "
+                    "middle of the path")
+        lc = dict(lc, type="partial", C2=None, C3=None, sun_alt={k: v for k, v in lc["sun_alt"].items()
+                                                                  if k not in ("C2", "C3")})
+    return lc, E.Edge(edge.kind, None, None), warn
+
+
+def _seconds_apart(a: dt.datetime, b: dt.datetime) -> str:
+    """How much sooner or later a is than b, in words: "1.9 s sooner"."""
+    d = (a - b).total_seconds()
+    return f"{abs(d):.1f} s {'sooner' if d < 0 else 'later'}"
+
+
+def _edge_facts(lc: dict, edge: E.Edge) -> list[str]:
+    """How long totality or the ring lasts, for which edge of the Moon. lc: the eclipse with a smooth Moon."""
+    d = edge.seconds
+    if d is None:
+        return []
+    what = "annularity" if lc["type"] == "annular" else "totality"
+    out = [f"{what} lasts {int(d // 60)} min {d % 60:04.1f} s"]
+    if edge.kind == "real" and lc["C2"]:
+        out[0] += " with the Moon's real edge"
+        out.append(f"its mountains and valleys bring C2 {_seconds_apart(edge.c2, lc['C2'])} and C3 "
+                   f"{_seconds_apart(edge.c3, lc['C3'])} than a smooth Moon would")
+    return out
+
+
+def _whole_second(t: dt.datetime, up: bool) -> dt.datetime:
+    """t at a whole second, the next (up) or the last one: a plan shows whole seconds."""
+    whole = t.replace(microsecond=0)
+    return whole + dt.timedelta(seconds=1) if up and t > whole else whole
+
+
+def solar_plan(lc: dict, site: dict, f_ratio: float, iso: float, opt: dict,
+               edge: E.Edge | None = None) -> tuple[list[Step], list[str], list[str]]:
+    """Steps for a solar eclipse seen from the site (`lc` and `edge` from with_real_edge)."""
+    edge = edge or E.Edge("smooth", lc["C2"], lc["C3"], lc["C2"], lc["C3"])
     fastest = opt["fastest_shutter_s"]
     stops = opt["bracket_stops"]
     nd = opt["filter_nd"]
@@ -229,9 +289,6 @@ def solar_plan(lc: dict, site: dict, f_ratio: float, iso: float, opt: dict) -> t
     partial_exp = bracket(f"Sun through ND {nd:g}", q_part, f_ratio, iso, stops, fastest)
     facts.append(f"{typ} solar eclipse here: magnitude {lc['magnitude']:.3f}, {lc['obscuration'] * 100:.1f} % "
                  f"of the Sun covered at maximum")
-    if c2 and c3:
-        d = (c3 - c2).total_seconds()
-        facts.append(f"{'totality' if typ == 'total' else 'annularity'} lasts {int(d // 60)} min {d % 60:04.1f} s")
     warn = _sun_low_warnings(lc["sun_alt"])
     every = opt["partial_every_min"] * 60
     setup_t = c1 - dt.timedelta(minutes=opt["setup_min"])
@@ -249,7 +306,7 @@ def solar_plan(lc: dict, site: dict, f_ratio: float, iso: float, opt: dict) -> t
         ring = bracket("ring through the filter", q_part, f_ratio, iso, stops, fastest)
         steps += _annular_steps(lc, site, ring)
     if total:
-        steps += _totality_steps(lc, site, f_ratio, iso, opt, partial_exp, facts, (every, off_before, on_after))
+        steps += _totality_steps(lc, site, f_ratio, iso, opt, partial_exp, facts, (every, off_before, on_after), edge)
     elif typ == "partial":
         steps.append(Step(tmax, "partial", f"maximum: {lc['obscuration'] * 100:.0f} % of the Sun covered", "on",
                           partial_exp, _alt_sun(tmax, site)))
@@ -284,6 +341,10 @@ def _annular_steps(lc: dict, site: dict, ring: list) -> list[Step]:
                  _alt_sun(c3, site))]
 
 
+def _beads_text(seconds: float, side: str) -> str:
+    return f" (beads in the {max(round(seconds), 1)} s {side} it)" if seconds else ""
+
+
 def _edge_brackets(f_ratio: float, iso: float, fastest: float) -> list:
     """The chromosphere and prominences brackets shot at the edge of totality."""
     return (bracket("chromosphere", SOLAR_Q["chromosphere"], f_ratio, iso, 0, fastest)
@@ -291,23 +352,29 @@ def _edge_brackets(f_ratio: float, iso: float, fastest: float) -> list:
 
 
 def _totality_steps(lc: dict, site: dict, f_ratio: float, iso: float, opt: dict, partial_exp: list,
-                    facts: list[str], timing: tuple) -> list[Step]:
+                    facts: list[str], timing: tuple, edge: E.Edge) -> list[Step]:
     """Totality's steps: filter off before C2, the diamond ring, the edge, as many corona brackets as fit
     (the fit goes into `facts`), maximum, the edge and diamond ring again, filter back on and the partial
     phase to C4. `timing`: the partial phase's step (s), and how long before C2 the filter comes off and
-    after C3 it goes back on."""
+    after C3 it goes back on. The C2 and C3 of `lc` are those that are safe by the real edge and a smooth
+    Moon; `edge` has the real ones, for the bursts."""
     fastest, stops = opt["fastest_shutter_s"], opt["bracket_stops"]
     c2, c3, c4, tmax = lc["C2"], lc["C3"], lc["C4"], lc["max"]
     every, off_before, on_after = timing
     steps = []
     beads = bracket("Baily's beads / diamond ring", SOLAR_Q["beads"], f_ratio, iso, stops, fastest)
+    look = (c3 - c2).total_seconds() >= E.EYES_LEAST_S
     steps.append(Step(c2 - off_before, "diamond ring",
-                      "FILTER OFF (camera only - your eyes keep their eclipse glasses until C2); "
-                      "diamond ring and Baily's beads coming: burst from C2 - 15 s", "OFF", beads,
+                      "FILTER OFF (camera only - your eyes keep their eclipse glasses until totality)", "OFF", beads,
                       _alt_sun(c2, site)))
-    steps.append(Step(c2, "totality", "C2: totality begins - glasses off, look; chromosphere and prominences "
-                      "at the edge where the Sun disappeared", "OFF", _edge_brackets(f_ratio, iso, fastest),
-                      _alt_sun(c2, site)))
+    burst = max(edge.c2 - dt.timedelta(seconds=edge.beads_before_s + BURST_LEAD_S if edge.beads_before_s else BURST_S),
+                c2 - off_before)
+    steps.append(Step(burst, "diamond ring", "diamond ring and Baily's beads: burst until totality"
+                      + _beads_text(edge.beads_before_s, "before"), "OFF", beads, _alt_sun(burst, site)))
+    steps.append(Step(_whole_second(c2, up=True), "totality", "C2: totality begins - "
+                      + ("glasses off, look; " if look else "KEEP YOUR GLASSES ON, it is too short; ")
+                      + "chromosphere and prominences at the edge where the Sun disappeared", "OFF",
+                      _edge_brackets(f_ratio, iso, fastest), _alt_sun(c2, site)))
     corona = [e for r, q in CORONA_Q for e in bracket(f"corona {r:g} R", q, f_ratio, iso, 0, fastest)]
     cycle = sum(e.seconds for e in corona) + opt["frame_overhead_s"] * len(corona)
     usable = (c3 - c2).total_seconds() - 2 * opt["edge_s"]
@@ -325,8 +392,12 @@ def _totality_steps(lc: dict, site: dict, f_ratio: float, iso: float, opt: dict,
     steps.append(Step(c3 - dt.timedelta(seconds=opt["edge_s"]), "totality",
                       "chromosphere and prominences at the edge where the Sun will return", "OFF",
                       _edge_brackets(f_ratio, iso, fastest), _alt_sun(c3, site)))
-    steps.append(Step(c3, "diamond ring", "C3: totality ends - EYES: glasses back on now; camera: "
-                      "Baily's beads and the diamond ring, burst", "OFF", beads, _alt_sun(c3, site)))
+    if look:
+        eyes = _whole_second(c3 - dt.timedelta(seconds=E.EYES_S), up=False)
+        steps.append(Step(eyes, "totality", f"EYES: GLASSES BACK ON NOW - totality ends in {E.EYES_S} s", "OFF", [],
+                          _alt_sun(c3, site)))
+    steps.append(Step(c3, "diamond ring", "C3: totality ends - camera: Baily's beads and the diamond ring, burst"
+                      + _beads_text(edge.beads_after_s, "after"), "OFF", beads, _alt_sun(c3, site)))
     steps.append(Step(c3 + on_after, "partial", "FILTER BACK ON", "on", partial_exp, _alt_sun(c3 + on_after, site)))
     for t in _times(c3 + on_after + dt.timedelta(seconds=every), c4, every):
         steps.append(Step(t, "partial", "partial phase", "on", partial_exp, _alt_sun(t, site)))
@@ -436,9 +507,18 @@ def make_plan(day: dt.date, site: dict, f_ratio: float, iso: float, setup_name: 
               scale_arcsec_px: float | None = None, fov_deg: tuple[float, float] | None = None) -> Plan:
     kind, e = find_eclipse(day, site, tzi)
     if kind == "solar":
-        steps, facts, warn = solar_plan(e, site, f_ratio, iso, opt)
-        contacts = {k: e[k] for k in ("C1", "C2", "max", "C3", "C4") if e[k]}
-        etype = e["type"]
+        smooth = {k: e[k] for k in ("C2", "C3") if e[k]}
+        lc, edge, edge_warn = with_real_edge(e, site)
+        steps, facts, warn = solar_plan(lc, site, f_ratio, iso, opt, edge)
+        facts[1:1] = _edge_facts(e, edge)
+        warn = edge_warn + warn
+        if lc["type"] == "total" and edge.safe_seconds < E.EYES_LEAST_S:
+            warn.insert(0, f"totality lasts less than {E.EYES_LEAST_S} s here: too short and too uncertain to take the "
+                        "eclipse glasses off by a clock. Watch through them, or go nearer to the middle of the path")
+        contacts = {k: v for k, v in (("C1", e["C1"]), ("C2", edge.c2), ("max", e["max"]), ("C3", edge.c3),
+                                      ("C4", e["C4"])) if v}
+        etype = lc["type"]
+        solar = {"moon_edge": edge.kind, "contacts_smooth": smooth if edge.kind == "real" else {}}
         if fov_deg:
             sd = SM.circumstances(e["max"], site["lat"], site["lon"], site.get("h", 0.0))["sd_sun_deg"]
             short = min(fov_deg)
@@ -451,10 +531,12 @@ def make_plan(day: dt.date, site: dict, f_ratio: float, iso: float, setup_name: 
         steps, facts, warn = lunar_plan(e, site, f_ratio, iso, opt, setup_fixed, scale_arcsec_px)
         contacts = {k: e[k] for k in ("P1", "U1", "U2", "max", "U3", "U4", "P4") if e.get(k)}
         etype = e["type"]
+        solar = {}
     if clock_offset_s:
         facts.append(f"camera clock {fmt_offset(clock_offset_s)} from true time "
                      f"({'fast' if clock_offset_s > 0 else 'slow'}): the 'camera' column is what it will show")
-    return Plan(kind, etype, site, setup_name, f_ratio, iso, clock_offset_s, contacts, facts, steps, warn)
+    return Plan(kind, etype, site, setup_name, f_ratio, iso, clock_offset_s, contacts, facts, steps, warn,
+                **solar)
 
 
 # --------------------------------------------------------------------------------- output
@@ -521,10 +603,13 @@ def _step_line(plan: Plan, r: dict, s: Step) -> str:
 
 
 def jsonable(plan: Plan, tzi, day: dt.date) -> dict:
+    solar = {"moon_edge": plan.moon_edge,
+             "contacts_smooth": {k: v.isoformat() for k, v in plan.contacts_smooth.items()}} if plan.moon_edge else {}
     return {"date": day.isoformat(), "kind": plan.kind, "type": plan.eclipse_type, "site": plan.site,
             "setup": plan.setup, "f_ratio": plan.f_ratio, "iso": plan.iso, "clock_offset_s": plan.clock_offset_s,
             "contacts": {k: v.isoformat() for k, v in plan.contacts.items()},
             "contacts_local": {k: to_local(v, tzi).isoformat() for k, v in plan.contacts.items()},
+            **solar,
             "facts": plan.facts, "warnings": plan.warnings,
             "steps": [dict(r, exposures=[{"label": e.label, "q": round(e.q, 2), "seconds": e.seconds,
                                           "shutter": e.shown, "note": e.note} for e in s.exposures])

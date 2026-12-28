@@ -96,13 +96,14 @@ def test_total_2024_dallas():
     p = _plan(dt.date(2024, 4, 8), DALLAS, clock_offset_s=377)
     lc = SM.local_circumstances(dt.datetime(2024, 4, 8, tzinfo=CT), 32.7767, -96.7970, 131.0)
     assert p.kind == "solar" and p.eclipse_type == "total"
-    assert p.contacts["C2"] == lc["C2"] and p.contacts["C3"] == lc["C3"]
-    # published (NASA, via nationaleclipse.com): totality 13:40:43 - 13:44:34 CDT, 3 min 51 s
+    assert p.contacts_smooth == {"C2": lc["C2"], "C3": lc["C3"]}
+    # published (NASA, via nationaleclipse.com): totality 13:40:43 - 13:44:34 CDT, 3 min 51 s, for a smooth Moon
+    assert 230 < (lc["C3"] - lc["C2"]).total_seconds() < 232.5
     assert p.contacts["C2"].astimezone(CT).strftime("%H:%M") == "13:40"
-    assert 228 < (p.contacts["C3"] - p.contacts["C2"]).total_seconds() < 238
-    assert any("3 min 5" in f for f in p.facts)
+    assert 226 < (p.contacts["C3"] - p.contacts["C2"]).total_seconds() < 231       # the real edge: test_edge.py
+    assert any("3 min 4" in f for f in p.facts)
     off = [s for s in p.steps if s.filter == "OFF"]
-    assert off[0].t == p.contacts["C2"] - dt.timedelta(seconds=60) and "FILTER OFF" in off[0].action
+    assert off[0].t == lc["C2"] - dt.timedelta(seconds=60) and "FILTER OFF" in off[0].action
     back_on = next(s for s in p.steps if "FILTER BACK ON" in s.action)
     assert back_on.t == p.contacts["C3"] + dt.timedelta(seconds=15)
     for s in p.steps:                            # the filter is off only around totality
@@ -118,7 +119,7 @@ def test_total_2024_dallas():
     assert [s.t for s in p.steps] == sorted(s.t for s in p.steps)
     r = SH.rows(p, CT)
     assert r[0]["camera"] != r[0]["time"]
-    c2 = next(x for x, s in zip(r, p.steps, strict=True) if s.t == p.contacts["C2"])
+    c2 = next(x for x, s in zip(r, p.steps, strict=True) if s.action.startswith("C2:"))
     assert dt.datetime.strptime(c2["camera"], "%H:%M:%S") - dt.datetime.strptime(c2["time"], "%H:%M:%S") \
         == dt.timedelta(seconds=377)
 
@@ -129,7 +130,7 @@ def test_annular_2023_albuquerque_keeps_the_filter_on():
     assert all(s.filter == "on" for s in p.steps)
     assert any("FILTER STAYS ON" in s.action for s in p.steps)
     d = (p.contacts["C3"] - p.contacts["C2"]).total_seconds()
-    assert 280 < d < 295                          # published: about 4 min 48 s
+    assert 278 < d < 295                          # published: about 4 min 48 s
 
 
 def test_partial_2024_new_york():
@@ -199,7 +200,7 @@ def test_command_with_the_gear_file(tmp_path, capsys):
                    "--set", "site.timezone=America/Chicago", "--clock-offset", "+6m17s", "--out", str(out)])
     assert rc == 0
     txt = (out / "shoot.txt").read_text(encoding="utf-8")
-    assert "total solar eclipse" in txt and "f/13.9" in txt and "camera 13:47:00" in txt   # C2 13:40:43, as published
+    assert "total solar eclipse" in txt and "f/13.9" in txt and "C2   13:40:42   camera 13:46:59" in txt
     assert "corona fits out to" in txt                 # the Mak's field (4000D at 1250 mm)
     js = json.loads((out / "shoot.json").read_text(encoding="utf-8"))
     assert js["type"] == "total" and js["clock_offset_s"] == 377 and js["setup"] == "Mak"

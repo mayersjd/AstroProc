@@ -298,13 +298,37 @@ def find(start: dt.datetime, end: dt.datetime, site: dict, timeout_s: float = 30
                 rep.warning(f"eclipses: {sg.get('error') or mg.get('error')}; possible eclipses are listed unconfirmed")
             out.append(_unconfirmed(c))
             continue
-        e = _worked_out(c, sg["rows"], mg["rows"], q, lat, lon)
+        e = _worked_out(c, sg["rows"], mg["rows"], q, lat, lon, float(site.get("elevation_m") or 0.0))
         if e:
             out.append(e)
     return out
 
 
-def _worked_out(c: dict, sun: list, moon: list, q, lat: float, lon: float) -> dict | None:
+def _real_edge(loc: dict, lat: float, lon: float, h: float) -> None:
+    """Puts second and third contact, and how long totality or the ring lasts, right for the Moon's real edge
+    (`loc` from solar_local, changed in place), where that is known. `moon_edge` says which edge they are for;
+    `edge_note` that the two edges differ about there being any totality, or a whole ring."""
+    from astrocore import sunmoon
+
+    from . import edge as E
+    loc["moon_edge"] = "smooth"
+    if (loc["type"] == "partial" and loc["magnitude"] < E.NEAR) or not E.covered(loc["greatest"]):
+        return
+    lc = sunmoon.local_circumstances(loc["greatest"] - dt.timedelta(hours=6), lat, lon, h, hours=12.0)
+    e = E.contacts(lc, lat, lon, h)
+    if e.kind != "real":
+        return
+    if not e.safe_c2:
+        if loc["type"] != "partial" or e.c2:
+            loc["edge_note"] = ("on the limit of the path: mountains on the Moon's edge decide whether there is "
+                                + ("a whole ring" if loc["type"] == "annular" else "any totality"))
+        return
+    loc["moon_edge"] = "real"
+    loc["times"].update(C2=e.c2, C3=e.c3)
+    loc["duration_min"] = e.seconds / 60
+
+
+def _worked_out(c: dict, sun: list, moon: list, q, lat: float, lon: float, h: float = 0.0) -> dict | None:
     """A candidate eclipse worked out from the Sun's and Moon's geocentric positions (`q` fetches the
     site's own for a solar one); None when there is none."""
     if c["kind"] == "lunar":
@@ -318,6 +342,8 @@ def _worked_out(c: dict, sun: list, moon: list, q, lat: float, lon: float) -> di
         return None
     st, mt = q("10", True), q("301", True)
     loc = solar_local(st["rows"], mt["rows"], lat, lon) if st["ok"] and mt["ok"] else None
+    if loc:
+        _real_edge(loc, lat, lon, h)
     return {"kind": "solar", "type": g["type"], "greatest": g["greatest"], "gamma": g["gamma"], "confirmed": True,
             "local": loc, "visible": bool(loc and loc["visible"])}
 
@@ -359,6 +385,12 @@ def _describe_lunar(e: dict, tzi, day: str) -> str:
     return s
 
 
+def _min_s(minutes: float) -> str:
+    """A length of time in minutes and whole seconds, never longer than it is."""
+    s = int(minutes * 60)
+    return f"{s // 60} min {s % 60:02d} s"
+
+
 def _describe_solar(e: dict, tzi) -> str:
     """describe() for a worked-out solar eclipse."""
     hm = sky.hm
@@ -375,7 +407,9 @@ def _describe_solar(e: dict, tzi) -> str:
           f"covered) at {hm(loc['greatest'], tzi)}, Sun {loc['local']['greatest']['sun_alt']:.0f} deg up; "
           f"{hm(t.get('C1'), tzi)}-{hm(t.get('C4'), tzi)}")
     if loc.get("duration_min"):
-        s += f"; {'totality' if loc['type'] == 'total' else 'annularity'} {loc['duration_min']:.1f} min"
+        s += f"; {'totality' if loc['type'] == 'total' else 'annularity'} {_min_s(loc['duration_min'])}"
+    if loc.get("edge_note"):
+        s += f"; {loc['edge_note']}"
     s += ". Never look at the Sun without a proper solar filter."
     return s
 
