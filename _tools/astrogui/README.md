@@ -505,7 +505,9 @@ settings, the reports it wrote, and the versions [[34](#ref-astrogui-bundle-make
 
 - **Tools:** each tool's `.venv`, its Python version, that every requirement loads, and that the tool
   starts.
-- **Plate solving:** ASTAP and a star database. These are optional, so their absence is only a warning.
+- **Plate solving:** ASTAP, and which star database the field of each of your gear setups needs, with the one ASTAP
+  takes for it. For a missing one it gives the size, the page to get it from and the folder it goes into. These are
+  optional, so their absence is only a warning.
 - **Disk and library:** that results can be written, and the free space: a warning under 20 GB, a problem
   under 2 GB.
 - **Gear and site:** both files read and valid, with at least one setup and one site. A problem is named with

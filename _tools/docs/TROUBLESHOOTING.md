@@ -32,7 +32,24 @@ again. If the setup is right after all, press **Continue** to use it anyway.
 ASTAP, the plate solver, is not installed. It's optional: the tools still work. Without it,
 deep-sky and comet processing can't work out exactly where the picture points, so they take the
 colour balance from the stars' own colours instead of a star catalogue [[6](#ref-astrocore-finish)]. To install it, see
-[ASTAP's page](https://www.hnsky.org/astap.htm), with a star database such as D50.
+[ASTAP's page](https://www.hnsky.org/astap.htm), with a star database. Which one depends on your gear's field: **Check
+setup** (Tools menu) names it once ASTAP is there.
+
+**"not solved (…); the star database may be why …"** [@astrocore-stardb]
+
+ASTAP looks for the stars of your picture in a star database, and each one is for fields of some sizes. The message
+names the one ASTAP used and the one your field needs. **Check setup** says how large it is, where to get it and which
+folder it goes into. Without a fitting one the picture stays unsolved, as if ASTAP weren't there.
+
+| The height of your field | Star database | Download |
+|---|---|---|
+| under 0.6 degrees | D80 | 1.2 GB |
+| 0.6 to 6 degrees | D50, or the smaller D20 or D05; D80 does too | 900 MB, 400 MB, 100 MB |
+| 6 to 20 degrees | G05 | 100 MB |
+| over 20 degrees | W08 | 1 MB |
+
+The fields are from ASTAP's page and the sizes from its download page [@astap-databases]. With several installed ASTAP
+chooses by the field, unless the setting `platesolve.database` names one.
 
 **"bad config: Unknown setting '…' in config"** [[7](#ref-astrocore-settings)]
 

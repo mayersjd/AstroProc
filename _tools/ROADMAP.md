@@ -311,7 +311,6 @@ captures only so far.
   OpenAI-compatible local server; nothing bundled, nothing sent online) only phrases them, answers "why"
   questions about a run, or turns "warmer stars, darker sky" into `finish.*` settings shown before they
   are applied. Numbers always come from the tools; no step depends on it; tests use a stand-in server.
-- **Check setup names the star database** (#1303) that ASTAP needs for your gear's fields, and says how to get it.
 - **a finishing view with live edits** (#1265), for 2.0.0. The aim is a basic photo editor made for
   astrophotography, for every tool's results. The first version is for deep-sky and comets: tone and colour
   sliders over a half-size preview, made from the picture just before the stretch and not from a reduced stack,
