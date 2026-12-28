@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.9.1
+
+- **Fix** ([#1469](https://github.com/mayersjd/AstroProc/issues/1469)): `plan` and `frame` failed for a numbered comet, such as 12P or 24P, because JPL Horizons was asked in a form it doesn't take. **Results change:** such a comet can now be planned and framed; other targets are unchanged.
+
 ## 1.9.0
 
 - New command `path` ([#1297](https://github.com/mayersjd/AstroProc/issues/1297)): where to go for an eclipse. For a total, annular or hybrid solar eclipse it gives the centre line, the limits, the path's width, and how long totality or the ring lasts along it, as a table, a map, and files for other map programs (KML and GeoJSON). For a lunar eclipse, a map shows where all of it is seen. `--place` compares places, saved sites or a name with coordinates: the contact times with the Moon's real edge, how long totality lasts, the Sun's height and direction, and the distance to the centre line and the nearest limit. A place without a time zone gets its times in UT, and one outside the path is told to keep the solar filter on. It works offline. The Planner asks for the same with the new `path` request of `serve`. Results are unchanged.
