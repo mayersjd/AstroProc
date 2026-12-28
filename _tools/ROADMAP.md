@@ -28,20 +28,12 @@ wanted too (#35).
 The current direction is a suite that is easy to try and to contribute to. Best first; each is described
 in the section named.
 
-1. **The items chosen for 1.6.0**, listed in the
-   [1.6.0 milestone](https://github.com/mayersjd/AstroProc/milestone/1). The speed work is measured with
-   `dev/benchmark.py`.
+1. **The items chosen for 1.8.0**, about the planner: eclipse trips (#1297, *astroplan*), printable plans, working
+   offline, weather and the Moon. They are in the [1.8.0 milestone](https://github.com/mayersjd/AstroProc/milestone/4).
 2. **The other agreed items**: the lines below with an issue number and no status word. Some wait for data or
    a computer the maintainer doesn't have, which makes them the best place to help: a comet night from a
    colour camera (#309, *cometproc*), H-alpha and Ca-K (#36, *solarproc*), and other cameras' raw files (#34,
    *eclipseproc*).
-
-**1.7.0** comes after 1.6.0: truer colours and a filter preview, a better
-sample library, and the groundwork for 2.0.0. Its items are in the
-[1.7.0 milestone](https://github.com/mayersjd/AstroProc/milestone/3).
-
-**1.8.0** comes after 1.7.0 and is about the planner: eclipse trips (#1297, *astroplan*), printable plans, working
-offline, weather and the Moon. Its items are in the [1.8.0 milestone](https://github.com/mayersjd/AstroProc/milestone/4).
 
 **1.9.0** comes after 1.8.0 and is about filters and wide fields: dual-band colour data (#1306, *deepskyproc*),
 mono narrowband, the lens's distortion in the plate solve, a mosaic mode and amp glow. Its items are in the
@@ -287,8 +279,6 @@ captures only so far.
 
 - **eclipse trips** (#1297): the path of a coming eclipse, its centre line and limits, totality's length along it,
   and several places side by side, worked out offline. In time for the total solar eclipse of 2 August 2027.
-- **the Moon's real edge in the eclipse plans' contact times** (#1298), as eclipseproc has it
-  (`astrocore.lunarlimb`). Near the path's edge totality can end several seconds sooner than for a smooth Moon.
 - **printable shooting plans** (#1299): an eclipse or target plan as a one-page PDF to take outdoors.
 - **prepare for a trip** (#1300): the positions, orbit lists and sky images for a place and dates fetched ahead,
   and a list of what is still missing, so that the planner works with no network.
