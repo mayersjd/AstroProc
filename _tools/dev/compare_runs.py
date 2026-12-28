@@ -742,10 +742,7 @@ def _compare_samples(a, cos, gear, site, keep, tmp) -> dict | None:
             # A root named "library-eclipseproc" is itself an eclipse session,
             # so its results would go outside the library we compare.
             dst = tmp / tool / "library"
-            if dst.exists():
-                shutil.rmtree(dst)
-            shutil.copytree(src, dst)
-            return dst
+            return fresh_copy(src, dst)
         results.append(run_tool_pair(cos, tool, lib_for, [], gear, site, a.timeout, keep, a.versions, tmp, samples=True,
                                      limit=a.tolerance))
     results.append(cli_pair(cos, [t.strip() for t in a.only.split(",") if t.strip()], gear, site, a.versions, tmp))
@@ -757,6 +754,18 @@ def sample_library(tools: Path) -> Path:
     repository, else wherever that is asked for."""
     kept = tools / "sample_data" / "library"
     return kept if kept.is_dir() else tools / "sample_data" / "synthetic-sample"
+
+
+def fresh_copy(src: Path, dst: Path) -> Path:
+    """The library at dst, as it is at src and nothing else; empty when src isn't there, since a tool that reads no
+    photos (astroplan) has no sample frames to make (#1457)."""
+    if dst.exists():
+        shutil.rmtree(dst)
+    if src.is_dir():
+        shutil.copytree(src, dst)
+    else:
+        dst.mkdir(parents=True)
+    return dst
 
 
 def make_sample(tools: Path, lib: Path, tool: str) -> None:
