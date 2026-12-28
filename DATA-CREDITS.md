@@ -55,6 +55,10 @@ field or an orbit is downloaded once.
 - **Orbits and ephemerides** from NASA/JPL: the Small-Body Database (comets and asteroids, used by
   astroplan and cometproc), its small-body identification service (the asteroids and comets in a picture's field)
   and Horizons (positions of moving targets, cross-checks of the Sun and Moon). <https://ssd.jpl.nasa.gov>.
+- **Weather forecasts** in astroplan and AstroProc's Planner, when switched on: weather data by
+  [Open-Meteo.com](https://open-meteo.com/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The free service is for
+  non-commercial use only ([its terms](https://open-meteo.com/en/terms)). The planner makes sentences of its numbers, and
+  credits it wherever a forecast shows. None of its data is in the repository: the tests make up their own.
 - **Sky survey images for astroplan's framing preview**, cut out by NASA's **SkyView** (below) or, as
   the backup, CDS's **hips2fits** service
   (<https://alasky.cds.unistra.fr/hips-image-services/hips2fits>): this research made use of

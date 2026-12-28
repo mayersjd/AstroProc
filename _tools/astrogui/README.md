@@ -320,6 +320,10 @@ A live view of the planner, astroplan [[22](#ref-astrogui-live-liveclient)]:
     field (a tenth of its short side up to all of it), that need a mosaic (or fit, or need up to 4 panels), or
     that are too small for it; the list changes at once, and AstroProc remembers the choice.
     **Plan the selected target** does the same as double-clicking: it opens the Target view with its best nights.
+    The **Weather** page, beside the sky map, has the night's forecast hour by hour and in words, once you tick
+    **Get the weather forecast**. Until then nothing is sent. It comes from Open-Meteo, a service that is free for
+    non-commercial use only, which gets your site's position, rounded to 0.1 degree. **Compare sites** asks for your
+    other saved sites too.
   - **Target:** a target's nights, plan, best-night chart and field with your setups. **Recent**, beside
     **Plan**, plans one of the last ten targets you planned again. When your site
     has a horizon profile (the Site tab), a *Behind horizon* column shows the hours it hides.

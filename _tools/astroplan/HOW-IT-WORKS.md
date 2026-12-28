@@ -297,14 +297,35 @@ glasses off. Another test takes nine places, six of them close to a limit, and c
 outline, between the times that the plan prints [[67](#ref-astroplan-test_edge-never)]. The 5 and 20 seconds are margins chosen for safety, for a slow
 reaction and a clock that is a little off.
 
+## The night's weather
+
+**The method.** Open-Meteo gives each hour's cloud as a share of the sky, in all and for low (to 3 km), middle (3 to 8
+km) and high cloud, with the temperature, the dew point, the humidity, the wind and the strongest gust of the hour before
+[[68](#ref-open-meteo-docs)]. The planner takes the hours from sunset to sunrise and puts them in words [[69](#ref-astroplan-weather)]:
+
+- **Clear** is an hour with 25 % cloud or less (`weather.clear_pct`). That is where "mostly clear" ends for the US
+  National Weather Service: one or two eighths of the sky [[70](#ref-nws-terms)].
+- **Only high cloud** is said when no hour is clear but the low and middle cloud are within that share.
+- **Dew is likely** when the air is within 2.5 °C of its dew point (`weather.dew_spread_c`). A telescope under a clear sky
+  gives off heat to it and ends up 1 to 2 °C colder than the air, or more on a still night [[71](#ref-arditti2021)], so it reaches the dew point
+  before the air does. Below freezing it is frost.
+- **Gusts** are named from 8 m/s (`weather.gust_ms`), where the Beaufort scale's fresh breeze begins [[72](#ref-metoffice-beaufort)].
+
+**Why.** The words answer what decides an evening: whether to set up, when, and whether to bring a heater. The numbers
+stay beside them, since nobody's gear and patience are the same.
+
+**The alternatives.** Forecasts made for astronomers also give the seeing. Open-Meteo gives none, but it covers the
+world, needs no account or key, and takes a rounded position. The ranking of targets leaves the weather out: a forecast
+changes by the hour, and a plan shouldn't.
+
 ## Framing
 
 **The method.** Fields and mosaic panels are laid out on the tangent plane around the target, at the camera
-angle; the best angle is the one, in 5° steps, that needs the fewest panels [[68](#ref-astroplan-framing-panels)]. The sky image is a
+angle; the best angle is the one, in 5° steps, that needs the fewest panels [[73](#ref-astroplan-framing-panels)]. The sky image is a
 survey cut-out from SkyView, else hips2fits, at that projection. The Sun, the Moon and the planets aren't
 where a survey shows them, so each is drawn from a map projected onto its globe as seen at that time. The
-globe has the body's size, the face turned to us, its pole and its phase [[69](#ref-astroplan-discs)]. The tests check the panels' spacing at any
-angle, and the Moon's map facing us and lit from the Sun's side [[70](#ref-astroplan-test_frame-test_rotation_and_panels)].
+globe has the body's size, the face turned to us, its pole and its phase [[74](#ref-astroplan-discs)]. The tests check the panels' spacing at any
+angle, and the Moon's map facing us and lit from the Sun's side [[75](#ref-astroplan-test_frame-test_rotation_and_panels)].
 
 **Why.** On the tangent plane, a camera's rectangular field is a rectangle, so panels and angles are simple
 to lay out. A survey image shows what the camera will see, with the right stars; an alternative such as a
@@ -314,14 +335,14 @@ plain star chart shows positions but not how faint nebulosity fills the frame.
 
 **The method.** A filter works on the spectrum, but a camera and a sky survey record only three colours. So the
 planner takes the target's light from its type, and adds up that light times the filter's curve times the camera's
-sensitivity, wavelength by wavelength, with and without the filter [[71](#ref-astroplan-filterview)]. The ratio, for red, green
+sensitivity, wavelength by wavelength, with and without the filter [[76](#ref-astroplan-filterview)]. The ratio, for red, green
 and blue each, is the change shown.
 
 - **Nebulae that glow** (emission and planetary nebulae, supernova remnants) shine in lines. Their strengths are
-  those of the whole Orion Nebula as observed [[72](#ref-sanchez2007)].
-- **Everything else** in the deep sky shines by starlight, taken as a black body at the Sun's 5772 K [[73](#ref-prsa2016)].
+  those of the whole Orion Nebula as observed [[77](#ref-sanchez2007)].
+- **Everything else** in the deep sky shines by starlight, taken as a black body at the Sun's 5772 K [[78](#ref-prsa2016)].
 - **Stars in a nebula's field** get starlight's change. They are told from the nebula by an opening by
-  reconstruction, which removes what is narrow and gives wide shapes back whole [[74](#ref-vincent1993)]. A target as small as
+  reconstruction, which removes what is narrow and gives wide shapes back whole [[79](#ref-vincent1993)]. A target as small as
   a star, such as a planetary nebula, is left out of that.
 - **The sky's glow** is taken as starlight too, which is what the Moon and, roughly, white lamps give.
 
@@ -330,7 +351,7 @@ helps shows a darker sky. The colours are as the camera records them, before any
 
 **How far to trust it.** The curve and what it passes at each line are as exact as the filter's data. The picture is an
 estimate. The tests compare it with nebulae whose O III, N II and S II lines run from weak to strong, and with stars
-from 3500 to 10,000 K [[75](#ref-astroplan-test_filterview)]. For light-pollution filters, the share kept of a nebula's red is
+from 3500 to 10,000 K [[80](#ref-astroplan-test_filterview)]. For light-pollution filters, the share kept of a nebula's red is
 within 0.02, of its green within 0.04 and of its blue within 0.15, and for starlight all three are within 0.08. For
 dual-band filters it is up to 0.32 off in a nebula's blue, because that depends on how strong its O III is. A galaxy's
 red knots, a comet's gas and a filter without a curve are beyond it: the first is said in words, and the others get
@@ -411,11 +432,16 @@ for every target. Changing the survey picture's three colours by a fixed tint wo
 65. <a id="ref-astroplan-test_edge-photographed"></a>Test: [`astroplan/tests/test_edge.py, test_2024_as_photographed`](https://github.com/mayersjd/AstroProc/blob/430ff60012620fa02ea646f8118c458ded368c7e/_tools/astroplan/tests/test_edge.py#L42).
 66. <a id="ref-quaglia2021"></a>L. Quaglia, J. Irwin, K. Emmanouilidis and A. Pessi (2021), "Estimation of the eclipse solar radius by flash spectrum video analysis", *The Astrophysical Journal Supplement Series* 256(2), 36, [doi:10.3847/1538-4365/ac1279](https://doi.org/10.3847/1538-4365/ac1279).
 67. <a id="ref-astroplan-test_edge-never"></a>Test: [`astroplan/tests/test_edge.py, test_never_glasses_off_outside_totality`](https://github.com/mayersjd/AstroProc/blob/430ff60012620fa02ea646f8118c458ded368c7e/_tools/astroplan/tests/test_edge.py#L73).
-68. <a id="ref-astroplan-framing-panels"></a>Code: [`astroplan/framing.py, panels`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/framing.py#L118), [`astroplan/framing.py, auto_panels`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/framing.py#L86) and [`astroplan/framing.py, best_angle`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/framing.py#L105).
-69. <a id="ref-astroplan-discs"></a>Code: [`astroplan/discs.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/discs.py).
-70. <a id="ref-astroplan-test_frame-test_rotation_and_panels"></a>Tests: [`astroplan/tests/test_frame.py, test_rotation_and_panels`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_frame.py#L60); [`astroplan/tests/test_frame.py, test_moon_map_faces_us_and_is_lit_toward_the_sun`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_frame.py#L267).
-71. <a id="ref-astroplan-filterview"></a>Code: [`astroplan/filterview.py, study`](https://github.com/mayersjd/AstroProc/blob/d991fc48ba33c7146a52bca24b7aded617377141/_tools/astroplan/astroplan/filterview.py#L96) and [`recolour`](https://github.com/mayersjd/AstroProc/blob/d991fc48ba33c7146a52bca24b7aded617377141/_tools/astroplan/astroplan/filterview.py#L200); the sum over the wavelengths, [`astrocore/curves.py, recorded`](https://github.com/mayersjd/AstroProc/blob/d991fc48ba33c7146a52bca24b7aded617377141/_tools/astrocore/astrocore/curves.py#L184).
-72. <a id="ref-sanchez2007"></a>S. F. Sánchez, N. Cardiel, M. A. W. Verheijen, D. Martín-Gordón, J. M. Vilchez and J. Alves (2007), "PPAK integral field spectroscopy survey of the Orion nebula", *Astronomy & Astrophysics* 465, 207-217, [doi:10.1051/0004-6361:20066620](https://doi.org/10.1051/0004-6361:20066620). tables 1 and 3.
-73. <a id="ref-prsa2016"></a>A. Prša, P. Harmanec, G. Torres et al. (2016), "Nominal values for selected solar and planetary quantities: IAU 2015 Resolution B3", *The Astronomical Journal* 152, 41, [doi:10.3847/0004-6256/152/2/41](https://doi.org/10.3847/0004-6256/152/2/41).
-74. <a id="ref-vincent1993"></a>L. Vincent (1993), "Morphological grayscale reconstruction in image analysis: applications and efficient algorithms", *IEEE Transactions on Image Processing* 2, 176-201, [doi:10.1109/83.217222](https://doi.org/10.1109/83.217222).
-75. <a id="ref-astroplan-test_filterview"></a>Tests: [`astroplan/tests/test_filterview.py, test_a_light_pollution_filters_change_is_close_for_any_nebula_and_star`](https://github.com/mayersjd/AstroProc/blob/d991fc48ba33c7146a52bca24b7aded617377141/_tools/astroplan/tests/test_filterview.py#L44), [`test_a_dual_band_filters_change_is_rougher`](https://github.com/mayersjd/AstroProc/blob/d991fc48ba33c7146a52bca24b7aded617377141/_tools/astroplan/tests/test_filterview.py#L52) and [`test_the_picture_changes_as_the_spectra_say`](https://github.com/mayersjd/AstroProc/blob/d991fc48ba33c7146a52bca24b7aded617377141/_tools/astroplan/tests/test_filterview.py#L69).
+68. <a id="ref-open-meteo-docs"></a>Open-Meteo, "Weather Forecast API", [open-meteo.com/en/docs](https://open-meteo.com/en/docs).
+69. <a id="ref-astroplan-weather"></a>Code: [`astroplan/weather.py, words`](https://github.com/mayersjd/AstroProc/blob/59ac338e154d1a1b34980309054b50ec5c1a233f/_tools/astroplan/astroplan/weather.py#L196), [`url`](https://github.com/mayersjd/AstroProc/blob/59ac338e154d1a1b34980309054b50ec5c1a233f/_tools/astroplan/astroplan/weather.py#L38) and [`forecasts`](https://github.com/mayersjd/AstroProc/blob/59ac338e154d1a1b34980309054b50ec5c1a233f/_tools/astroplan/astroplan/weather.py#L117). Tests: [`astroplan/tests/test_weather.py`](https://github.com/mayersjd/AstroProc/blob/59ac338e154d1a1b34980309054b50ec5c1a233f/_tools/astroplan/tests/test_weather.py).
+70. <a id="ref-nws-terms"></a>National Weather Service, Birmingham, Alabama, "National Weather Service Terminology", [weather.gov/bmx/nwsterms](https://www.weather.gov/bmx/nwsterms).
+71. <a id="ref-arditti2021"></a>D. Arditti (2021), "Dealing with dew", British Astronomical Association, [britastro.org/node/25816](https://britastro.org/node/25816).
+72. <a id="ref-metoffice-beaufort"></a>Met Office, "Beaufort wind force scale", [weather.metoffice.gov.uk/guides/coast-and-sea/beaufort-scale](https://weather.metoffice.gov.uk/guides/coast-and-sea/beaufort-scale).
+73. <a id="ref-astroplan-framing-panels"></a>Code: [`astroplan/framing.py, panels`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/framing.py#L118), [`astroplan/framing.py, auto_panels`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/framing.py#L86) and [`astroplan/framing.py, best_angle`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/framing.py#L105).
+74. <a id="ref-astroplan-discs"></a>Code: [`astroplan/discs.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/discs.py).
+75. <a id="ref-astroplan-test_frame-test_rotation_and_panels"></a>Tests: [`astroplan/tests/test_frame.py, test_rotation_and_panels`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_frame.py#L60); [`astroplan/tests/test_frame.py, test_moon_map_faces_us_and_is_lit_toward_the_sun`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_frame.py#L267).
+76. <a id="ref-astroplan-filterview"></a>Code: [`astroplan/filterview.py, study`](https://github.com/mayersjd/AstroProc/blob/d991fc48ba33c7146a52bca24b7aded617377141/_tools/astroplan/astroplan/filterview.py#L96) and [`recolour`](https://github.com/mayersjd/AstroProc/blob/d991fc48ba33c7146a52bca24b7aded617377141/_tools/astroplan/astroplan/filterview.py#L200); the sum over the wavelengths, [`astrocore/curves.py, recorded`](https://github.com/mayersjd/AstroProc/blob/d991fc48ba33c7146a52bca24b7aded617377141/_tools/astrocore/astrocore/curves.py#L184).
+77. <a id="ref-sanchez2007"></a>S. F. Sánchez, N. Cardiel, M. A. W. Verheijen, D. Martín-Gordón, J. M. Vilchez and J. Alves (2007), "PPAK integral field spectroscopy survey of the Orion nebula", *Astronomy & Astrophysics* 465, 207-217, [doi:10.1051/0004-6361:20066620](https://doi.org/10.1051/0004-6361:20066620). tables 1 and 3.
+78. <a id="ref-prsa2016"></a>A. Prša, P. Harmanec, G. Torres et al. (2016), "Nominal values for selected solar and planetary quantities: IAU 2015 Resolution B3", *The Astronomical Journal* 152, 41, [doi:10.3847/0004-6256/152/2/41](https://doi.org/10.3847/0004-6256/152/2/41).
+79. <a id="ref-vincent1993"></a>L. Vincent (1993), "Morphological grayscale reconstruction in image analysis: applications and efficient algorithms", *IEEE Transactions on Image Processing* 2, 176-201, [doi:10.1109/83.217222](https://doi.org/10.1109/83.217222).
+80. <a id="ref-astroplan-test_filterview"></a>Tests: [`astroplan/tests/test_filterview.py, test_a_light_pollution_filters_change_is_close_for_any_nebula_and_star`](https://github.com/mayersjd/AstroProc/blob/d991fc48ba33c7146a52bca24b7aded617377141/_tools/astroplan/tests/test_filterview.py#L44), [`test_a_dual_band_filters_change_is_rougher`](https://github.com/mayersjd/AstroProc/blob/d991fc48ba33c7146a52bca24b7aded617377141/_tools/astroplan/tests/test_filterview.py#L52) and [`test_the_picture_changes_as_the_spectra_say`](https://github.com/mayersjd/AstroProc/blob/d991fc48ba33c7146a52bca24b7aded617377141/_tools/astroplan/tests/test_filterview.py#L69).
