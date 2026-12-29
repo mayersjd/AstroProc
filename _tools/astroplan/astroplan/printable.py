@@ -259,8 +259,7 @@ def _contacts(p: Page, plan, tzi, tzname: str) -> None:
 
 def _steps(p: Page, plan, table: list[dict]) -> None:
     """The schedule: a square to tick, the time, what to do, the filter in words, and the exposures."""
-    solar = plan.kind == "solar"
-    cam = bool(plan.clock_offset_s)
+    solar, cam = plan.kind == "solar", bool(plan.clock_offset_s)
     heads = ["", "Time", *(["Camera"] if cam else []), "Do this", *(["Filter"] if solar else []), "Exposures"]
     widths = [18.0, 62.0, *([58.0] if cam else []), 0.0, *([72.0] if solar else []), 178.0]
     widths[heads.index("Do this")] = p.width - sum(widths)
@@ -272,14 +271,9 @@ def _steps(p: Page, plan, table: list[dict]) -> None:
     def folded() -> None:
         """The steps that only do the last one again: their times, on one row."""
         if again:
-            mark = [("SPAN", (1, len(out)), (-1, len(out)))]
-            filt = f", {FILTER_WORDS[last[1]].lower()}," if solar else ""
-            clock = " (the camera's clock in brackets)" if cam else ""
-            out.append(["", [p.words(f"The same again{filt} at these {len(again)} times{clock}:", 9),
-                             _ticks(p, again[:], sum(widths[1:]) - 8)], *[""] * (len(heads) - 2)])
-            marks.extend(mark)
+            marks.append(("SPAN", (1, len(out)), (-1, len(out))))
+            out.append(_same_again(p, last[1] if solar else None, cam, again[:], sum(widths[1:]) - 8, len(heads)))
             again.clear()
-    col = heads.index("Filter") if solar else 0
     for r, s in zip(table, plan.steps, strict=True):
         now = [(e.label, e.shown, e.note) for e in s.exposures]
         same = (re.sub(r"\d+", "#", s.action), s.filter, s.note, now)
@@ -289,21 +283,33 @@ def _steps(p: Page, plan, table: list[dict]) -> None:
             continue
         folded()
         last = same
-        shots = [p.words("The same as before", 9)] if now and now == before else [
-            p.words(f"{lab}: {t}" + (f" ({n})" if n else ""), 9) for lab, t, n in now]
+        if solar and s.filter == "OFF":
+            col = heads.index("Filter")
+            marks.append(("BACKGROUND", (col, len(out)), (col, len(out)), "black"))
+        out.append(_step(p, r, s, solar, cam, now, now == before))
         before = now
-        height = "" if r["alt_deg"] is None else f" ({'Sun' if solar else 'Moon'} {r['alt_deg']:.0f}\u00b0 up)"
-        act = [p.words(s.action[:1].upper() + s.action[1:] + height, 9.5)] + ([p.words(s.note, 9)] if s.note else [])
-        line = [_tick(), p.words(r["time"], 9.5, True), *([p.words(r["camera"], 9.5)] if cam else []), act]
-        if solar:
-            is_off = s.filter == "OFF"
-            line.append(p.words(FILTER_WORDS.get(s.filter, ""), 9, True,
-                                **({"textColor": "white"} if is_off else {})))
-            if is_off:
-                marks.append(("BACKGROUND", (col, len(out)), (col, len(out)), "black"))
-        out.append([*line, shots])
     folded()
     p.table(out, widths, marks, head=1, split=False)
+
+
+def _same_again(p: Page, filt: str | None, cam: bool, times: list[str], width: float, columns: int) -> list:
+    """The row that stands for steps which do the one above it again."""
+    words = f", {FILTER_WORDS[filt].lower()}," if filt is not None else ""
+    clock = " (the camera's clock in brackets)" if cam else ""
+    return ["", [p.words(f"The same again{words} at these {len(times)} times{clock}:", 9), _ticks(p, times, width)],
+            *[""] * (columns - 2)]
+
+
+def _step(p: Page, r: dict, s, solar: bool, cam: bool, shots: list[tuple], unchanged: bool) -> list:
+    """One step's row; `unchanged` when its exposures are those of the step above."""
+    height = "" if r["alt_deg"] is None else f" ({'Sun' if solar else 'Moon'} {r['alt_deg']:.0f}\u00b0 up)"
+    act = [p.words(s.action[:1].upper() + s.action[1:] + height, 9.5)] + ([p.words(s.note, 9)] if s.note else [])
+    row = [_tick(), p.words(r["time"], 9.5, True), *([p.words(r["camera"], 9.5)] if cam else []), act]
+    if solar:
+        row.append(p.words(FILTER_WORDS.get(s.filter, ""), 9, True, **({"textColor": "white"} if s.filter == "OFF" else {})))
+    if shots and unchanged:
+        return [*row, [p.words("The same as before", 9)]]
+    return [*row, [p.words(f"{lab}: {t}" + (f" ({n})" if n else ""), 9) for lab, t, n in shots]]
 
 
 # ============================================================================ a target

@@ -9,7 +9,12 @@ Commands
   sky                       what's up on a night (or at --time), ranked for your gear: planets, the Moon,
                             deep sky, comets and asteroids, meteor showers and close pairs
   update                    download the comet and asteroid orbit lists from JPL again
+  highlights                what the coming weeks bring, seen from your site: close pairs, oppositions, comets
+  moon [FEATURE]            when a feature of the Moon is well lit, or what is on its day-night line that night
+  weather                   the night's weather at your site, hour by hour (off until weather.enabled is true)
+  prepare --root DIR        fetch ahead what a trip without internet will need, and say what is ready
   eclipses                  lunar and solar eclipses in the coming months, worked out for your site
+  path DATE                 where to go for an eclipse: its path over the Earth, and places compared
   shoot --date DATE         a shooting plan for the eclipse on that date: what to photograph when, the
                             filter on and off, exposures for your gear, times on your camera's clock
   frame --target NAME       each gear setup's field over a colour sky image of the target: any camera
@@ -38,7 +43,6 @@ Exit codes: 0 ok, 1 nothing to plan, 2 bad arguments, 4 a target failed (or no o
 """
 from __future__ import annotations
 
-import argparse
 import datetime as dt
 import json
 import math
@@ -47,10 +51,9 @@ from pathlib import Path
 
 from . import __version__
 from astrocore import clitools, cover
-from .config import SKY_KINDS, describe_settings, load_config, write_default_config
+from .args import STAGES, TOOL, build_parser
+from .config import describe_settings, load_config, write_default_config
 
-TOOL = "astroplan"
-STAGES = ["plan"]
 EXIT_OK, EXIT_NOTHING, EXIT_ARGS, EXIT_PAUSED, EXIT_FAILED = 0, 1, 2, 3, 4
 
 
@@ -145,251 +148,6 @@ def tool_info() -> dict:
                           "--filter-nd": "shoot.filter_nd", "--paper": "print.paper",
                           "--with-coordinates": "print.coordinates"},
     }
-
-
-def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog=TOOL, description="Plan when and how to photograph comets, planets, the Moon, "
-                                                      "asteroids and deep-sky objects.")
-    p.add_argument("--version", action="version", version=__version__)
-    sub = p.add_subparsers(dest="command", required=True)
-    sub.add_parser("info", help="describe this tool as JSON")
-    ic = sub.add_parser("init-config", help="write default settings to a JSON file")
-    ic.add_argument("file", type=Path)
-
-    def page(sp):
-        sp.add_argument("--paper", choices=["a4", "letter"], default=None, help="the paper of the page to print (default print.paper)")
-        sp.add_argument("--with-coordinates", action="store_true",
-                        help="put the site's coordinates on the page to print (default print.coordinates)")
-
-    def common(sp, root_required: bool):
-        sp.add_argument("--root", type=Path, required=root_required, default=None, metavar="DIR",
-                        help="photo library (plans go to its _processed/_plans/ folder)")
-        sp.add_argument("--target", action="append", default=None, metavar="NAME",
-                        help='a target: "C/2023 A3", "Jupiter", "Moon", "4 Vesta", "M 42", "NGC 7000" or RA,Dec '
-                             "(repeatable; default: the watch list plan.targets)")
-        sp.add_argument("--designation", action="append", default=None, metavar="NAME",
-                        help="the same as --target (cometproc plan's option) (repeatable)")
-        sp.add_argument("--start", default=None, metavar="YYYY-MM-DD", help="first night (default: tonight)")
-        sp.add_argument("--days", type=int, default=None, help="nights to plan (default plan.days)")
-        sp.add_argument("--site", default=None, metavar="LAT,LON[,ELEV_M]", help="observing site (west negative)")
-        sp.add_argument("--site-name", default=None, metavar="NAME", help="use this saved site (a name from AstroProc's Site tab) for this run, over the locked one; not with --site")
-        sp.add_argument("--gear", action="append", default=None, metavar="NAME",
-                        help="compare only this gear setup, by its name (repeatable; from the shared gear file)")
-        sp.add_argument("--out", type=Path, default=None, metavar="DIR", help="folder for the plan (one target only)")
-        sp.add_argument("--config", type=Path, default=None, metavar="FILE", help="JSON settings file")
-        sp.add_argument("--json", action="store_true", help="JSON-lines events on stdout")
-        sp.add_argument("--overwrite", action="store_true",
-                        help="write into the target's newest plan folder instead of a new one")
-        sp.add_argument("--set", dest="sets", action="append", default=[], metavar="SECTION.KEY=VALUE",
-                        help="change one setting (repeatable; the value is JSON, else text)")
-        sp.add_argument("--offline", action="store_true", help="ask nothing of JPL or the forecast: use what was fetched before (see prepare)")
-        page(sp)
-        return sp
-    common(sub.add_parser("plan", help="when and how to photograph a target (JPL Horizons; needs internet once)"),
-           root_required=False)
-    run = common(sub.add_parser("run", help="plan every target on the watch list (plan.targets) or --target ..."),
-                 root_required=True)
-    run.add_argument("--from", dest="start_stage", choices=STAGES, default=STAGES[0], help="first stage to run")
-
-    sk = sub.add_parser("sky", help="what's up on a night (or at --time), ranked for your gear")
-    sk.add_argument("--root", type=Path, default=None, metavar="DIR",
-                    help="photo library (the list goes to its _processed/_plans/_sky/ folder)")
-    sk.add_argument("--start", default=None, metavar="YYYY-MM-DD", help="the night (default: tonight)")
-    sk.add_argument("--time", default=None, metavar="HH:MM",
-                    help="what's up at this local time (after midnight counts as the same night); default: the whole night")
-    sk.add_argument("--site", default=None, metavar="LAT,LON[,ELEV_M]", help="observing site (west negative)")
-    sk.add_argument("--site-name", default=None, metavar="NAME", help="use this saved site (a name from AstroProc's Site tab) for this run, over the locked one; not with --site")
-    sk.add_argument("--kind", action="append", default=None, choices=SKY_KINDS,
-                    help="list only this kind of target (repeatable; default sky.kinds)")
-    sk.add_argument("--limit", type=int, default=None, help="how many targets sky.txt lists (default sky.limit)")
-    sk.add_argument("--min-alt", type=float, default=None, help="lowest altitude that counts (default sky.min_altitude_deg)")
-    sk.add_argument("--gear", action="append", default=None, metavar="NAME",
-                    help="compare only this gear setup, by its name (repeatable; from the shared gear file)")
-    sk.add_argument("--offline", action="store_true", help="don't download the orbit lists, use the last copy")
-    sk.add_argument("--out", type=Path, default=None, metavar="DIR", help="folder for the list")
-    sk.add_argument("--config", type=Path, default=None, metavar="FILE", help="JSON settings file")
-    sk.add_argument("--json", action="store_true", help="JSON-lines events on stdout")
-    sk.add_argument("--overwrite", action="store_true", help="write into the newest sky folder instead of a new one")
-    sk.add_argument("--set", dest="sets", action="append", default=[], metavar="SECTION.KEY=VALUE",
-                    help="change one setting (repeatable; the value is JSON, else text)")
-
-    fr = sub.add_parser("frame", help="each gear setup's field over a colour sky image of the target")
-    fr.add_argument("--target", required=True, metavar="NAME", help='the target: "M 42", "NGC 7000", "Jupiter", "C/2023 A3", RA,Dec ...')
-    fr.add_argument("--root", type=Path, default=None, metavar="DIR",
-                    help="photo library (the pictures go to its _processed/_plans/<target>/ folder)")
-    fr.add_argument("--start", default=None, metavar="YYYY-MM-DD", help="the night (default: tonight)")
-    fr.add_argument("--time", default=None, metavar="HH:MM",
-                    help="a moving target's position at this local time (default: its best time that night)")
-    fr.add_argument("--site", default=None, metavar="LAT,LON[,ELEV_M]", help="observing site (west negative)")
-    fr.add_argument("--site-name", default=None, metavar="NAME", help="use this saved site (a name from AstroProc's Site tab) for this run, over the locked one; not with --site")
-    fr.add_argument("--gear", action="append", default=None, metavar="NAME",
-                    help="draw only these gear setups (repeatable; the first is the one the mosaic is for)")
-    fr.add_argument("--angle", type=float, default=None, help="camera angle in degrees from north through east (default frame.angle_deg)")
-    fr.add_argument("--panels", default=None, metavar="CxR", help="mosaic columns x rows, or auto (default frame.panels)")
-    fr.add_argument("--overlap", type=float, default=None, metavar="PCT", help="mosaic overlap in percent (default frame.overlap_pct)")
-    fr.add_argument("--survey", default=None, choices=["auto", "panstarrs", "dss", "mellinger"], help="sky image survey (default frame.survey)")
-    fr.add_argument("--filter", default=None, metavar="NAME",
-                    help="also show what this filter does to the target's colours (your gear's or the built-in list's; default frame.filter)")
-    fr.add_argument("--offline", action="store_true", help="don't download a sky image: use the cache, else draw without one")
-    fr.add_argument("--out", type=Path, default=None, metavar="DIR", help="folder for the pictures")
-    fr.add_argument("--config", type=Path, default=None, metavar="FILE", help="JSON settings file")
-    fr.add_argument("--json", action="store_true", help="JSON-lines events on stdout")
-    fr.add_argument("--overwrite", action="store_true", help="write into the target's newest frame folder instead of a new one")
-    fr.add_argument("--set", dest="sets", action="append", default=[], metavar="SECTION.KEY=VALUE",
-                    help="change one setting (repeatable; the value is JSON, else text)")
-
-    ec = sub.add_parser("eclipses", help="lunar and solar eclipses ahead, worked out for your site")
-    ec.add_argument("--root", type=Path, default=None, metavar="DIR",
-                    help="photo library (the list goes to its _processed/_plans/_eclipses/ folder)")
-    ec.add_argument("--start", default=None, metavar="YYYY-MM-DD", help="from this day (default: today)")
-    ec.add_argument("--months", type=float, default=24, help="how far ahead (default 24)")
-    ec.add_argument("--site", default=None, metavar="LAT,LON[,ELEV_M]", help="observing site (west negative)")
-    ec.add_argument("--site-name", default=None, metavar="NAME", help="use this saved site (a name from AstroProc's Site tab) for this run, over the locked one; not with --site")
-    ec.add_argument("--offline", action="store_true", help="ask nothing of JPL: use what was fetched before (see prepare)")
-    ec.add_argument("--out", type=Path, default=None, metavar="DIR", help="folder for the list")
-    ec.add_argument("--config", type=Path, default=None, metavar="FILE", help="JSON settings file")
-    ec.add_argument("--json", action="store_true", help="JSON-lines events on stdout")
-    ec.add_argument("--overwrite", action="store_true", help="write into the newest eclipses folder instead of a new one")
-    ec.add_argument("--set", dest="sets", action="append", default=[], metavar="SECTION.KEY=VALUE",
-                    help="change one setting (repeatable; the value is JSON, else text)")
-
-    pa = sub.add_parser("path", help="where to go for an eclipse: its path over the Earth, and places compared (offline)")
-    pa.add_argument("day", nargs="?", metavar="DATE", help="the eclipse's date (YYYY-MM-DD, UT)")
-    pa.add_argument("--date", default=None, metavar="YYYY-MM-DD", help="the same as DATE, as an option")
-    pa.add_argument("--place", action="append", default=[], metavar="PLACE",
-                    help="a place to compare: a saved site's name, or NAME=LAT,LON[,ELEV_M][,ZONE] (west negative; without "
-                         "a time zone its times are UT). Repeatable; with none, your own site")
-    pa.add_argument("--step", type=float, default=None, metavar="MIN", help="minutes between the points along the path (default eclipse_path.step_min)")
-    pa.add_argument("--root", type=Path, default=None, metavar="DIR",
-                    help="photo library (the result goes to its _processed/_plans/_eclipses/ folder)")
-    pa.add_argument("--out", type=Path, default=None, metavar="DIR", help="folder for the result")
-    pa.add_argument("--config", type=Path, default=None, metavar="FILE", help="JSON settings file")
-    pa.add_argument("--json", action="store_true", help="JSON-lines events on stdout")
-    pa.add_argument("--overwrite", action="store_true", help="write into the newest folder for that date instead of a new one")
-    pa.add_argument("--set", dest="sets", action="append", default=[], metavar="SECTION.KEY=VALUE",
-                    help="change one setting (repeatable; the value is JSON, else text)")
-
-    hl = sub.add_parser("highlights", help="the highlights ahead: close pairs, oppositions, elongations, meteor "
-                                           "peaks, eclipses and bright comets, seen from your site")
-    hl.add_argument("--root", type=Path, default=None, metavar="DIR",
-                    help="photo library (the calendar goes to its _processed/_plans/_highlights/ folder)")
-    hl.add_argument("--start", default=None, metavar="YYYY-MM-DD", help="from this day (default: today)")
-    hl.add_argument("--ahead", type=int, default=None, metavar="DAYS",
-                    help="how many days ahead, 1 to 120 (default highlights.days, 45)")
-    hl.add_argument("--site", default=None, metavar="LAT,LON[,ELEV_M]", help="observing site (west negative)")
-    hl.add_argument("--site-name", default=None, metavar="NAME", help="use this saved site (a name from AstroProc's Site tab) for this run, over the locked one; not with --site")
-    hl.add_argument("--offline", action="store_true",
-                    help="no internet: the comet list's last copy, and eclipses listed as possible")
-    hl.add_argument("--out", type=Path, default=None, metavar="DIR", help="folder for the calendar")
-    hl.add_argument("--config", type=Path, default=None, metavar="FILE", help="JSON settings file")
-    hl.add_argument("--json", action="store_true", help="JSON-lines events on stdout")
-    hl.add_argument("--overwrite", action="store_true", help="write into the newest highlights folder instead of a new one")
-    hl.add_argument("--set", dest="sets", action="append", default=[], metavar="SECTION.KEY=VALUE",
-                    help="change one setting (repeatable; the value is JSON, else text)")
-
-    mo = sub.add_parser("moon", help="when a feature of the Moon is well lit, or what is on its day-night line tonight")
-    mo.add_argument("feature", nargs="*", metavar="FEATURE",
-                    help='a crater, valley, range or sea: Copernicus, "Rupes Recta" (or "Straight Wall"); none: what is '
-                         "on the day-night line on the night of --start")
-    mo.add_argument("--feature", dest="named", default=None, metavar="NAME", help="the same as FEATURE, as an option")
-    mo.add_argument("--tonight", action="store_true", help="what is on the day-night line tonight (the same as no FEATURE)")
-    mo.add_argument("--root", type=Path, default=None, metavar="DIR",
-                    help="photo library (the result goes to its _processed/_plans/_moon/ folder)")
-    mo.add_argument("--start", default=None, metavar="YYYY-MM-DD", help="from this night (default: tonight)")
-    mo.add_argument("--nights", type=int, default=None, help="how many nights ahead for a feature, 1 to 400 (default moon.nights)")
-    mo.add_argument("--count", type=int, default=None, help="how many features to list for a night (default moon.count)")
-    mo.add_argument("--site", default=None, metavar="LAT,LON[,ELEV_M]", help="observing site (west negative)")
-    mo.add_argument("--site-name", default=None, metavar="NAME", help="use this saved site (a name from AstroProc's Site tab) for this run, over the locked one; not with --site")
-    mo.add_argument("--out", type=Path, default=None, metavar="DIR", help="folder for the result")
-    mo.add_argument("--config", type=Path, default=None, metavar="FILE", help="JSON settings file")
-    mo.add_argument("--json", action="store_true", help="JSON-lines events on stdout")
-    mo.add_argument("--overwrite", action="store_true", help="write into the newest folder for this night instead of a new one")
-    mo.add_argument("--set", dest="sets", action="append", default=[], metavar="SECTION.KEY=VALUE",
-                    help="change one setting (repeatable; the value is JSON, else text)")
-
-    so = sub.add_parser("shoot", help="a shooting plan for the eclipse on one date (offline)")
-    so.add_argument("--date", required=True, metavar="YYYY-MM-DD", help="the eclipse's date (local)")
-    so.add_argument("--root", type=Path, default=None, metavar="DIR",
-                    help="photo library (the plan goes to its _processed/_plans/_eclipses/ folder)")
-    so.add_argument("--site", default=None, metavar="LAT,LON[,ELEV_M]", help="observing site (west negative)")
-    so.add_argument("--site-name", default=None, metavar="NAME", help="use this saved site (a name from AstroProc's Site tab) for this run, over the locked one; not with --site")
-    so.add_argument("--gear", default=None, metavar="NAME", help="the gear setup to shoot with (from the shared gear file)")
-    so.add_argument("--f-ratio", type=float, default=None, help="focal ratio (default: the setup's focal length / aperture)")
-    so.add_argument("--iso", type=float, default=None, help="ISO (default shoot.iso)")
-    so.add_argument("--filter-nd", type=float, default=None, help="solar filter's optical density (default shoot.filter_nd)")
-    so.add_argument("--clock-offset", default=None, metavar="+6m17s",
-                    help="camera clock minus true time (camera fast: +); times are also given as the camera shows them")
-    so.add_argument("--danjon", type=int, default=None, choices=[0, 1, 2, 3, 4],
-                    help="expected brightness of a total lunar eclipse (Danjon L; default shoot.danjon)")
-    page(so)
-    so.add_argument("--out", type=Path, default=None, metavar="DIR", help="folder for the plan")
-    so.add_argument("--config", type=Path, default=None, metavar="FILE", help="JSON settings file")
-    so.add_argument("--json", action="store_true", help="JSON-lines events on stdout")
-    so.add_argument("--overwrite", action="store_true", help="write into the newest plan for that date instead of a new one")
-    so.add_argument("--set", dest="sets", action="append", default=[], metavar="SECTION.KEY=VALUE",
-                    help="change one setting (repeatable; the value is JSON, else text)")
-
-    un = sub.add_parser("untracked",
-                        help="how long an untracked exposure can be before the stars trail "
-                             "(the 500 and NPF rules)")
-    un.add_argument("--setup", default=None, metavar="NAME",
-                    help="a setup from the shared gear file: its focal length, f-number and the camera's pixel pitch")
-    un.add_argument("--focal", type=float, default=None, metavar="MM", help="focal length in mm (instead of --setup)")
-    un.add_argument("--fnumber", type=float, default=None, metavar="N",
-                    help="f-number, f/2.8 is 2.8 (instead of --setup)")
-    un.add_argument("--pixel-um", type=float, default=None, metavar="UM",
-                    help="pixel pitch in um (instead of --setup)")
-    un.add_argument("--dec", type=float, default=0.0, metavar="DEG",
-                    help="declination of that part of the sky, in degrees (default 0, the celestial equator: "
-                         "the worst case)")
-    un.add_argument("--json", action="store_true",
-                    help="JSON-lines events on stdout, the human lines on stderr")
-
-    we = sub.add_parser("weather", help="the night's weather at your site, hour by hour (Open-Meteo; off until weather.enabled is true)")
-    we.add_argument("--root", type=Path, default=None, metavar="DIR", help="photo library (forecasts are kept in its _processed)")
-    we.add_argument("--start", default=None, metavar="YYYY-MM-DD", help="the night (default: tonight)")
-    we.add_argument("--compare", action="store_true", help="your other saved sites too (AstroProc's Site tab)")
-    we.add_argument("--site", default=None, metavar="LAT,LON[,ELEV_M]", help="observing site (west negative)")
-    we.add_argument("--site-name", default=None, metavar="NAME", help="use this saved site (a name from AstroProc's Site tab) for this run, over the locked one; not with --site")
-    we.add_argument("--offline", action="store_true", help="don't ask for a forecast, use the last one")
-    we.add_argument("--config", type=Path, default=None, metavar="FILE", help="JSON settings file")
-    we.add_argument("--json", action="store_true", help="JSON-lines events on stdout, the forecast on stderr")
-    we.add_argument("--set", dest="sets", action="append", default=[], metavar="SECTION.KEY=VALUE",
-                    help="change one setting (repeatable; the value is JSON, else text)")
-
-    sv = sub.add_parser("serve", help="the live planner (AstroProc's Planner tab): JSON requests on stdin")
-    sv.add_argument("--root", type=Path, default=None, metavar="DIR", help="photo library")
-    sv.add_argument("--config", type=Path, default=None, metavar="FILE", help="JSON settings file")
-    sv.add_argument("--set", dest="sets", action="append", default=[], metavar="SECTION.KEY=VALUE",
-                    help="change one setting (repeatable; the value is JSON, else text)")
-
-    pr = sub.add_parser("prepare", help="fetch ahead what a trip without internet will need, and say what is ready")
-    pr.add_argument("--root", type=Path, required=True, metavar="DIR", help="photo library (everything is kept in its _processed)")
-    pr.add_argument("--start", default=None, metavar="YYYY-MM-DD", help="the trip's first night (default: tonight)")
-    pr.add_argument("--end", default=None, metavar="YYYY-MM-DD", help="its last night (default: plan.days nights from the first)")
-    pr.add_argument("--place", action="append", default=[], metavar="PLACE",
-                    help="where you'll be: a saved site's name, or NAME=LAT,LON[,ELEV_M][,ZONE] (west negative). Repeatable; with "
-                         "none, your own site")
-    pr.add_argument("--target", action="append", default=None, metavar="NAME", help="a target (repeatable; default: the watch list plan.targets)")
-    pr.add_argument("--months", type=float, default=24, help="how far ahead to look for eclipses (default 24)")
-    pr.add_argument("--check", action="store_true", help="only say what is ready and what is missing; asks nothing of any service")
-    pr.add_argument("--refresh", action="store_true", help="fetch positions and lists again, though they are there (a comet's change)")
-    pr.add_argument("--gear", action="append", default=None, metavar="NAME", help="sky images for this gear setup only (repeatable)")
-    pr.add_argument("--out", type=Path, default=None, metavar="DIR", help="folder for the list of what is ready")
-    pr.add_argument("--config", type=Path, default=None, metavar="FILE", help="JSON settings file")
-    pr.add_argument("--json", action="store_true", help="JSON-lines events on stdout")
-    pr.add_argument("--overwrite", action="store_true", help="write into the newest folder for that night instead of a new one")
-    pr.add_argument("--set", dest="sets", action="append", default=[], metavar="SECTION.KEY=VALUE",
-                    help="change one setting (repeatable; the value is JSON, else text)")
-
-    up = sub.add_parser("update", help="download the comet and asteroid orbit lists from JPL again")
-    up.add_argument("--root", type=Path, default=None, metavar="DIR",
-                    help="photo library (the lists go to its _processed/_calibration/astroplan/orbits/)")
-    up.add_argument("--config", type=Path, default=None, metavar="FILE", help="JSON settings file")
-    up.add_argument("--json", action="store_true", help="JSON-lines events on stdout")
-    up.add_argument("--set", dest="sets", action="append", default=[], metavar="SECTION.KEY=VALUE",
-                    help="change one setting (repeatable; the value is JSON, else text)")
-    return p
 
 
 def _site_overrides(args, over: dict) -> None:

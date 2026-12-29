@@ -157,12 +157,12 @@ def test_no_leftovers_are_committed():
 
 def test_messages_name_folders_the_same_way_on_every_system():
     r"""The texts of a tool's info, help and pauses are printed as they are on every system, so a folder in them is
-    written with /, never as Windows does (#1183). Only cli.py and config.py: they hold those texts."""
+    written with /, never as Windows does (#1183). Only cli.py, args.py and config.py: they hold those texts."""
     import ast
     import re
     windows_path = re.compile(r"[A-Za-z_>]\\(?=[A-Za-z_<,;) ]|$)")
     bad = []
-    for name in ("cli.py", "config.py"):
+    for name in ("cli.py", "args.py", "config.py"):
         for path in sorted((ROOT / "_tools").glob(f"*/*/{name}")):
             tree = ast.parse(path.read_text(encoding="utf-8"))
             docs = {id(n.body[0].value) for n in ast.walk(tree)
