@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.40.0
+
+- A dark that is scaled to the lights' exposure no longer scales the camera's amp glow with it ([#1312](https://github.com/mayersjd/AstroProc/issues/1312)), when darks of two or more exposures show how the glow grows. With darks of one exposure only, a warning says so. `calibration.json` (`glow`) says what was done. Needs astrocore 1.67.0. **Results change:** for a camera with amp glow, when darks of two or more exposures are at hand and the dark is scaled or fitted to the lights. Run again from the calibrate stage to get them. Without amp glow, and with darks of one exposure only, nothing changes.
+
 ## 0.39.0
 
 - The plate solve of the reference frame follows the lens's distortion ([#1308](https://github.com/mayersjd/AstroProc/issues/1308)), when its stars and Gaia's show one, so the comet's predicted place, the chart's labels and the stars used for its magnitude are right out to the corners. New setting `platesolve.distortion`: `off` keeps the flat solution. Needs astrocore 1.65.0. **Results change:** the comet's distance from its predicted place, the chart and the science report can change a little for a lens with distortion. Run again from the stack stage to get them.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.67.0
+
+- Amp glow is kept apart when a dark is scaled ([#1312](https://github.com/mayersjd/AstroProc/issues/1312)): new module `ampglow` finds the smooth glow in a corner or along an edge of a dark, and takes how it grows from darks of two or more exposures. The rest of the dark is still scaled by the dark current. With darks of one exposure only, a warning says that a scaled dark has amp glow. **Results change:** for a camera with amp glow, when darks of two or more exposures are at hand and the dark is scaled or fitted to the lights. Run again from the calibrate stage to get them. Without amp glow, and with darks of one exposure only, nothing changes.
+
 ## 1.66.0
 
 - H-alpha and OIII from a colour camera behind a dual-band filter ([#1306](https://github.com/mayersjd/AstroProc/issues/1306)): new module `dualband` takes the two lines apart in the finish, by how much of each the camera's red, green and blue record, and makes an HOO picture of them whose stars keep the colours of the normal picture. New settings `finish.dualband` and `finish.dualband_oiii`. `render.write_fits` also writes a single channel. Results are unchanged.
