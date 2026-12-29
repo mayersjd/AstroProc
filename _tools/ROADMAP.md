@@ -370,8 +370,10 @@ a fuller description (and, when it is agreed, its issue). A few may partly exist
 **Code and project**
 
 - **idea (tier 2, effort M): type checking** (pyright or mypy), one tool at a time.
+- **Scripts for the release audit** (#1501): the docs checks in CI, the documented commands run as written, passages lost
+  in a merge, and small faults that the tests should notice. The audit does these by hand today.
 - **idea (tier 2, effort S-M): coverage in CI, and fuzz tests** for the file readers. The release audit
-  measures coverage (`dev/audit_measure.py --coverage`), and damaged and cut-short files have tests; random
+  can measure coverage (`dev/audit_measure.py --coverage`), and damaged and cut-short files have tests; random
   ones don't.
 - **idea (tier 2, effort S): checksums for downloaded and bundled data** (maps, catalogues).
 - **idea (tier 3, effort M): other ways to install** (pip, winget, Flatpak).

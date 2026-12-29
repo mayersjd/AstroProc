@@ -1,10 +1,10 @@
 # The release audit
 
-Before every **minor or major** release (1.4.0, 2.0.0), the whole repository is audited: code, tests,
+Before every **minor or major** release (1.4.0, 2.0.0), the whole repository is audited: results, code, tests,
 docs, privacy, security, licences and credits, and the release itself. Tests and lint catch mechanical
 mistakes on every push. The audit is for what they can't catch and what builds up over many pull requests. That means code
 that drifts out of place, duplicated helpers, functions that keep growing, docs that no longer match the
-program, and bugs that only show on another system.
+program, bugs that only show on another system, and pictures that are wrong although every test passes.
 
 **Patch** releases (1.4.1) aren't planned ([Releases](../../CONTRIBUTING.md#releases)). If a serious fault
 needs one, it gets only the short audit at the end of this page.
@@ -19,27 +19,68 @@ pushed**. The release is tagged only when the audit's blockers and quick fixes h
    release it is compared with (`v<previous>`).
 2. **Freeze `main` for features.** Until the tag, merge only the audit's own fixes, and outside pull
    requests that are already approved. A new feature waits for the next release.
-3. **Work through the [areas](#what-is-checked)** in order. Tick each line in the tracking issue as it is
-   done, with a short note of what was found ("clean", or the issue numbers).
-4. **Sort every finding** ([below](#sorting-findings)) and file it as an issue labelled `audit`, plus the
+3. **Look at what the last audits missed.** List the issues labelled `bug` that were filed since the last audit.
+   For each one that is older than that audit, say which area should have found it, and which check would
+   have. Make that check in this audit, in every tool that could have the same fault.
+4. **Work through the [areas](#what-is-checked)** in order. Give each line in the tracking issue its
+   [state and evidence](#what-counts-as-done) as it is done.
+5. **Give areas 6 and 11 to a separate reviewer:** a person, or an assistant in a session of its own, who took
+   no part in the changes being released. The reviewer gets the program, the docs and these two pages, and not the
+   pull requests or what their authors said about them. Someone who knows what a page means to say, or what a picture
+   should show, reads past the faults in it.
+6. **Sort every finding** ([below](#sorting-findings)) and file it as an issue labelled `audit`, plus the
    tool's label and `bug` or `enhancement`. One issue per finding, as for any bug.
-5. **Fix the blockers and quick fixes** in pull requests, one per issue, following the usual rules
+7. **Fix the blockers and quick fixes** in pull requests, one per issue, following the usual rules
    (fragments, `compare_runs.py` for refactors). After they merge, repeat the checks they touched.
-6. **Record the numbers** ([Measurements](#measurements)) in a comment on the tracking issue, so the next
-   audit can compare: `python dev/audit_measure.py --compare v<previous> --coverage` writes most of it.
-7. **Close the tracking issue**, then follow [Releases](../../CONTRIBUTING.md#releases) to tag. Issues
-   left for later stay open with the `audit` label.
+8. **Record the numbers** ([Measurements](#measurements)) in a comment on the tracking issue, so the next
+   audit can compare: `python dev/audit_measure.py --compare v<previous>` writes most of it.
+9. **Put the lessons into this page.** A check that was missing, a trap, or a faster way goes into these
+   instructions in a pull request of its own, named in the tracking issue. A lesson that stays in a comment
+   isn't there for the next audit.
+10. **Close the tracking issue** when every required check has run, or was accepted by the maintainer without it, then
+    follow [Releases](../../CONTRIBUTING.md#releases) to tag. Issues left for later stay open with the `audit` label.
+
+### What counts as done
+
+A tick alone doesn't say what was checked. Each line of the checklist gets one of these states, with its evidence:
+
+| State | When | Evidence |
+|---|---|---|
+| **Passed** | The whole check ran and found nothing | The command and the commit, or the number of the workflow's run |
+| **Finding** | It ran and found something | The issue numbers, and the command or run |
+| **Part** | Some of it ran | What ran, what didn't, and why |
+| **Not run** | It didn't run | Why, and who can run it |
+| **Doesn't apply** | Nothing it covers is in this release | One line that says so |
+
+- **Every check is required** unless this page calls it optional. The release isn't tagged while a required
+  check is *Part* or *Not run*, unless the maintainer accepts that check by name in the tracking issue.
+- **"Cancelled" isn't passed.** A job that hit its time limit or found no runner has to run again.
+- **A check counts for the code it ran on.** After a fix, the checks it touched run again. The Windows tests and the
+  dry run of the release count only for the commit that will be tagged, or for one that differs from it in nothing but
+  docs and version numbers.
+
+### How deep to read
+
+- **What changed since the last release is read in full:** every changed function, and every changed section of a page,
+  with what it is used by.
+- **What didn't change is read in turns.** No module that computes a result, and no page of the docs, goes more than three
+  releases without being read in full. Start with those that have waited longest, then the largest. The window's modules and
+  the `dev` scripts are read when they change.
+- **Record what was read** in a comment on the tracking issue: *Read in full*, with the modules and pages. The next audit
+  takes its turns from the last three of these comments. When there is none yet, start with the code that computes results.
+- The checks that a script makes cover everything at every release.
 
 ## Sorting findings
 
 | Kind | What | When it's fixed |
 |---|---|---|
-| **Blocker** | Wrong results, a crash or a hang on ordinary input, lost or overwritten data, an input file changed, a privacy leak, a security problem, something shipped that its licence doesn't allow or without the licence text or credit it asks for, broken setup or downloads, a broken `--json` event or exit code | Before the tag |
-| **Quick fix** | Small and safe: a wrong doc line, dead code, a missing test for existing behaviour, a stale roadmap line, a small bug with an obvious fix. As a rule of thumb, under an hour of work and under about 100 changed lines | Before the tag, in its own pull request |
+| **Blocker** | Wrong results, a picture made worse, a crash or a hang on ordinary input, lost or overwritten data, an input file changed, a privacy leak, a security problem, something shipped that its licence doesn't allow or without the licence text or credit it asks for, broken setup or downloads, a broken `--json` event or exit code | Before the tag |
+| **Quick fix** | Small and safe: a wrong doc line, dead code, a missing test for existing behaviour, a stale roadmap line, a small bug with an obvious fix that changes no result. As a rule of thumb, under an hour of work and under about 100 changed lines | Before the tag, in its own pull request |
 | **Later** | Refactors (moving code into astrocore, splitting long functions), new tests that need new fixtures, design changes, anything that needs a decision | An issue for a later release |
 
 When in doubt between quick fix and later, choose later: the audit should not hold a release back for
-long. A refactor is never a quick fix, because it needs a full `compare_runs.py` proof.
+long. A refactor is never a quick fix, because it needs a full `compare_runs.py` proof. A fix that changes results needs
+the maintainer's yes, and so does anything else that is merged before the tag though this table says later.
 
 ## What is checked
 
@@ -57,7 +98,6 @@ The commands run from `_tools` unless they say otherwise. `v<previous>` is the l
   [label](../../CONTRIBUTING.md#labels) it needs. A change nobody wrote down is a finding, and so is a
   [break](../../CONTRIBUTING.md#what-counts-as-a-break) released as a minor or patch step. Look for keys gone from
   the JSON files and columns gone from the CSV files.
-  (`samples` doesn't cover every tool yet, #25: run the others' check scripts with `compare_runs.py check`.)
 
 ### 2. Privacy and repository hygiene
 
@@ -75,13 +115,16 @@ The rules are in [AGENTS.md](../../AGENTS.md#privacy-nothing-personal-in-the-rep
 ### 3. Structure and code quality
 
 - `ruff check .` is clean. Then run wider rule sets once, to read rather than enforce:
-  `ruff check . --select B,C4,SIM,PERF,RUF,PL,ARG --statistics`.
+  `ruff check . --select B,C4,SIM,PERF,RUF,PL,ARG --statistics`. Read each new hit of
+  `ruff check . --select DTZ,S110,S112` outside the tests: a time without its zone, and an error swallowed
+  without a word.
 - **Dead code:** `vulture` over each tool (`pip install vulture`), checked by hand, because entry points
   and Qt slots look unused to it.
 - **Size and complexity:** functions over 100 lines and over 150 lines, modules over 1,000 lines, and
   cyclomatic complexity of grade D or worse, all from `python dev/audit_measure.py --compare v<previous>`.
   It counts complexity the way `radon cc -s -n D .` does, with nothing to install, and lists the functions
-  that are new at grade D or grew by 5 or more since then: those are looked at.
+  that are new at grade D or grew by 5 or more since then: those are looked at. A function that sits just under the
+  limit is looked at too: a split has to make the code clearer, not only the number smaller.
 - **Duplication:** helpers repeated across tools, which belong in astrocore (rule 3 in AGENTS.md).
   Search for functions with the same name or body in more than one tool. The known, intended copies are
   `_find_astrocore` in each tool and `history._f`.
@@ -108,10 +151,26 @@ Most development and CI happens on Linux; most users are on Windows. Check what 
 - **Text:** every `open()` of text names its encoding; line endings are handled; console output
   survives a non-UTF-8 console.
 - **Time zones:** the quick suite with `TZ=Asia/Shanghai` and with `TZ=America/Los_Angeles`.
+- **Times and places:** a fault with time often shows only far from where the program was written. For every feature
+  that uses a time or a site and is new or changed, try:
+  - a site in a half-hour zone, one written as a fixed offset (`UTC-5`), and one each far east and far west of UT;
+  - a site in the southern hemisphere;
+  - a night on which the clocks change, and an event close to midnight UT;
+  - photos with a UTC time only, with local time only, and with both;
+  - a computer set to another zone than the site.
+
+  Use public places ([AGENTS.md](../../AGENTS.md#privacy-nothing-personal-in-the-repository)).
 - **Python 3.10:** the quick suite on 3.10.
-- **Windows itself:** run the tests workflow by hand (Actions → *Tests* → Run workflow, suite *full*,
-  system *both*) and read the Windows job, and run the release workflow by hand (area 8) so the Windows
-  download is built and started.
+- **Windows itself:** the *Tests* workflow with the suite *full* and the system *both*, on the commit that will be tagged
+  or its branch, and the release workflow (area 8), so that the Windows download is built and started. Start the tests
+  from the Actions tab (*Tests* → Run workflow), or with GitHub's command line:
+
+  ```
+  gh api repos/mayersjd/AstroProc/actions/workflows/tests.yml/dispatches -X POST -f ref=<branch> -f 'inputs[suite]=full' -f 'inputs[system]=both'
+  ```
+
+  The full suite takes over two hours on Windows, so start it early. Read the Windows job's own log. Pushes and
+  pull requests run no tests on Windows, and the Sunday run is only the quick suite, on whatever `main` is then.
 - **A first run of the Windows download:** every *Release downloads* run (the dry run of area 8, and a tag's)
   is followed by *First run on Windows* on its Windows download. On a fresh runner, from a folder whose path has
   a space and a letter outside ASCII, with empty AstroProc settings and no Python or uv, the program itself presses
@@ -131,20 +190,33 @@ Most development and CI happens on Linux; most users are on Windows. Check what 
 - The **full** suite, not only the quick one: `python run_all_tests.py`, after setup and without `--python`, so that
   each suite runs in its tool's own `.venv`. CI has one environment with every tool's packages, which hides a missing one. Every step passes, and any
   `SKIP:` or INCOMPLETE line has a reason that still holds.
-- **Coverage per tool** (`pip install pytest-cov` in each tool's Python, then
-  `python dev/audit_measure.py --coverage`), compared with the last audit. Each feature added since the last release has a test on synthetic data with a
-  known answer.
+- **Each feature added since the last release** has a test on synthetic data with a known answer.
+- **Do the tests notice a fault?** In each module that computes a result and changed, make small faults in a scratch copy,
+  one at a time: turn a comparison round, swap a plus and a minus, change a constant by half. Run the module's tests
+  after each. A fault that no test notices, and that would change a result, is a missing test. Try at least ten in each
+  module, and check those that its own tests miss against the tool's slow end-to-end checks. Never do this in the working tree.
+- **Features that join two stages** have one test that runs both. A test that makes up the file which the stage before
+  should have written passes even when that stage never writes it.
+- **Settings that are off by default:** `python -m <tool> info` lists each setting's default. Each one that is off, or that
+  has a choice the sample run never uses, is switched on once in a run from start to end. The run finishes, does what the README says,
+  and its picture is looked at. `python dev/idle_settings.py` checks the reverse: a greyed setting does nothing.
+- **Live services:** the tests answer for the online services themselves, and such a stand-in accepts requests that the real
+  service refuses. Send one real request of each kind that the program sends, and compare it with the test's: positions of a
+  planet, an asteroid, a comet named by year and a numbered comet; Gaia stars; a sky image; the weather; the update check. Then turn
+  the network off and see that each one fails with a message that says what to do.
+- **Coverage per tool** is optional (`pip install pytest-cov` in each tool's Python, then
+  `python dev/audit_measure.py --coverage`). It says which lines ran, not whether a test would notice that they are wrong.
 - Tests that pass by accident: assertions that check nothing, tests that depend on the network without
   skipping offline, tests that depend on the order they run in or on the clock.
 
 ### 6. Docs
 
 Run the [documentation audit](DOCS-AUDIT.md): its automated part (`python dev/docs_audit.py` and
-`python dev/settings_tables.py --check`), then its six steps by hand, from following the docs literally in
-a fresh clone to the line-by-line term and claim check. Its findings are sorted and filed like any other.
+`python dev/settings_tables.py --check`), then its steps by hand, from following the docs literally in
+a fresh clone to the line-by-line term and claim check and the window's own messages. A [separate reviewer](#how-it-runs) does them. Its findings are sorted and filed like any other.
 
-**The citation audit** is part of it (DOCS-AUDIT.md, step 7), and is run in full before every release,
-across every document in the repository:
+**The citation audit** is part of it (DOCS-AUDIT.md, step 7). Its scripts cover every document at every release; the
+reading follows [How deep to read](#how-deep-to-read). In what is read:
 
 - every claim of science or number in every document has a citation from the reference library and a reference;
 - every citation is accurate: each outside reference is checked against the source, and each pinned
@@ -156,8 +228,11 @@ across every document in the repository:
 Also check:
 
 - `python docs/build_site.py` (strict) passes; every page is in the site's `nav`.
-- **READMEs against the program:** each tool's options and commands in its README match `--help`
-  (`compare_runs.py cli` prints them).
+- **READMEs against the program, both ways:** each option and command in a tool's README is in its `--help`, and each
+  one in `--help` is in the README (`dev/docs_audit.py` checks only the first).
+- **Passages lost in a merge:** a merge can drop a paragraph without a conflict. For each merge since the last release, look
+  in `git show --remerge-diff <merge>` for lines taken out of a doc that `main` no longer has. Changed citation numbers are
+  noise. `python dev/refs.py --unused` is a quick sign: a source that no page cites any more.
 - **The user guide against the window:** every tab, button and setting it names still exists, and new
   ones are described. Screenshots are current.
 - **The interface document** matches the code (see area 3).
@@ -184,11 +259,15 @@ Also check:
 - **Workflows:** `.github/workflows/*.yml` give no more `permissions` than they need, and their actions
   are at current major versions.
 - **Repository settings** (the maintainer): secret scanning and Dependabot alerts read and dealt with.
-- **A dry run of the release:** run *Release downloads* by hand; the version check passes, all three
+- **A dry run of the release:** run *Release downloads* by hand, from the Actions tab or with
+  `gh api repos/mayersjd/AstroProc/actions/workflows/release.yml/dispatches -X POST -f ref=<branch>`; the version check passes, all three
   downloads build and start, the first run of the Windows download passes (area 4), and the notes in the
   run's summary read well.
 - **Setup from scratch:** a fresh clone, `./Linux/setup.sh --no-launch --no-shortcut` (or `Windows\setup.bat`, `macOS/setup.command`), and
   `doctor.py` reports nothing wrong.
+- **Speed:** `python dev/benchmark.py --a v<previous> --repeat 3`, on a computer with nothing else running. A step
+  that it flags SLOWER is a finding, unless a CHANGELOG says why it takes longer. It leaves eclipseproc out: compare the
+  times in `stage_times.json` of its sample run at both versions. Compare the most memory a run takes in the same way.
 
 ### 9. Open issues
 
@@ -234,11 +313,63 @@ advice: if a source's terms can't be found or aren't clear, leave it out or ask 
 - **People:** everyone whose commits went in since the last release is credited on `main`
   ([Crediting contributors](../../CONTRIBUTING.md#crediting-contributors)).
 
+### 11. Are the results right?
+
+The synthetic tests check what somebody thought of. Real photos have saturated stars, clouds, dust, odd file names and
+clocks that are wrong. This area runs the program on them and looks at what comes out. A
+[separate reviewer](#how-it-runs) does it.
+
+**The photos.** Use open data sets, and your own library if you have one.
+
+- Before an open set is used, read its licence at the source. Name its author, a link and the licence in the tracking issue,
+  and credit it as the licence asks.
+- **No frame, picture or crop goes into the repository, an issue or a pull request.** Headers can hold the
+  observer's position. From your own photos, only what `python dev/own_results.py compare` prints without `--names` may be
+  shared. A fault found on a photo is described in words, with its numbers, and gets a synthetic test.
+- Work on a copy, in a folder of its own, so that the results don't mix with a library in use.
+- Try to cover what the last audit's sets didn't: another camera, a mono camera with filters, a smart telescope, a guided
+  and an unguided night, a short and a long lens. List the sets used, so that the next audit can choose others.
+
+**What to do**, for each processing tool:
+
+- **Run it from start to end** with its default settings. No good frame is rejected, no warning is wrong, and what the report says
+  about the night is true.
+- **Look at every finished picture at full size,** beside the last release's from the same photos. Look at the corners and edges,
+  round bright stars, at the limb of a disc, in the faintest and the brightest parts, and at the colours. Look for rings, strips,
+  blocks, specks, halos and streaks. A script's numbers don't replace this.
+- **Compare the numbers** with the last release's: `python dev/own_results.py save` at both versions, then `compare`. What got
+  worse is a finding, unless a CHANGELOG says so.
+- **Is a detail real?** Split the frames into two halves that share none, and process each. What is in only one of them is
+  noise. What is in both can still come from the camera, the flat or the program, so compare it with another night or a
+  published picture of the same object before calling it real.
+- **Compare with a source that AstroProc doesn't use itself.** JPL Horizons isn't one: the tools take positions from it.
+  Use the Minor Planet Center for a comet or asteroid, an almanac for a planet's place, size and tilt, a published table
+  for eclipse times, and published measurements for brightness. For the planner, do this for one object of each kind and
+  one eclipse, at two public places far apart.
+
+A tool with no real photos to run on is *Part*, with the reason: say which photos would be needed, and run its synthetic
+checks and look at their pictures instead.
+
+### 12. Interruptions, limits and older files
+
+- **Stopping:** cancel a run in each of its stages, and kill one as a power cut would. The program says what happened, *Continue*
+  carries on from the last finished stage, and its result is the same as an uninterrupted run's. No half-written file is
+  taken for a whole one.
+- **A full disk and a read-only folder:** the run stops with a message that names the folder and says what to do. Earlier results
+  are untouched.
+- **Odd input:** an empty library, one frame, frames of two sizes, a folder and file names with spaces, dots and letters outside
+  ASCII, and damaged files among good ones. Each ends in a result or a clear message.
+- **The input files are unchanged,** also after a run that was stopped, failed or continued. The end-to-end tests check whole
+  runs (`astrocore/untouched.py`); compare the checksums by hand for the others.
+- **Older files:** the results, settings, gear and site files of version 1.0.0 and of the last release open in this one, and a run
+  that the last release began can be continued or says why not. The release workflow tries the update itself
+  (`dev/try_update.py`): read its result.
+
 ## Measurements
 
 The tracking issue gets one comment with these numbers, so the next audit compares against them.
-`python dev/audit_measure.py --compare v<previous> --coverage` prints the first six as that comment, each
-with its change since the last release in brackets; the rest are added by hand.
+`python dev/audit_measure.py --compare v<previous>` prints the first five as that comment, each
+with its change since the last release in brackets; the rest are added by hand. A line whose check wasn't run says so.
 
 | Measure | How |
 |---|---|
@@ -246,11 +377,15 @@ with its change since the last release in brackets; the rest are added by hand.
 | Modules over 1,000 lines | `dev/audit_measure.py` |
 | Functions over 100 / over 150 lines | `dev/audit_measure.py` |
 | Functions at complexity grade D or worse | `dev/audit_measure.py` (counted as `radon cc -s -n D .` counts) |
-| Coverage per tool | `dev/audit_measure.py --coverage` (needs pytest-cov in each tool's Python) |
 | Wider ruff rules | `dev/audit_measure.py` (the `--statistics` totals) |
+| Times without a zone, and errors swallowed | the counts of `DTZ`, and of `S110` with `S112`, outside the tests (area 3) |
 | vulture findings left on purpose | count |
-| Full suite | steps, passed, time |
-| Speed | `python dev/benchmark.py --a v<previous> --b v<this release>` on the same computer: each step's middle time, and any step flagged SLOWER (with the cores, free memory and workers it prints) |
+| Full suite | steps, passed, time, for each system |
+| Faults the tests missed | area 5: modules, faults tried, faults missed, and how many of those would change a result |
+| Coverage per tool (optional) | `dev/audit_measure.py --coverage` (needs pytest-cov in each tool's Python) |
+| Speed | area 8: each step's middle time at both versions, and any step flagged SLOWER (with the cores, free memory and workers it prints) |
+| Results | area 11: photo sets, runs, finished pictures looked at, numbers compared with another source, findings |
+| Missed by earlier audits | bugs filed since the last audit that are older than it, by the area that should have found them |
 | Docs: problems | `python dev/docs_audit.py`: the count of `PROBLEM` lines, by kind |
 | Docs: version history, parentheses, long sentences per guide | the table `dev/docs_audit.py` prints (`--json` for the figures) |
 | Docs: steps that failed when followed literally | the documentation audit's step 2 |
@@ -262,21 +397,57 @@ with its change since the last release in brackets; the rest are added by hand.
 Paste this into the tracking issue and tick it off as you go:
 
 ```
-Audited commit: <sha>   Compared with: v<previous>
+Audited commit: <sha>   Compared with: v<previous>   Reviewer of areas 6 and 11: <a separate session or person>
 
-- [ ] 1. What changed since the last release (log, release_notes, compare_runs samples and cli)
+Each line: Passed, Finding, Part, Not run or Doesn't apply, with the command and commit, the run, or the issues.
+
+- [ ] Bugs that the last audits missed: listed, and their checks made in this one
+- [ ] 1. What changed since the last release
+  - [ ] log, pull requests, versions, release_notes
+  - [ ] compare_runs samples and cli
 - [ ] 2. Privacy and repository hygiene
-- [ ] 3. Structure and code quality (ruff wide, vulture, size, complexity, duplication, boundary, interface, minimums, errors)
-- [ ] 4. Windows and other systems (worker processes, paths, encodings, time zones, 3.10, Windows CI, the first run of the Windows download)
-- [ ] 5. Tests (full suite, coverage, new features tested)
-- [ ] 6. Docs: DOCS-AUDIT.md (docs_audit.py, settings_tables.py --check, refs.py --check and --unused, followed literally, structure, clarity, term and claim check, writing, citation audit); site build, READMEs vs --help, user guide, changelogs, roadmap, CONTRIBUTING vs AGENTS
-- [ ] 7. The AstroProc window (style guide, screenshots, keyboard)
-- [ ] 8. Security, dependencies and the release (pip-audit, workflows, release dry run, fresh setup)
+- [ ] 3. Structure and code quality
+  - [ ] ruff, the wider rules, DTZ and S110/S112
+  - [ ] vulture
+  - [ ] size, complexity, duplication, boundary
+  - [ ] interface, minimums, errors
+- [ ] 4. Windows and other systems
+  - [ ] worker processes, paths, text
+  - [ ] time zones, times and places
+  - [ ] Python 3.10
+  - [ ] full suite on Windows and Linux (run number and commit)
+  - [ ] first run of the Windows download (run number)
+  - [ ] by hand on a Windows PC
+- [ ] 5. Tests
+  - [ ] full suite in each tool's own .venv
+  - [ ] new features tested; features that join two stages tested through both
+  - [ ] small faults noticed by the tests
+  - [ ] settings that are off by default run once
+  - [ ] live services
+- [ ] 6. Docs (DOCS-AUDIT.md)
+  - [ ] scripts: docs_audit, settings_tables --check, refs --check and --unused, site build
+  - [ ] followed literally, with whole and with relative paths; the new reader's tasks
+  - [ ] structure, clarity, writing
+  - [ ] terms, claims and citations: what changed, and this release's turn
+  - [ ] the window's own messages
+  - [ ] READMEs vs --help both ways, passages lost in merges, user guide, changelogs, roadmap, CONTRIBUTING vs AGENTS
+- [ ] 7. The AstroProc window
+  - [ ] style guide and screenshots
+  - [ ] keyboard
+- [ ] 8. Security, dependencies and the release
+  - [ ] pip-audit, lock files, untrusted input, workflows, repository settings
+  - [ ] release dry run (run number and commit), fresh setup
+  - [ ] speed and memory
 - [ ] 9. Open issues
 - [ ] 10. Licences and credits (bundled files, code and numbers, terms at the source, libraries, what is inside each download, what a user sees, LICENSE, people)
-- [ ] Measurements recorded in a comment
+- [ ] 11. Are the results right? (photo sets with their licences, every finished picture looked at, numbers against the last release and another source)
+- [ ] 12. Interruptions, limits and older files
+- [ ] Measurements recorded in a comment (link)
+- [ ] Read in full: modules and pages recorded in a comment (link)
 - [ ] All blockers and quick fixes merged; checks they touched run again
+- [ ] Lessons put into RELEASE-AUDIT.md or DOCS-AUDIT.md (pull request)
 
+Not run, accepted by the maintainer: 
 Blockers: 
 Quick fixes: 
 Later: 
@@ -285,8 +456,8 @@ Later:
 ## The short audit for a patch release
 
 A patch release carries fixes only, so it gets areas **1** (what changed, and `compare_runs.py` against
-the last release), **2** (privacy, for the files that changed), **5** (the full suite), the automated part
+the last release), **2** (privacy, for the files that changed), the full suite of **4** and **5** (Linux and Windows), the automated part
 of **6** (`python dev/docs_audit.py`: no doc changed since the last release adds a problem; and every
 claim a changed doc adds carries an accurate citation, and every method a changed methods page adds gives its reason), the dry run
-from **8**, and **10** for the files, code and libraries that are new. It needs no tracking issue: note what was
+from **8**, **10** for the files, code and libraries that are new, and **11** for the tools whose results changed. It needs no tracking issue: note what was
 run in the pull request or on the release.

@@ -75,7 +75,12 @@ under *Writing docs*.
 
 ## How it runs
 
-The audit follows seven steps, in order. Each finding gets an ID, a kind, the doc and line, and the evidence:
+The audit follows eight steps, in order. The scripts of steps 1 and 7 cover every document at every release. The reading
+covers everything that changed, and the rest in turns
+([How deep to read](RELEASE-AUDIT.md#how-deep-to-read)). Steps 2 to 8 are done by a
+[separate reviewer](RELEASE-AUDIT.md#how-it-runs), who took no part in the changes.
+
+Each finding gets an ID, a kind, the doc and line, and the evidence:
 the code, a command and its output, or a test. Findings are sorted like any other
 [release-audit finding](RELEASE-AUDIT.md#sorting-findings):
 
@@ -90,6 +95,9 @@ the code, a command and its output, or a test. Findings are sorted like any othe
 | A reason that rests on someone's captures, or that no test shows | **Quick fix**: cite a test or the literature, or call it a judgement |
 | A claim about AstroProc with code but no test behind it | **Later**, as an issue for the test |
 | A setting without help text | **Quick fix** for a few; **Later** for a tool with many |
+| A command or option that a README leaves out | **Quick fix** |
+| A task that a new reader can't finish with the docs alone | **Quick fix** for a missing or unclear line; **Later** for a new section |
+| A message of the program that is wrong, or that doesn't say what to do | **Quick fix** for the words; **Later** when the program has to know more first |
 | Structure, a rewrite of a section, a new page, a glossary entry | **Later** |
 
 File one issue per finding, labelled `audit` and `documentation` plus the tool's label, as for any
@@ -138,10 +146,23 @@ and each tool's quick start say, exactly as written. Don't use anything you know
 
 - Record each step in a table: the doc and line, the instruction, what you ran, what the doc says should
   happen, and what happened.
+- Run each command that takes a folder twice: with a whole path, and with one relative to where you are
+  (`--root ../photos`). The results land in the same place.
 - Run the commands a pause message or an error message prints, as printed.
 - Start the release downloads (area 8 of the release audit builds them) on each system you can reach.
   Note the systems you couldn't try, and what you reasoned from the code instead.
 - If a step needs an account or an online service the docs don't mention, that is a finding.
+
+Then do these tasks as someone new to AstroProc, with the docs, the Help tab and the window only. Don't open the code. For each,
+record the pages you opened, where you stopped or guessed, and whether you got there:
+
+1. Install AstroProc, and say how you know that it works.
+2. Put a folder of camera files, with their darks and flats, into a photo library that a tool finds.
+3. Get a first finished picture from the sample library, and say which file it is.
+4. Find out why a run stopped, and carry on with it.
+5. A finished picture looks wrong (too dark, or a strong colour). Find a setting that helps, and run only what is needed again.
+
+A wrong guess is a finding, also when the task was finished in the end. Add a task for the release's largest new feature.
 
 ### 3. Check the structure
 
@@ -164,7 +185,7 @@ Read each guide as a new user would:
 
 ### 5. Check every term and claim
 
-This is the line-by-line part. For every guide, list each technical term and each claim, and look each one
+This is the line-by-line part. For every guide that changed, and for this release's turn of the others, list each technical term and each claim, and look each one
 up:
 
 - a setting, in the tool's `info`;
@@ -201,9 +222,10 @@ The measurements from step 1 point to the worst pages. Read those first.
 
 ### 7. Check every citation
 
-Every Markdown document in the repository is in scope: the READMEs, the guides in `_tools/docs`, the
+Every Markdown document in the repository is in scope, by the turns above: the READMEs, the guides in `_tools/docs`, the
 tool guides, CONTRIBUTING, AGENTS.md, DATA-CREDITS and the interface spec. This step repeats, in full, the
-citation work that rules 11 and 12 ask of every change, so that nothing has slipped since the last release.
+citation work that rules 11 and 12 ask of every change. At every release, whatever the turn, read each claim whose cited code
+or test has changed since its pinned commit, and each reference that is new.
 
 **Every claim has its citation.** Go through each document line by line, as in step 5, and list every
 claim of science or number: a method, a published value, a measured result, a number, a stated limit.
@@ -236,13 +258,25 @@ problem it solves, why this method was chosen, and which common alternatives wer
 synthetic run in the repository, not anyone's captures. A step without its reason, or a reason that
 nothing in the repository or the literature backs, is a finding.
 
+### 8. Check what the program itself says
+
+The window's words are docs too, and many people read nothing else. Read the ones that changed, and this release's turn
+of the others:
+
+- **Help texts and tooltips:** each says what the setting does and when to change it, in the words of the
+  [glossary](GLOSSARY.md). A greyed control says why it is grey.
+- **Warnings and errors:** each says what happened, what it means for the result, and what to do next. Bring about as many as you
+  can, with the damaged and odd input of the release audit's area 12, and check that each one is true.
+- **The report and the log:** a number has its unit, and a time its zone.
+- **The same thing has the same name** in the window, in the command line's help and in the guides.
+
 Record the counts for the [measurements](RELEASE-AUDIT.md#measurements): claims checked, citations
 checked, claims without a citation, citations that were wrong, and methods without a reason.
 
 ## What the audit leaves behind
 
 - The issues, one per finding, labelled `audit`.
-- A comment on the release audit's tracking issue with the step-2 table, the measurements, and the
+- A comment on the release audit's tracking issue with the step-2 table, the pages read in full, the measurements, and the
   findings sorted as blockers, quick fixes and later.
 - No report file in the repository. A full report quotes readers and describes real libraries, so it is
   kept out of this public repository. The issues carry everything a contributor needs.
