@@ -5,6 +5,30 @@ has a version and a changelog of its own, which has every change.
 
 Releases up to 1.4.0 are described on the [Releases page](https://github.com/mayersjd/AstroProc/releases).
 
+## 1.8.0
+
+- **Results change** in astrocore, astroplan, cometproc:
+  - eclipse plans: the start and end of totality now follow the Moon's real mountains and valleys, which can end it several
+    seconds sooner than a smooth Moon would. A plan you made before for an eclipse to come should be made again;
+  - eclipses ahead: some were missed at sites whose time zone is far from UT, such as the total one of July 2028 from
+    Sydney. List them again there;
+  - numbered comets, such as 12P or 24P: the planner can plan them, and cometproc gets their position and motion. Run
+    cometproc again from the start for such a comet;
+  - 52 deep-sky objects that the planner listed but couldn't plan are found by their names, among them the Large
+    Magellanic Cloud.
+
+  Your earlier results stay as they are.
+- **Where to go for an eclipse:** the Planner shows its path on a map and compares places: when totality starts, how long it
+  lasts and how high the Sun stands.
+- **To print:** a target's best night, or an eclipse's shooting plan, as a PDF that can be read under a red light.
+- **Prepare for a trip:** the Planner fetches ahead what a place without internet will need, and lists what is still
+  missing.
+- **The Moon's features:** when a crater, valley or range is well lit from your site, and what is on the Moon's day-night line
+  on a night.
+- **The night's weather:** cloud, dew and wind hour by hour in the Planner, and your sites side by side. It is off until you
+  switch it on, because the forecast service gets your site's rough position.
+- **Check setup** says which star database ASTAP needs for each of your gear setups.
+
 ## 1.7.0
 
 - **Updating from now on:** this is the first version that can update itself, with **Help ▸ Update AstroProc…**. It asks
