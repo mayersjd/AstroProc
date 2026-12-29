@@ -91,6 +91,16 @@ box says.
 
 ## Gear and site
 
+**Mono camera**: An astronomy camera whose pixels have no colours of their own. It takes one colour at a time, through a filter in front
+of it, and the filters' pictures are put together afterwards.
+
+**Narrowband filter**: A filter that lets through only the light of one glowing gas: H-alpha (hydrogen, deep red), OIII (oxygen,
+blue-green) or SII (sulphur, deep red). It keeps out most of the sky's glow.
+
+**LRGB**, **HOO**, **SHO**: Pictures made of several filters. LRGB is natural colour from red, green and blue with the brightness helped by a
+luminance filter, which lets all three through. HOO shows H-alpha as red and OIII as green and blue. SHO shows SII as red, H-alpha as green
+and OIII as blue.
+
 **Gear setup**, or **setup**: A camera together with a telescope or lens, and any reducer, Barlow lens or filter, as you use them.
 You describe them in the **Gear** tab.
 
