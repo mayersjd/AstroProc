@@ -382,6 +382,7 @@ are made. A changed `.ico` or `.icns` rebuilds the program at the next setup.
 - [ ] A new shortcut is in [Keyboard and accessibility](#keyboard-and-accessibility) and its tooltip; an
       icon-only button has a name (`look.decorate`).
 - [ ] New pictures draw and have fallbacks (`tests/look_check.py`).
-- [ ] Before and after screenshots in the pull request.
+- [ ] Before and after screenshots in the pull request. For the tabs, the settings dialog and the tour these are the
+      pictures of `tests/screenshots_check.py`, made again with `--accept` (CONTRIBUTING, *Pictures of the window*).
 - [ ] A changelog fragment in `astrogui/changes/`; the window's README if something visible changed; this
       guide if you added a pattern.

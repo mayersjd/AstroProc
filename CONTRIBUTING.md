@@ -315,6 +315,29 @@ INCOMPLETE and doesn't end with ALL PASSED (`--allow-skips` makes it exit 0 anyw
 skipped pytest test. A test that only makes sense on another system says so with a skip reason that starts
 `platform:`, such as `platform: the macOS and Linux scripts`; the runner doesn't count that one.
 
+### Pictures of the window
+
+`astrogui/tests/screenshots_check.py` draws every tab, the settings dialog and the first-run tour at the smallest window,
+a usual size and 150 % scaling, in the normal and the night colours, and compares them with the pictures in
+`astrogui/tests/screenshots/pictures`. When one looks different it fails, and leaves the picture before, the one after
+and the difference in `_test_logs/screenshots`. In CI they are in the run's `test-logs` file, on its page.
+
+- **You didn't mean to change it:** the difference shows where to look.
+- **You did:** make the pictures again and commit them with your change, so that the pull request shows both.
+
+  ```
+  cd _tools/astrogui
+  .venv/bin/python tests/screenshots_check.py --accept
+  ```
+
+  Only the pictures that look different are written. This works on Linux only, with the PySide6 version in
+  `requirements.lock`, because each system and version draws letters its own way. On another system, take the
+  `-after` pictures from CI's `test-logs` file instead, without `-after` in their names.
+- **A newer PySide6 in `requirements.lock`** needs new pictures too, and the check says so.
+
+The pictures, the fonts and the made-up planner's answers in `tests/screenshots` may take 5 MB together. The check fails
+above that, since git keeps every version of a picture: add a page only where its look matters.
+
 ### Dependencies and lock files
 
 A tool's packages are listed in two places that must agree: its `requirements.txt` and the `dependencies` of

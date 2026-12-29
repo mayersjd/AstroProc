@@ -147,4 +147,7 @@ psutil and what these need, and on Linux some of the system's libraries. The fil
 `THIRD-PARTY-LICENSES.txt` beside the program lists each one, with its licence text and where its
 source code is. AstroProc's Help tab shows it too.
 
+The DejaVu Sans fonts in `_tools/astrogui/tests/screenshots`, which only the pictures of the window's test use, are under
+the Bitstream Vera licence, with DejaVu's changes in the public domain ([DejaVu Fonts](https://dejavu-fonts.github.io/)). The licence is beside them, in `LICENSE-DejaVu.txt`.
+
 If you spot a source that should be credited and is not, please open an issue.

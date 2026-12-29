@@ -205,6 +205,7 @@ lists and runs them all):
 | `exe_check.py` | Setup building the program: what counts as a change, placing the result, a failed or missing build, where a built AstroProc looks for `_tools`, shortcuts, `--no-exe` and `--rebuild-exe`, what the astropy hook collects when PyInstaller is installed, and `--selftest` when PySide6 is installed. |
 | `firstrun_check.py` | The first-run check with a fake tool: the set-up, the tour's screenshots, the sample from its last step, the kept logs, and failing on a warning not on the list or a tool that isn't ready. |
 | `help_check.py` | The help's list of documents, where each is read from (the tools folder first, else the copy inside the program), and where a link goes. |
+| `screenshots_check.py` | How the window looks: every tab, the settings dialog and the tour at three sizes, normal and night, against the pictures in `tests/screenshots`. `--accept` makes them again ([Pictures of the window](../../CONTRIBUTING.md#pictures-of-the-window)). |
 | `audit_check.py`, `fit_check.py`, `framing_resize_check.py`, `look_check.py`, `release_check.py` | Smaller checks of the queue and review, the layout, the Planner's framing view, the look, and a downloaded release on a computer with no Python. |
 
 ## References
