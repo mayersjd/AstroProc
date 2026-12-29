@@ -154,6 +154,7 @@ Each night's folder, `_processed/<comet>/<date>_processed-<date and time>_v<vers
 | `finished/tail_model.jpg` | Dust-tail lines over the composite (with Horizons) |
 | `finished/science.txt`, `photometry_comet.csv` | Magnitudes and Afρ (with a plate solve and Gaia) |
 | `finished/*_linear_float32.tif` | The comet, the stars and the composite, linear, for your own processing |
+| `finished/adjust.npz` | A half-size copy of the comet and the stars from before the stretch, so that the look can be changed at once. It can be deleted: the next finish makes it again. `finish.adjustable` on `false` leaves it out |
 | `stacks/stars/`, `stacks/comet/` (`stack_float32.tif`, `stack.fits`) | The stacks aligned on the stars and on the comet, linear. With a plate solve, the star stack's `stack.fits` carries the reference frame's sky coordinates; the comet stack's has none, since it is on the sky only at the reference time |
 | `track.jpg`, `track.csv`, `locate.json` | Where the comet was in every frame, and how each was aligned |
 | `gear.json`, `focal_lengths.csv` | The gear check and each frame's focal length |
@@ -482,6 +483,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `finish.animation` | `true` | Motion animation (needs the stack stage's animation frames) |
 | `finish.animation_fps` | `8` | Frames per second of the animations. Usually 1 to 30 frames/s. Only when `finish.animation` is `true`, or `tail.enabled` is `true`. |
 | `finish.animation_width` | `960` | GIF width (MP4 keeps the stacked resolution, up to 1920). Usually 240 to 1920 px. Only when `finish.animation` is `true`. |
+| `finish.adjustable` | `true` | Keep adjust.npz, a half-size copy of the comet and the stars from before the stretch, so that the look can be changed at once (about 4 MB per megapixel) |
 | `finish.tiff16` | `true` | Also write 16-bit TIFFs of the pictures |
 | `finish.jpeg_quality` | `95` | JPEG quality (1-100). Usually 1 to 100. |
 <!-- settings: end -->
