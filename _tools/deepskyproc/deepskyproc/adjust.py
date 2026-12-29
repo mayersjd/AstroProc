@@ -25,6 +25,18 @@ GROUPS = [
           ("finish.enhance_scale_px", "Size", "The size of that structure, in pixels of the full picture"),
           ("finish.enhance_saturation", "Extra colour", "Colour strength on top of the other looks'"),
           looks=("enhanced",)),
+    group("faint", "Faint detail",
+          ("finish.stretch_method", "Curve", "How brightness is turned into the picture's. Natural keeps the sky dark while the "
+                                             "faint parts are lifted; arcsinh leaves every pixel's colour as it is",
+           {"natural": "Natural", "ghs": "Hyperbolic", "arcsinh": "Arcsinh"}),
+          ("finish.ghs_b", "Shape", "Higher puts more of the contrast close to the sky's brightness, where the faintest parts "
+                                    "are, and leaves less for the bright ones"),
+          ("finish.ghs_hp", "Highlights from", "From this brightness on, contrast stays as it is: lower keeps more detail in bright "
+                                               "cores and stars"),
+          text="Choose Hyperbolic, set the sky's brightness above, then raise Shape until the faint parts show.", recipe=True),
+    group("small_stars", "Smaller stars",
+          ("finish.star_reduction", "Amount", "How much smaller the stars are; what lies between them stays as it is"),
+          recipe=True),
 ]
 
 

@@ -57,7 +57,7 @@ def help_sentence(text: str) -> str:
 def limits_sentences(s: dict, lists: set) -> str:
     """A setting's range and the settings it needs, as sentences after what it does."""
     out = ""
-    if s.get("min") is not None and s.get("max") is not None:
+    if s.get("min") is not None and s.get("max") is not None and not s.get("names"):
         out += f" Usually {s['min']:g} to {s['max']:g}{' ' + s['unit'] if s.get('unit') else ''}."
     if s.get("depends_on"):
         out += " Only when " + "; and ".join(
@@ -79,7 +79,8 @@ def settings_table(info: dict) -> str:
             out += ["" if out else "", f"**`{sec}`**", "", "| Setting | Default | What it does |", "|---|---|---|"]
         what = help_sentence(s.get("help", ""))
         if s.get("choices"):
-            what = what.rstrip(".") + ". Choices: " + ", ".join(value(c) for c in s["choices"]) + "."
+            what = what.rstrip(".") + ". Choices: " + ", ".join(value(c) for c in s["choices"]) + \
+                (f", or a number from {s['min']:g} to {s['max']:g}." if s.get("names") else ".")
         more = limits_sentences(s, lists)
         what = what + ("" if what[-1:] in ".!?" else ".") + more if more else what
         out.append(f"| `{cell(s['key'])}` | {cell(value(s.get('default')))} | {what} |")

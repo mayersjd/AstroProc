@@ -201,7 +201,8 @@ DEFAULTS: dict = {
                                       # vivid) or "white"
         "star_colour_amount": 1.0,    # how much star colour (0 = white, 1 = as chosen above, 1.5 = stronger)
         "star_saturation": 1.0,       # colour strength of the stars (1 = as painted above; the nebula's is saturation)
-        "star_reduction": "off",      # make stars smaller so the nebula stands out: "off", "light" or "strong"
+        "star_reduction": "off",      # make stars smaller so the nebula stands out: "off", "light" or "strong", or a
+                                      # number from 0 to 1 (0.5 is light, 1 strong)
         "star_layers": "off",         # also write a starless and a stars-only picture of the natural look, for editing
                                       # elsewhere (a screen blend of the two gives the look back): "off", "auto"
                                       # (StarNet if found, else the classic method), "classic" or "starnet"
@@ -289,6 +290,7 @@ def _limits() -> tuple[dict, dict]:
         "finish.balance_min_stars": span(10, 200, 5, "stars"), "finish.balance_tolerance": span(1, 3, 0.05),
         "finish.deconvolution_iterations": span(0, 50, 1), "finish.denoise": span(0, 3, 0.1),
         "finish.colour_denoise": span(0, 4, 0.1), "finish.star_colour_amount": span(0, 2, 0.05),
+        "finish.star_reduction": {**span(0, 1, 0.05), "names": {"off": 0, "light": 0.5, "strong": 1}},
         "finish.star_saturation": span(0, 3, 0.05), "finish.eye_reference_k": span(3000, 10000, 100, "K"),
         "finish.eye_colour_scale": span(0, 2, 0.05), "finish.ghs_b": span(-5, 15, 0.1), "finish.ghs_lp": span(0, 1, 0.01),
         "finish.ghs_hp": span(0, 1, 0.01), "finish.sky_level": span(0.02, 0.3, 0.005),

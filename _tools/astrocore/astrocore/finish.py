@@ -1668,7 +1668,7 @@ def resolve_options(fs: dict, warn=None) -> dict:
         for k, v in table[name].items():
             if out.get(k) is None:
                 out[k] = v
-    from .starcolour import STAR_COLOURS, STAR_REDUCTION, star_colour_mode
+    from .starcolour import STAR_COLOURS, star_colour_mode
     sc = _pick(out, "star_colour", "true", STAR_COLOURS + ("eye",), warn, "using true", shown=STAR_COLOURS)
     out["star_colour"] = star_colour_mode(sc)
     try:
@@ -1677,13 +1677,26 @@ def resolve_options(fs: dict, warn=None) -> dict:
         out["star_colour_amount"] = 1.0
     from .deconv import STRENGTHS
     out["deconvolution"] = _pick(out, "deconvolution", "off", STRENGTHS, warn, "off")
-    out["star_reduction"] = _pick(out, "star_reduction", "off", STAR_REDUCTION, warn, "off")
+    out["star_reduction"] = _star_reduction(out.get("star_reduction", "off"), warn)
     out["stretch_method"] = _pick(out, "stretch_method", "natural", tuple(STRETCH_METHODS), warn, "using natural")
     from .starlayers import mode_of as _layers_mode
     out["star_layers"] = _layers_mode(out.get("star_layers", "off"), warn)
     from .skycolour import MODES
     out["sky_colour"] = _pick(out, "sky_colour", "compare", MODES, warn, "using compare")
     return out
+
+
+def _star_reduction(value, warn=None) -> str | float:
+    """finish.star_reduction: one of its names, or a number above 0 and at most 1; "off", with a warning, for anything else."""
+    from .starcolour import STAR_REDUCTION, reduction_amount
+    if str(value).lower() in STAR_REDUCTION:
+        return str(value).lower()
+    try:
+        return reduction_amount(value) or "off"
+    except (TypeError, ValueError):
+        if warn:
+            warn(f"finish.star_reduction '{value}' is not one of {', '.join(STAR_REDUCTION)} or a number from 0 to 1; off")
+        return "off"
 
 
 def _pick(out: dict, key: str, default: str, allowed, warn, fallback: str, shown=None) -> str:
