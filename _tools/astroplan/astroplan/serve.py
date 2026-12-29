@@ -22,6 +22,10 @@ Requests:           {"id": 7, "op": "...", ...}      answers: {"id": 7, "ok": tr
   print     what, paper, coordinates, ...
                                  a page to print, a PDF: "pdf" and "title". what "plan": the target's best night, with
                                  plan's keys; "shoot": the eclipse on date, at the site or at place (one of path's)
+  weather   night, compare, offline
+                                 the night's forecast at the site ("sites": one, and with compare the other saved ones
+                                 too): "hours", "words", "note" when there is none. Nothing is asked for while
+                                 weather.enabled is off
   moon      feature, start, nights
                                  when a feature of the Moon is well lit, or with none what is on the day-night line that
                                  night (moon.json's content + "text" + "images")
@@ -41,6 +45,7 @@ import json
 import shutil
 import sys
 import tempfile
+import threading
 import traceback
 from pathlib import Path
 
@@ -78,13 +83,16 @@ class Server:
         self.out = out or sys.stdout
         self.tmp = Path(tempfile.mkdtemp(prefix="astroplan-live-"))
         self.answers: list[Path] = []
+        self.lock = threading.Lock()
         self.names_cache: list[tuple[str, str]] | None = None
 
     # ------------------------------------------------------------------ plumbing
     def send(self, obj: dict) -> None:
         from astrocore.events import clean
-        self.out.write(json.dumps(clean(obj), default=str) + "\n")
-        self.out.flush()
+        line = json.dumps(clean(obj), default=str) + "\n"
+        with self.lock:
+            self.out.write(line)
+            self.out.flush()
 
     def folder(self, rid) -> Path:
         p = self.tmp / f"answer-{rid}-{dt.datetime.now():%H%M%S%f}"
@@ -130,6 +138,9 @@ class Server:
                 if req.get("op") == "quit":
                     self.send({"id": req.get("id"), "ok": True, "result": {}})
                     break
+                if req.get("op") == "weather":          # a service may be slow: nothing else waits for it
+                    threading.Thread(target=lambda r=req: self.send(self.handle(r)), daemon=True).start()
+                    continue
                 self.send(self.handle(req))
         finally:
             shutil.rmtree(self.tmp, ignore_errors=True)
@@ -169,7 +180,7 @@ class Server:
                 "filters": FV.names(G.shared_gear(s)[0]),
                 "kinds": SKY_KINDS, "sky": s["sky"],
                 "plan": {k: s["plan"][k] for k in ("days", "min_altitude_deg", "targets")},
-                "moon": {"nights": s["moon"]["nights"]},
+                "moon": {"nights": s["moon"]["nights"]}, "weather": {"enabled": s["weather"]["enabled"]},
                 "frame": {k: s["frame"][k] for k in ("angle_deg", "overlap_pct", "panels", "survey", "filter")},
                 "lists": {k: {"count": v["count"], "age_h": v["age_h"]} for k, v in st.items()}}
 
@@ -182,7 +193,7 @@ class Server:
         day = dt.date.fromisoformat(req["night"]) if req.get("night") else _tonight()
         at = dt.time.fromisoformat(req["time"]) if req.get("time") else None
         out = self.folder(req.get("id"))
-        r = run_sky(s, day, at, self.lib, out, rep, offline=bool(req.get("offline")))
+        r = run_sky(s, day, at, self.lib, out, rep, offline=bool(req.get("offline")), weather_too=False)   # `weather` has it
         if r["status"] != "ok":
             return {"_error": r.get("error", r["status"])}
         res = json.loads((out / "sky.json").read_text(encoding="utf-8"))
@@ -204,7 +215,7 @@ class Server:
         out = self.folder(req.get("id"))
         cache = self.lib / "_calibration" / "astroplan" / "horizons"
         offline = (lambda p, t_: (None, "Horizons not reachable (offline)")) if req.get("offline") else None
-        r = run_plan(t, start, days, s, out, rep, cache, fetch=offline, lib=self.lib)
+        r = run_plan(t, start, days, s, out, rep, cache, fetch=offline, lib=self.lib, offline=True)   # `weather` asks for the forecast
         if r["status"] != "ok":
             return {"_error": r.get("error", r["status"])}
         res = json.loads((out / "plan.json").read_text(encoding="utf-8"))
@@ -212,6 +223,18 @@ class Server:
         res["images"] = {Path(p).stem: p for p in r["outputs"]["images"]}
         res["print"] = r["outputs"].get("print")
         return res
+
+    def op_weather(self, req, rep) -> dict:
+        """The night's forecast at the site, with "compare" at the other saved sites too (#1301)."""
+        from . import weather as W
+        from .cli import _tonight
+        s = self.settings(req)
+        site = s["site"]
+        if site.get("latitude") is None or site.get("longitude") is None:
+            return {"_error": "the forecast needs your site"}
+        day = dt.date.fromisoformat(req["night"]) if req.get("night") else _tonight()
+        got = W.for_sites(W.places_to_ask(site, bool(req.get("compare"))), day, s, self.lib, bool(req.get("offline")))
+        return {"night": day.isoformat(), "sites": got, "units": s["weather"]["units"], "credit": W.CREDIT, "sent": W.SENT}
 
     def op_print(self, req, rep) -> dict:
         """The page to print for a target (what "plan", as op_plan) or an eclipse (what "shoot")."""

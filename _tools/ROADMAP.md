@@ -28,8 +28,8 @@ wanted too (#35).
 The current direction is a suite that is easy to try and to contribute to. Best first; each is described
 in the section named.
 
-1. **The items chosen for 1.8.0**, about the planner: working offline (#1300, *astroplan*) and the
-   weather. They are in the [1.8.0 milestone](https://github.com/mayersjd/AstroProc/milestone/4).
+1. **The items chosen for 1.8.0**, about the planner: working offline (#1300, *astroplan*). They are
+   in the [1.8.0 milestone](https://github.com/mayersjd/AstroProc/milestone/4).
 2. **The other agreed items**: the lines below with an issue number and no status word. Some wait for data or
    a computer the maintainer doesn't have, which makes them the best place to help: a comet night from a
    colour camera (#309, *cometproc*), H-alpha and Ca-K (#36, *solarproc*), and other cameras' raw files (#34,
@@ -279,12 +279,10 @@ captures only so far.
 
 - **prepare for a trip** (#1300): the positions, orbit lists and sky images for a place and dates fetched ahead,
   and a list of what is still missing, so that the planner works with no network.
-- **a weather forecast in the Planner** (#1301), for your saved sites: cloud, humidity, dew and wind through the
-  night. Off until switched on, because it sends a rounded position to a forecast service.
 - **idea (tier 2, effort M): site conditions: measured sky brightness, and expected star size.** (a) Sky brightness
   in magnitudes per square arcsecond, measured from plate-solved stacks with the Gaia zero point, logged per site:
   a Bortle class without a light-pollution map. (b) The expected star size for a night from the optics history
-  against the forecast (#1301).
+  against the forecast.
 - **satellite passes among the highlights** (`astroplan highlights`): they need orbital elements from CelesTrak.
   Optional, later.
 - **idea (tier 2, effort S-M): faint near-Earth asteroids on close passes** (from JPL's close-approach list), which the

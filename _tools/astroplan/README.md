@@ -43,6 +43,7 @@ with `sky.txt` to read and `sky_map.png` showing where everything is.
 | `frame --target NAME` | **How it sits in the frame:** every setup's field over a colour sky image, with mosaic panels. |
 | `eclipses` | **Eclipses ahead** (`--months`, default 24), as seen from your site, with a chart of each. |
 | `shoot --date DATE` | **A shooting plan for one eclipse:** what to photograph when, the solar filter off and on, and exposures for your gear. |
+| `weather` | **The night's weather** at your site, hour by hour, and at your other saved sites with `--compare`. Off until you switch it on. |
 | `untracked` | **How long an untracked exposure can be** before the stars trail, by the 500 and NPF rules. |
 | `run` | Plans every target on the watch list. |
 
@@ -228,11 +229,35 @@ python -m astroplan moon --tonight --root "D:\Astrophotography"
 `moon.png` is the Moon at the first of those times, north up, with the features marked. A star diagonal mirrors
 that view. It all works offline. See [how the times are worked out](HOW-IT-WORKS.md#the-moons-features).
 
+### The night's weather
+
+`weather` gives the forecast for a night at your site, hour by hour and in words [[14](#ref-astroplan-weather)]: "Clear from 22:00
+to 02:00. Dew likely from 01:00: use a dew heater."
+
+It is off until you switch it on, because it sends something. With `weather.enabled` set to `true`, your site's latitude
+and longitude, rounded to 0.1 degree (about 11 km), go to [Open-Meteo](https://open-meteo.com/), a forecast service that
+is **free for non-commercial use only** [[15](#ref-open-meteo-terms)]. No name, height or time zone goes with them. As with any website, it also sees
+your internet address, and its logs can hold the position for up to 90 days [[15](#ref-open-meteo-terms)].
+
+```
+python -m astroplan weather --root "D:\Astrophotography" --set weather.enabled=true
+```
+
+- **Then `sky` and `plan` show it too:** `sky` for its night, and `plan` for each of the best nights. The forecast
+  reaches 16 days ahead; a night after that says so.
+- **`--compare`** adds your other saved sites, each in its own time zone. Their positions are sent only then.
+- **`weather.units`** is `metric`, or `us` for Fahrenheit and miles per hour.
+- **It is kept for three hours** (`weather.refresh_hours`), without the position. With no network the last one is used,
+  with the time it was asked for, and one older than a day is marked as old.
+- **The ranking of targets doesn't change** with the weather.
+
+How cloud, dew and wind become words is in [how the planner works](HOW-IT-WORKS.md#the-nights-weather).
+
 ### Untracked exposures
 
 Without a tracking mount a star trails once the exposure is long enough. `untracked` gives the two usual
 limits, for a setup from the gear file (`--setup NAME`) or for numbers you give (`--focal`, `--fnumber`,
-`--pixel-um`) [[14](#ref-astroplan-untracked-npf)]:
+`--pixel-um`) [[16](#ref-astroplan-untracked-npf)]:
 
 | System | Command |
 |---|---|
@@ -240,22 +265,22 @@ limits, for a setup from the gear file (`--setup NAME`) or for numbers you give 
 | macOS and Linux | `.venv/bin/python -m astroplan untracked --focal 24 --fnumber 2.8 --pixel-um 4.3 --dec 40` |
 
 - The **500 rule** is 500 divided by the focal length, in seconds. It ignores the camera, so it is a
-  rough limit [[15](#ref-price2017)].
+  rough limit [[17](#ref-price2017)].
 - The **NPF rule** also uses the aperture and the pixel pitch, (35 x N + 30 x p) / f, with N the
   f-number, p the pixel pitch in micrometres and f the focal length in millimetres, so a fine-pitch camera
-  behind a fast lens gets a shorter exposure [[15](#ref-price2017)].
+  behind a fast lens gets a shorter exposure [[17](#ref-price2017)].
 - `--dec DEG` is the declination of that part of the sky. A star there moves cos(declination) times as
   fast, so its NPF exposure is that much longer. Without `--dec` the celestial equator is used, which is
-  the worst case. The 500 rule does not use the declination [[14](#ref-astroplan-untracked-npf)].
+  the worst case. The 500 rule does not use the declination [[16](#ref-astroplan-untracked-npf)].
 
 `untracked` writes no files and reads no settings file, so it takes no `--config`: it prints the two
 numbers. With `--json` they go in the `run_start` and `run_done` events as `five_hundred_s` and `npf_s`,
-and the text goes to stderr [[14](#ref-astroplan-untracked-npf)]. For one particular target, the plan already works out `max_exp_fixed_s`.
+and the text goes to stderr [[16](#ref-astroplan-untracked-npf)]. For one particular target, the plan already works out `max_exp_fixed_s`.
 
 ## The Planner tab
 
 The first time you open AstroProc's **Planner** tab, it starts the planner and keeps it running, so a
-change answers in a fraction of a second [[16](#ref-astroplan-serve)]. It uses the planner's settings profile from the
+change answers in a fraction of a second [[18](#ref-astroplan-serve)]. It uses the planner's settings profile from the
 Settings tab and your setups from the Gear tab, and starts again when you change either.
 
 - **Top row:** the night, the gear setups to compare, and *Work offline* for no downloads.
@@ -505,6 +530,18 @@ with `--site` or with `--site-name`, replaces the Site tab's for the planner.
 | `frame.endpoints` | `[]` | Hips2fits servers (the backup) to try in turn; empty = CDS's two. Only when `frame.fallback` is `true`, or `frame.survey` is `"panstarrs"`. |
 | `frame.fallback` | `true` | NASA's SkyView is asked first; when it gives no image, try CDS's hips2fits |
 
+**`weather`**
+
+| Setting | Default | What it does |
+|---|---|---|
+| `weather.enabled` | `false` | True asks Open-Meteo for it: your position goes there, rounded to 0.1 degree; the service is free for non-commercial use only |
+| `weather.units` | `"metric"` | "metric" (Celsius, km/h) or "us" (Fahrenheit, mph). Choices: `"metric"`, `"us"`. Only when `weather.enabled` is `true`. |
+| `weather.clear_pct` | `25` | An hour counts as clear with this much cloud or less (%). Usually 0 to 100 %. Only when `weather.enabled` is `true`. |
+| `weather.dew_spread_c` | `2.5` | Dew is likely when the air is this close to its dew point (Celsius degrees). Usually 0 to 10. Only when `weather.enabled` is `true`. |
+| `weather.gust_ms` | `8.0` | Gusts are mentioned from this speed (m/s). Usually 0 to 40 m/s. Only when `weather.enabled` is `true`. |
+| `weather.refresh_hours` | `3` | Ask again when the forecast kept is older than this. Usually 1 to 24. Only when `weather.enabled` is `true`. |
+| `weather.timeout_s` | `15` | Wait this long for the service (s). Only when `weather.enabled` is `true`. |
+
 **`catalogs`**
 
 | Setting | Default | What it does |
@@ -518,13 +555,14 @@ with `--site` or with `--site-name`, replaces the Site tab's for the planner.
 ## Limits
 
 - **Accurate for planning, not for pointing a mount:** altitudes include the usual refraction, but leave
-  out nutation and aberration, which are under a minute of arc [[17](#ref-astroplan-sky-refraction-2)].
+  out nutation and aberration, which are under a minute of arc [[19](#ref-astroplan-sky-refraction-2)].
 - **Comets** are often a magnitude or more off their published brightness law, and their size is guessed
   from their brightness.
 - **Deep-sky sizes** are the full extent in the catalogue, not the bright part; M 42 is listed at 90′.
 - **Faint asteroids:** those fainter than absolute magnitude 11 aren't in the sky list, even during a
   close pass. `plan --target` works for any of them through Horizons.
-- **The weather** isn't known: clouds aren't in the plan. Trees and houses are, once you give the site a [horizon profile](#your-horizon); without one the horizon is flat.
+- **The weather** is a forecast, and only when [switched on](#the-nights-weather): the ranking of targets doesn't know
+  about clouds. Trees and houses are, once you give the site a [horizon profile](#your-horizon); without one the horizon is flat.
 - **The planets' maps** in the framing preview show the right size, phase and face, but not tonight's
   weather or spots.
 - **The sky images** are survey pictures for framing, not for measuring. They need the internet the
@@ -539,7 +577,7 @@ From the `_tools/astroplan` folder:
 | Windows | `.venv\Scripts\python.exe -m pytest -q tests` |
 | macOS and Linux | `.venv/bin/python -m pytest -q tests` |
 
-The tests use stand-ins for JPL's services, so they need no internet. The real downloads were checked
+The tests use stand-ins for the online services, so they need no internet. The real downloads were checked
 by hand.
 
 ## Credits
@@ -565,7 +603,9 @@ licences, are in [`DATA-CREDITS.md`](../../DATA-CREDITS.md) and `astroplan/data/
 11. <a id="ref-astroplan-path"></a>Code: [`astroplan/shadow.py, path`](https://github.com/mayersjd/AstroProc/blob/598dadaacb81c612307bfcba2f3fe68e81fb4c24/_tools/astroplan/astroplan/shadow.py#L185), [`limits`](https://github.com/mayersjd/AstroProc/blob/598dadaacb81c612307bfcba2f3fe68e81fb4c24/_tools/astroplan/astroplan/shadow.py#L119) and [`centre`](https://github.com/mayersjd/AstroProc/blob/598dadaacb81c612307bfcba2f3fe68e81fb4c24/_tools/astroplan/astroplan/shadow.py#L83); [`astroplan/trip.py, at_place`](https://github.com/mayersjd/AstroProc/blob/598dadaacb81c612307bfcba2f3fe68e81fb4c24/_tools/astroplan/astroplan/trip.py#L185) and [`moon_up`](https://github.com/mayersjd/AstroProc/blob/598dadaacb81c612307bfcba2f3fe68e81fb4c24/_tools/astroplan/astroplan/trip.py#L242); [`astroplan/landmap.py`](https://github.com/mayersjd/AstroProc/blob/598dadaacb81c612307bfcba2f3fe68e81fb4c24/_tools/astroplan/astroplan/landmap.py). Tests: [`astroplan/tests/test_path.py`](https://github.com/mayersjd/AstroProc/blob/598dadaacb81c612307bfcba2f3fe68e81fb4c24/_tools/astroplan/tests/test_path.py).
 12. <a id="ref-astroplan-highlights"></a>Code: [`astroplan/highlights.py, find`](https://github.com/mayersjd/AstroProc/blob/5a8e6c00793d6965f3121e0e0bc46331863a3984/_tools/astroplan/astroplan/highlights.py#L286), [`close_pairs`](https://github.com/mayersjd/AstroProc/blob/5a8e6c00793d6965f3121e0e0bc46331863a3984/_tools/astroplan/astroplan/highlights.py#L90), [`oppositions`](https://github.com/mayersjd/AstroProc/blob/5a8e6c00793d6965f3121e0e0bc46331863a3984/_tools/astroplan/astroplan/highlights.py#L134), [`greatest_elongations`](https://github.com/mayersjd/AstroProc/blob/5a8e6c00793d6965f3121e0e0bc46331863a3984/_tools/astroplan/astroplan/highlights.py#L166) and [`seen_from`](https://github.com/mayersjd/AstroProc/blob/5a8e6c00793d6965f3121e0e0bc46331863a3984/_tools/astroplan/astroplan/highlights.py#L256). Tests: [`astroplan/tests/test_highlights.py`](https://github.com/mayersjd/AstroProc/blob/5a8e6c00793d6965f3121e0e0bc46331863a3984/_tools/astroplan/tests/test_highlights.py).
 13. <a id="ref-astroplan-moon"></a>Code: [`astroplan/moon.py, windows`](https://github.com/mayersjd/AstroProc/blob/517fde8f26750a4b4916563e8f6ac39ef830bd1f/_tools/astroplan/astroplan/moon.py#L109), [`best_tilts`](https://github.com/mayersjd/AstroProc/blob/517fde8f26750a4b4916563e8f6ac39ef830bd1f/_tools/astroplan/astroplan/moon.py#L143) and [`tonight`](https://github.com/mayersjd/AstroProc/blob/517fde8f26750a4b4916563e8f6ac39ef830bd1f/_tools/astroplan/astroplan/moon.py#L171). Tests: [`astroplan/tests/test_moon.py`](https://github.com/mayersjd/AstroProc/blob/517fde8f26750a4b4916563e8f6ac39ef830bd1f/_tools/astroplan/tests/test_moon.py).
-14. <a id="ref-astroplan-untracked-npf"></a>Code: [`astroplan/untracked.py, npf`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/untracked.py#L28) and [`five_hundred`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/untracked.py#L22). Tests: [`astroplan/tests/test_untracked.py, test_npf_matches_the_worked_example`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_untracked.py#L24); [`astroplan/tests/test_untracked.py, test_npf_at_a_declination_divides_by_cos`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_untracked.py#L30); [`astroplan/tests/test_untracked.py, test_cli_prints_both_rules`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_untracked.py#L58).
-15. <a id="ref-price2017"></a>A. D. Price (2017), "The NPF Rule: A Formula for Sharp Star Photos Every Time", PetaPixel, [petapixel.com/2017/04/07/npf-rule-formula-sharp-star-photos-every-time](https://petapixel.com/2017/04/07/npf-rule-formula-sharp-star-photos-every-time): the 500 rule, and the NPF rule (35 x aperture + 30 x pixel pitch) / focal length.
-16. <a id="ref-astroplan-serve"></a>Code: [`astroplan/serve.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/serve.py). Test: [`astroplan/tests/test_live.py, test_serve_protocol`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_live.py#L185).
-17. <a id="ref-astroplan-sky-refraction-2"></a>Code: [`astroplan/sky.py, refraction`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/sky.py#L60). Test: [`astroplan/tests/test_sky.py, test_refraction`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_sky.py#L281).
+14. <a id="ref-astroplan-weather"></a>Code: [`astroplan/weather.py, words`](https://github.com/mayersjd/AstroProc/blob/59ac338e154d1a1b34980309054b50ec5c1a233f/_tools/astroplan/astroplan/weather.py#L196), [`url`](https://github.com/mayersjd/AstroProc/blob/59ac338e154d1a1b34980309054b50ec5c1a233f/_tools/astroplan/astroplan/weather.py#L38) and [`forecasts`](https://github.com/mayersjd/AstroProc/blob/59ac338e154d1a1b34980309054b50ec5c1a233f/_tools/astroplan/astroplan/weather.py#L117). Tests: [`astroplan/tests/test_weather.py`](https://github.com/mayersjd/AstroProc/blob/59ac338e154d1a1b34980309054b50ec5c1a233f/_tools/astroplan/tests/test_weather.py).
+15. <a id="ref-open-meteo-terms"></a>Open-Meteo, "Terms and Privacy", [open-meteo.com/en/terms](https://open-meteo.com/en/terms).
+16. <a id="ref-astroplan-untracked-npf"></a>Code: [`astroplan/untracked.py, npf`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/untracked.py#L28) and [`five_hundred`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/untracked.py#L22). Tests: [`astroplan/tests/test_untracked.py, test_npf_matches_the_worked_example`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_untracked.py#L24); [`astroplan/tests/test_untracked.py, test_npf_at_a_declination_divides_by_cos`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_untracked.py#L30); [`astroplan/tests/test_untracked.py, test_cli_prints_both_rules`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_untracked.py#L58).
+17. <a id="ref-price2017"></a>A. D. Price (2017), "The NPF Rule: A Formula for Sharp Star Photos Every Time", PetaPixel, [petapixel.com/2017/04/07/npf-rule-formula-sharp-star-photos-every-time](https://petapixel.com/2017/04/07/npf-rule-formula-sharp-star-photos-every-time): the 500 rule, and the NPF rule (35 x aperture + 30 x pixel pitch) / focal length.
+18. <a id="ref-astroplan-serve"></a>Code: [`astroplan/serve.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/serve.py). Test: [`astroplan/tests/test_live.py, test_serve_protocol`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_live.py#L185).
+19. <a id="ref-astroplan-sky-refraction-2"></a>Code: [`astroplan/sky.py, refraction`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/sky.py#L60). Test: [`astroplan/tests/test_sky.py, test_refraction`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_sky.py#L281).

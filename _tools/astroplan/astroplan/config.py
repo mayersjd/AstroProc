@@ -115,6 +115,16 @@ DEFAULTS = {
         "endpoints": [],              # hips2fits servers (the backup) to try in turn; empty = CDS's two
         "fallback": True,             # NASA's SkyView is asked first; when it gives no image, try CDS's hips2fits
     },
+    "weather": {                      # the night's forecast from Open-Meteo, in sky, plan, weather and the Planner
+        "enabled": False,             # true asks Open-Meteo for it: your position goes there, rounded to 0.1 degree;
+                                      # the service is free for non-commercial use only
+        "units": "metric",            # "metric" (Celsius, km/h) or "us" (Fahrenheit, mph)
+        "clear_pct": 25,              # an hour counts as clear with this much cloud or less (%)
+        "dew_spread_c": 2.5,          # dew is likely when the air is this close to its dew point (Celsius degrees)
+        "gust_ms": 8.0,               # gusts are mentioned from this speed (m/s)
+        "refresh_hours": 3,           # ask again when the forecast kept is older than this
+        "timeout_s": 15,              # wait this long for the service (s)
+    },
     "catalogs": {                     # comet and asteroid orbits from JPL's Small-Body Database
         "refresh_hours": 24,          # download the lists again when they are older than this
         "comet_max_q_au": 8.0,        # comets with perihelion inside this distance (with a magnitude law)
@@ -129,6 +139,7 @@ CHOICES = {
     "shoot.danjon": [0, 1, 2, 3, 4],
     "moon.darkness": ["civil", "nautical", "astronomical"],
     "print.paper": ["a4", "letter"],
+    "weather.units": ["metric", "us"],
     "frame.survey": ["auto", "panstarrs", "dss", "mellinger"],
 }
 
@@ -144,6 +155,8 @@ def limits() -> tuple[dict, dict]:
         "moon.nights": span(1, 400, 1), "moon.min_altitude_deg": span(0, 80, 5, "deg"),
         "moon.sun_min_deg": span(-1, 20, 0.5, "deg"), "moon.sun_max_deg": span(1, 45, 1, "deg"),
         "moon.count": span(1, 40, 1), "eclipse_path.step_min": span(1, 60, 1, "min"),
+        "weather.clear_pct": span(0, 100, 5, "%"), "weather.dew_spread_c": span(0, 10, 0.5), "weather.gust_ms": span(0, 40, 1, "m/s"),
+        "weather.refresh_hours": span(1, 24, 1),
     }
 
     def listed(kind):
@@ -151,6 +164,7 @@ def limits() -> tuple[dict, dict]:
     return ranges, {
         "sky.deepsky_max_mag": listed("deep sky"), "sky.deepsky_min_size_arcmin": listed("deep sky"),
         "sky.comet_max_mag": listed("comet"), "sky.asteroid_max_mag": listed("asteroid"),
+        **{f"weather.{k}": [needs("weather.enabled", True)] for k in DEFAULTS["weather"] if k != "enabled"},
         "frame.overlap_pct": [unless("frame.panels", "1x1")],
         "frame.endpoints": [either(needs("frame.fallback", True), needs("frame.survey", "panstarrs"))],
     }
@@ -215,6 +229,10 @@ def check(cfg: dict) -> None:
     _check_moon(cfg["moon"])
     if cfg["print"]["paper"] not in CHOICES["print.paper"]:
         raise ValueError(f"print.paper: '{cfg['print']['paper']}' (choose from {', '.join(CHOICES['print.paper'])})")
+    if cfg["weather"]["units"] not in CHOICES["weather.units"]:
+        raise ValueError(f"weather.units: '{cfg['weather']['units']}' (choose from {', '.join(CHOICES['weather.units'])})")
+    if float(cfg["weather"]["refresh_hours"]) < 1:                # be polite to a free service
+        raise ValueError("weather.refresh_hours must be 1 or more")
     if not 1 <= float(cfg["eclipse_path"]["step_min"]) <= 60:
         raise ValueError("eclipse_path.step_min must be 1 to 60")
     from .framing import parse_panels
