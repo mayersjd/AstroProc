@@ -221,7 +221,7 @@ the command line use `--set`, as in `--set finish.stretch=gentle` [[28](#ref-ast
 | How much noise is smoothed | `finish.noise_reduction` | `off`, `light`, `normal`, `strong` |
 | Colour strength of nebula and sky | `finish.saturation` | 1 as calibrated, 1.25 by default, 1.5 vivid |
 | Star colours | `finish.star_colour` | `true` (each star's temperature colour, pale as the eye sees it), `measured` (its camera colour), `white` |
-| Smaller stars | `finish.star_reduction` | `off`, `light`, `strong` |
+| Smaller stars | `finish.star_reduction` | `off`, `light`, `strong`, or a number from 0 to 1 (0.5 is light, 1 strong) |
 | Colour blotches in the faint sky | `finish.sky_colour` | `compare` (keep what the nights agree on), `smooth`, `neutral`, `keep` |
 | Which pictures | `finish.looks` | any of `natural`, `hdr`, `enhanced`, `eye` |
 
@@ -572,7 +572,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `finish.star_colour` | `"true"` | Star colours in natural/hdr/enhanced: "true" (from each star's temperature: pale, as the eye sees them), "measured" (each star's average camera colour, vivid) or "white". Choices: `"measured"`, `"true"`, `"white"`. Only when `finish.looks` has `"natural"` or `"hdr"` or `"enhanced"`. |
 | `finish.star_colour_amount` | `1.0` | How much star colour (0 = white, 1 = as chosen above, 1.5 = stronger). Usually 0 to 2. Only when `finish.looks` has `"natural"` or `"hdr"` or `"enhanced"`; and `finish.star_colour` is not `"white"`. |
 | `finish.star_saturation` | `1.0` | Colour strength of the stars (1 = as painted above; the nebula's is saturation). Usually 0 to 3. Only when `finish.stretch_method` is not `"arcsinh"`. |
-| `finish.star_reduction` | `"off"` | Make stars smaller so the nebula stands out: "off", "light" or "strong". Choices: `"off"`, `"light"`, `"strong"`. |
+| `finish.star_reduction` | `"off"` | Make stars smaller so the nebula stands out: "off", "light" or "strong", or a number from 0 to 1 (0.5 is light, 1 strong). Choices: `"off"`, `"light"`, `"strong"`, or a number from 0 to 1. |
 | `finish.star_layers` | `"off"` | Also write a starless and a stars-only picture of the natural look, for editing elsewhere (a screen blend of the two gives the look back): "off", "auto" (StarNet if found, else the classic method), "classic" or "starnet". Choices: `"off"`, `"auto"`, `"classic"`, `"starnet"`. |
 | `finish.starnet_path` | `null` | StarNet's command-line program; None = look in _tools\\StarNet, Program Files, PATH. Only when `finish.star_layers` is `"auto"` or `"starnet"`. |
 | `finish.starnet_args` | `["{input}", "{output}", "256"]` | StarNet's arguments ({input}/{output}: 16-bit TIFFs). Only when `finish.star_layers` is `"auto"` or `"starnet"`. |

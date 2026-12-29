@@ -255,7 +255,8 @@ one you used last.
   star off.
 - **Adjust** beside the note opens the run's finished pictures on a page of their own, with sliders for what makes their
   look: for deep-sky pictures the brightness, the colour and the local contrast, for a comet also its stars and its bright
-  coma. A change shows at once. The picture there is a preview at half size, drawn by the tool from the copy that the
+  coma. Under them are recipes, ways of working from processing guides with the few sliders that each needs: for deep-sky
+  pictures *Faint detail* and *Smaller stars*. A change shows at once. The picture there is a preview at half size, drawn by the tool from the copy that the
   finish kept (`adjust.npz`), so its finest detail and its noise can differ a little from the full picture's. The list at
   the top picks the look, also one that the run didn't make. The wheel zooms, and a drag moves the picture. **Hold to
   compare** shows the picture as the run made it for as long as you hold it. The round arrow beside a slider puts it back
