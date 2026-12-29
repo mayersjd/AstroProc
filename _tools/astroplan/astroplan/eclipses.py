@@ -422,6 +422,17 @@ def _describe_solar(e: dict, tzi) -> str:
     return s
 
 
+def _from_shadow(path_: list[tuple], t) -> tuple[float, float]:
+    """How far east and north of the shadow's middle the Moon is at a moment, in degrees. The shadow moves among the
+    stars too, by about the Sun's 2.5' an hour, so its place at that moment counts, not at greatest eclipse."""
+    at = [(p[0] - t).total_seconds() for p in path_]
+    east = [((p[1] - p[3] + 180) % 360 - 180) * math.cos(math.radians((p[2] + p[4]) / 2)) for p in path_]
+    i = min(max(sum(a < 0 for a in at), 1), len(at) - 1)
+    f = -at[i - 1] / (at[i] - at[i - 1])
+    north = [p[2] - p[4] for p in path_]
+    return east[i - 1] + f * (east[i] - east[i - 1]), north[i - 1] + f * (north[i] - north[i - 1])
+
+
 def chart(path: Path, e: dict, tzi) -> str | None:
     """A sketch of the eclipse: the Moon's path through the Earth's shadow (lunar) or across the Sun
     as seen from the site (solar), north up and east left, with the contact times."""
@@ -435,24 +446,22 @@ def chart(path: Path, e: dict, tzi) -> str | None:
     f, fs = _font(16), _font(13)
     if e["kind"] == "lunar":
         path_ = e["path"]
-        _, _, _, ra0, dec0, ru, rp, sm = path_[len(path_) // 2]
+        ru, rp, sm = min(path_, key=lambda r: abs((r[0] - e["greatest"]).total_seconds()))[5:]
         scale = (min(W, H) / 2 - 40) / (rp + 2.5 * sm)
 
-        def P(ra, dec):
-            x = ((ra - ra0 + 180) % 360 - 180) * math.cos(math.radians(dec0))
-            return W / 2 - x * scale, H / 2 - (dec - dec0) * scale
+        def P(off):
+            return W / 2 - off[0] * scale, H / 2 - off[1] * scale
         cx, cy = W / 2, H / 2
         d.ellipse([cx - rp * scale, cy - rp * scale, cx + rp * scale, cy + rp * scale], fill=(40, 40, 55))
         d.ellipse([cx - ru * scale, cy - ru * scale, cx + ru * scale, cy + ru * scale], fill=(90, 30, 25))
-        pts = [P(p[1], p[2]) for p in path_]
+        pts = [P(_from_shadow(path_, p[0])) for p in path_]
         d.line(pts, fill=(160, 160, 170), width=1)
         k = 0
         for name in ("P1", "U1", "U2", "greatest", "U3", "U4", "P4"):
             t = e["times"].get(name)
             if t is None:
                 continue
-            p = min(path_, key=lambda r: abs((r[0] - t).total_seconds()))
-            x, y = P(p[1], p[2])
+            x, y = P(_from_shadow(path_, t))
             r = sm * scale
             seen = name in e["visible_contacts"]
             d.ellipse([x - r, y - r, x + r, y + r], outline=(230, 230, 230) if seen else (110, 110, 110), width=2)

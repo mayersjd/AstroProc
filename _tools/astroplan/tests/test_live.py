@@ -66,7 +66,7 @@ def test_lunar_geometry(b, typ):
         assert ["U1", "U2", "U3", "U4"] == [k for k in ("U1", "U2", "U3", "U4") if k in e["times"]]
 
 
-def test_lunar_2025_march_against_nasa():
+def lunar_2025_march() -> dict:
     # JPL Horizons geocentric observer tables at five-minute steps (Sun 10,
     # Moon 301, center 500@399, quantities 1,20). See DATA-CREDITS.md.
     sun, moon = [], []
@@ -77,10 +77,13 @@ def test_lunar_2025_march_against_nasa():
             for body, ephemeris in (("sun", sun), ("moon", moon)):
                 ephemeris.append({"time": time, "ra": float(row[f"{body}_ra_deg"]),
                                   "dec": float(row[f"{body}_dec_deg"]), "delta": float(row[f"{body}_delta_au"])})
+    return E.lunar(sun, moon, 0.0, 0.0)
 
+
+def test_lunar_2025_march_against_nasa():
     # Fred Espenak, NASA/GSFC: https://eclipse.gsfc.nasa.gov/LEplot/LEplot2001/LE2025Mar14T.pdf
     # Compare with the chart's UT times. Allow for its different shadow convention and ephemeris.
-    eclipse = E.lunar(sun, moon, 0.0, 0.0)
+    eclipse = lunar_2025_march()
     assert eclipse is not None and eclipse["type"] == "total"
     assert eclipse["umbral_mag"] == pytest.approx(1.1784, abs=0.01)
     contacts = {"P1": "03:57:24", "U1": "05:09:33", "U2": "06:25:59", "greatest": "06:58:41.700",
@@ -88,6 +91,23 @@ def test_lunar_2025_march_against_nasa():
     for name, time in contacts.items():
         published = dt.datetime.fromisoformat(f"2025-03-14T{time}+00:00")
         assert abs(eclipse["times"][name] - published) < dt.timedelta(minutes=4), name
+
+
+def test_the_chart_draws_the_moon_against_the_shadow_at_that_moment(tmp_path):
+    """At each contact the drawn Moon touches the shadow's edge, although the shadow moves by 15' between P1 and P4."""
+    from PIL import Image
+    e = lunar_2025_march()
+    ru, rp, sm = min(e["path"], key=lambda r: abs(r[0] - e["greatest"]))[5:]
+    for name, touch in {"P1": rp + sm, "U1": ru + sm, "U2": ru - sm, "U3": ru - sm, "U4": ru + sm, "P4": rp + sm}.items():
+        assert math.hypot(*E._from_shadow(e["path"], e["times"][name])) == pytest.approx(touch, abs=0.5 / 60), name
+    chart = Image.open(E.chart(tmp_path / "e.png", {**e, "confirmed": True}, UTC)).convert("RGB")
+    scale = (700 / 2 - 40) / (rp + 2.5 * sm)
+    for name in ("P1", "U1", "U4", "P4"):                    # the Moon's edge is drawn where it touches the shadow's
+        x, y = E._from_shadow(e["path"], e["times"][name])
+        r = rp if name[0] == "P" else ru
+        px, py = 450 - x / math.hypot(x, y) * r * scale, 350 - y / math.hypot(x, y) * r * scale
+        near = [chart.getpixel((round(px) + i, round(py) + j)) for i in range(-2, 3) for j in range(-2, 3)]
+        assert max(min(c) for c in near) >= 100, name
 
 
 def _sun_up_time():
