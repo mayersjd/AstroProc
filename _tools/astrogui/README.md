@@ -324,7 +324,11 @@ A live view of the planner, astroplan [[22](#ref-astrogui-live-liveclient)]:
     **Plan**, plans one of the last ten targets you planned again. When your site
     has a horizon profile (the Site tab), a *Behind horizon* column shows the hours it hides.
     **Frame this target** opens it in the Framing view with the gear setups' fields over the sky image.
-  - **Eclipses:** the eclipses ahead, with a chart of each one you can see.
+  - **Eclipses:** the eclipses ahead, with a chart of each one you can see. **Where to go** shows the selected eclipse's
+    path on a map. Type a place there (`Luxor=25.69,32.64`, or a saved site's name) and press **Add** to compare it with
+    others: how long totality lasts, when, how high the Sun is, and how far the centre line and the limit are. **Plan this
+    place** makes the shooting plan for the selected one with your first ticked gear setup. The place isn't saved as a
+    site.
   - **Highlights:** the coming weeks (**Look ahead**, 45 days at first) from the night chosen: close pairs of
     the Moon and the planets, oppositions, Mercury's and Venus's greatest elongations, meteor shower peaks,
     eclipses and comets forecast to be bright, each saying whether and when you can see it from your site in

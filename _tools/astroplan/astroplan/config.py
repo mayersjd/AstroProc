@@ -65,6 +65,9 @@ DEFAULTS = {
         "min_altitude_deg": 10,       # an event counts as seen when its body is this high in the dark (twilight for
                                       # Mercury and Venus)
     },
+    "eclipse_path": {                 # astroplan path: a solar eclipse's path over the Earth, and places compared
+        "step_min": 10,               # how many minutes apart the points along the centre line are (1 to 60)
+    },
     "moon": {                         # astroplan moon: when a feature of the Moon is well lit, and what is lit tonight
         "nights": 60,                 # how many nights ahead to look for a feature (1 to 400)
         "sun_min_deg": 1.0,           # a feature counts as well lit with the Sun at least this high over it...
@@ -135,7 +138,7 @@ def limits() -> tuple[dict, dict]:
         "frame.margin": span(1, 4, 0.1),
         "moon.nights": span(1, 400, 1), "moon.min_altitude_deg": span(0, 80, 5, "deg"),
         "moon.sun_min_deg": span(-1, 20, 0.5, "deg"), "moon.sun_max_deg": span(1, 45, 1, "deg"),
-        "moon.count": span(1, 40, 1),
+        "moon.count": span(1, 40, 1), "eclipse_path.step_min": span(1, 60, 1, "min"),
     }
 
     def listed(kind):
@@ -205,6 +208,8 @@ def check(cfg: dict) -> None:
     if cfg["frame"]["survey"] not in CHOICES["frame.survey"]:
         raise ValueError(f"frame.survey: '{cfg['frame']['survey']}' (choose from {', '.join(CHOICES['frame.survey'])})")
     _check_moon(cfg["moon"])
+    if not 1 <= float(cfg["eclipse_path"]["step_min"]) <= 60:
+        raise ValueError("eclipse_path.step_min must be 1 to 60")
     from .framing import parse_panels
     parse_panels(cfg["frame"]["panels"])
     _check_gear_use(cfg)

@@ -17,6 +17,8 @@ Requests:           {"id": 7, "op": "...", ...}      answers: {"id": 7, "ok": tr
   eclipses  start, months        eclipses for the site (with "text" lines)
   highlights start, days, offline
                                  the highlights ahead for the site (highlights.json's "events", each with "text")
+  path      date, places, step  where to go for the eclipse on that date (path.json's content + "text" + "images"); a
+                                 place is a saved site's name or "NAME=LAT,LON[,ELEV_M][,ZONE]"; none: the site
   moon      feature, start, nights
                                  when a feature of the Moon is well lit, or with none what is on the day-night line that
                                  night (moon.json's content + "text" + "images")
@@ -263,6 +265,18 @@ class Server:
         HL.run(s, start, days, self.lib, out, rep, offline=bool(req.get("offline")))
         res = json.loads((out / "highlights.json").read_text(encoding="utf-8"))
         return {"events": res["events"], "notes": res.get("notes") or [], "days": days}
+
+    def op_path(self, req, rep) -> dict:
+        from . import trip as T
+        s = self.settings(req)
+        try:
+            places = [T.read_place(str(p)) for p in req.get("places") or []] or T.own_site(s["site"])
+            out = self.folder(req.get("id"))
+            r = T.run(dt.date.fromisoformat(str(req.get("date"))), places, float(req.get("step") or s["eclipse_path"]["step_min"]), out, rep)
+        except ValueError as e:                     # no eclipse then, or a place that doesn't read
+            return {"_error": str(e)}
+        return {**json.loads((out / "path.json").read_text(encoding="utf-8")), "text": "\n".join(r["lines"]),
+                "images": {Path(p).stem: p for p in r["outputs"]["images"]}}
 
     def op_moon(self, req, rep) -> dict:
         from . import moon as M

@@ -1,0 +1,244 @@
+name,country,lat,lon,people
+Tokyo,Japan,35.687,139.749,35676000
+New York,United States of America,40.722,-73.996,19040000
+Mexico City,Mexico,19.444,-99.133,19028000
+Mumbai,India,19.068,72.876,18978000
+São Paulo,Brazil,-23.557,-46.627,18845000
+Shanghai,China,31.218,121.435,14987000
+Kolkata,India,22.570,88.369,14787000
+Dhaka,Bangladesh,23.725,90.407,12797394
+Buenos Aires,Argentina,-34.611,-58.433,12795000
+Los Angeles,United States of America,34.049,-118.232,12500000
+Cairo,Egypt,30.052,31.248,11893000
+Rio de Janeiro,Brazil,-22.907,-43.212,11748000
+Ōsaka,Japan,34.691,135.504,11294000
+Beijing,China,39.902,116.394,11106000
+Manila,Philippines,14.606,120.980,11100000
+Moscow,Russia,55.754,37.614,10452000
+Istanbul,Turkey,41.018,28.974,10061000
+Paris,France,48.858,2.353,9904000
+Seoul,South Korea,37.568,126.998,9796000
+Lagos,Nigeria,6.445,3.390,9466000
+Jakarta,Indonesia,-6.172,106.827,9125000
+Chicago,United States of America,41.848,-87.635,8990000
+London,United Kingdom,51.502,-0.119,8567000
+Lima,Peru,-12.046,-77.052,8012000
+Tehran,Iran,35.674,51.422,7873000
+Kinshasa,Congo (Kinshasa),-4.328,15.313,7843000
+Bogota,Colombia,4.598,-74.085,7772000
+Hong Kong,Hong Kong S.A.R.,22.307,114.183,7206000
+Taipei,Taiwan,25.036,121.568,6900273
+Bengaluru,India,12.972,77.558,6787000
+Bangkok,Thailand,13.752,100.515,6704000
+Santiago,Chile,-33.440,-70.651,5720000
+Miami,United States of America,25.790,-80.226,5585000
+Madrid,Spain,40.402,-3.685,5567000
+Toronto,Canada,43.665,-79.389,5213000
+Singapore,Singapore,1.295,103.854,5183700
+Luanda,Angola,-8.836,13.232,5172900
+Baghdad,Iraq,33.341,44.392,5054000
+Khartoum,Sudan,15.590,32.532,4754000
+Sydney,Australia,-33.871,151.213,4630000
+Atlanta,United States of America,33.739,-84.368,4506000
+Riyadh,Saudi Arabia,24.634,46.720,4465000
+Houston,United States of America,29.741,-95.348,4459000
+Hanoi,Vietnam,21.035,105.848,4378000
+"Washington,  D.C.",United States of America,38.901,-77.011,4338000
+Melbourne,Australia,-37.818,144.973,4170000
+Chengdu,China,30.672,104.068,4123000
+Yangon,Myanmar,16.785,96.165,4088000
+Abidjan,Ivory Coast,5.323,-4.020,3802000
+Brasília,Brazil,-15.781,-47.918,3716996
+Ankara,Turkey,39.929,32.862,3716000
+Monterrey,Mexico,25.672,-100.332,3712000
+Ürümqi,China,43.807,87.573,3575000
+San Francisco,United States of America,37.784,-122.400,3450000
+Johannesburg,South Africa,-26.168,28.028,3435000
+Berlin,Germany,52.524,13.400,3406000
+Algiers,Algeria,36.765,3.049,3354000
+Rome,Italy,41.898,12.481,3339000
+Pyongyang,North Korea,39.021,125.753,3300000
+Kabul,Afghanistan,34.519,69.181,3277000
+Athens,Greece,37.985,23.731,3242000
+Cape Town,South Africa,-33.918,18.433,3215000
+Casablanca,Morocco,33.602,-7.618,3181000
+Tel Aviv,Israel,32.082,34.768,3112000
+Addis Ababa,Ethiopia,9.035,38.698,3100000
+Nairobi,Kenya,-1.281,36.815,3010000
+Caracas,Venezuela,10.503,-66.919,2985000
+Dar es Salaam,Tanzania,-6.798,39.266,2930000
+Lisbon,Portugal,38.725,-9.147,2812000
+Kyiv,Ukraine,50.435,30.515,2709000
+Dakar,Senegal,14.718,-17.475,2604000
+Damascus,Syria,33.502,36.298,2466000
+Tunis,Tunisia,36.803,10.180,2412500
+Vienna,Austria,48.202,16.365,2400000
+Vancouver,Canada,49.275,-123.124,2313328
+Denver,United States of America,39.741,-104.986,2313000
+Tripoli,Libya,32.892,13.180,2189000
+Tashkent,Uzbekistan,41.304,69.269,2184000
+Havana,Cuba,23.134,-82.366,2174000
+Santo Domingo,Dominican Republic,18.471,-69.930,2154000
+Baku,Azerbaijan,40.397,49.860,2122300
+Accra,Ghana,5.552,-0.219,2121000
+Kuwait City,Kuwait,29.372,47.976,2063000
+Sanaa,Yemen,15.357,44.205,2008000
+Port-au-Prince,Haiti,18.543,-72.338,1998000
+Bucharest,Romania,44.435,26.098,1942000
+Asunción,Paraguay,-25.291,-57.626,1870000
+Beirut,Lebanon,33.874,35.508,1846000
+Kyoto,Japan,35.032,135.748,1805000
+Minsk,Belarus,53.902,27.565,1805000
+Brussels,Belgium,50.835,4.331,1743000
+Warsaw,Poland,52.231,21.005,1707000
+Rabat,Morocco,34.025,-6.836,1705000
+Quito,Ecuador,-0.213,-78.502,1701000
+Antananarivo,Madagascar,-18.915,47.515,1697000
+Budapest,Hungary,47.502,19.081,1679000
+Yaoundé,Cameroon,3.869,11.515,1611000
+La Paz,Bolivia,-16.496,-68.152,1590000
+Abuja,Nigeria,9.055,7.490,1576000
+Harare,Zimbabwe,-17.816,31.043,1572000
+Montevideo,Uruguay,-34.905,-56.187,1513000
+Bamako,Mali,12.652,-8.002,1494000
+Conakry,Guinea,9.533,-13.682,1494000
+Phnom Penh,Cambodia,11.552,104.915,1466000
+Lomé,Togo,6.134,1.221,1452000
+Doha,Qatar,25.287,51.533,1450000
+Kuala Lumpur,Malaysia,3.140,101.689,1448000
+Maputo,Mozambique,-25.953,32.587,1446000
+San Salvador,El Salvador,13.703,-89.216,1433000
+Kampala,Uganda,0.319,32.581,1420000
+The Hague,Netherlands,52.080,4.270,1406000
+Dubai,United Arab Emirates,25.215,55.287,1379000
+Auckland,New Zealand,-36.848,174.763,1377200
+Brazzaville,Congo (Brazzaville),-4.257,15.283,1355000
+Pretoria,South Africa,-25.705,28.227,1338000
+Lusaka,Zambia,-15.415,28.281,1328000
+San José,Costa Rica,9.930,-84.079,1284000
+Panama City,Panama,8.970,-79.535,1281000
+Stockholm,Sweden,59.324,18.066,1264000
+Geneva,Switzerland,46.210,6.140,1240000
+Sofia,Bulgaria,42.685,23.315,1185000
+Prague,Czechia,50.087,14.423,1162000
+Ouagadougou,Burkina Faso,12.372,-1.527,1149000
+Ottawa,Canada,45.419,-75.702,1145000
+Helsinki,Finland,60.164,24.932,1115000
+Yerevan,Armenia,40.183,44.512,1102000
+Mogadishu,Somalia,2.069,45.365,1100000
+Tbilisi,Georgia,41.727,44.789,1100000
+Belgrade,Serbia,44.821,20.466,1099000
+Dushanbe,Tajikistan,38.560,68.774,1086244
+København,Denmark,55.681,12.562,1085000
+Amman,Jordan,31.952,35.931,1060000
+Dublin,Ireland,53.347,-6.257,1059000
+Monrovia,Liberia,6.315,-10.800,1041000
+Amsterdam,Netherlands,52.352,4.915,1031000
+Jerusalem,Israel,31.778,35.207,1029300
+Guatemala City,Guatemala,14.623,-90.529,1024000
+N'Djamena,Chad,12.115,15.047,989000
+Tegucigalpa,Honduras,14.104,-87.219,946000
+Kingston,Jamaica,17.977,-76.767,937700
+Naypyidaw,Myanmar,19.769,96.117,930000
+Djibouti,Djibouti,11.595,43.148,923000
+Managua,Nicaragua,12.155,-86.270,920000
+Niamey,Niger,13.519,2.115,915000
+Tirana,Albania,41.328,19.819,895350
+Kathmandu,Nepal,27.719,85.315,895000
+Ulaanbaatar,Mongolia,47.919,106.915,885000
+Kigali,Rwanda,-1.952,30.059,860000
+Valparaíso,Chile,-33.048,-71.617,854000
+Bishkek,Kyrgyzstan,42.875,74.583,837000
+Oslo,Norway,59.919,10.748,835000
+Bangui,Central African Republic,4.367,18.558,831925
+Freetown,Sierra Leone,8.472,-13.236,827000
+Islamabad,Pakistan,33.689,73.081,780000
+Cotonou,Benin,6.363,2.404,762000
+Vientiane,Laos,17.967,102.600,754000
+Riga,Latvia,56.950,24.100,742572
+Nouakchott,Mauritania,18.086,-15.975,742144
+Muscat,Oman,23.585,58.378,734697
+Ashgabat,Turkmenistan,37.950,58.383,727700
+Zagreb,Croatia,45.800,16.000,722526
+Sarajevo,Bosnia and Herzegovina,43.850,18.383,696731
+Chișinău,Moldova,47.005,28.858,688134
+Lilongwe,Malawi,-13.983,33.783,646750
+Asmara,Eritrea,15.333,38.933,620802
+Abu Dhabi,United Arab Emirates,24.467,54.367,603492
+Port Louis,Mauritius,-20.167,57.500,595491
+Libreville,Gabon,0.385,9.458,578156
+Manama,Bahrain,26.236,50.583,563920
+Vilnius,Lithuania,54.683,25.317,542366
+Skopje,North Macedonia,42.000,21.433,494087
+Hargeisa,Somaliland,9.560,44.065,477876
+Pristina,Kosovo,42.667,21.166,465186
+Bloemfontein,South Africa,-29.120,26.230,463064
+Baguio,Philippines,16.430,120.570,447824
+Bratislava,Slovakia,48.150,17.117,423737
+Bissau,Guinea Bissau,11.865,-15.598,403339
+Tallinn,Estonia,59.434,24.728,394024
+Wellington,New Zealand,-41.292,174.777,393400
+Valletta,Malta,35.900,14.515,368250
+Maseru,Lesotho,-29.317,27.483,361324
+Nur-Sultan,Kazakhstan,51.181,71.428,345604
+Bujumbura,Burundi,-3.376,29.360,331700
+Canberra,Australia,-35.283,149.129,327700
+New Delhi,India,28.600,77.200,317797
+Ljubljana,Slovenia,46.055,14.515,314807
+Porto-Novo,Benin,6.483,2.617,300000
+Bandar Seri Begawan,Brunei,4.883,114.933,296500
+Port-of-Spain,Trinidad and Tobago,10.652,-61.517,294934
+Port Moresby,Papua New Guinea,-9.465,147.193,283733
+Bern,Switzerland,46.917,7.467,275329
+Windhoek,Namibia,-22.570,17.084,268132
+Georgetown,Guyana,6.802,-58.167,264350
+Paramaribo,Suriname,5.835,-55.167,254169
+Dili,East Timor,-8.559,125.579,234331
+Nassau,The Bahamas,25.083,-77.350,227940
+Sucre,Bolivia,-19.041,-65.260,224838
+Nicosia,Cyprus,35.167,33.367,224300
+Dodoma,Tanzania,-6.183,35.750,218269
+Colombo,Sri Lanka,6.932,79.858,217000
+Gaborone,Botswana,-24.646,25.912,208411
+Yamoussoukro,Ivory Coast,6.818,-5.276,206499
+Bridgetown,Barbados,13.102,-59.617,191152
+Laayoune,Morocco,27.150,-13.200,188084
+Suva,Fiji,-18.133,178.442,175399
+Reykjavík,Iceland,64.143,-21.937,166212
+Malabo,Equatorial Guinea,3.750,8.783,155963
+Podgorica,Montenegro,42.466,19.266,145850
+Moroni,Comoros,-11.704,43.240,128698
+Sri Jayawardenepura Kotte,Sri Lanka,6.900,79.950,115826
+Praia,Cape Verde,14.917,-23.517,113364
+Malé,Maldives,4.172,73.509,112927
+Juba,South Sudan,4.830,31.580,111975
+Luxembourg,Luxembourg,49.612,6.130,107260
+Thimphu,Bhutan,27.473,89.639,98676
+Mbabane,eSwatini,-26.317,31.133,90138
+São Tomé,Sao Tome and Principe,0.337,6.730,88219
+Honiara,Solomon Islands,-9.438,159.950,76328
+Putrajaya,Malaysia,2.933,101.695,67964
+Apia,Samoa,-13.836,-171.769,61916
+Andorra,Andorra,42.511,1.527,53998
+Kingstown,Saint Vincent and the Grenadines,13.156,-61.220,49485
+Port Vila,Vanuatu,-17.733,168.317,44040
+Banjul,The Gambia,13.454,-16.592,43094
+Nuku'alofa,Tonga,-21.139,-175.221,42620
+Castries,Saint Lucia,14.008,-60.993,37963
+Monaco,Monaco,43.740,7.407,36371
+Vaduz,Liechtenstein,47.134,9.517,36281
+Saint John's,Antigua and Barbuda,17.118,-61.850,35499
+Saint George's,Grenada,12.053,-61.742,33734
+Victoria,Seychelles,-4.617,55.450,33576
+San Marino,San Marino,43.936,12.442,29579
+Tarawa,Kiribati,1.338,173.018,28802
+Majuro,Marshall Islands,7.103,171.380,25400
+Roseau,Dominica,15.301,-61.387,23336
+Basseterre,Saint Kitts and Nevis,17.302,-62.717,21887
+Belmopan,Belize,17.252,-88.767,15220
+Lobamba,eSwatini,-26.467,31.200,9782
+Melekeok,Palau,7.487,134.627,7026
+Funafuti,Tuvalu,-8.517,179.217,4749
+Palikir,Federated States of Micronesia,6.917,158.150,4645
+Vatican City,Vatican,41.903,12.453,832
+Bir Lehlou,Western Sahara,26.119,-9.653,500
