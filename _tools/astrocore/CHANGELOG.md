@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.66.0
+
+- H-alpha and OIII from a colour camera behind a dual-band filter ([#1306](https://github.com/mayersjd/AstroProc/issues/1306)): new module `dualband` takes the two lines apart in the finish, by how much of each the camera's red, green and blue record, and makes an HOO picture of them whose stars keep the colours of the normal picture. New settings `finish.dualband` and `finish.dualband_oiii`. `render.write_fits` also writes a single channel. Results are unchanged.
+
 ## 1.65.0
 
 - The lens's distortion in a plate solve ([#1308](https://github.com/mayersjd/AstroProc/issues/1308)): new module `skyfit` pairs a solved picture's stars with Gaia's and fits what the lens adds to the flat solution, by the method that lines up frames. It is used only when stars left out of the fit land clearly closer with it; otherwise the flat solution stays. `platesolve.WCS` carries it (`sip`), and FITS and XISF files get it as SIP keywords, which Siril, PixInsight and astropy read. New setting `platesolve.distortion` (`auto` or `off`). **Results change:** in the finish, the labels and the grid of `chart.jpg` sit on their objects out to the corners, photometric colour can match a few more stars there, and the sky coordinates in the files follow the lens. Run a tool's finish stage again to get them. Pictures without a plate solve are unchanged.

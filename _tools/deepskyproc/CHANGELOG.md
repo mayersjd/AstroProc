@@ -3,6 +3,10 @@
 Results are never overwritten: every run writes its own stamped folder
 (`<night>_processed-YYYYMMDD-HHMM_v<version>`, since 0.12 the first run too).
 
+## 1.33.0
+
+- A picture taken through a dual-band filter gets more files in `finished/` ([#1306](https://github.com/mayersjd/AstroProc/issues/1306)): `h_alpha.fits` and `oiii.fits`, the two lines apart, and `hoo.jpg` (and `.tif`), a picture with H-alpha in red and OIII in teal and the stars in their normal colours. The filter has to be in the gear setup. Stacks already made work too: run again from the finish stage. `finish.dualband` on `off` leaves the files out, and `finish.dualband_oiii` sets how strong OIII is. Needs astrocore 1.66.0. Results are unchanged: the other pictures stay as they were.
+
 ## 1.32.0
 
 - The plate solve of a stack and of the finished picture follows the lens's distortion ([#1308](https://github.com/mayersjd/AstroProc/issues/1308)), when the picture's stars and Gaia's show one: chart labels sit on their objects out to the corners, and the sky coordinates written in the files are right there too. `integrate.across_optics` follows the difference between two optics' distortions in the same way, so that stars no longer double at the corners of the narrower field. New setting `platesolve.distortion`: `off` keeps the flat solution. Needs astrocore 1.65.0. **Results change:** the chart, the sky coordinates and, where it matches more stars, photometric colour (run again from the finish stage; from the stack stage for the stacks' own coordinates), and pictures made with `integrate.across_optics` on (from the integrate stage).

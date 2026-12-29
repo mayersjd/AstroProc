@@ -32,9 +32,8 @@ section named.
 the maintainer doesn't have, which makes them the best place to help: a comet night from a colour camera (#309,
 *cometproc*), H-alpha and Ca-K (#36, *solarproc*), and other cameras' raw files (#34, *eclipseproc*).
 
-**1.9.0** comes after 1.8.0 and is about filters and wide fields: dual-band colour data (#1306, *deepskyproc*),
-mono narrowband, the lens's distortion in the plate solve, a mosaic mode and amp glow. Its items are in the
-[1.9.0 milestone](https://github.com/mayersjd/AstroProc/milestone/5).
+**1.9.0** comes after 1.8.0 and is about filters and wide fields: mono narrowband, a mosaic mode and
+amp glow. Its items are in the [1.9.0 milestone](https://github.com/mayersjd/AstroProc/milestone/5).
 
 **2.0.0** comes after 1.9.0 and is led by the **finishing view** (#1265, *AstroProc*) and **GPU stacking** (#1266,
 *astrocore*). The view has recipes from processing guides built in (#1314 to #1317, *AstroProc*). Its
@@ -162,9 +161,6 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   it. Today the finish follows the sky's noise in coarse blocks, for the noisier edges, and not the noise of
   each part of the target. This is what StarTools' Tracking does, without tracking every edit. Results
   change; compare with a fixed-strength run on the synthetic nights.
-- **dual-band colour-camera data** (#1306). H-alpha and OIII channels separated from a colour camera shot through
-  a dual-band filter (named in the gear file), a HOO or similar palette, and the stars' colour kept natural.
-  Siril, APP and Seti Astro Suite do this. Separating the two lines well uses the light curves in `astrocore.curves`.
 - **mono cameras and narrowband filters** (#1307). Frames grouped by filter and stacked without demosaic, the
   filters' stacks combined as LRGB or a narrowband palette, and star colours restored from Gaia so the stars do
   not go magenta. Public raw frames to check it with are listed in the issue.
