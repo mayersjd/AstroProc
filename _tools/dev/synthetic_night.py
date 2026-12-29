@@ -699,6 +699,29 @@ def _truth_stars(stars: list[dict], sc: _Scene, p: Pointing) -> list[dict]:
             if -10 <= x < p.w + 10 and -10 <= y < p.h + 10]
 
 
+def _all_lights(n: Night, scenes: dict[str, _Scene], window: tuple, stars: list[dict], plan: list[dict], writer: Writer,
+                sensor: Sensor, night: Path, t0: dt.datetime) -> list[FrameTruth]:
+    """The lights through each filter, and of each panel. window: the whole view and the panels' places (wide_view)."""
+    view, places = window
+    frames: list[FrameTruth] = []
+    for b, scene in scenes.items():
+        for k, place in enumerate(places, 1):
+            here, folder = scene, night
+            if len(places) > 1:
+                here, writer.p = _panel_scene(scene, view, place, stars), place
+                folder = night / f"Panel {k}" if writer.ext == ".dng" else night          # (a raw file can't say where it points)
+            frames += _write_lights(n, place, here, plan, writer, sensor, folder, t0, b, len(frames))
+    return frames
+
+
+def _write_bands(bands: dict[str, _Scene], folder: Path, header: dict) -> None:
+    """The noise-free sky through each of a mono camera's filters."""
+    for b, s in bands.items():
+        one = s.obj.copy()
+        render_stars(one, s.sx, s.sy, s.flux, s.fwhm)
+        write_float_fits(folder / f"sky_{b}.fits", one[0], {**header, "FILTER": b})
+
+
 def make_night(n: Night, out: Path, gear_file: Path | None = None, cache: Path | None = None) -> dict:
     """Write the night under `out` and return its truth (also written as truth.json)."""
     rng = np.random.default_rng(n.seed)
@@ -731,14 +754,7 @@ def make_night(n: Night, out: Path, gear_file: Path | None = None, cache: Path |
         raise SystemExit("--filters is for a mono camera")
     if bands and len(places) > 1:
         raise SystemExit("--panels and --filters can't be used together yet")
-    frames = []
-    for b, scene in (bands or {"": sc}).items():
-        for k, place in enumerate(places, 1):
-            here, folder = scene, night
-            if len(places) > 1:
-                here, writer.p = _panel_scene(scene, view, place, stars), place
-                folder = night / f"Panel {k}" if writer.ext == ".dng" else night          # (a raw file can't say where it points)
-            frames += _write_lights(n, place, here, plan, writer, sensor, folder, t0, b, len(frames))
+    frames = _all_lights(n, bands or {"": sc}, (view, places), stars, plan, writer, sensor, night, t0)
     end = t0 + dt.timedelta(seconds=(n.exposure + 4) * len(frames) + 600)
     _write_calibration(n, p, flat, writer, sensor, night, end, {b: s.flat for b, s in bands.items()})
 
@@ -750,10 +766,7 @@ def make_night(n: Night, out: Path, gear_file: Path | None = None, cache: Path |
     sky_hdr = {"BUNIT": "electrons/s", "OBJECT": n.target, "COMMENT": "noise-free sky, no glow or vignetting",
                **view.wcs_header()}
     write_float_fits(tpath / "sky.fits", truth_sky if writer.colour else truth_sky.sum(axis=0) / 3, sky_hdr)
-    for b, s in bands.items():
-        one = s.obj.copy()
-        render_stars(one, s.sx, s.sy, s.flux, s.fwhm)
-        write_float_fits(tpath / f"sky_{b}.fits", one[0], {**sky_hdr, "FILTER": b})
+    _write_bands(bands, tpath, sky_hdr)
     read, dark, gain, black, white = noise_defaults(n, setup.camera)
     settings = {k: v for k, v in asdict(n).items()}
     truth = {
