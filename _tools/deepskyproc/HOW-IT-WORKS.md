@@ -523,7 +523,8 @@ the base, and the figures go to `all_optics/report.json` [[86](#ref-deepskyproc-
    the stars then refine. Otherwise the other optics' star positions are scaled to the base's image scale, and
    both lists are cut to their brightest stars so that each has as many per square degree. Then the
    neighbouring stars that make up each matched triangle [[35](#ref-valdes1995-groth)] are the same stars in both
-   pictures, even though the telescope sees far fainter ones. An optics that mirrors the picture is tried
+   pictures, even though the telescope sees far fainter ones. The brighter 70, 50 and 35 % of both lists are
+   tried as well, and the mapping that most stars agree on is kept. An optics that mirrors the picture is tried
    too. The mapping is fitted on every star the two share.
 3. **Brightness** from each star's whole light, in apertures of the same size on the sky: twice the base's
    star width, since a short lens draws its stars several times larger. The ratio is given for a star's light
@@ -534,11 +535,15 @@ the base, and the figures go to `all_optics/report.json` [[86](#ref-deepskyproc-
 In the test, a field drawn through a 4"/px lens and a 1"/px telescope, turned 7°, half as bright per star,
 mirrored in one case and with a different filter in another, is lined up within a pixel by the stars alone
 and by the plate solves, and its brightness ratio is found within 5 % [[88](#ref-deepskyproc-unit_check-across)].
+In a second test, two views of a field of 6000 stars, whose ranks by brightness differ between the views, are lined
+up within a pixel out to the corners [[88](#ref-deepskyproc-unit_check-across)].
 
 **Why.** Pattern matching needs the same stars on both sides. A telescope at four times the focal length
 shows stars far too faint for the lens; cutting both lists to equal density keeps only the ones both can
-see, and scaling to one image scale makes the triangles alike in size as well as shape. Comparing whole
-stars rather than peaks is what makes two optics with very different star sizes comparable.
+see, and scaling to one image scale makes the triangles alike in size as well as shape. In a rich field the stars
+stand so close that a small error in their places changes a triangle's shape; the brighter stars alone stand
+further apart. Comparing whole stars rather than peaks is what makes two optics with very different star sizes
+comparable.
 
 **One picture at one scale.** With `one_scale`, a picture is made from every field as well, in `all_optics`,
 written as an optics' integration is, so finish takes it like any other [[89](#ref-deepskyproc-across-combine)]:
@@ -1074,9 +1079,9 @@ variance is 10 times the read noise's, the read noise raises the total by √1.1
 83. <a id="ref-deepskyproc-flat_edges_check"></a>Tests: [`deepskyproc/tests/flat_edges_check.py, test_strip_or_nebula`](https://github.com/mayersjd/AstroProc/blob/4a934739de1ff52af4177f52dc2711f422c38bc3/_tools/deepskyproc/tests/flat_edges_check.py#L99) and [`test_no_movement`](https://github.com/mayersjd/AstroProc/blob/4a934739de1ff52af4177f52dc2711f422c38bc3/_tools/deepskyproc/tests/flat_edges_check.py#L121).
 84. <a id="ref-wittman2011"></a>D. Wittman, R. Ryan and P. Thorman (2011), "Ubercalibration of the Deep Lens Survey", [arXiv:1111.2058](https://arxiv.org/abs/1111.2058).
 85. <a id="ref-kuhn1991"></a>J. R. Kuhn, H. Lin and D. Loranz (1991), "Gain calibrating nonuniform image-array data using only the image data", *Publications of the Astronomical Society of the Pacific* 103, 1097-1108, [doi:10.1086/132932](https://doi.org/10.1086/132932).
-86. <a id="ref-deepskyproc-across"></a>Code: [`deepskyproc/across.py`](https://github.com/mayersjd/AstroProc/blob/93ca9a5168229bc106b9079d613fe1c0331b5719/_tools/deepskyproc/deepskyproc/across.py#L156), [`_by_pattern`](https://github.com/mayersjd/AstroProc/blob/93ca9a5168229bc106b9079d613fe1c0331b5719/_tools/deepskyproc/deepskyproc/across.py#L135) and [`brightness`](https://github.com/mayersjd/AstroProc/blob/93ca9a5168229bc106b9079d613fe1c0331b5719/_tools/deepskyproc/deepskyproc/across.py#L196).
+86. <a id="ref-deepskyproc-across"></a>Code: [`deepskyproc/across.py`](https://github.com/mayersjd/AstroProc/blob/3261bd44b2c2c67f3b815b4dd07eeec06af70a35/_tools/deepskyproc/deepskyproc/across.py#L184), [`_by_pattern`](https://github.com/mayersjd/AstroProc/blob/3261bd44b2c2c67f3b815b4dd07eeec06af70a35/_tools/deepskyproc/deepskyproc/across.py#L156) and [`brightness`](https://github.com/mayersjd/AstroProc/blob/3261bd44b2c2c67f3b815b4dd07eeec06af70a35/_tools/deepskyproc/deepskyproc/across.py#L224).
 87. <a id="ref-greisen2002"></a>E. W. Greisen and M. R. Calabretta (2002), "Representations of world coordinates in FITS", *Astronomy & Astrophysics* 395, 1061-1075, [doi:10.1051/0004-6361:20021326](https://doi.org/10.1051/0004-6361:20021326).
-88. <a id="ref-deepskyproc-unit_check-across"></a>Test: [`deepskyproc/tests/unit_check.py, test_across_optics`](https://github.com/mayersjd/AstroProc/blob/93ca9a5168229bc106b9079d613fe1c0331b5719/_tools/deepskyproc/tests/unit_check.py#L477).
+88. <a id="ref-deepskyproc-unit_check-across"></a>Test: [`deepskyproc/tests/unit_check.py, test_across_optics`](https://github.com/mayersjd/AstroProc/blob/3261bd44b2c2c67f3b815b4dd07eeec06af70a35/_tools/deepskyproc/tests/unit_check.py#L573) and [`test_across_rich_field`](https://github.com/mayersjd/AstroProc/blob/3261bd44b2c2c67f3b815b4dd07eeec06af70a35/_tools/deepskyproc/tests/unit_check.py#L614).
 89. <a id="ref-deepskyproc-across-combine"></a>Code: [`deepskyproc/across.py, combine`](https://github.com/mayersjd/AstroProc/blob/4323bc93e8549381512d50fce42646aa689072b2/_tools/deepskyproc/deepskyproc/across.py#L436), [`_background_fit`](https://github.com/mayersjd/AstroProc/blob/4323bc93e8549381512d50fce42646aa689072b2/_tools/deepskyproc/deepskyproc/across.py#L319), [`_band_noise`](https://github.com/mayersjd/AstroProc/blob/4323bc93e8549381512d50fce42646aa689072b2/_tools/deepskyproc/deepskyproc/across.py#L421) and [`write_picture`](https://github.com/mayersjd/AstroProc/blob/4323bc93e8549381512d50fce42646aa689072b2/_tools/deepskyproc/deepskyproc/across.py#L525).
 90. <a id="ref-deepskyproc-unit_check-one_scale"></a>Test: [`deepskyproc/tests/unit_check.py, test_across_one_scale`](https://github.com/mayersjd/AstroProc/blob/4323bc93e8549381512d50fce42646aa689072b2/_tools/deepskyproc/tests/unit_check.py#L531).
 91. <a id="ref-deepskyproc-unit_check-inset"></a>Test: [`deepskyproc/tests/unit_check.py, test_across_inset`](https://github.com/mayersjd/AstroProc/blob/3b943798de334d67164b79151b3c12bcc6bdfcdb/_tools/deepskyproc/tests/unit_check.py#L603).
