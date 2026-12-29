@@ -54,3 +54,20 @@ def test_the_looks_drawn_from_the_kept_copy_are_the_finished_ones(tmp_path, monk
             d = np.abs(redraw.draw(look, settings) * 255 - full[look])
             assert d.mean() < 1 and np.percentile(d, 99) < 15, (look, d.mean(), np.percentile(d, 99))
         assert np.abs(first[look] - second[look]).mean() > 10
+
+
+def test_every_edit_changes_the_looks_that_it_says_and_no_other(tmp_path, monkeypatch):
+    def no_science(*a, **k):
+        raise RuntimeError("not part of this test")
+    monkeypatch.setattr(science, "run_science", no_science)
+    out, sdir = _night(tmp_path, 300, 400)
+    _drawn(sdir, 300, 400)
+    fs, _ = _finish(out, sdir)
+    tool = adjust.tool()
+    redraw = tool.redraw(keep.Kept(out / "finished" / keep.FILE))
+    for g in tool.described(fs):
+        for e in g["edits"]:
+            far = e["max"] if e["max"] - e["value"] > e["value"] - e["min"] else e["min"]
+            for look in tool.looks:
+                moved = np.abs(redraw.draw(look, {**fs, e["key"].partition(".")[2]: far}) - redraw.draw(look, fs)).mean() * 255
+                assert (moved > 0.02) == (not g["looks"] or look in g["looks"]), (e["key"], look, moved)

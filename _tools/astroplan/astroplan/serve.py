@@ -46,65 +46,24 @@ from __future__ import annotations
 import copy
 import datetime as dt
 import json
-import shutil
-import sys
-import tempfile
-import threading
-import traceback
 from pathlib import Path
+
+from astrocore import live
 
 from . import __version__
 
 PROTOCOL = "astroplan/1"
-KEEP = 6                       # answers whose pictures are kept
 
 
-class _Collector:
-    """A Reporter stand-in that keeps messages for the answer instead of printing them."""
+class Server(live.Server):
+    PROTOCOL = PROTOCOL
+    ASIDE = ("weather",)                 # a service may be slow
 
-    def __init__(self):
-        self.messages: list[dict] = []
-
-    def info(self, text):
-        self.messages.append({"level": "info", "message": str(text)})
-
-    def warning(self, text, items=None):
-        msg = {"level": "warning", "message": str(text)}
-        if items:
-            msg["items"] = [str(i) for i in items]
-        self.messages.append(msg)
-
-    def say(self, text=""):
-        pass
-
-    error = warning
-
-
-class Server:
     def __init__(self, settings: dict, lib: Path, out=None):
+        super().__init__(__version__, out, "astroplan-live-")
         self.base_settings = settings
         self.lib = lib
-        self.out = out or sys.stdout
-        self.tmp = Path(tempfile.mkdtemp(prefix="astroplan-live-"))
-        self.answers: list[Path] = []
-        self.lock = threading.Lock()
         self.names_cache: list[tuple[str, str]] | None = None
-
-    # ------------------------------------------------------------------ plumbing
-    def send(self, obj: dict) -> None:
-        from astrocore.events import clean
-        line = json.dumps(clean(obj), default=str) + "\n"
-        with self.lock:
-            self.out.write(line)
-            self.out.flush()
-
-    def folder(self, rid) -> Path:
-        p = self.tmp / f"answer-{rid}-{dt.datetime.now():%H%M%S%f}"
-        p.mkdir(parents=True, exist_ok=True)
-        self.answers.append(p)
-        while len(self.answers) > KEEP:
-            shutil.rmtree(self.answers.pop(0), ignore_errors=True)
-        return p
 
     def settings(self, req: dict) -> dict:
         from .config import check, merge
@@ -125,45 +84,6 @@ class Server:
             s = merge(s, over)
         check(s)
         return s
-
-    def run(self, stdin=None) -> int:
-        stdin = stdin or sys.stdin
-        self.send({"event": "ready", "protocol": PROTOCOL, "version": __version__})
-        try:
-            for line in stdin:
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    req = json.loads(line)
-                except ValueError:
-                    self.send({"id": None, "ok": False, "error": "not JSON"})
-                    continue
-                if req.get("op") == "quit":
-                    self.send({"id": req.get("id"), "ok": True, "result": {}})
-                    break
-                if req.get("op") == "weather":          # a service may be slow: nothing else waits for it
-                    threading.Thread(target=lambda r=req: self.send(self.handle(r)), daemon=True).start()
-                    continue
-                self.send(self.handle(req))
-        finally:
-            shutil.rmtree(self.tmp, ignore_errors=True)
-        return 0
-
-    def handle(self, req: dict) -> dict:
-        rid, op = req.get("id"), req.get("op")
-        rep = _Collector()
-        fn = getattr(self, f"op_{op}", None)
-        if fn is None:
-            return {"id": rid, "ok": False, "error": f"unknown op '{op}'"}
-        try:
-            res = fn(req, rep)
-        except Exception as e:  # noqa: BLE001 - every failure goes back to the GUI
-            return {"id": rid, "ok": False, "error": f"{type(e).__name__}: {e}",
-                    "trace": traceback.format_exc(limit=4), "messages": rep.messages}
-        if isinstance(res, dict) and res.get("_error"):
-            return {"id": rid, "ok": False, "error": res["_error"], "messages": rep.messages}
-        return {"id": rid, "ok": True, "op": op, "result": res, "messages": rep.messages}
 
     # ------------------------------------------------------------------ operations
     def op_hello(self, req, rep) -> dict:

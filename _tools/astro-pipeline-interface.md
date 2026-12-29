@@ -28,6 +28,7 @@ object and date:
              Moon\2026-05-26\<capture>_processed-...\                        (lunarproc, one capture)
   <Object>\combined_processed-<stamp>_v<version>\<optics>\   all nights of a target together (deepskyproc)
   <Object>\combined_processed-<stamp>_v<version>\<optics>\finished\   finished pictures (deepskyproc)
+                                                             (adjust.npz in finished\: what the `adjust` command draws from)
                                                              (a mono camera: <optics> is 550mm+Ha for one filter, 550mm+LRGB, +RGB, +HOO, +SHO for several)
   <Object>\combined_processed-<stamp>_v<version>\<optics>\panels\panelN\   each panel's own integration, for a mosaic (deepskyproc, integrate.mosaic)
   _plans\<target>\plan-<date>_<stamp>_v<version>\   observing plans (astroplan; first night, made when)
@@ -178,7 +179,7 @@ errors, and keys starting with `_` are ignored (comments).
   "requires": ["astrocore >= 1.1.8 (next to the tool in _tools)"],   // the astrocore it needs
   "gear": {"options": ["--gear-setup", "--gear-confirmed"],        // optional: the tool checks the gear
            "checks": ["inventory"], "file": "astro_gear.json in _tools, or ASTRO_GEAR"},
-  "interactive": {"command": "serve", "protocol": "astroplan/1",   // optional: a live view (AstroProc's Planner)
+  "interactive": {"command": "serve", "protocol": "astroplan/1",   // optional: a live view (the Planner, Adjust)
                   "title": "Planner"},
   "choose": {"command": "list", "option": "--only",                 // optional: AstroProc's Choose... button
              "title": "Choose eclipses", "help": "Tick the eclipses to process."},
@@ -515,8 +516,8 @@ in it when:
   `session_start.out` is the folder written (used by the GUI's "Show results").
 - **Live view.** `info.interactive` (`command`, `protocol`, `title`) names a long-running command
   that reads one JSON request per line on stdin and answers one JSON object per line on stdout
-  (first `{"event": "ready", "protocol": ...}`). It is started with `--root <library>` and
-  `--config <the profile's settings>`. AstroProc's Planner tab speaks `astroplan/1`; requests are
+  (first `{"event": "ready", "protocol": ...}`; `astrocore.live` has the part that every such command shares). It is started with `--root <library>` and
+  `--config <the profile's settings>`. AstroProc's Planner tab speaks `astroplan/1`, and its Adjust page `adjust/1` (*The tools*, below). Requests are
   `{"id", "op", ...}`, and answers are `{"id", "ok", "result", "messages"}` or `{"id", "ok": false, "error"}`.
 - **Choose….** `info.choose` adds the Run tab's *Choose…* button (see
   *Choosing what to process*). The list command's own options don't have to be
@@ -539,8 +540,8 @@ What each tool reports in `info`, checked against the tools themselves (`python 
 
 | Tool | Category | Stages | Review points | Other commands | Unit of work (`session`) |
 |---|---|---|---|---|---|
-| deepskyproc | `deep-space` | inventory, calibrate, stack, integrate, finish | inventory, stack | `list`, `preset` | `"<object> <YYYY-MM-DD>"`, and `"<object> combined"` for integrate and finish |
-| cometproc | `comet` | inventory, calibrate, locate, stack, finish | inventory, locate | `list`, `lightcurve` | `"<comet folder> <YYYY-MM-DD>"` |
+| deepskyproc | `deep-space` | inventory, calibrate, stack, integrate, finish | inventory, stack | `list`, `preset`, `adjust` | `"<object> <YYYY-MM-DD>"`, and `"<object> combined"` for integrate and finish |
+| cometproc | `comet` | inventory, calibrate, locate, stack, finish | inventory, locate | `list`, `lightcurve`, `adjust` | `"<comet folder> <YYYY-MM-DD>"` |
 | planetproc | `planetary` | scan, process | scan | `list`, `file`, `post`, `fit`, `nights` | a capture id, such as `"Jupiter/2025-01-10/<capture>"`; a night's combined results after them |
 | eclipseproc | `eclipse` | inventory, calibrate, hdr, composite, timelapse | inventory | `list` | one eclipse session |
 | solarproc | `solar` | scan, process | scan | `list`, `file`, `fit` | a capture id, then each mosaic (`"Sun/<date>/mosaic_HHMM-HHMM"`) |
@@ -549,6 +550,17 @@ What each tool reports in `info`, checked against the tools themselves (`python 
 
 - **`list` and `--only`:** every processing tool offers them, with `info.choose`; the ids are described
   under *Choosing what to process*.
+- **Changing a finished look:** deepskyproc's and cometproc's `adjust` (`info.interactive`, protocol `adjust/1`) draws the looks of
+  one finished picture again with other finish settings. It writes nothing to the library, and reads only the `adjust.npz` that
+  the finish keeps beside the pictures (`finish.adjustable`).
+  - `open` takes `folder`, a run's folder of finished pictures. It answers `looks` (the run's own first, and by themselves in
+    `made`), `size` (the full picture's width and height), `scale` (how much smaller it draws, 0.5 at most), `object`, and
+    `groups`: `name`, `title`, `text`, `looks` (the only looks it changes; none: all), `recipe`, and its `edits`. An edit has a
+    finish setting's `key`, a `label`, a `help` line, its `value` in this run, and the setting's `type`, `min`, `max`, `step`, `unit`,
+    `choices` and `depends_on`, as in `settings`.
+  - `draw` takes `look`, `set` (the changed settings, `{"finish.saturation": 1.5}`) and `width` (how wide the view is). It answers
+    `image`, a PNG in a temporary folder, its `width`, `height` and `scale`, and the `seconds` it took. It is half the full size, or
+    a half, a quarter and so on of that when the view is smaller. The files of the last 6 answers are kept.
 - **Live view:** astroplan's `serve` (`info.interactive`, protocol `astroplan/1`). Its `hello` lists the `filters` to
   preview (`name`, and `mine` for the gear file's), and its `frame` takes one as `filter`, as the command takes
   `--filter NAME`. `frame.json` then has `filter`: what it passes at the lines (`lines`, `lamps`), the shares the

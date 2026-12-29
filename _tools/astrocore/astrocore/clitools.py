@@ -179,6 +179,18 @@ def add_list_parser(sub, help: str, root_help: str, metavars: bool = False):
 
 
 # --------------------------------------------------------------------------- running
+def add_adjust_parser(sub) -> None:
+    """The live `adjust` command (astrocore.adjust): JSON requests on stdin, answers on stdout."""
+    p = sub.add_parser("adjust", help="change a finished picture's look, live: JSON requests on stdin (for AstroProc's "
+                                      "Adjust page)")
+    p.add_argument("--root", type=Path, default=None, help="photo library (not needed: each request names its folder)")
+    p.add_argument("--config", type=Path, default=None, help="JSON settings file (not used: each picture keeps its own)")
+
+
+# what `info` says about it
+ADJUST = {"command": "adjust", "protocol": "adjust/1", "title": "Adjust"}
+
+
 def info_or_init(args, tool_info, write_default_config) -> int | None:
     """The `info` and `init-config` commands; None for any other."""
     if args.command == "info":

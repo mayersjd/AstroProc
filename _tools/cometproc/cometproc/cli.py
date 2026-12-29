@@ -8,6 +8,8 @@ Commands
   locate --root DIR         stage 3: comet and stars in every frame; star and comet alignment; JPL Horizons
   stack --root DIR          stage 4: star-aligned stack (comet left out) and comet-aligned stack (stars left out)
   finish --root DIR         stage 5: composite, comet without stars, coma structure, chart, animation
+  adjust                    change a finished picture's look, live: JSON requests on stdin, answers on stdout
+                            (astrocore.adjust; for AstroProc's Adjust page)
   run --root DIR            all stages; --review pauses after the inventory and after locate; --from STAGE resumes
 
 Observing plans (formerly `cometproc plan`) are made by astroplan, next to cometproc in _tools.
@@ -56,7 +58,8 @@ def tool_info() -> dict:
         "rerun_out": "every run gets its own folder (the first one too); earlier results are kept; --overwrite reuses the newest",
         "stages": STAGES,
         "review_points": ["inventory", "locate"],
-        "commands": ["info", "init-config"] + STAGES + ["run", "list", "lightcurve"],
+        "commands": ["info", "init-config"] + STAGES + ["run", "list", "lightcurve", "adjust"],
+        "interactive": clitools.ADJUST,
         "extra_commands": [{"name": "list", "title": "List comets and nights",
                             "description": "What a run would process: every comet folder and its nights, and "
                                            "which have results already. Pick some with --only.",
@@ -112,6 +115,7 @@ def build_parser() -> argparse.ArgumentParser:
     run = common(sub.add_parser("run", help="run all stages"))
     run.add_argument("--review", action="store_true", help="pause after the inventory and after locate")
     run.add_argument("--from", dest="start", choices=STAGES, default=STAGES[0], help="first stage to run")
+    clitools.add_adjust_parser(sub)
     clitools.add_list_parser(sub, "list the comet folders and nights a run would process (pick some with --only)",
                              "photo library or one comet folder")
     lc = sub.add_parser("lightcurve", help="each comet's brightness and Afρ across its processed nights")
@@ -443,6 +447,12 @@ def main(argv: list[str] | None = None) -> int:
     code = clitools.info_or_init(args, tool_info, write_default_config)
     if code is not None:
         return code
+
+    if args.command == "adjust":
+        from astrocore.adjust import Server
+
+        from .adjust import tool
+        return Server(tool(), __version__).run()
 
     from astrocore.events import Reporter
     rep = Reporter(TOOL, json_mode=args.json)

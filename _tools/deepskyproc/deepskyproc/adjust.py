@@ -1,0 +1,30 @@
+"""The edits of a finished deep-sky picture for `deepskyproc adjust` (astrocore.adjust)."""
+from __future__ import annotations
+
+from astrocore import finish, looks
+from astrocore.adjust import Adjustable, group
+
+from .config import DEFAULTS, describe_settings
+
+GROUPS = [
+    group("brightness", "Brightness",
+          ("finish.stretch_level", "Faint parts", "How far the faint parts are lifted out of the sky"),
+          ("finish.sky_level", "Sky", "How bright the sky is"),
+          ("finish.shadows_mad", "Black point", "How far below the sky black begins: higher shows more of the noise, and "
+                                                "no part of the sky turns black")),
+    group("colour", "Colour",
+          ("finish.saturation", "Colour strength", "How strong the colours are"),
+          ("finish.star_colour", "Star colours", "true: each star's colour from its temperature, pale as the eye sees "
+                                                 "it; measured: as the camera saw it; white"),
+          ("finish.star_colour_amount", "Star colour strength", "How much of their colour the stars have: 0 is white"),
+          ("finish.star_saturation", "Star saturation", "Stronger or weaker star colours after the stretch")),
+    group("contrast", "Local contrast",
+          ("finish.enhance_contrast", "Contrast", "How much the structure inside the object stands out"),
+          ("finish.enhance_scale_px", "Size", "The size of that structure, in pixels of the full picture"),
+          ("finish.enhance_saturation", "Extra colour", "Colour strength on top of the other looks'"),
+          looks=("enhanced",)),
+]
+
+
+def tool() -> Adjustable:
+    return Adjustable(looks.LOOKS, GROUPS, describe_settings(), looks.Redraw, finish.resolve_options, DEFAULTS["finish"])

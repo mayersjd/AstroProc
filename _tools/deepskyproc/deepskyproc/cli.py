@@ -9,6 +9,8 @@ Commands
   integrate --root DIR      stage 4: all nights of a target together, per optics (needs stage 3)
   finish --root DIR         stage 5: crop, gradient removal, colour, noise reduction, stretched pictures
                             (needs stage 4)
+  adjust                    change a finished picture's look, live: JSON requests on stdin, answers on stdout
+                            (astrocore.adjust; for AstroProc's Adjust page)
   run --root DIR            all stages in order; --review pauses at the review points; --from STAGE resumes
                             (a night missing an earlier stage's results runs that stage too)
 
@@ -67,7 +69,8 @@ def tool_info() -> dict:
         "rerun_out": "every run gets its own folder (the first one too); earlier results are kept; --overwrite reuses the newest",
         "stages": STAGES,
         "review_points": ["inventory", "stack"],
-        "commands": ["info", "init-config", "inventory", "calibrate", "stack", "integrate", "finish", "run", "list", "preset"],
+        "commands": ["info", "init-config", "inventory", "calibrate", "stack", "integrate", "finish", "run", "list", "preset", "adjust"],
+        "interactive": clitools.ADJUST,
         "extra_commands": [{"name": "list", "title": "List targets and nights",
                             "description": "What a run would process: every target and its nights, and which "
                                            "have results already. Pick some with --only.",
@@ -138,6 +141,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--from", dest="start", choices=STAGES, default=STAGES[0],
                      help="first stage to run (e.g. resume after a review)")
     clitools.add_preset_parser(sub)
+    clitools.add_adjust_parser(sub)
     clitools.add_list_parser(sub, "list the targets and nights a run would process (pick some with --only)",
                              "photo library (target folders are found automatically) or one target folder")
     return p
@@ -645,12 +649,21 @@ def _end_of_run(rep: Reporter, root: Path, ctx: dict, gen: dict, stages: list[st
     return worst
 
 
+def _adjust() -> int:
+    from astrocore.adjust import Server
+
+    from .adjust import tool
+    return Server(tool(), __version__).run()
+
+
 def _startup(args):
     """The info, init and preset commands, then the settings, the drizzle setting and the root checked:
     (reporter, settings) to go on with, or an exit code."""
     code = clitools.info_or_init(args, tool_info, write_default_config)
     if code is not None:
         return code
+    if args.command == "adjust":
+        return _adjust()
     if args.command == "preset":
         from .config import CHOICES, DEFAULTS
         return clitools.preset_command(args, TOOL, DEFAULTS["finish"], CHOICES)

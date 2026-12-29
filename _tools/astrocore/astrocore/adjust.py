@@ -1,0 +1,119 @@
+"""The live command behind a view that changes a finished picture's look (`adjust`, protocol "adjust/1").
+
+A tool that keeps adjust.npz with its pictures (astrocore.keep) serves it with a Server: it says which edits there are,
+with their ranges and values, and draws a look with other values, at half the picture's size or less. Nothing is written
+to the library. An edit is a finish setting, so a new finish with the same settings gives the picture that was chosen.
+
+Requests (astrocore.live):
+  open   folder                  a run's folder of finished pictures: "looks", "size" (the full picture's), "scale" (0.5),
+                                 "object", and "groups", each with its "edits"
+  draw   look, set, width        the look with the settings in set ({"finish.saturation": 1.5}) on top of the run's, at
+                                 the smallest size that is at least width pixels wide (none: half size): "image" (a
+                                 PNG), "width", "height", "scale", "seconds"
+"""
+from __future__ import annotations
+
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+from . import keep, live
+
+PROTOCOL = "adjust/1"
+
+
+def group(name: str, title: str, *edits: tuple[str, str, str], text: str = "", looks: tuple[str, ...] = (),
+          recipe: bool = False) -> dict:
+    """Edits that belong together: (setting, label, what it does). looks: the only looks that they change (none: all).
+    recipe: a way of working from a processing guide, which `text` explains."""
+    return {"name": name, "title": title, "text": text, "looks": list(looks), "recipe": recipe,
+            "edits": [{"key": k, "label": label, "help": text_} for k, label, text_ in edits]}
+
+
+class Adjustable:
+    """What a tool tells the server about its finish."""
+
+    def __init__(self, looks: tuple[str, ...], groups: list[dict], settings: list[dict], redraw: Callable,
+                 resolve: Callable[[dict], dict] = dict, defaults: dict | None = None):
+        """settings: the tool's describe_settings(). redraw(kept): an object whose draw(look, finish settings) gives the
+        picture, or (picture, values). resolve: the finish settings with their presets filled in. defaults: the finish
+        settings of today, for what an older run didn't have yet."""
+        self.looks, self.groups, self.redraw, self.resolve = looks, groups, redraw, resolve
+        self.settings = {d["key"]: d for d in settings}
+        self.defaults = defaults or {}
+
+    def described(self, fs: dict) -> list[dict]:
+        """The groups, each edit with its setting's type, range, choices and needs, and its value in fs."""
+        out = []
+        for g in self.groups:
+            edits = []
+            for e in g["edits"]:
+                d = self.settings[e["key"]]
+                # (which looks a setting is for doesn't count here: the look that is shown is drawn)
+                needs = [n for n in d.get("depends_on", []) if n.get("key") != "finish.looks"]
+                edits.append({**{k: d[k] for k in ("type", "choices", "min", "max", "step", "unit") if k in d},
+                              **({"depends_on": needs} if needs else {}), **e, "value": fs[e["key"].partition(".")[2]]})
+            out.append({**g, "edits": edits})
+        return out
+
+
+class Server(live.Server):
+    PROTOCOL = PROTOCOL
+
+    def __init__(self, tool: Adjustable, version: str, out=None):
+        super().__init__(version, out, "astroproc-adjust-")
+        self.tool = tool
+        self.kept: keep.Kept | None = None
+        self.sizes: dict[int, object] = {}              # how many times smaller than half size -> what draws it
+
+    def finish_settings(self, changes: dict | None = None) -> dict:
+        """The run's finish settings with changes ({"finish.saturation": 1.5}) on top, presets filled in."""
+        unknown = sorted(set(changes or {}) - {e["key"] for g in self.tool.groups for e in g["edits"]})
+        if unknown:
+            raise ValueError(f"not an edit: {', '.join(unknown)}")
+        return self.tool.resolve({**self.tool.defaults, **self.kept.meta["finish"],
+                                  **{k.partition(".")[2]: v for k, v in (changes or {}).items()}})
+
+    def op_open(self, req, rep) -> dict:
+        path = Path(req["folder"]) / keep.FILE
+        self.kept, self.sizes = None, {}
+        if not path.is_file():
+            return {"_error": f"{keep.FILE} isn't there. Pictures finished before AstroProc 2.0, or with finish.adjustable "
+                              "off, need a new finish first"}
+        self.kept = keep.Kept(path)
+        self.sizes = {1: self.tool.redraw(self.kept)}
+        fs = self.finish_settings()
+        made = [k for k in self.tool.looks if k in fs["looks"]]
+        return {"looks": made + [k for k in self.tool.looks if k not in made], "made": made, "size": self.kept.size,
+                "scale": self.kept.px, "object": self.kept.meta.get("object", ""), "groups": self.tool.described(fs)}
+
+    def _at(self, width) -> tuple[int, object]:
+        """How many times smaller than half size to draw for a view that is `width` wide, and what draws it."""
+        f = 1
+        while width and self.kept.valid.shape[1] // (2 * f) >= int(width):
+            f *= 2
+        if f not in self.sizes:
+            self.sizes = {1: self.sizes[1], f: self.tool.redraw(self.kept.smaller(f))}
+        return f, self.sizes[f]
+
+    def op_draw(self, req, rep) -> dict:
+        import cv2
+        import numpy as np
+        if self.kept is None:
+            return {"_error": "open a picture first"}
+        look = req.get("look")
+        if look not in self.tool.looks:
+            return {"_error": f"no look '{look}': {', '.join(self.tool.looks)}"}
+        start = time.perf_counter()
+        fs = self.finish_settings(req.get("set"))
+        f, redraw = self._at(req.get("width"))
+        y = redraw.draw(look, fs)
+        y = y[0] if isinstance(y, tuple) else y
+        path = self.folder(req.get("id")) / f"{look}.png"
+        ok, data = cv2.imencode(".png", (np.clip(y[..., ::-1], 0, 1) * 255 + 0.5).astype(np.uint8),
+                                [cv2.IMWRITE_PNG_COMPRESSION, 1])
+        if not ok:
+            return {"_error": "the picture couldn't be written"}
+        path.write_bytes(data.tobytes())                # (cv2.imwrite can't open every folder name on Windows)
+        return {"image": str(path), "width": y.shape[1], "height": y.shape[0], "scale": self.kept.px / f, "look": look,
+                "seconds": round(time.perf_counter() - start, 3)}

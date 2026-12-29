@@ -382,6 +382,8 @@ stacked in bands of rows, which gives the same result and takes longer; the log 
 - **`preset`** lists, shows, saves, deletes, exports and imports finish presets (see *Choosing how the
   pictures look*): `--list`, `--show NAME`, `--save NAME` (with `--run FOLDER` and/or `--option
   finish.KEY=VALUE`), `--delete NAME`, `--export NAME --to FILE`, `--import FILE` (with `--name` to rename it).
+- **`adjust`** draws a finished picture's looks again with other settings, live. It is made for a window: it reads requests on
+  stdin ([the interface](../astro-pipeline-interface.md#the-tools) has them).
 - **`inventory`**, **`calibrate`**, **`stack`**, **`integrate`** and **`finish`** run one stage.
 - **`init-config FILE`** writes every setting to a file you can edit and pass with `--config FILE`.
 - **`info`** describes the tool as JSON, for AstroProc.
