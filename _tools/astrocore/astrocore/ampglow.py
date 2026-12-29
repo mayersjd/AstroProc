@@ -102,18 +102,31 @@ def other_darks(sets: dict[str, dict], sid: str) -> list[str]:
     """The dark sets that can say how set `sid`'s glow grows: the same camera, ISO and size, and another exposure. The
     one with the most frames for each exposure, two at most: the nearest shorter and longer ones."""
     me = sets[sid]
-    t0 = float(me.get("exposure_s") or "nan")
+    t0 = _exposure(me)
     found: dict[float, str] = {}
     for k, s in sets.items():
-        t = float(s.get("exposure_s") or "nan")
-        if k == sid or s.get("kind") != "dark" or not (math.isfinite(t) and math.isfinite(t0) and t >= 1.0) \
-                or max(t, t0) / min(t, t0) < APART or (s.get("camera"), s.get("iso")) != (me.get("camera"), me.get("iso")) \
-                or ((s.get("master") or {}).get("size") or 0) != ((me.get("master") or {}).get("size") or 0):
+        if k == sid or not _alike(s, me):
             continue
+        t = _exposure(s)
         if t not in found or _frames_in(s) > _frames_in(sets[found[t]]):
             found[t] = k
     shorter, longer = [t for t in found if t < t0], [t for t in found if t > t0]
     return [found[t] for t in ([max(shorter)] if shorter else []) + ([min(longer)] if longer else [])]
+
+
+def _exposure(s: dict) -> float:
+    return float(s.get("exposure_s") or "nan")
+
+
+def _alike(s: dict, me: dict) -> bool:
+    """Whether set s is darks of the same camera, ISO and size as me, of an exposure clearly apart from its."""
+    t, t0 = _exposure(s), _exposure(me)
+    if s.get("kind") != "dark" or not (math.isfinite(t) and math.isfinite(t0) and t >= 1.0) or max(t, t0) / min(t, t0) < APART:
+        return False
+
+    def size(x):
+        return (x.get("master") or {}).get("size") or 0
+    return (s.get("camera"), s.get("iso"), size(s)) == (me.get("camera"), me.get("iso"), size(me))
 
 
 def _frames_in(s: dict) -> int:
