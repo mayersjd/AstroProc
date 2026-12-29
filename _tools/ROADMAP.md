@@ -48,6 +48,11 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   scripting offers, so people can chain tools and their own steps without parsing output. The reverse of
   *plugins* in the *Ideas pool*: that is outside tools in AstroProc, this is AstroProc inside other
   code.
+- **photos straight from zip files** (#1511), for 2.0.0. Open data sets and archived nights come as zips. A zip in the
+  library counts as a folder: its photos are listed and sorted in place, then one target at a time is unpacked under
+  `_processed`, processed and removed again. Chosen over reading every frame from the zip, because a run reads each
+  frame several times and every photo format would need support of its own. After #1267, because the library that reads
+  Windows' large zips needs Python 3.11.
 - **idea (tier 3, effort S): a macOS download for Intel Macs.** The download is built for Apple silicon; an
   Intel build needs a second runner. Until then an Intel Mac uses the source.
 - **ask (effort M): default processing settings, by target, by gear setup, or both?** Suggestion: both,
