@@ -17,6 +17,18 @@ def test_find(name, expect):
     assert skycat.find(name).designation == expect
 
 
+def test_every_object_is_found_by_its_own_name():
+    """The planner lists objects by these names, and plans the one picked by its name (#1468)."""
+    other = [(o.designation, getattr(skycat.find(o.designation), "name", None)) for o in skycat.catalogue()
+             if skycat.find(o.designation) != o]
+    assert [x for x in other if x[1] is None] == []
+    assert len(other) < 5, other
+    lmc = skycat.find("ESO056-115")
+    assert "Large Magellanic Cloud" in lmc.common and skycat.find("ESO 056-115 Large Magellanic Cloud") == lmc
+    assert skycat.find("UGC 5470 Leo I").name == skycat.find("ugc5470").name == "UGC 5470"
+    assert skycat.find("IC0080 NED02").name == "IC0080 NED02" and skycat.find("IC 80 NED02 test").designation == "IC 80"
+
+
 def test_find_nothing():
     assert skycat.find("Orion") is None and skycat.find("") is None and skycat.find("Jupiter") is None
 

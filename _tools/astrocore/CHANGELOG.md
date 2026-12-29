@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.64.1
+
+- **Fix** ([#1468](https://github.com/mayersjd/AstroProc/issues/1468)): 52 deep-sky objects that the planner's lists show, among them the Large Magellanic Cloud, the Circinus Galaxy and Leo I, couldn't be planned or framed, because their catalogue names (from the ESO, UGC, PGC and other lists) weren't found. **Results change:** these names are found, also as a target's folder name, and the name of one galaxy of a pair, such as IC0080 NED02, gives that galaxy instead of its neighbour. Plan or frame the target again; every other name gives what it gave before.
+- **Fix** ([#1469](https://github.com/mayersjd/AstroProc/issues/1469)): JPL Horizons refused every request for a numbered comet, such as 12P or 24P ("Missing operator"), because it was asked in a form it doesn't take. **Results change:** a numbered comet now gets its positions from Horizons; other comets are unchanged.
+
 ## 1.64.0
 
 - Working without a network ([#1300](https://github.com/mayersjd/AstroProc/issues/1300)): when JPL Horizons can't be reached, `horizons.query` can take the rows it needs from a kept answer for a longer time at the same place (`near_deg`), and says when that was asked for. Kept answers and sky images are now written whole or not at all, so a stopped download leaves no broken file. Results are unchanged.

@@ -98,11 +98,14 @@ _DESIG = re.compile(r"^\s*(messier|m|ngc|ic|b|c|cl|mel|col|ced|vdb|sh2)\s*[-_ ]?
 
 def find(name: str) -> SkyObject | None:
     """The object a name (typically a target folder's) refers to: a designation at its start
-    (M42, M 42, NGC7000, IC 434, B33 ...), else a common name inside it (Andromeda Galaxy,
+    (M42, M 42, NGC7000, IC 434, B33, UGC 5470 ...), else a common name inside it (Andromeda Galaxy,
     "Horsehead"). None if nothing matches."""
     if not name:
         return None
     by_name, by_m, commons = _index()
+    whole = by_name.get(_key(name))              # exactly a catalogue name, of any kind: "ESO097-013", "IC0080 NED02" (#1468)
+    if whole:
+        return whole
     m = _DESIG.match(name)
     if m:
         cat, num, suffix = m.group(1).lower(), int(m.group(2)), m.group(3).upper()
@@ -114,6 +117,11 @@ def find(name: str) -> SkyObject | None:
             o = by_name.get(_key(f"{cat}{num}{suffix}")) or by_name.get(_key(f"{cat}{num}"))
             if o:
                 return o
+    words = name.split()
+    for n in range(len(words) - 1, 0, -1):       # one with more behind it: "UGC 5470 Leo I"
+        o = by_name.get(_key(" ".join(words[:n])))
+        if o:
+            return o
     k = _key(name)
     for ck, o in commons:
         if len(ck) >= 5 and ck in k:

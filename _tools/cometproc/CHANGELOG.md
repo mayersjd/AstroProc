@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.38.2
+
+- **Fix** ([#1469](https://github.com/mayersjd/AstroProc/issues/1469)): a numbered comet, such as 12P or 24P, never got its position and motion from JPL Horizons, because Horizons was asked in a form it doesn't take, so the checks, the science report and the dust-tail model that need them were left out. **Results change:** for a numbered comet these are now there, and its positions guide the plate solve, the tracking check and the picture's sky model, so its picture can change a little. Run it again from the start to get them. Other comets are unchanged.
+
 ## 0.38.1
 
 - **Fix** ([#1446](https://github.com/mayersjd/AstroProc/issues/1446)): this changelog's entries for 0.36.0, 0.37.0 and 0.38.0 now name the astrocore version that cometproc needs. The program always asked for the right one. Results are unchanged.
