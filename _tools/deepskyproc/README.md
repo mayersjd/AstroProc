@@ -537,6 +537,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `platesolve.database` | `null` | ASTAP star database, e.g. "d50"; None = ASTAP's own choice. Only when `platesolve.enabled` is not `false`. |
 | `platesolve.radius_deg` | `15` | Search radius around the object the folder is named after. Only when `platesolve.enabled` is not `false`. |
 | `platesolve.timeout_s` | `180` | Give ASTAP this long (s). Only when `platesolve.enabled` is not `false`. |
+| `platesolve.distortion` | `"auto"` | The lens's distortion in the plate solve: "auto" (from the picture's stars and Gaia's, when they show one) or "off" (a flat projection). Choices: `"auto"`, `"off"`. Only when `platesolve.enabled` is not `false`. |
 | `platesolve.check_stacks` | `true` | Plate-solve each stack and check its image scale against the gear setup's. Only when `platesolve.enabled` is not `false`. |
 
 **`video`**

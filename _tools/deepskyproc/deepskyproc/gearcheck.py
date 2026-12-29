@@ -158,8 +158,10 @@ def _check_stack(out: Path, grp: str, info: dict, settings: dict, library, ra, d
     """Plate-solve one group's stack and check its image scale against the gear's, recorded in its
     entry: (the disagreement or None, whether the solver can't run at all, so no other stack will)."""
     import numpy as np
+    from astrocore import finish as _finish
     from astrocore import platesolve as _ps
     from astrocore.render import read_float
+    from astrocore.skyfit import follow_lens
     entry = info.setdefault("groups", {}).setdefault(grp, {"setup": None, "mismatches": []})
     d = out / "stacks" / grp
     try:
@@ -177,7 +179,8 @@ def _check_stack(out: Path, grp: str, info: dict, settings: dict, library, ra, d
     if w is None:
         entry["scale_check"] = f"not checked ({why})"
         return None, why in ("ASTAP not installed", "plate solving off (platesolve.enabled)")
-    _keep_sky(d, report, w, img.shape, rep, grp)
+    w, lens = follow_lens(w, lum, settings, _finish.catalog_cache(library, settings, d), rep, name=grp)
+    _keep_sky(d, report, w, img.shape, rep, grp, lens)
     was_pending = GF.is_pending(entry)
     # a drizzled stack's pixels are smaller than the camera's by the drizzle scale
     dz = float((report.get("drizzle") or {}).get("scale") or 1)
@@ -196,13 +199,14 @@ def _check_stack(out: Path, grp: str, info: dict, settings: dict, library, ra, d
     return msg, False
 
 
-def _keep_sky(d: Path, report: dict, w, shape, rep, grp: str) -> None:
+def _keep_sky(d: Path, report: dict, w, shape, rep, grp: str, lens: dict | None = None) -> None:
     """The solution kept with the stack (#1226): its sky coordinates in stack.fits and stack.xisf (their pixels
     unchanged) and in its report.json, so other programs open the stack placed on the sky."""
     from astrocore.chart import add_sky, sky_record
     try:
         add_sky([d / "stack.fits", d / "stack.xisf"], w)
-        report["sky"] = sky_record(w, shape, "plate solve of the stack (ASTAP)")
+        report["sky"] = {**sky_record(w, shape, "plate solve of the stack (ASTAP)"),
+                         **({"distortion": lens} if lens else {})}
         (d / "report.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
     except (OSError, ValueError) as e:
         if rep:

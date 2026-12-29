@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.39.0
+
+- The plate solve of the reference frame follows the lens's distortion ([#1308](https://github.com/mayersjd/AstroProc/issues/1308)), when its stars and Gaia's show one, so the comet's predicted place, the chart's labels and the stars used for its magnitude are right out to the corners. New setting `platesolve.distortion`: `off` keeps the flat solution. Needs astrocore 1.65.0. **Results change:** the comet's distance from its predicted place, the chart and the science report can change a little for a lens with distortion. Run again from the stack stage to get them.
+
 ## 0.38.2
 
 - **Fix** ([#1469](https://github.com/mayersjd/AstroProc/issues/1469)): a numbered comet, such as 12P or 24P, never got its position and motion from JPL Horizons, because Horizons was asked in a form it doesn't take, so the checks, the science report and the dust-tail model that need them were left out. **Results change:** for a numbered comet these are now there, and its positions guide the plate solve, the tracking check and the picture's sky model, so its picture can change a little. Run it again from the start to get them. Other comets are unchanged.

@@ -3,6 +3,10 @@
 Results are never overwritten: every run writes its own stamped folder
 (`<night>_processed-YYYYMMDD-HHMM_v<version>`, since 0.12 the first run too).
 
+## 1.32.0
+
+- The plate solve of a stack and of the finished picture follows the lens's distortion ([#1308](https://github.com/mayersjd/AstroProc/issues/1308)), when the picture's stars and Gaia's show one: chart labels sit on their objects out to the corners, and the sky coordinates written in the files are right there too. `integrate.across_optics` follows the difference between two optics' distortions in the same way, so that stars no longer double at the corners of the narrower field. New setting `platesolve.distortion`: `off` keeps the flat solution. Needs astrocore 1.65.0. **Results change:** the chart, the sky coordinates and, where it matches more stars, photometric colour (run again from the finish stage; from the stack stage for the stacks' own coordinates), and pictures made with `integrate.across_optics` on (from the integrate stage).
+
 ## 1.31.3
 
 - **Fix** ([#1481](https://github.com/mayersjd/AstroProc/issues/1481)): a target taken through more than one optics is now lined up when `integrate.across_optics` is on. The integrations' image scales and plate solves were never found, so the log said "no image scale" and `all_optics` had no picture. Without a plate solve, lining up by the stars alone also works in a rich star field, where it often found no match. **Results change:** only with `integrate.across_optics` set to `align`, `one_scale` or `inset`: `all_optics` now has its report and its picture. Run again from the integrate stage.

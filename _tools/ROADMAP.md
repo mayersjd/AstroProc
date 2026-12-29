@@ -148,10 +148,6 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   project file per target with a goal in hours; progress from what `_processed` holds; astroplan says
   when a target you started comes back into a good window. Hours per filter wait for the tools to read
   the filters.
-- **the lens's distortion in the plate solve** (#1308, also *astrocore*). Fit a SIP polynomial to the plate solve
-  and write it with the WCS in the FITS output, for integrate's modes across optics and the mosaic mode (#1309),
-  where panels share few stars. Aligning frames and nights already follows the distortion from their own stars.
-  Siril 1.4 and APP do both.
 - **amp glow kept apart when a dark is scaled** (#1312, also *astrocore*). A dark of another exposure or
   temperature is already scaled, and its dark current fitted to each light. Amp glow doesn't follow the
   dark current, so it needs a part of its own. Pairs with *cooling and sensor mode* in *astrocore*, which

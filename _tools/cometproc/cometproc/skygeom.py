@@ -34,9 +34,10 @@ def _orient(out_d: dict, north: float, mirrored: bool, row: dict | None) -> None
 
 
 def plate_solve(settings, ref, group, cal_dir, out, library, rep, expected, ra=None, dec=None):
-    """Solve the reference frame with ASTAP, if installed. Returns (WCS at full resolution, message, shape).
-    Solve the reference frame with ASTAP, if installed. Returns (WCS at full resolution, message, shape)."""
+    """Solve the reference frame with ASTAP, if installed. Returns (WCS at full resolution, message, shape)."""
     from astrocore import platesolve as _ps
+    from astrocore.finish import catalog_cache
+    from astrocore.skyfit import follow_lens
     ps = settings.get("platesolve", {})
     mode = ps.get("enabled", "auto")
     if mode is False or str(mode).lower() in ("false", "off", "no", "0"):
@@ -59,6 +60,7 @@ def plate_solve(settings, ref, group, cal_dir, out, library, rep, expected, ra=N
     if w is None:
         rep.warning(f"plate solve: {msg}; scale and north come from the comet's motion instead")
         return None, msg, None
+    w, _lens = follow_lens(w, lum, settings, catalog_cache(library, settings, out), rep, name="reference", halved=True)
     return w.scaled(2.0, 0.5), "solved", (2 * lum.shape[0], 2 * lum.shape[1])
 
 

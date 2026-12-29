@@ -259,7 +259,7 @@ def run_science(out: Path, sdir: Path, loc: dict, settings: dict, rep, fdir: Pat
     cx, cy = ref["comet"]["x"], ref["comet"]["y"]
     cache, hcache = _cache_dirs(out, library, settings)
     w = sky.get("wcs")
-    wcs = WCS(w["crval"][0], w["crval"][1], w["crpix"][0], w["crpix"][1], w["cd"]) if w else None
+    wcs = WCS.from_dict(w)
     scale = sky.get("solved_scale_arcsec_px") or sky.get("measured_scale_arcsec_px")
     delta, r_h = sky.get("delta_au"), sky.get("r_au")
     phase = _phase_angle(out, sky)

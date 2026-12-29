@@ -505,18 +505,18 @@ def test_integration_sky():
 
 
 def _two_optics(d: Path, mirrored: bool = False, solved: bool = False, tint=(1.0, 1.0, 1.0),
-                tel_noise: float = 0.01, tel_sky: float = 0.02) -> dict:
+                tel_noise: float = 0.01, tel_sky: float = 0.02, bend: float = 0.0, n: int = 1600,
+                light: tuple = (1.5, 3.6)) -> dict:
     """One patch of sky through a short lens (4"/px, wide) and a telescope (1"/px, turned 7 deg, half as bright
-    per star, mirrored when asked, its colours tinted by a filter), written as two integrations as integrate leaves them: combined_float32.tif,
+    per star, mirrored when asked, its colours tinted by a filter, its corners drawn `bend` px further out), written as two integrations as integrate leaves them: combined_float32.tif,
     report.json and their reference stack's report.json (gear scale, and the plate solve when solved)."""
     import json
     from astrocore import render
     from astrocore.chart import sky_record
     from astrocore.platesolve import WCS
     rng = np.random.default_rng(5)
-    n = 1600
     xi, eta = rng.uniform(-1700, 1700, n), rng.uniform(-1300, 1300, n)       # arcsec from the field's centre
-    flux = 10 ** rng.uniform(1.5, 3.6, n)
+    flux = 10 ** rng.uniform(*light, n)
     colour = np.array([0.8, 1.0, 1.1])
     th = math.radians(7.0)
     tel_c, base_c = np.array([300.0, -150.0]), (np.array([800, 600]) - 1) / 2
@@ -545,7 +545,8 @@ def _two_optics(d: Path, mirrored: bool = False, solved: bool = False, tint=(1.0
     def tel_px(xi_, eta_):
         u, v = xi_ - tel_c[0], eta_ - tel_c[1]
         x, y = math.cos(th) * u - math.sin(th) * v, math.sin(th) * u + math.cos(th) * v
-        return np.column_stack([(-x if mirrored else x) + 499.5, y + 349.5])
+        far = 1 + bend * np.hypot(x, y) ** 2 / math.hypot(499.5, 349.5) ** 3
+        return np.column_stack([(-x if mirrored else x) * far + 499.5, y * far + 349.5])
 
     fields = {"lens": ((600, 800), base_px(xi, eta), flux, 3.5, 4.0),
               "telescope": ((700, 1000), tel_px(xi, eta), flux * 0.5, 2.6, 1.0)}
@@ -609,6 +610,45 @@ def test_across_optics():
                   and (abs(br["colour_difference"] - 0.25) < 0.02 if tinted else br["colour_difference"] < 0.05)
                   and abs(br["pixel_factor"] - 32.0) < 2 and 0.08 < row["overlap"]["of_base_covered"] < 0.10
                   and row["overlap"]["of_other_on_base"] > 0.99, json.dumps(br) + json.dumps(row["overlap"]))
+
+
+def test_across_lens():
+    """#1308: a telescope whose optics draw its corners 14 px (3.5 of the lens's) further out: its stars land
+    where the lens shows them, out to its corners, also mirrored. Without the distortion nothing is bent."""
+    import copy
+    import tempfile
+    from scipy.spatial import cKDTree
+    from deepskyproc import across
+    from deepskyproc.config import DEFAULTS
+    from astrocore import render
+    from astrocore import stars as _st
+    from astrocore.events import Reporter
+    for bend, mirrored in ((14.0, False), (14.0, True), (0.0, False)):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            sky = _two_optics(d, mirrored, solved=True, tel_noise=0.0008, bend=bend, n=2500, light=(0.3, 1.8))
+            res = [{"status": "ok", "optics": o, "out": str(d / "combined" / o), "reference_dir": str(d / "stacks" / o)}
+                   for o in ("lens", "telescope")]
+            cfg = copy.deepcopy(DEFAULTS)
+            cfg["integrate"].update({"across_optics": "inset", "inset_scale": "finest",
+                                     "outputs": {"tiff16": False, "float32": True, "fits": False}})
+            rep = across.run(res, d / "combined", cfg, Reporter("deepskyproc"))
+            (row,) = rep["others"]
+            label = f"bend={bend}, mirrored={mirrored}"
+            if not row.get("aligned") or not rep["picture"].get("shape"):
+                check(f"across a bent field ({label}): a picture", False, str(row))
+                continue
+            pic = render.read_float(d / "combined" / "all_optics" / "combined_float32.tif")
+            k = pic.shape[1] / 800
+            t = sky["tel_px"](sky["xi"], sky["eta"])
+            inside = (t[:, 0] > 25) & (t[:, 0] < 975) & (t[:, 1] > 25) & (t[:, 1] < 675) 
+            want = k * (sky["base_px"](sky["xi"][inside], sky["eta"][inside]) + 0.5) - 0.5
+            st = _st.detect(pic.mean(axis=2), sigma=8, max_stars=4000)
+            dist, _j = cKDTree(np.column_stack([st["x"], st["y"]])).query(want)
+            check(f"across a bent field ({label}): the telescope's stars at their places, corners too",
+                  (row.get("distortion_px") or 0) > (2 if bend else -1) and ("distortion_px" in row) == bool(bend)
+                  and float((dist < 1.0).mean()) > 0.85,          # (the rest are too close to a brighter star)
+                  f"{100 * (dist < 1.0).mean():.0f}% of {inside.sum()} stars within 1 px, {row.get('distortion_px')}")
 
 
 def test_across_rich_field():
@@ -845,6 +885,7 @@ if __name__ == "__main__":
     test_across_optics_after_integrate()
     test_across_one_scale()
     test_across_inset()
+    test_across_lens()
     test_integration_sky()
     test_integration_memory()
     test_nights_by_colour()

@@ -1873,7 +1873,7 @@ def _photometric(wcs, solve_info, raw, cam, light, valid, sat, settings, library
     from . import photocolour as _pc
     try:
         return _pc.calibrate(raw * np.asarray(cam["daylight_wb"], np.float32), valid, sat, wcs, settings,
-                             _catalog_cache(library, settings, out_dir), star_photometry,
+                             catalog_cache(library, settings, out_dir), star_photometry,
                              matrix=cam["matrix"] if cam.get("source") else None, light=light)
     except Exception as e:  # noqa: BLE001 - never lose the picture over the calibration
         return {"ok": False, "error": f"{type(e).__name__}: {e}"}
@@ -2145,7 +2145,7 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
     layers = _star_layers(fs, looks, valid, stars_m, library, out_dir, rep, images)
 
     chart = _diagnostics(img, valid, model, bg, looks, wcs, photo, eye_share, fs, settings, object_name, out_dir,
-                         rep, images, _catalog_cache(library, settings, out_dir).parent / "sky_lists", capture)
+                         rep, images, catalog_cache(library, settings, out_dir).parent / "sky_lists", capture)
     from . import diagnose as _diagnose
     dg = _diagnose.run(out_dir, x, looks, valid, fs, _program(), f"{object_name} {src.parent.name}".strip(), rep)
     report = {
@@ -2343,6 +2343,8 @@ def _solve(x: np.ndarray, valid: np.ndarray, settings: dict, library: Path | Non
             "hint": {"object": obj.label if obj else None, "scale_arcsec_px": scale_hint}}
     if w is not None:
         from .chart import describe
+        from .skyfit import follow_lens
+        w, info["distortion"] = follow_lens(w, lum, settings, catalog_cache(library, settings, out_dir), rep, valid)
         info.update(describe(w, valid.shape))
         if scale_hint:
             info["hint_off"] = round(info["scale_arcsec_px"] / scale_hint - 1, 4)
@@ -2363,7 +2365,7 @@ def _solve(x: np.ndarray, valid: np.ndarray, settings: dict, library: Path | Non
     return w, info
 
 
-def _catalog_cache(library: Path | None, settings: dict, out_dir: Path) -> Path:
+def catalog_cache(library: Path | None, settings: dict, out_dir: Path) -> Path:
     if library is not None:
         return Path(library) / settings["general"]["output_dirname"] / "_calibration" / SHARED_CALIBRATION_DIR / \
             "gaia_cache"

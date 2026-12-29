@@ -303,7 +303,7 @@ def _sky_wcs(meta: dict, transform: str):
     if transform == "m_comet" or not w:
         return None
     from astrocore.platesolve import WCS
-    return WCS(w["crval"][0], w["crval"][1], w["crpix"][0], w["crpix"][1], w["cd"])
+    return WCS.from_dict(w)
 
 
 def _sky_keys(meta: dict, transform: str) -> dict:

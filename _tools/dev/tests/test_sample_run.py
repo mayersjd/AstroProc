@@ -88,7 +88,7 @@ def test_the_sample_run_has_no_warnings(tmp_path, astap):
     program = _stand_in_astap(tmp_path) if astap else str(tmp_path / "none")
     env = {**os.environ, **tour.sample_env(TOOLS), "PYTHONIOENCODING": "utf-8"}
     out = subprocess.run([sys.executable, "-m", "deepskyproc", "run", "--root", str(lib), "--workers", "1", "--json",
-                          "--set", f"platesolve.astap_path={program}", "--set", "finish.colour=matrix"],
+                          "--set", f"platesolve.astap_path={program}", "--set", "finish.colour=matrix", "--set", "platesolve.distortion=off"],
                          cwd=TOOLS / "deepskyproc", env=env, capture_output=True, text=True, encoding="utf-8", timeout=900)
     events = [json.loads(line) for line in out.stdout.splitlines() if line.startswith("{")]
     assert out.returncode == 0, out.stderr[-2000:]

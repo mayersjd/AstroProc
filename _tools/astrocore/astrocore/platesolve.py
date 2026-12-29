@@ -44,16 +44,51 @@ def find_astap(settings: dict, library: Path | None = None) -> str | None:
     return None
 
 
-# --------------------------------------------------------------------------- WCS (TAN)
+# --------------------------------------------------------------------------- WCS (TAN, with SIP distortion)
+
+def _powers(order: int) -> list[tuple[int, int]]:
+    """The terms of a SIP polynomial: u^p v^q with 2 <= p + q <= order."""
+    return [(i, j) for i in range(order + 1) for j in range(order + 1 - i) if i + j >= 2]
+
 
 class WCS:
-    """Gnomonic (TAN) projection: pixel (x, y), 0-based, x right, y down <-> RA, Dec (degrees)."""
+    """Gnomonic (TAN) projection: pixel (x, y), 0-based, x right, y down <-> RA, Dec (degrees).
 
-    def __init__(self, crval1, crval2, crpix1, crpix2, cd):
+    sip: the lens's distortion as the SIP convention writes it, or None: {"order", "a", "b"}, each a list of
+    [p, q, coefficient]. A pixel's place from the reference pixel, (u, v), becomes (u + A(u, v), v + B(u, v))
+    before the matrix is used."""
+
+    def __init__(self, crval1, crval2, crpix1, crpix2, cd, sip: dict | None = None):
         self.ra0, self.dec0 = math.radians(crval1), math.radians(crval2)
         self.crpix = np.array([crpix1 - 1.0, crpix2 - 1.0])         # FITS is 1-based
         self.cd = np.asarray(cd, np.float64).reshape(2, 2)
         self.cdinv = np.linalg.inv(self.cd)
+        self.sip = sip or None
+
+    @classmethod
+    def from_dict(cls, d: dict | None) -> "WCS | None":
+        """What as_dict gave (from a report.json), or None for nothing."""
+        return cls(*d["crval"], *d["crpix"], d["cd"], d.get("sip")) if d else None
+
+    def _bend(self, uv: np.ndarray) -> np.ndarray:
+        """The distortion (px) at places uv from the reference pixel."""
+        out = np.zeros_like(uv)
+        for k, key in enumerate(("a", "b")):
+            for i, j, c in self.sip[key]:
+                out[:, k] += c * uv[:, 0] ** i * uv[:, 1] ** j
+        return out
+
+    def _unbend(self, flat: np.ndarray, rounds: int = 12) -> np.ndarray:
+        """The other way: where a place without the distortion lies with it. The distortion changes slowly over the
+        field, so a few rounds settle; far outside the picture, where the polynomial runs away, they would not, and
+        the place is left as it is."""
+        uv = flat.copy()
+        with np.errstate(over="ignore", invalid="ignore"):
+            for _ in range(rounds):
+                uv = flat - self._bend(uv)
+            lost = ~(np.hypot(*(uv + self._bend(uv) - flat).T) < 0.01)
+        uv[lost] = flat[lost]
+        return uv
 
     @property
     def scale_arcsec(self) -> float:
@@ -68,7 +103,10 @@ class WCS:
 
     def pix2world(self, xy: np.ndarray) -> np.ndarray:
         xy = np.atleast_2d(np.asarray(xy, np.float64))
-        d = (xy - self.crpix) @ self.cd.T                             # intermediate world coords (deg)
+        uv = xy - self.crpix
+        if self.sip:
+            uv = uv + self._bend(uv)
+        d = uv @ self.cd.T                                            # intermediate world coords (deg)
         xi, eta = np.radians(d[:, 0]), np.radians(d[:, 1])
         den = math.cos(self.dec0) - eta * math.sin(self.dec0)
         ra = self.ra0 + np.arctan2(xi, den)
@@ -82,7 +120,8 @@ class WCS:
         xi = np.cos(dec) * np.sin(ra - self.ra0) / cosc
         eta = (math.cos(self.dec0) * np.sin(dec) - math.sin(self.dec0) * np.cos(dec) * np.cos(ra - self.ra0)) / cosc
         d = np.column_stack([np.degrees(xi), np.degrees(eta)])
-        return d @ self.cdinv.T + self.crpix
+        uv = d @ self.cdinv.T
+        return (self._unbend(uv) if self.sip else uv) + self.crpix
 
     def north_deg(self, xy) -> float:
         """Direction of north at pixel xy, degrees counter-clockwise from +x on the displayed image."""
@@ -104,11 +143,12 @@ class WCS:
         w.crpix = f * self.crpix + shift
         w.cd = self.cd / f
         w.cdinv = np.linalg.inv(w.cd)
+        w.sip = self.sip and {**self.sip, **{k: [[i, j, c * f ** (1 - i - j)] for i, j, c in self.sip[k]] for k in "ab"}}
         return w
 
     def as_dict(self) -> dict:
         return {"crval": [math.degrees(self.ra0) % 360, math.degrees(self.dec0)],
-                "crpix": (self.crpix + 1).tolist(), "cd": self.cd.tolist()}
+                "crpix": (self.crpix + 1).tolist(), "cd": self.cd.tolist(), **({"sip": self.sip} if self.sip else {})}
 
 
 def wcs_from_keys(k: dict) -> WCS | None:
@@ -119,9 +159,29 @@ def wcs_from_keys(k: dict) -> WCS | None:
             c1, c2 = float(k["CDELT1"]), float(k["CDELT2"])
             rot = math.radians(float(k.get("CROTA2", k.get("CROTA1", 0.0))))
             cd = [[c1 * math.cos(rot), -c2 * math.sin(rot)], [c1 * math.sin(rot), c2 * math.cos(rot)]]
-        return WCS(float(k["CRVAL1"]), float(k["CRVAL2"]), float(k["CRPIX1"]), float(k["CRPIX2"]), cd)
+        return WCS(float(k["CRVAL1"]), float(k["CRVAL2"]), float(k["CRPIX1"]), float(k["CRPIX2"]), cd, _sip_from_keys(k))
     except (KeyError, ValueError, np.linalg.LinAlgError):
         return None
+
+
+def _sip_from_keys(k: dict) -> dict | None:
+    """The distortion in a header that says it has one (CTYPE1 ending in -SIP), else None."""
+    if not str(k.get("CTYPE1", "")).strip("' ").endswith("-SIP"):
+        return None
+    out = {}
+    for key in "ab":
+        order = int(float(k.get(f"{key.upper()}_ORDER", 0)))
+        out[key] = [[i, j, float(k[n])] for i, j in _powers(order) if (n := f"{key.upper()}_{i}_{j}") in k]
+        out["order"] = max(order, out.get("order", 0))
+    return out if out["a"] or out["b"] else None
+
+
+def sip_keys(sip: dict | None) -> dict:
+    """The SIP keywords for a distortion (Shupe et al. 2005), {} for none."""
+    if not sip:
+        return {}
+    return {"A_ORDER": sip["order"], "B_ORDER": sip["order"],
+            **{f"{key.upper()}_{i}_{j}": c for key in "ab" for i, j, c in sip[key]}}
 
 
 def read_ini(path: Path) -> dict:

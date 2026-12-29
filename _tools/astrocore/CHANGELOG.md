@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.65.0
+
+- The lens's distortion in a plate solve ([#1308](https://github.com/mayersjd/AstroProc/issues/1308)): new module `skyfit` pairs a solved picture's stars with Gaia's and fits what the lens adds to the flat solution, by the method that lines up frames. It is used only when stars left out of the fit land clearly closer with it; otherwise the flat solution stays. `platesolve.WCS` carries it (`sip`), and FITS and XISF files get it as SIP keywords, which Siril, PixInsight and astropy read. New setting `platesolve.distortion` (`auto` or `off`). **Results change:** in the finish, the labels and the grid of `chart.jpg` sit on their objects out to the corners, photometric colour can match a few more stars there, and the sky coordinates in the files follow the lens. Run a tool's finish stage again to get them. Pictures without a plate solve are unchanged.
+
 ## 1.64.1
 
 - **Fix** ([#1468](https://github.com/mayersjd/AstroProc/issues/1468)): 52 deep-sky objects that the planner's lists show, among them the Large Magellanic Cloud, the Circinus Galaxy and Leo I, couldn't be planned or framed, because their catalogue names (from the ESO, UGC, PGC and other lists) weren't found. **Results change:** these names are found, also as a target's folder name, and the name of one galaxy of a pair, such as IC0080 NED02, gives that galaxy instead of its neighbour. Plan or frame the target again; every other name gives what it gave before.

@@ -567,7 +567,7 @@ def _reference_sky(ref_dir) -> dict:
         return {}
     from astrocore.chart import wcs_header
     from astrocore.platesolve import WCS
-    return wcs_header(WCS(w["crval"][0], w["crval"][1], w["crpix"][0], w["crpix"][1], w["cd"]))
+    return wcs_header(WCS.from_dict(w))
 
 
 def _write_integration(agree, comb, depth, dominant, ins, optics, out_dir, settings, used, valid, ref_dir=None):
