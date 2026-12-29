@@ -173,6 +173,21 @@ if shots:
     spin(lambda: False, 0.5)
     panel.grab().save(str(shots / "planner_target.png"))
 
+# Print… (#1299): the box's choices, and a PDF of AstroProc's own, opened
+from PySide6.QtWidgets import QDialog  # noqa: E402
+from astrogui.ui import planner_print  # noqa: E402
+opened = []
+planner_print.open_path = lambda p, _parent=None: opened.append(Path(p))
+box = planner_print.PrintDialog("Jupiter", panel.app_settings, panel)
+check(box.choice() == {"paper": "a4", "coordinates": False}, "Print…: A4, and no coordinates, at first")
+box.paper.setCurrentIndex(1)
+box._ok()
+check(planner_print.PrintDialog("x", panel.app_settings).choice()["paper"] == "letter", "the paper is remembered")
+planner_print.PrintDialog.exec = lambda self: QDialog.DialogCode.Accepted
+panel.plan_print.click()
+check(spin(lambda: len(opened) == 1) and opened[0].name.startswith("Jupiter") and b"612 792" in opened[0].read_bytes(),
+      f"the target's page is made on US Letter and opened ({opened})")
+
 # completion
 panel.target.setText("andro")
 panel._request_names()
@@ -197,6 +212,11 @@ check(spin(lambda: path.table.rowCount() == 1 and path.table.item(0, 0).text() =
 check(path.table.item(0, 1).text() == "Total" and path.table.item(0, 2).text().startswith("6 min 1")
       and path.table.item(0, 3).text() == "2027-08-02 13:05" and path.place.text() == "",
       f"Luxor: {[path.table.item(0, c).text() for c in range(7)]}")
+path.table.selectRow(0)
+panel.ecl_print.click()
+check(spin(lambda: len(opened) == 2) and opened[1].name == "Eclipse of 2027-08-02.pdf" and opened[1].stat().st_size > 10000,
+      f"the eclipse's page for Luxor ({opened[1:]}; {panel.status.text()})")
+path.table.clearSelection()
 path.place.setText("Nowhere=95,0")
 path.add_place()
 check(spin(lambda: "latitude is -90 to 90" in panel.status.text()) and path.places() == ["Luxor=25.69,32.64,80,Africa/Cairo"]

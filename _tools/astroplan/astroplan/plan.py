@@ -446,7 +446,24 @@ def run_plan(tgt: T.Target, start: dt.date, days: int, settings: dict, out: Path
     write_json(out / "plan.json", _plan_json(tgt, title, site, ranking, best_setup, ps, samp, ns, ranked, tzi))
     for ln in lines:
         rep.say(ln)
-    return _plan_result(title, tgt, ns, ranked, ps, best_setup, out, images)
+    res = _plan_result(title, tgt, ns, ranked, ps, best_setup, out, images)
+    pdf = _page(out, title, tgt, ranked, ranking, ps, tzi, settings, rep) if ranked else None
+    if pdf:
+        res["outputs"]["print"] = pdf
+    return res
+
+
+def _page(out: Path, title: str, tgt: T.Target, ranked: list[dict], ranking: list[dict], ps: dict, tzi, settings: dict,
+          rep) -> str | None:
+    """plan.pdf, the best night on a page to print; None, with a warning, when it can't be made."""
+    from . import printable as P
+    try:
+        return P.target_pdf(out / "plan.pdf", title, tgt, ranked[:int(ps["best_nights"])], ranking,
+                            lambda i, n: _best_night_lines(i, n, tgt, ps, tzi, ranking[0]["setup"], ranking),
+                            settings["print"], settings["site"], ps, tzi)
+    except Exception as e:  # noqa: BLE001 - the plan itself is written; the page is an extra
+        rep.warning(P.failed(e))
+        return None
 
 
 def _moon_facts(n: dict, el: str) -> str:

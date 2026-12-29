@@ -2,6 +2,8 @@
 #    python dev/locks.py
 certifi==2026.11.20
     # via -r requirements.txt
+charset-normalizer==3.5.3
+    # via reportlab
 numpy==2.2.6 ; python_full_version < '3.11'
     # via -r requirements.txt
 numpy==2.4.6 ; python_full_version == '3.11.*'
@@ -9,8 +11,16 @@ numpy==2.4.6 ; python_full_version == '3.11.*'
 numpy==2.5.5 ; python_full_version >= '3.12'
     # via -r requirements.txt
 pillow==12.3.0 ; python_full_version < '3.11'
-    # via -r requirements.txt
+    # via
+    #   -r requirements.txt
+    #   reportlab
 pillow==13.0.0 ; python_full_version >= '3.11'
+    # via
+    #   -r requirements.txt
+    #   reportlab
+reportlab==5.1.0 ; python_full_version < '3.11'
+    # via -r requirements.txt
+reportlab==5.2.0 ; python_full_version >= '3.11'
     # via -r requirements.txt
 truststore==0.10.5
     # via -r requirements.txt

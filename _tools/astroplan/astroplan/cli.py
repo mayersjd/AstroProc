@@ -129,7 +129,8 @@ def tool_info() -> dict:
         "setting_flags": {"--days": "plan.days", "--ahead": "highlights.days", "--count": "moon.count", "--nights": "moon.nights", "--step": "eclipse_path.step_min", "--kind": "sky.kinds", "--limit": "sky.limit",
                           "--min-alt": "sky.min_altitude_deg", "--survey": "frame.survey",
                           "--overlap": "frame.overlap_pct", "--filter": "frame.filter", "--iso": "shoot.iso",
-                          "--filter-nd": "shoot.filter_nd"},
+                          "--filter-nd": "shoot.filter_nd", "--paper": "print.paper",
+                          "--with-coordinates": "print.coordinates"},
     }
 
 
@@ -141,6 +142,11 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("info", help="describe this tool as JSON")
     ic = sub.add_parser("init-config", help="write default settings to a JSON file")
     ic.add_argument("file", type=Path)
+
+    def page(sp):
+        sp.add_argument("--paper", choices=["a4", "letter"], default=None, help="the paper of the page to print (default print.paper)")
+        sp.add_argument("--with-coordinates", action="store_true",
+                        help="put the site's coordinates on the page to print (default print.coordinates)")
 
     def common(sp, root_required: bool):
         sp.add_argument("--root", type=Path, required=root_required, default=None, metavar="DIR",
@@ -163,6 +169,7 @@ def build_parser() -> argparse.ArgumentParser:
                         help="write into the target's newest plan folder instead of a new one")
         sp.add_argument("--set", dest="sets", action="append", default=[], metavar="SECTION.KEY=VALUE",
                         help="change one setting (repeatable; the value is JSON, else text)")
+        page(sp)
         return sp
     common(sub.add_parser("plan", help="when and how to photograph a target (JPL Horizons; needs internet once)"),
            root_required=False)
@@ -299,6 +306,7 @@ def build_parser() -> argparse.ArgumentParser:
                     help="camera clock minus true time (camera fast: +); times are also given as the camera shows them")
     so.add_argument("--danjon", type=int, default=None, choices=[0, 1, 2, 3, 4],
                     help="expected brightness of a total lunar eclipse (Danjon L; default shoot.danjon)")
+    page(so)
     so.add_argument("--out", type=Path, default=None, metavar="DIR", help="folder for the plan")
     so.add_argument("--config", type=Path, default=None, metavar="FILE", help="JSON settings file")
     so.add_argument("--json", action="store_true", help="JSON-lines events on stdout")
@@ -378,7 +386,11 @@ def _sky_overrides(args, over: dict) -> None:
 
 
 def _frame_shoot_overrides(args, over: dict) -> None:
-    """The frame command's options and the shooting options into the settings overrides."""
+    """The frame command's options, the shooting options and the page to print into the settings overrides."""
+    if getattr(args, "paper", None):
+        over.setdefault("print", {})["paper"] = args.paper
+    if getattr(args, "with_coordinates", False):
+        over.setdefault("print", {})["coordinates"] = True
     for opt, key in (("angle", "angle_deg"), ("panels", "panels"), ("overlap", "overlap_pct"), ("survey", "survey"),
                      ("filter", "filter")):
         if getattr(args, opt, None) is not None and getattr(args, "command", "") == "frame":
@@ -1013,12 +1025,22 @@ def shoot_command(args, rep) -> int:
     for ln in txt.splitlines():
         rep.say(ln)
     outputs = {"plan": str(out / "shoot.txt"), "csv": str(out / "shoot.csv"), "json": str(out / "shoot.json"),
-               "images": []}
+               **shoot_page(out, plan, tzi, day, settings, rep), "images": []}
     rep.stage_done({"kind": plan.kind, "type": plan.eclipse_type, "steps": len(plan.steps),
                     "warnings": len(plan.warnings)}, outputs)
     rep.session_done("ok", out)
     rep.run_done("ok", outputs)
     return EXIT_OK
+
+
+def shoot_page(out: Path, plan, tzi, day: dt.date, settings: dict, rep) -> dict:
+    """shoot.pdf, the plan on paper: {"print": its path}, or {} with a warning when it can't be made."""
+    from . import printable as P
+    try:
+        return {"print": P.eclipse_pdf(out / "shoot.pdf", plan, tzi, day, settings["print"], settings["site"].get("name") or "")}
+    except Exception as e:  # noqa: BLE001 - the plan itself is written; the page is an extra
+        rep.warning(P.failed(e))
+        return {}
 
 
 def serve_command(args) -> int:

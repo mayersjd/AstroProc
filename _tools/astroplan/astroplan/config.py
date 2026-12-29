@@ -77,6 +77,10 @@ DEFAULTS = {
                                       # "astronomical" (-18)
         "count": 12,                  # how many features on tonight's day-night line are listed, the largest first
     },
+    "print": {                        # the page to print that plan and shoot write (plan.pdf, shoot.pdf)
+        "paper": "a4",                # "a4" or "letter" (US Letter)
+        "coordinates": False,         # true puts your site's coordinates on it; without, only its name
+    },
     "shoot": {                        # astroplan shoot: a shooting plan for one eclipse (F. Espenak's exposures)
         "iso": 100,                   # ISO for the exposures
         "f_ratio": None,              # focal ratio; None = the gear setup's focal length / aperture
@@ -124,6 +128,7 @@ CHOICES = {
     "plan.darkness": ["auto", "astronomical", "nautical", "civil"],
     "shoot.danjon": [0, 1, 2, 3, 4],
     "moon.darkness": ["civil", "nautical", "astronomical"],
+    "print.paper": ["a4", "letter"],
     "frame.survey": ["auto", "panstarrs", "dss", "mellinger"],
 }
 
@@ -208,6 +213,8 @@ def check(cfg: dict) -> None:
     if cfg["frame"]["survey"] not in CHOICES["frame.survey"]:
         raise ValueError(f"frame.survey: '{cfg['frame']['survey']}' (choose from {', '.join(CHOICES['frame.survey'])})")
     _check_moon(cfg["moon"])
+    if cfg["print"]["paper"] not in CHOICES["print.paper"]:
+        raise ValueError(f"print.paper: '{cfg['print']['paper']}' (choose from {', '.join(CHOICES['print.paper'])})")
     if not 1 <= float(cfg["eclipse_path"]["step_min"]) <= 60:
         raise ValueError("eclipse_path.step_min must be 1 to 60")
     from .framing import parse_panels

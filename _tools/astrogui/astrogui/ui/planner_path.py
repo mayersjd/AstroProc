@@ -132,20 +132,20 @@ class PathView(QWidget):
     def set_sites(self, names: list[str]) -> None:
         self.sites.setStringList(names)
 
-    def _selected(self) -> dict | None:
+    def selected(self) -> dict | None:
         if not self.found or not self.table.selectedItems():
             return None
         return self.found[self.table.currentRow()]
 
     def _plan(self) -> None:
-        if self._selected():
-            self.plan_wanted.emit(self._selected())
+        if self.selected():
+            self.plan_wanted.emit(self.selected())
 
     def _apply(self) -> None:
         for b, on, why in ((self.add_btn, bool(self.place.text().strip()), "Type a place first."),
-                           (self.plan_btn, self._selected() is not None, PICK_PLACE),
-                           (self.remove_btn, self._selected() is not None and bool(self.places()),
-                            OWN_PLACE if self._selected() and not self.places() else PICK_PLACE),
+                           (self.plan_btn, self.selected() is not None, PICK_PLACE),
+                           (self.remove_btn, self.selected() is not None and bool(self.places()),
+                            OWN_PLACE if self.selected() and not self.places() else PICK_PLACE),
                            (self.save_btn, bool(self.date), PICK)):
             set_applies(b, True)
             if not on:
