@@ -36,7 +36,7 @@ the maintainer doesn't have, which makes them the best place to help: a comet ni
 mode. Its items are in the [1.9.0 milestone](https://github.com/mayersjd/AstroProc/milestone/5).
 
 **2.0.0** comes after 1.9.0 and is led by the **finishing view** (#1265, *AstroProc*) and **GPU stacking** (#1266,
-*astrocore*). The view has recipes from processing guides built in (#1314 to #1317, *AstroProc*). Its
+*astrocore*). The view has recipes from processing guides built in (#1315 to #1317, *AstroProc*). Its
 [milestone](https://github.com/mayersjd/AstroProc/milestone/2) has the rest.
 
 After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
@@ -290,8 +290,8 @@ captures only so far.
   whose noise and stars would differ. **Save** writes a full-size finish into a new stamped folder, the original
   untouched, and the settings can be saved as a finish preset and applied to other results.
 - **recipes in the finishing view**, for 2.0.0, built in with it: methods from processing guides, each with
-  sliders for strength. A stretch for faint detail with smaller stars (#1314), HDR for bright cores (#1315),
-  the nebula and the stars processed apart (#1316) and narrowband palettes (#1317).
+  sliders for strength. HDR for bright cores (#1315), the nebula and the stars processed apart (#1316) and
+  narrowband palettes (#1317).
 - **ask (effort L): the finishing view, further.** After the first version: noise controls, more edits
   (curves, masks, crop, local contrast), and the other tools, with RegiStax-style wavelet layer sliders for
   planets. **ask:** the order.
