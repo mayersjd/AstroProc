@@ -3,6 +3,10 @@
 Results are never overwritten: every run writes its own stamped folder
 (`<night>_processed-YYYYMMDD-HHMM_v<version>`, since 0.12 the first run too).
 
+## 1.34.0
+
+- A dark that is scaled to the lights' exposure no longer scales the camera's amp glow with it ([#1312](https://github.com/mayersjd/AstroProc/issues/1312)), when darks of two or more exposures show how the glow grows. With darks of one exposure only, a warning says so. `calibration.json` (`glow`) says what was done. Needs astrocore 1.67.0. **Results change:** for a camera with amp glow, when darks of two or more exposures are at hand and the dark is scaled or fitted to the lights. Run again from the calibrate stage to get them. Without amp glow, and with darks of one exposure only, nothing changes.
+
 ## 1.33.0
 
 - A picture taken through a dual-band filter gets more files in `finished/` ([#1306](https://github.com/mayersjd/AstroProc/issues/1306)): `h_alpha.fits` and `oiii.fits`, the two lines apart, and `hoo.jpg` (and `.tif`), a picture with H-alpha in red and OIII in teal and the stars in their normal colours. The filter has to be in the gear setup. Stacks already made work too: run again from the finish stage. `finish.dualband` on `off` leaves the files out, and `finish.dualband_oiii` sets how strong OIII is. Needs astrocore 1.66.0. Results are unchanged: the other pictures stay as they were.

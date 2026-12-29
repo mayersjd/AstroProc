@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.9.3
+
+- **Fix** ([#1476](https://github.com/mayersjd/AstroProc/issues/1476)): the chart of a lunar eclipse draws the Moon at each contact against the shadow where it is at that moment, so the Moon touches the shadow's edge there. It was up to a quarter of the Moon's width off, because the shadow was kept where it is at greatest eclipse. The contact times were right. **Results change:** the eclipse chart's picture; plan or look at the eclipse again to get it.
+
 ## 1.9.2
 
 - The command line's options are in a file of their own, `args.py`, and the printed schedule is made by smaller functions ([#1474](https://github.com/mayersjd/AstroProc/issues/1474)). Results are unchanged.

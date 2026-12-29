@@ -32,8 +32,8 @@ section named.
 the maintainer doesn't have, which makes them the best place to help: a comet night from a colour camera (#309,
 *cometproc*), H-alpha and Ca-K (#36, *solarproc*), and other cameras' raw files (#34, *eclipseproc*).
 
-**1.9.0** comes after 1.8.0 and is about filters and wide fields: mono narrowband, a mosaic mode and
-amp glow. Its items are in the [1.9.0 milestone](https://github.com/mayersjd/AstroProc/milestone/5).
+**1.9.0** comes after 1.8.0 and is about filters and wide fields: mono narrowband and a mosaic
+mode. Its items are in the [1.9.0 milestone](https://github.com/mayersjd/AstroProc/milestone/5).
 
 **2.0.0** comes after 1.9.0 and is led by the **finishing view** (#1265, *AstroProc*) and **GPU stacking** (#1266,
 *astrocore*). The view has recipes from processing guides built in (#1314 to #1317, *AstroProc*). Its
@@ -147,10 +147,6 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   project file per target with a goal in hours; progress from what `_processed` holds; astroplan says
   when a target you started comes back into a good window. Hours per filter wait for the tools to read
   the filters.
-- **amp glow kept apart when a dark is scaled** (#1312, also *astrocore*). A dark of another exposure or
-  temperature is already scaled, and its dark current fitted to each light. Amp glow doesn't follow the
-  dark current, so it needs a part of its own. Pairs with *cooling and sensor mode* in *astrocore*, which
-  would choose a matching dark first.
 - **idea (tier 2, effort M): gradient correction against a reference survey.** Fit the gradient against
   a survey image of the same field (hips2fits, which astroplan already uses), so an extended nebula
   keeps its outer glow where a polynomial would remove it. PixInsight MultiscaleGradientCorrection with

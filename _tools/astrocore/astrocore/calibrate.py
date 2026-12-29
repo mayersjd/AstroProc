@@ -38,6 +38,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import math
 import os
 import re
 import warnings
@@ -527,6 +528,7 @@ def run_calibrate(out: Path, library: Path, settings: dict, reporter=None) -> di
     where = (sets, cs, shared, cal)
     _build_masters({sid: (kind, None) for sid, kind in _dark_jobs(plan, sets).items()}, "bias/dark", where,
                    workers, entries, rep)
+    glows = _find_glows(plan, where, workers, entries, rep)
     _build_masters(_flat_jobs(plan, sets, entries), "flat", where, workers, entries, rep)
 
     # previews of every master used
@@ -541,12 +543,71 @@ def run_calibrate(out: Path, library: Path, settings: dict, reporter=None) -> di
     for row in plan:
         g = row["group"]
         groups[g] = info = _group_calibration(row, entries, sets, cs, cal, maps_dir, out, shadows)
+        _group_glow(row, info, glows, rep)
         rep.info(_group_line(g, info))
 
     index = {"version": 1, "groups": groups,
              "masters": {sid: {k: v for k, v in e.items() if k != "sources"} for sid, e in entries.items()}}
     write_json(cal / "calibration.json", index)
     return _calibrate_summary(entries, groups, cal, shared, maps_dir)
+
+
+def _find_glows(plan: list[dict], where, workers, entries: dict, rep) -> dict[str, dict]:
+    """The amp glow of each dark in the plan that has one ({dark set id: {"file", "peak", "known"}}): its map, and its
+    strength at every exposure that the darks at hand measure ({seconds: strength}, 1 in the dark itself). Darks of
+    other exposures are built for that."""
+    from . import ampglow
+    sets, cs, _shared, cal = where
+    out: dict[str, dict] = {}
+    for row in plan:
+        d, b = row.get("dark", "none"), row.get("bias", "none")
+        if d in out or d not in entries or b not in entries or not (cs.get("dark_optimise", True) or row.get("dark_scale")):
+            continue
+        dark, bias = np.load(entries[d]["file"], mmap_mode="r"), np.load(entries[b]["file"], mmap_mode="r")
+        glow = ampglow.find(dark - bias) if dark.shape == bias.shape else None
+        if glow is None:
+            continue
+        known = {float(sets[d]["exposure_s"]): 1.0}
+        others = {sid: ("dark", None) for sid in ampglow.other_darks(sets, d) if sid not in entries}
+        extra = dict(entries)
+        _build_masters(others, "dark (how the amp glow grows)", where, workers, extra, rep)
+        for sid in ampglow.other_darks(sets, d):
+            if sid in extra and (m := np.load(extra[sid]["file"], mmap_mode="r")).shape == bias.shape:
+                share = ampglow.strength(glow, m - bias)
+                if math.isfinite(share):
+                    known[float(sets[sid]["exposure_s"])] = max(0.0, share)
+        f = cal / f"glow_{_slug(d)}.npy"
+        np.save(f, ampglow.picture(glow, dark.shape))
+        save_preview(np.load(f), cal / "previews" / f"glow_{_slug(d)}.png", "glow")
+        out[d] = {"file": str(f), "peak": round(glow["peak"], 2), "share_of_frame": round(glow["share"], 3),
+                  "known": known}
+    return out
+
+
+def _group_glow(row: dict, info: dict, glows: dict, rep) -> None:
+    """How a light group's dark gets its amp glow: apart, at the strength that its exposure asks for, when darks of
+    two or more exposures show how it grows; with the rest of the dark as before when not, with a warning when that dark
+    is scaled to another exposure."""
+    from . import ampglow
+    glow = glows.get(row.get("dark"))
+    if not glow or not info["dark"]:
+        return
+    known = glow["known"]
+    own = next(iter(known))
+    info["glow"] = {k: v for k, v in glow.items() if k != "known"} | {"strength_at": {f"{t:g}": round(v, 4) for t, v in sorted(known.items())}}
+    if len(known) < 2:
+        info["glow"]["apart"] = False
+        if info["dark_scale"]:
+            text = (f"the dark has amp glow (up to {glow['peak']:.3g} above the rest), which needn't grow as the dark "
+                    "current does, and darks of only one exposure can't show how: a corner may end too bright or too "
+                    "dark. Darks of the lights' own exposure would settle it")
+            info["notes"].append(text)
+            rep.warning(f"{row['group']}: {text}")
+        return
+    at = own * float(info["dark_scale"] or 1.0)
+    info["glow"].update(apart=True, scale=round(ampglow.growth(known, at), 4))
+    rep.info(f"{row['group']}: the dark's amp glow is taken off apart, x{info['glow']['scale']:.3g} at {at:g} s "
+             f"(from darks of {', '.join(f'{t:g}' for t in sorted(known))} s)")
 
 
 def _group_calibration(row: dict, entries: dict, sets: dict, cs: dict, cal: Path, maps_dir: Path, out: Path,
@@ -945,7 +1006,13 @@ class Calibrator:
             if k is None:
                 k = float(g.get("dark_scale") or 1.0)
             self.last_dark_k = k
-            img -= (self._load(g["dark"]) - bias) * np.float32(k)
+            thermal = self._load(g["dark"]) - bias
+            glow = g.get("glow") or {}
+            if glow.get("apart"):                       # the amp glow grows its own way (ampglow)
+                own = self._load(glow["file"])
+                thermal -= own
+                img -= own * np.float32(glow["scale"])
+            img -= thermal * np.float32(k)
         elif g.get("dark"):
             img -= self._load(g["dark"])
         elif g.get("bias"):
