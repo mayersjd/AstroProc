@@ -51,6 +51,7 @@ from astrocore.platesolve import WCS
 
 COLOUR_WARN = 0.10           # star colours that differ by more than this between two optics: reported
 TOL_PX = 1.5                 # star match tolerance, in the base's half-resolution pixels
+PATTERN_PARTS = (1.0, 0.7, 0.5, 0.35)    # the star patterns are looked for in these shares of the brightest stars
 FEATHER_FRAC = 0.05          # each field's weight fades in over this share of its smaller side ...
 FEATHER_MIN_PX = 8           # ... and at least this many pixels of the picture made
 BACKGROUND_BLOCK = 16        # the background difference between two fields is fitted on medians of blocks this
@@ -62,11 +63,8 @@ BUFFERS = 12                 # float32 colour pictures the size of the picture m
 def _stack_report(res: dict) -> dict:
     """The integration's reference stack's report.json: its plate solve (sky) and its image scale."""
     try:
-        rep = json.loads((Path(res["out"]) / "report.json").read_text(encoding="utf-8"))
-        ref = next(u for u in rep.get("stacks", []) if u.get("night") == rep["reference"]["night"]
-                   and u.get("group") == rep["reference"]["group"])
-        return json.loads((Path(ref["dir"]) / "report.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError, KeyError, StopIteration):
+        return json.loads((Path(res["reference_dir"]) / "report.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError, KeyError):
         return {}
 
 
@@ -160,19 +158,26 @@ def _by_pattern(st_o: dict, st_b: dict, other: dict, base: dict, f: float, tol: 
 
     The other's positions are scaled by its image scale to the base's, so a triangle of neighbours has the same
     size in both, and each list cut to the brightest stars so both have as many per square degree: then the
-    nearest neighbours that make the triangles are the same stars in both. A mirror is tried too."""
+    nearest neighbours that make the triangles are the same stars in both. In a rich field those neighbours are so
+    close that a fraction of a pixel changes a triangle's shape, so the brightest few are tried too, whose triangles
+    are larger; the mapping that most of all the stars agree on is kept. A mirror is tried too."""
     area_o = other["shape"][0] * other["shape"][1] * other["scale"] ** 2
     area_b = base["shape"][0] * base["shape"][1] * base["scale"] ** 2
     k_o = min(st_o["count"], round(st_b["count"] * area_o / area_b))
     k_b = min(st_b["count"], round(st_o["count"] * area_b / area_o))
-    so, sb = _brightest(st_o, k_o), _brightest(st_b, k_b)
+    all_o, all_b = _full(_brightest(st_o, k_o)), _full(_brightest(st_b, k_b))
     best = None
-    for sgn in (1.0, -1.0):                             # as it is, and mirrored: the one more stars agree on
-        s = {**so, "x": sgn * f * so["x"], "y": f * so["y"]}
-        r = _stars.match(s, sb, n_bright=max(so["count"], sb["count"]), tol_px=tol, min_matches=min_matches,
-                         scale_range=(0.7, 1.4))
-        if r["ok"] and (best is None or r["matches"] > best[0]):
-            best = (r["matches"], _compose(r["m"], np.array([[sgn * f, 0, 0], [0, f, 0]])))
+    for part in PATTERN_PARTS:
+        so, sb = _brightest(st_o, round(part * k_o)), _brightest(st_b, round(part * k_b))
+        for sgn in (1.0, -1.0):                         # as it is, and mirrored: the one more stars agree on
+            s = {**so, "x": sgn * f * so["x"], "y": f * so["y"]}
+            r = _stars.match(s, sb, n_bright=max(so["count"], sb["count"]), tol_px=tol, min_matches=min_matches,
+                             scale_range=(0.7, 1.4))
+            if r["ok"]:
+                m = _compose(r["m"], np.array([[sgn * f, 0, 0], [0, f, 0]]))
+                agree = len(_pairs(m, all_o, all_b, tol)[1])
+                if best is None or agree > best[0]:
+                    best = (agree, m)
     return None if best is None else best[1]
 
 
