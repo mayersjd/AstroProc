@@ -17,6 +17,10 @@ Requests:           {"id": 7, "op": "...", ...}      answers: {"id": 7, "ok": tr
   eclipses  start, months        eclipses for the site (with "text" lines)
   highlights start, days, offline
                                  the highlights ahead for the site (highlights.json's "events", each with "text")
+  moon      feature, start, nights
+                                 when a feature of the Moon is well lit, or with none what is on the day-night line that
+                                 night (moon.json's content + "text" + "images")
+  features  query, limit         names of the Moon's features starting with / containing the text (for completion)
   names     query, limit         target names starting with / containing the text (for completion)
   update                         download the orbit lists now
   quit
@@ -160,6 +164,7 @@ class Server:
                 "filters": FV.names(G.shared_gear(s)[0]),
                 "kinds": SKY_KINDS, "sky": s["sky"],
                 "plan": {k: s["plan"][k] for k in ("days", "min_altitude_deg", "targets")},
+                "moon": {"nights": s["moon"]["nights"]},
                 "frame": {k: s["frame"][k] for k in ("angle_deg", "overlap_pct", "panels", "survey", "filter")},
                 "lists": {k: {"count": v["count"], "age_h": v["age_h"]} for k, v in st.items()}}
 
@@ -258,6 +263,36 @@ class Server:
         HL.run(s, start, days, self.lib, out, rep, offline=bool(req.get("offline")))
         res = json.loads((out / "highlights.json").read_text(encoding="utf-8"))
         return {"events": res["events"], "notes": res.get("notes") or [], "days": days}
+
+    def op_moon(self, req, rep) -> dict:
+        from . import moon as M
+        from .cli import _tonight
+        from .sky import tzinfo_for
+        s = self.settings(req)
+        if s["site"].get("latitude") is None or s["site"].get("longitude") is None:
+            return {"_error": "the Moon's features need your site"}
+        day = dt.date.fromisoformat(req["start"]) if req.get("start") else _tonight()
+        nights = max(1, min(400, int(req.get("nights") or s["moon"]["nights"])))
+        out = self.folder(req.get("id"))
+        try:
+            r = M.run(s, str(req.get("feature") or "").strip(), day, nights,
+                      tzinfo_for(s["site"].get("timezone", "local")), out, rep)
+        except M.UnknownFeature as e:
+            return {"_error": str(e)}
+        res = json.loads((out / "moon.json").read_text(encoding="utf-8"))
+        res["text"] = "\n".join(r["lines"])
+        res["images"] = {Path(p).stem: p for p in r["outputs"]["images"]}
+        return res
+
+    def op_features(self, req, rep) -> dict:
+        from astrocore import moonfeatures as MF
+
+        from . import moon as M
+        q = " ".join(MF.plain(str(req.get("query", ""))).lower().split())
+        names = [(f["name"], MF.plain(f["name"]).lower()) for f in MF.catalogue() if M.mean_view(f) > -M.REACH_DEG]
+        starts = [n for n, low in names if low.startswith(q)]
+        inside = [n for n, low in names if q in low and not low.startswith(q)]
+        return {"names": (starts + inside)[:int(req.get("limit") or 30)]}
 
     def op_names(self, req, rep) -> dict:
         q = " ".join(str(req.get("query", "")).lower().split())

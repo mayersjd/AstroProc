@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.63.0
+
+- New module `moonfeatures` ([#1302](https://github.com/mayersjd/AstroProc/issues/1302)): the Moon's named features, moved here from lunarproc with their list (`data/lunar_features.csv`), with the Sun's height over each, finding one by a part of its name or by a common name ("Straight Wall"), and the Moon's tilt as seen from a site. Results are unchanged.
+
 ## 1.62.2
 
 - A long function of the filter's colour adjustment (`filtercolour.adjustment`) is split ([#1448](https://github.com/mayersjd/AstroProc/issues/1448)). Results are unchanged.

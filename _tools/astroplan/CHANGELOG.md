@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.8.0
+
+- **Fix** ([#1298](https://github.com/mayersjd/AstroProc/issues/1298)): `shoot` works out the start and end of totality with the Moon's real edge, whose mountains and valleys can end totality several seconds sooner than a smooth Moon would (6.9 s at Cádiz on 2 August 2027). The plan's line that puts the eclipse glasses back on comes 5 s before the earlier of the two times, not at the end of a smooth Moon's totality, when the Sun could be back already. Where only one of the two gives totality, or where it lasts less than 20 s, the plan never takes the glasses off, and says why. The bursts for the diamond ring start 10 s before Baily's beads can be seen. `eclipses` gives the real length of totality. New keys in the JSON: `moon_edge` and `contacts_smooth`. The real edge is known for the eclipses of 1980 to 2060; a plan for another year says that its times are for a smooth Moon. **Results change:** the times in the plans and lists of total and annular eclipses: make them again.
+- New command `moon` ([#1302](https://github.com/mayersjd/AstroProc/issues/1302)): when a named crater, valley, range or sea of the Moon is well lit, a low Sun over it, while the Moon is up in a dark or twilight sky at your site. For a feature near the Moon's edge it also gives the nights when the Moon is tipped best towards it. With no name, or with `--tonight`, it lists what is on the Moon's day-night line that night. It writes `moon.txt`, `moon.json` and `moon.png`, a picture of the Moon with the features marked, works offline, and has its own `moon` settings. The Planner asks for the same with the new `moon` and `features` requests of `serve`. Needs astrocore 1.63.0. Results are unchanged.
+
 ## 1.7.1
 
 - **Fix** ([#1446](https://github.com/mayersjd/AstroProc/issues/1446)): this changelog's entries for 1.6.1 and 1.7.0 now name the astrocore version that astroplan needs. The program always asked for the right one. Results are unchanged.

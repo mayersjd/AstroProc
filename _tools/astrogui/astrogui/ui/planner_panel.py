@@ -11,10 +11,11 @@ The views share the night and the gear setups chosen at the top:
 * Eclipses: lunar and solar eclipses ahead, worked out for your site.
 * Highlights: the weeks ahead's close pairs, oppositions, elongations, meteor peaks, eclipses and bright comets,
   each with whether and when it is seen from the site, and Plan this (#1251).
+* Moon: when a named crater or valley is well lit, or what is on the day-night line that night (planner_moon.py).
 * Framing: a target over a colour sky image with your setups' fields at any camera angle, a mosaic
   grid, the image scale and sampling, and each setup as its camera would see it.
 
-"Save to library" runs the tool's ordinary command (sky / plan / eclipses / highlights / frame) as a queued run, so the
+"Save to library" runs the tool's ordinary command (sky / plan / eclipses / highlights / moon / frame) as a queued run, so the
 result is kept in _processed\\_plans\\ like every other result.
 """
 from __future__ import annotations
@@ -24,10 +25,10 @@ import re
 from pathlib import Path
 
 from PySide6.QtCore import QDate, QSize, QStringListModel, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QPixmap
+from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QCompleter, QDateEdit, QFormLayout, QFrame,
                                QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QPlainTextEdit,
-                               QProgressBar, QPushButton, QScrollArea, QSizePolicy, QSlider, QSpinBox, QSplitter,
+                               QProgressBar, QPushButton, QScrollArea, QSlider, QSpinBox, QSplitter,
                                QTableWidget, QTableWidgetItem, QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
 from ..core import recent
@@ -36,17 +37,19 @@ from ..core.live import LiveClient, interactive
 from ..core.paths import app_dir
 from . import look
 from .common import (STATUS_COLOUR, ElidedLabel, EmptyOverlay, FlowLayout, WordCompleter, WrapLabel, adjustable_columns, empty_state,
-                     muted, open_path, relax_combo, scaled_font, set_applies)
+                     muted, relax_combo, scaled_font, set_applies)
+from .picture import ImageView
+from .planner_moon import MoonView
 
 PROTOCOL = "astroplan/1"
 NO_PLANNER = ("No planning tool found. The Planner needs astroplan (0.3 or later) in the tools folder. "
               "Check the tools folder in AstroProc settings (File menu), then start AstroProc again.")
-NEEDS_SITE = (0, 1, 2, 4)                   # the views (What's up, Target, Eclipses, Highlights) that need a site
+NEEDS_SITE = (0, 1, 2, 4, 5)                # the views (all but Framing) that need a site
 HIGHLIGHTS = 4                              # the Highlights view's tab
+MOON = 5                                    # the Moon view's tab
 NO_SITE = "Needs your site: set it in the Site tab. (Framing works without one for a fixed target.)"
-SITE_NOTE = ("The Planner needs your observing site for What's up, Target, Eclipses and Highlights, so they are "
-             "greyed until "
-             "one is set. Framing works without one.")   # on the page, not only in a tooltip (#1272)
+SITE_NOTE = ("The Planner needs your observing site for What's up, Target, Eclipses, Highlights and Moon, so "
+             "they are greyed until one is set. Framing works without one.")   # on the page, not only in a tooltip (#1272)
 SLIDER_OFF = "Tick At one time to move through the night."
 BEST_ANGLE = "Use the best angle"                     # the Framing button; the best one needs the fewest panels
 NO_FILTER = "None"                                    # the Framing view's filter list
@@ -113,53 +116,6 @@ def _night_row(n: dict) -> list[str]:
             _compass(n.get("az")), _f(n.get("magnitude")), moon, f"{nb['name']} {nb['sep_deg']:.1f}°" if nb else ""]
 
 
-class ImageView(QLabel):
-    """A picture that scales to the space it has; double-click opens the file."""
-
-    def __init__(self, empty: str = ""):
-        super().__init__(empty)
-        self._empty = empty
-        self.setObjectName("empty")          # the hint in the empty-view colour
-        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.setMinimumSize(200, 150)
-        # A label with a picture asks for the picture's own size, so it could grow with the window but never shrink
-        # (and a drawn framing kept its first size). Ignoring the hint makes the layout hand it whatever room it has.
-        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
-        self.path: str | None = None
-        self._pix = None
-        self.setToolTip("Double-click to open the picture")
-
-    def show_file(self, path: str | None) -> None:
-        self.path = path
-        self._pix = QPixmap(path) if path and Path(path).exists() else None
-        self._rescale()
-
-    def _rescale(self) -> None:
-        if self._pix is None or self._pix.isNull():
-            self.setPixmap(QPixmap())
-            self.setText(self._empty)            # setPixmap cleared the hint: the pane was left blank
-            return
-        dpr = self.devicePixelRatioF()
-        pm = self._pix.scaled(self.size() * dpr, Qt.AspectRatioMode.KeepAspectRatio,
-                              Qt.TransformationMode.SmoothTransformation)
-        pm.setDevicePixelRatio(dpr)
-        self.setPixmap(pm)
-
-    def sizeHint(self):  # noqa: N802
-        return QSize(480, 360)
-
-    def minimumSizeHint(self):  # noqa: N802
-        return QSize(200, 150)
-
-    def resizeEvent(self, ev):  # noqa: N802
-        super().resizeEvent(ev)
-        self._rescale()
-
-    def mouseDoubleClickEvent(self, ev):  # noqa: N802
-        if self.path:
-            open_path(Path(self.path), self)
-
-
 class _SideScroll(QScrollArea):
     """The Framing view's controls, which scroll on their own. It asks for the width its controls need, worked out
     each time (so it follows the text size), and no more than 520 px. A width fixed when the view was built (320 px)
@@ -185,7 +141,7 @@ def _table(headers: list[str], key: str = "") -> QTableWidget:
 
 
 KIND_TEXT = {"sky": "What's up", "plan": "Planning", "eclipses": "Working out eclipses", "frame": "Framing",
-             "highlights": "Highlights",
+             "highlights": "Highlights", "moon": "The Moon's features", "features": "Looking up names",
              "names": "Looking up names", "update": "Updating the orbit lists", "hello": "Starting"}
 PLAN_EMPTY = ("Type a target (Jupiter, M 42, a comet's name…) and press Plan: its best nights and times "
               "appear here.")
@@ -287,6 +243,7 @@ class PlannerPanel(QWidget):
         self.timers = {k: self._timer(fn) for k, fn in (("sky", self._request_sky), ("plan", self._request_plan),
                                                          ("eclipses", self._request_eclipses),
                                                          ("highlights", self._request_highlights),
+                                                         ("moon", self._request_moon),
                                                          ("names", self._request_names),
                                                          ("frame", self._request_frame),
                                                          ("restart", self.restart))}
@@ -361,7 +318,8 @@ class PlannerPanel(QWidget):
                                  (self._build_target, "Target", look.tool_icon_by_art("planning")),
                                  (self._build_eclipses, "Eclipses", look.tool_icon_by_art("eclipse")),
                                  (self._build_framing, "Framing", look.icon("frame")),
-                                 (self._build_highlights, "Highlights", look.icon("star"))):
+                                 (self._build_highlights, "Highlights", look.icon("star")),
+                                 (self._build_moon, "Moon", look.tool_icon_by_art("lunar"))):
             i = self.views.addTab(build(), title)
             if ic is not None:
                 self.views.setTabIcon(i, ic)
@@ -797,6 +755,14 @@ class PlannerPanel(QWidget):
         h.addWidget(self.hl_list, 1)
         return w
 
+    def _build_moon(self) -> QWidget:
+        """The Moon's features (#1302): planner_moon.py's view, asked through this panel's process."""
+        self.moon = MoonView()
+        self.moon.changed.connect(self.timers["moon"].start)
+        self.moon.names_wanted.connect(lambda q: self._send("features", "features", query=q, limit=40))
+        self.moon.save_wanted.connect(lambda: self._save("moon"))
+        return self.moon
+
     # ------------------------------------------------------------------ tool and process
     def set_tools(self, tools: dict, library: str) -> None:
         tool = next((t for t in tools.values() if t.ok and (interactive(t) or {}).get("protocol") == PROTOCOL), None)
@@ -886,7 +852,7 @@ class PlannerPanel(QWidget):
         """The status line: the tools' own prefix ("eclipses: …") taken off and a capital put on, in the
         warning or error colour for those (UI style guide: Meaning), the whole text in the tooltip."""
         text = str(text or "")
-        m = re.match(r"^(sky|plan|eclipses|frame|framing|names|update|hello)\s*:\s*", text)
+        m = re.match(r"^(sky|plan|eclipses|frame|framing|moon|names|update|hello)\s*:\s*", text)
         if m:
             text = text[m.end():]
         text = text[:1].upper() + text[1:]
@@ -917,11 +883,12 @@ class PlannerPanel(QWidget):
         self.latest[kind] = rid
         if kind == "frame":
             self._frame_busy(True)
-        if kind in ("sky", "plan", "eclipses", "update", "frame", "highlights"):
+        if kind in ("sky", "plan", "eclipses", "update", "frame", "highlights", "moon"):
             self._say({"sky": "Working out what's up…", "plan": "Planning…",
                                  "frame": "Framing (the first look at a field downloads its sky image)…",
                                  "eclipses": "Working out eclipses…",
                                  "highlights": "Working out the highlights ahead…",
+                                 "moon": "Working out the light on the Moon…",
                                  "update": "Downloading the comet and asteroid lists…"}[kind])
 
     def _night_iso(self) -> str:
@@ -990,6 +957,10 @@ class PlannerPanel(QWidget):
             return
         self._send("highlights", "highlights", start=self._night_iso(), days=self.hl_days.value(),
                    offline=self.offline.isChecked())
+
+    def _request_moon(self) -> None:
+        if not self.no_site:
+            self._send("moon", "moon", start=self._night_iso(), **self.moon.request())
 
     def _request_names(self) -> None:
         q = self.target.text().strip()
@@ -1099,6 +1070,8 @@ class PlannerPanel(QWidget):
             self._frame_changed()
         if self.views.currentIndex() == HIGHLIGHTS:
             self.timers["highlights"].start()
+        if self.views.currentIndex() == MOON:
+            self.timers["moon"].start()
 
     def _night_changed(self, *_):
         self.night_dark = None
@@ -1117,6 +1090,8 @@ class PlannerPanel(QWidget):
             self._frame_changed()
         if idx == HIGHLIGHTS and "highlights" not in self.latest:
             self.timers["highlights"].start()
+        if idx == MOON and "moon" not in self.latest:
+            self.timers["moon"].start()
 
     def _time_toggled(self, on: bool) -> None:
         set_applies(self.slider, on, SLIDER_OFF)
@@ -1161,7 +1136,7 @@ class PlannerPanel(QWidget):
         getattr(self, f"_show_{kind}")(res)
         if warnings:
             self._say(warnings[-1], "warning")
-        elif kind != "names" and not self.no_site:   # with no site, the line on the page says what's needed (#1272)
+        elif kind not in ("names", "features") and not self.no_site:   # with no site, the line on the page says what's needed (#1272)
             self._say("Ready")
 
     def _on_exit(self, code: int, err: str) -> None:
@@ -1177,6 +1152,7 @@ class PlannerPanel(QWidget):
         if res.get("gear_error"):
             self._say(res["gear_error"], "warning")
         self._fill_sky(res)
+        self.moon.fill(res.get("moon") or {})
         lists = res.get("lists") or {}
         parts = [f"{k}: {v['count']} ({v['age_h']:.0f} h old)" if v.get("age_h") is not None else f"{k}: none yet"
                  for k, v in lists.items()]
@@ -1195,6 +1171,8 @@ class PlannerPanel(QWidget):
             self._request_eclipses()
         if self.views.currentIndex() == HIGHLIGHTS:
             self._request_highlights()
+        if self.views.currentIndex() == MOON:
+            self._request_moon()
 
     def _fill_gear(self, res: dict) -> None:
         """The gear menu (each setup ticked when the planner uses it) and the framing's setup list."""
@@ -1504,6 +1482,12 @@ class PlannerPanel(QWidget):
             self.views.setCurrentIndex(2)
         return view
 
+    def _show_moon(self, res: dict) -> None:
+        self.moon.show_result(res)
+
+    def _show_features(self, res: dict) -> None:
+        self.moon.show_names(res.get("names") or [])
+
     def _show_names(self, res: dict) -> None:
         self.names_model.setStringList(res.get("names") or [])
         for edit in (self.target, getattr(self, "f_target", None)):
@@ -1549,6 +1533,8 @@ class PlannerPanel(QWidget):
         if what == "highlights":
             return {"--start": night, "--ahead": str(self.hl_days.value()),
                     "--offline": True if self.offline.isChecked() else None}, f"Highlights from {night}"
+        if what == "moon":
+            return self.moon.save_request(night)
         return {"--start": night, "--months": str(self.months.value())}, f"Eclipses from {night}"
 
     def _sky_request(self, night: str, gear: list):

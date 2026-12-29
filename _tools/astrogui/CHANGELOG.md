@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 2.5.0
+
+- The Planner has a **Moon** view ([#1302](https://github.com/mayersjd/AstroProc/issues/1302)): type a crater, valley or range for the coming times it is well lit from your site, or leave the box empty for what is on the Moon's day-night line on the night chosen. A picture of the Moon marks them, and **Save to library** keeps the result.
+
 ## 2.4.1
 
 - **Fix** ([#1425](https://github.com/mayersjd/AstroProc/issues/1425)): **Try the sample** plate-solves the sample nebula when

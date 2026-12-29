@@ -65,6 +65,15 @@ DEFAULTS = {
         "min_altitude_deg": 10,       # an event counts as seen when its body is this high in the dark (twilight for
                                       # Mercury and Venus)
     },
+    "moon": {                         # astroplan moon: when a feature of the Moon is well lit, and what is lit tonight
+        "nights": 60,                 # how many nights ahead to look for a feature (1 to 400)
+        "sun_min_deg": 1.0,           # a feature counts as well lit with the Sun at least this high over it...
+        "sun_max_deg": 10.0,          # ... and at most this high (lower: longer shadows, a shorter time)
+        "min_altitude_deg": 15,       # the Moon counts as up above this
+        "darkness": "civil",          # how dark the sky has to be: "civil" (Sun below -6), "nautical" (-12) or
+                                      # "astronomical" (-18)
+        "count": 12,                  # how many features on tonight's day-night line are listed, the largest first
+    },
     "shoot": {                        # astroplan shoot: a shooting plan for one eclipse (F. Espenak's exposures)
         "iso": 100,                   # ISO for the exposures
         "f_ratio": None,              # focal ratio; None = the gear setup's focal length / aperture
@@ -111,6 +120,7 @@ DEFAULTS = {
 CHOICES = {
     "plan.darkness": ["auto", "astronomical", "nautical", "civil"],
     "shoot.danjon": [0, 1, 2, 3, 4],
+    "moon.darkness": ["civil", "nautical", "astronomical"],
     "frame.survey": ["auto", "panstarrs", "dss", "mellinger"],
 }
 
@@ -123,6 +133,9 @@ def limits() -> tuple[dict, dict]:
         "plan.min_altitude_deg": span(0, 80, 5, "deg"), "sky.min_altitude_deg": span(0, 80, 5, "deg"),
         "frame.angle_deg": span(-360, 360, 5, "deg"), "frame.overlap_pct": span(0, 60, 5, "%"),
         "frame.margin": span(1, 4, 0.1),
+        "moon.nights": span(1, 400, 1), "moon.min_altitude_deg": span(0, 80, 5, "deg"),
+        "moon.sun_min_deg": span(-1, 20, 0.5, "deg"), "moon.sun_max_deg": span(1, 45, 1, "deg"),
+        "moon.count": span(1, 40, 1),
     }
 
     def listed(kind):
@@ -191,9 +204,19 @@ def check(cfg: dict) -> None:
         raise ValueError(f"sky.kinds: unknown {', '.join(map(str, bad))} (choose from {', '.join(SKY_KINDS)})")
     if cfg["frame"]["survey"] not in CHOICES["frame.survey"]:
         raise ValueError(f"frame.survey: '{cfg['frame']['survey']}' (choose from {', '.join(CHOICES['frame.survey'])})")
+    _check_moon(cfg["moon"])
     from .framing import parse_panels
     parse_panels(cfg["frame"]["panels"])
     _check_gear_use(cfg)
+
+
+def _check_moon(ms: dict) -> None:
+    if ms["darkness"] not in CHOICES["moon.darkness"]:
+        raise ValueError(f"moon.darkness: '{ms['darkness']}' (choose from {', '.join(CHOICES['moon.darkness'])})")
+    if not float(ms["sun_min_deg"]) < float(ms["sun_max_deg"]):
+        raise ValueError("moon.sun_min_deg must be less than moon.sun_max_deg")
+    if not 1 <= float(ms["nights"]) <= 400:
+        raise ValueError("moon.nights must be 1 to 400")
 
 
 def _check_horizon(cfg: dict) -> None:

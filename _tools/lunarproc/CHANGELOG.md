@@ -1,5 +1,9 @@
 # lunarproc changelog
 
+## 0.11.2
+
+- The list of the Moon's features and the sums for them are now astrocore's, which astroplan uses too ([#1302](https://github.com/mayersjd/AstroProc/issues/1302)). Needs astrocore 1.63.0. Results are unchanged.
+
 ## 0.11.1
 
 - **Fix** ([#1446](https://github.com/mayersjd/AstroProc/issues/1446)): this changelog's entry for 0.11.0 now names the astrocore version that lunarproc needs. The program always asked for the right one. Results are unchanged.
