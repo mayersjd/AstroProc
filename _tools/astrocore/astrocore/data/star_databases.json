@@ -1,0 +1,22 @@
+{
+  "_comment": "ASTAP's star databases, from its own page: which fields each is for, and how large its download is. min_deg and max_deg are the height of the picture in degrees. Update it from the page when the names change.",
+  "source": "https://www.hnsky.org/astap.htm",
+  "sizes": "https://sourceforge.net/projects/astap-program/files/star_databases/",
+  "read": "2026-12-28",
+  "databases": [
+    {"name": "D80", "min_deg": 0, "max_deg": 6, "size": "1.2 GB"},
+    {"name": "D50", "min_deg": 0.6, "max_deg": 6, "size": "900 MB"},
+    {"name": "D20", "min_deg": 0.6, "max_deg": 6, "size": "400 MB"},
+    {"name": "D05", "min_deg": 0.6, "max_deg": 6, "size": "100 MB"},
+    {"name": "V50", "min_deg": 0.6, "max_deg": 20, "size": "1.0 GB"},
+    {"name": "G05", "min_deg": 6, "max_deg": 20, "size": "100 MB"},
+    {"name": "W08", "min_deg": 20, "max_deg": 180, "size": "1 MB"}
+  ],
+  "advise": ["D80", "D50", "G05", "W08"],
+  "chosen": [
+    {"above_deg": 20, "names": ["W08"]},
+    {"above_deg": 6, "names": ["G05"]},
+    {"below_deg": 0.5, "names": ["D80"]},
+    {"names": ["V50", "D50", "D20", "D05", "D80", "G05"]}
+  ]
+}

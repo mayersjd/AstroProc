@@ -155,11 +155,24 @@ def solve(astap: str, lum_half: np.ndarray, name: str, workdir: Path, scale_half
         (Path(str(base) + ext)).unlink(missing_ok=True)
     cmd = _astap_command(astap, fits, base, img.shape[0], scale_half, ra_deg, dec_deg, radius_deg, extra)
     try:
-        return _run_astap(cmd, base, timeout_s)
+        w, msg = _run_astap(cmd, base, timeout_s)
+        if w is None and msg.startswith("not solved"):
+            msg += _database_reason(astap, img.shape[0] * scale_half / 3600 if scale_half else None, extra)
+        return w, msg
     finally:
         if not os.environ.get("COMETPROC_KEEP_SOLVE"):
             with contextlib.suppress(OSError):          # Windows: a stopped ASTAP may still hold it
                 fits.unlink(missing_ok=True)
+
+
+def _database_reason(astap: str, field_deg: float | None, extra: list[str] | None) -> str:
+    """"; the star database may be why ...", when the one ASTAP uses doesn't suit a field this high (#1303)."""
+    if field_deg is None:
+        return ""
+    from . import stardb
+    named = extra[extra.index("-D") + 1] if extra and "-D" in extra[:-1] else None
+    why = stardb.why_not(astap, field_deg, named)
+    return f"; {why}" if why else ""
 
 
 def _run_astap(cmd: list[str], base: Path, timeout_s: float) -> tuple[WCS | None, str]:

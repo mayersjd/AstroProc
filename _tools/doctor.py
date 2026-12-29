@@ -12,7 +12,7 @@ nothing needs to be installed besides what setup made.
 It checks:
   * each tool's .venv: it exists, its Python version, every package in requirements.txt imports,
     pytest (for run_all_tests), and the tool starts;
-  * ASTAP and a star database (plate solving; optional);
+  * ASTAP, and the star database each of your gear setups needs (plate solving; optional);
   * free disk space and that the photo library can be written to;
   * the shared gear and site files;
   * whether the online services answer from this computer, asked with the same Python and the same
@@ -28,6 +28,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import math
 import os
 import re
 import shlex
@@ -363,18 +364,51 @@ def astap_settings(envs: list[ToolEnv]) -> list[tuple[str, dict]]:
     return out
 
 
-def star_databases(astap: Path) -> list[str]:
-    """Names of the ASTAP star databases (d50, h18, v17 ...) beside the program or in its usual places."""
-    folders = [astap.parent, Path("/opt/astap"), Path("/usr/share/astap/data"), Path("/usr/local/opt/astap")]
-    names = set()
-    for d in folders:
-        try:
-            for f in d.iterdir():
-                if f.suffix in (".1476", ".290") or f.suffix == ".001":
-                    names.add(f.name.split("_")[0].lower())
-        except OSError:
-            continue
-    return sorted(names)
+def star_databases(astap: Path, tools_dir: Path) -> list[str]:
+    """Names of the ASTAP star databases (D50, G05 ...) beside the program or in its usual places."""
+    try:
+        return _load_module(tools_dir, "stardb").installed(astap)
+    except Exception:  # noqa: BLE001 - an older astrocore: any database counts, unnamed
+        return sorted({f.name.split("_")[0].upper() for f in astap.parent.glob("*_*.*") if f.suffix in (".1476", ".290")})
+
+
+def gear_fields(tools_dir: Path) -> dict[str, float]:
+    """Each gear setup's field height in degrees, the short side of its sensor; those that can't be worked out left out."""
+    path = Path(os.environ.get("ASTRO_GEAR") or tools_dir / "astro_gear.json")
+    try:
+        mod = _load_module(tools_dir, "gear")
+        setups = mod.setups(mod.load(path)) if path.is_file() else []
+    except Exception:  # noqa: BLE001 - the gear file's own check says what is wrong with it
+        return {}
+    return {s.name: math.degrees(2 * math.atan(min(s.sensor_mm) / 2 / s.focal_mm)) for s in setups
+            if s.sensor_mm and s.focal_mm}
+
+
+def check_star_databases(astap: Path, have: list[str], tools_dir: Path) -> list[Check]:
+    """Which star database each gear setup's field needs, and how to get the ones that are missing (#1303)."""
+    name = "star databases for your gear"
+    try:
+        db = _load_module(tools_dir, "stardb")
+        fields = gear_fields(tools_dir)
+        got = db.for_gear(fields, have)
+    except Exception:  # noqa: BLE001 - an older astrocore has no list of them
+        return []
+    if not fields:
+        return []
+    size = lambda s: f"{s} ({fields[s]:.1f}\u00b0 high)"                                                  # noqa: E731
+    said = [f"ASTAP takes {n} for {', '.join(size(s) for s, m in got['suits'].items() if m == n)}"
+            for n in sorted(set(got["suits"].values()))]
+    lacks: dict[str, tuple[dict, list[str]]] = {}
+    for s, row in got["lacks"].items():
+        lacks.setdefault(row["name"], (row, []))[1].append(size(s))
+    said += [f"{n} is missing for {', '.join(who)}" for n, (_row, who) in lacks.items()]
+    if got["small"]:
+        said.append(f"not needed for {', '.join(got['small'])}: a field that small is for planets, the Moon or the Sun")
+    text = "; ".join(said)
+    text = text[:1].upper() + text[1:] + "."
+    if not lacks:
+        return [Check("Plate solving", name, OK, text)]
+    return [Check("Plate solving", name, WARN, text, " ".join(db.how_to_get(row, astap) for row, _who in lacks.values()))]
 
 
 def check_astap(envs: list[ToolEnv], tools_dir: Path, library: str) -> list[Check]:
@@ -397,13 +431,18 @@ def check_astap(envs: list[ToolEnv], tools_dir: Path, library: str) -> list[Chec
             checks.append(Check(g, name, WARN, "not found: no plate solve, so no photometric colour and some "
                                 "sky checks are skipped.", fix))
             continue
-        dbs = star_databases(Path(path))
+        dbs = star_databases(Path(path), tools_dir)
+        advice = check_star_databases(Path(path), dbs, tools_dir)
         if dbs:
             checks.append(Check(g, name, OK, f"{path} (star database: {', '.join(dbs)})."))
+        elif advice and advice[0].status == WARN:             # which one, and how to get it, comes next
+            checks.append(Check(g, name, WARN, f"{path}, but no star database was found for it.",
+                                "Get the one named below."))
         else:
-            checks.append(Check(g, name, WARN, f"{path}, but no star database was found beside it.",
+            checks.append(Check(g, name, WARN, f"{path}, but no star database was found for it.",
                                 f"Download a star database (D50, say) from {ASTAP_URL} and install it into "
                                 "ASTAP's folder."))
+        checks += advice
     return checks
 
 

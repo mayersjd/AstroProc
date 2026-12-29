@@ -199,6 +199,36 @@ check(a[0].status == "warn" and "star database" in a[0].detail, "ASTAP without a
 check(a[1].status == "warn" and "deepskyproc_settings.json" in a[1].fix, "a wrong astap_path names the file to fix")
 (astap.parent / "d50_0101.1476").write_text("")
 check(doctor.check_astap(envs, tools, "")[0].status == "ok", "ASTAP with a database is ok")
+
+# which star database each gear setup needs (#1303), with the real astrocore's list and the sample gear
+real_stars = doctor._load_module(REAL_TOOLS, "stardb")
+real_stars.USUAL = ()
+load = doctor._load_module
+doctor._load_module = lambda folder, name: real_stars if name == "stardb" else load(REAL_TOOLS, name)
+a = doctor.check_astap(envs, tools, "")
+check([c.name for c in a[:2]] == ["ASTAP", "star databases for your gear"] and "D50" in a[0].detail, f"ASTAP's row names D50 ({a[0].detail})")
+check("ASTAP takes D50 for" in a[1].detail and "Sample 300 mm lens (2.2\u00b0 high)" in a[1].detail.split(";")[0]
+      and "D80 is missing for Sample 200 mm lens (0.4\u00b0 high)" in a[1].detail and "not needed for Sample planet" in a[1].detail,
+      f"the sample gear: D50 for most, D80 for the smallest field, none for the planet ({a[1].detail})")
+(astap.parent / "d80_0101.1476").write_text("")
+a = doctor.check_astap(envs, tools, "")
+check(a[1].status == "ok" and "ASTAP takes D80 for Sample 200 mm lens" in a[1].detail and not a[1].fix, "with D80 too, each has its own")
+(astap.parent / "d80_0101.1476").unlink()
+(astap.parent / "d50_0101.1476").unlink()
+(astap.parent / "g05_0101.290").write_text("")
+wide = {"Lens": 14.0, "SCT": 0.4, "Refractor": 1.5}
+fields = doctor.gear_fields
+doctor.gear_fields = lambda _t: wide
+a = doctor.check_star_databases(astap, doctor.star_databases(astap, tools), tools)
+check(a[0].status == "warn" and "ASTAP takes G05 for Lens (14.0\u00b0 high)" in a[0].detail and "D80 is missing for SCT" in a[0].detail
+      and "D50 is missing for Refractor" in a[0].detail, f"each setup's own database ({a[0].detail})")
+check("Get D80 (about 1.2 GB) from https://www.hnsky.org/astap.htm" in a[0].fix and "Get D50 (about 900 MB)" in a[0].fix
+      and str(astap.parent) in a[0].fix, f"with its size, its page and its folder ({a[0].fix})")
+doctor.gear_fields = lambda _t: {}
+check(doctor.check_star_databases(astap, ["D50"], tools) == [], "no gear: no advice")
+doctor.gear_fields, doctor._load_module = fields, load
+(astap.parent / "g05_0101.290").unlink()
+(astap.parent / "d50_0101.1476").write_text("")
 doctor.run = real
 
 # the real probes, with a stand-in astrocore laid out as the real one is (_tools/astrocore/astrocore)
