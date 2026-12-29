@@ -125,6 +125,15 @@ def test_filters_lined_up_and_put_together(tmp_path):
         assert rep["palette"] == name and rep["lined_up_on"] == "L" and rep["optics"] == f"550mm+{name}"
 
 
+def test_filters_are_lined_up_when_one_s_image_scale_is_not_known(tmp_path):
+    """The optics are the same, so the scale is, whichever of the filters lacks it."""
+    ha = _scene(3)[..., 0]
+    res = [_integration(tmp_path, f"550mm+{f}", _moved(ha, dx, 1, 0.1), 0.001, dx) for dx, f in enumerate(("Ha", "OIII", "SII"))]
+    (tmp_path / "stacks" / "550mm+OIII" / "report.json").write_text("{}")
+    log = _Log()
+    assert [r["palette"] for r in channels.run(res, tmp_path, copy.deepcopy(DEFAULTS), log)] == ["HOO", "SHO"], log.said
+
+
 def test_a_filter_that_cannot_be_lined_up_is_left_out_with_a_warning(tmp_path):
     rgb = _scene(4)
     planes = {"R": rgb[..., 0], "G": rgb[..., 1], "B": rgb[..., 2], "Ha": rgb[..., 0], "OIII": np.zeros((H, W), np.float32)}

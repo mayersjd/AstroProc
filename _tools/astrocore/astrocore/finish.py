@@ -1853,7 +1853,7 @@ def _palette_colour(palette, focal_hint, library, object_name, out_dir, rep, sat
     wcs, solve_info = None, {"status": "not tried"}
     if fs.get("chart", True) or str(fs.get("colour")).lower() in ("auto", "photometric"):
         wcs, solve_info = _solve(x, valid, settings, library, out_dir, object_name, scale_hint, rep, focal_hint)
-    gains, info = dualband.balanced(x, valid, sat)
+    gains, info = dualband.balanced(x, valid, sat, palette)
     x = x * gains
     sky = sky_levels(x, valid)
     x = x - sky.astype(np.float32)
@@ -1864,12 +1864,12 @@ def _palette_colour(palette, focal_hint, library, object_name, out_dir, rep, sat
             solve_info, wcs, x)
 
 
-def _palette_stars(wcs, fs: dict, cache: Path, rep):
+def _palette_stars(strengthened, wcs, fs: dict, cache: Path, rep):
     """What gives a palette's stars their natural colours (dualband.catalogue_stars): Gaia's, or white without them."""
     from . import dualband
 
     def recolour(x, valid, m):
-        x, m, n, why = dualband.catalogue_stars(x, valid, m, wcs, fs, cache)
+        x, m, n, why = dualband.catalogue_stars(x, valid, m, strengthened, wcs, fs, cache)
         rep.info(f"palette's stars: {n} of {m['n']} in their colour from Gaia, the others white" if n else
                  f"palette's stars: white ({why})")
         return x, m
@@ -2177,7 +2177,7 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
     star_noise = _star_noise(before, valid)
     del before
 
-    in_palette = palette and _palette_stars(wcs, fs, catalog_cache(library, settings, out_dir), rep)
+    in_palette = palette and _palette_stars(balance["strengthened"], wcs, fs, catalog_cache(library, settings, out_dir), rep)
     amount, eye_info, mode, stars_m, variants = _star_colour(fs, out_dir, rep, sat, valid, x, star_noise, half, in_palette)
     del half
 

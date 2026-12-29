@@ -79,9 +79,10 @@ def _lined_up(base: str, got: dict[str, dict], ref: str, wanted: set[str], setti
 
     from . import across
     fields = {f: across.field_of(got[f]) for f in {ref, *wanted}}
+    known = all(d["scale"] for d in fields.values())
     for d in fields.values():
         d["img"] = d["img"].mean(axis=2) if d["img"].ndim == 3 else d["img"]
-        if not all(x["scale"] for x in fields.values()):
+        if not known:
             d["scale"] = 1.0                                          # the same optics: the same scale, whatever it is
     b = fields[ref]
     planes = {}
