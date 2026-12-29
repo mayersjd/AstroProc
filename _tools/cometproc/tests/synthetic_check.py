@@ -546,6 +546,9 @@ def main(fmt: str = "raw") -> int:
         math.atan2(-150.123, -350.456))) % 360) < 1e-6, "Horizons table parsed", fails)
     check(ephem.designation_from_name("C2020 F3 NEOWISE") == "C/2020 F3" and ephem.designation_from_name("12P Pons-Brooks")
           == "12P", "designations from folder names", fails)
+    now = dt.datetime(2027, 1, 1)
+    check(all(ephem._params(d, now, now, 5, {})["COMMAND"] == f"'DES={d};CAP;NOFRAG'" for d in ("C/2020 F3", "12P")),
+          "Horizons is asked for a numbered comet as it takes it (#1469)", fails)
     class _R:
         def __init__(self, n, d):
             self.num, self.den = n, d

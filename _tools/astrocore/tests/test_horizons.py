@@ -23,7 +23,7 @@ $$EOE
 
 def test_commands():
     assert horizons.comet_command("C/2023 A3") == "DES=C/2023 A3;CAP;NOFRAG"
-    assert horizons.comet_command("12P") == "12P;CAP;NOFRAG"
+    assert horizons.comet_command("12P") == "DES=12P;CAP;NOFRAG"
     assert horizons.small_body_command("4 Vesta") == "4;"
     assert horizons.small_body_command("(433) Eros") == "433;"
     assert horizons.small_body_command("2024 YR4") == "DES=2024 YR4;"
