@@ -3,6 +3,10 @@
 Results are never overwritten: every run writes its own stamped folder
 (`<night>_processed-YYYYMMDD-HHMM_v<version>`, since 0.12 the first run too).
 
+## 1.31.3
+
+- **Fix** ([#1481](https://github.com/mayersjd/AstroProc/issues/1481)): a target taken through more than one optics is now lined up when `integrate.across_optics` is on. The integrations' image scales and plate solves were never found, so the log said "no image scale" and `all_optics` had no picture. Without a plate solve, lining up by the stars alone also works in a rich star field, where it often found no match. **Results change:** only with `integrate.across_optics` set to `align`, `one_scale` or `inset`: `all_optics` now has its report and its picture. Run again from the integrate stage.
+
 ## 1.31.2
 
 - **Fix** ([#1446](https://github.com/mayersjd/AstroProc/issues/1446)): this changelog's entries for 1.28.0, 1.29.0 and 1.30.0 now name the astrocore version that deepskyproc needs. The program always asked for the right one. Results are unchanged.
