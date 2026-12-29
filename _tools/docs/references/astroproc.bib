@@ -326,9 +326,19 @@
   commit = {b47e0084f462c4b6e101a20dd8aa14d10559bd8f},
 }
 
+@misc{astrocore-dualband-balanced,
+  text = {Code: [`astrocore/dualband.py, balanced`](pin:astrocore/dualband.py#balanced) and [`catalogue_stars`](pin:astrocore/dualband.py#catalogue_stars). Test: [`astrocore/tests/test_dualband.py, test_three_lines_are_brought_up_alike_and_two_keep_the_red_one_ahead`](pin:astrocore/tests/test_dualband.py#test_three_lines_are_brought_up_alike_and_two_keep_the_red_one_ahead)},
+  commit = {07d6e7153115c819af8d071fe37e32c0abf13c34},
+}
+
 @misc{astrocore-dualband-separate,
   text = {Code: [`astrocore/dualband.py, separate`](pin:astrocore/dualband.py#separate) and [`weights`](pin:astrocore/dualband.py#weights). Test: [`astrocore/tests/test_dualband.py, test_faint_oiii_keeps_its_true_strength_beside_strong_h_alpha`](pin:astrocore/tests/test_dualband.py#test_faint_oiii_keeps_its_true_strength_beside_strong_h_alpha)},
   commit = {b47e0084f462c4b6e101a20dd8aa14d10559bd8f},
+}
+
+@misc{astrocore-dualband-whiten,
+  text = {Code: [`astrocore/dualband.py, _whiten`](pin:astrocore/dualband.py#_whiten). Test: [`astrocore/tests/test_dualband.py, test_a_bright_knot_of_nebula_is_not_painted_white_like_stars_that_run_together`](pin:astrocore/tests/test_dualband.py#test_a_bright_knot_of_nebula_is_not_painted_white_like_stars_that_run_together)},
+  commit = {07d6e7153115c819af8d071fe37e32c0abf13c34},
 }
 
 @misc{astrocore-fieldobjects,
@@ -714,6 +724,16 @@
 @misc{astrocore-lunarlimb-moon_shift,
   text = {Code: [`astrocore/lunarlimb.py, moon_shift`](pin:astrocore/lunarlimb.py#moon_shift) and [`dev/make_moon_limb.py`](pin:dev/make_moon_limb.py). Test: [`astrocore/tests/test_lunarlimb.py, test_contacts_at_the_edge_of_the_path`](pin:astrocore/tests/test_lunarlimb.py#test_contacts_at_the_edge_of_the_path).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+}
+
+@misc{astrocore-mono-flats,
+  text = {Code: [`astrocore/calib_library.py, _other_optics`](pin:astrocore/calib_library.py#_other_optics) and [`guessed_filter`](pin:astrocore/calib_library.py#guessed_filter). Tests: [`astrocore/tests/test_monofilter.py, test_each_filter_takes_its_own_flats_only`](pin:astrocore/tests/test_monofilter.py#test_each_filter_takes_its_own_flats_only) and [`test_a_flat_that_names_no_filter_is_the_last_choice_and_says_so`](pin:astrocore/tests/test_monofilter.py#test_a_flat_that_names_no_filter_is_the_last_choice_and_says_so)},
+  commit = {85fe5b50600fe7c0b9740545b0a9275f8f2e6f18},
+}
+
+@misc{astrocore-monofilter,
+  text = {Code: [`astrocore/monofilter.py, of_frame`](pin:astrocore/monofilter.py#of_frame). Tests: [`astrocore/tests/test_monofilter.py, test_the_ways_a_filter_is_written`](pin:astrocore/tests/test_monofilter.py#test_the_ways_a_filter_is_written), [`test_the_header_names_the_filter_or_else_the_folder`](pin:astrocore/tests/test_monofilter.py#test_the_header_names_the_filter_or_else_the_folder) and [`test_a_mono_frame_keeps_every_pixel`](pin:astrocore/tests/test_monofilter.py#test_a_mono_frame_keeps_every_pixel)},
+  commit = {85fe5b50600fe7c0b9740545b0a9275f8f2e6f18},
 }
 
 @misc{astrocore-moonfeatures,
@@ -2146,6 +2166,16 @@
   commit = {4323bc93e8549381512d50fce42646aa689072b2},
 }
 
+@misc{deepskyproc-channels,
+  text = {Code: [`deepskyproc/channels.py, run`](pin:deepskyproc/deepskyproc/channels.py#run). Tests: [`deepskyproc/tests/test_channels.py, test_every_picture_that_the_filters_allow`](pin:deepskyproc/tests/test_channels.py#test_every_picture_that_the_filters_allow) and [`test_filters_lined_up_and_put_together`](pin:deepskyproc/tests/test_channels.py#test_filters_lined_up_and_put_together)},
+  commit = {85fe5b50600fe7c0b9740545b0a9275f8f2e6f18},
+}
+
+@misc{deepskyproc-channels-luminance,
+  text = {Code: [`deepskyproc/channels.py, with_luminance`](pin:deepskyproc/deepskyproc/channels.py#with_luminance). Test: [`deepskyproc/tests/test_channels.py, test_luminance_takes_noise_out_and_leaves_the_colours`](pin:deepskyproc/tests/test_channels.py#test_luminance_takes_noise_out_and_leaves_the_colours)},
+  commit = {85fe5b50600fe7c0b9740545b0a9275f8f2e6f18},
+}
+
 @misc{deepskyproc-cli,
   text = {Code: [`deepskyproc/cli.py`](<pin:deepskyproc/cli.py#'"""Command-line entry point (also the contract a GUI'+31>) and [`astrocore/stack.py`](<pin:astrocore/stack.py#"Outputs per group, in stacks/"+9>). Test: [`deepskyproc/tests/synthetic_check.py, the combined folder`](<pin:deepskyproc/tests/synthetic_check.py#"check(not cbase.exists() and len(runs_of(cbase)) == 1,">).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
@@ -2254,6 +2284,11 @@
 @misc{deepskyproc-integrate-w,
   text = {Code: [`deepskyproc/integrate.py, the weights`](pin:deepskyproc/integrate.py#w+15).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+}
+
+@misc{deepskyproc-mono-night,
+  text = {Test: [`dev/tests/test_synthetic_night_deepsky.py, test_a_mono_camera_s_filters_become_one_picture_each_and_one_together`](pin:dev/tests/test_synthetic_night_deepsky.py#test_a_mono_camera_s_filters_become_one_picture_each_and_one_together)},
+  commit = {85fe5b50600fe7c0b9740545b0a9275f8f2e6f18},
 }
 
 @misc{deepskyproc-nightcolour,

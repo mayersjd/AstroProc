@@ -157,9 +157,6 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   it. Today the finish follows the sky's noise in coarse blocks, for the noisier edges, and not the noise of
   each part of the target. This is what StarTools' Tracking does, without tracking every edit. Results
   change; compare with a fixed-strength run on the synthetic nights.
-- **mono cameras and narrowband filters** (#1307). Frames grouped by filter and stacked without demosaic, the
-  filters' stacks combined as LRGB or a narrowband palette, and star colours restored from Gaia so the stars do
-  not go magenta. Public raw frames to check it with are listed in the issue.
 - **Later, for finished features:** the session health report's elongation direction (the inventory
   measures no angle yet), a chart of the whole timeline (today only star size and temperature have one),
   the findings in the Results tab's summary (today they are a file that opens from there), a roll-up of a
@@ -299,7 +296,7 @@ captures only so far.
   untouched, and the settings can be saved as a finish preset and applied to other results.
 - **recipes in the finishing view**, for 2.0.0, built in with it: methods from processing guides, each with
   sliders for strength. A stretch for faint detail with smaller stars (#1314), HDR for bright cores (#1315),
-  the nebula and the stars processed apart (#1316) and narrowband palettes (#1317, after #1306 and #1307).
+  the nebula and the stars processed apart (#1316) and narrowband palettes (#1317).
 - **ask (effort L): the finishing view, further.** After the first version: noise controls, more edits
   (curves, masks, crop, local contrast), and the other tools, with RegiStax-style wavelet layer sliders for
   planets. **ask:** the order.

@@ -2,6 +2,10 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.26.3
+
+- A mono camera's frames keep the sensor's full detail ([#1307](https://github.com/mayersjd/AstroProc/issues/1307)). **Results change:** pictures at full resolution from a mono camera's FITS or XISF frames, which were smoothed as if a colour camera had taken them. Run again from the first stage. Everything from colour cameras is unchanged.
+
 ## 1.26.2
 
 - **Fix** ([#1446](https://github.com/mayersjd/AstroProc/issues/1446)): this changelog's entry for 1.26.0 now names the astrocore version that eclipseproc needs. The program always asked for the right one. Results are unchanged.

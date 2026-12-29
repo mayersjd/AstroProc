@@ -15,6 +15,7 @@ colours that they have in the normal picture. Two narrow bands say little about 
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 import numpy as np
@@ -27,6 +28,9 @@ PASSES = 0.2                    # a line counts as let through from this share o
 APART = 4.0                     # the two lines' amounts may be this much noisier than the best colour's, not more
 OIII_SHARE = 0.6                # "auto": the brightest OIII nebulosity is brought up to this share of the red line's
 OIII_MOST = 4.0                 # but by no more than this
+THREE_LINES = (1.0, 8.0)        # the same two for a palette of three lines (SHO): alike, so that no line's colour rules
+STAR_ALIKE = (0.25, 0.45)       # light near a star that is like starlight in all lines is the star's: where the weakest line has
+                                # less than the first share of the strongest it is nebula, more than the second the star
 EDGE_PX = 40                    # the star detection leaves out stars this near the edge, at most
 MATCH_PX = 3.0                  # a star of the HOO picture is the same as one of the normal picture within this
 
@@ -133,6 +137,49 @@ def palette_gains(red: np.ndarray, oiii: np.ndarray, valid: np.ndarray, sat, oii
     return r_gain, boost, info
 
 
+def balanced(x: np.ndarray, valid: np.ndarray, sat, palette: str = "HOO") -> tuple[np.ndarray, dict]:
+    """What to multiply the channels of a mono camera's narrowband palette by: the stars made alike in all three, then
+    each channel whose brightest nebulosity has less than OIII_SHARE of the strongest one's brought up to that, by
+    OIII_MOST at most (THREE_LINES for a palette of three)."""
+    from . import finish
+    g, n, _ = finish.star_balance_ex(x, valid, sat)
+    tops = np.array([g[k] * _nebula_top(x[..., k], valid) for k in range(3)])
+    boost = np.ones(3)
+    share, most = THREE_LINES if len(set(palette)) == 3 else (OIII_SHARE, OIII_MOST)
+    if tops.max() > 0:
+        seen = tops > 0
+        boost[seen] = np.clip(share * tops.max() / tops[seen], 1.0, most)
+    return (g * boost).astype(np.float32), {"stars": n, "stars_alike": [round(float(v), 4) for v in g],
+                                            "strengthened": [round(float(v), 3) for v in boost]}
+
+
+def catalogue_stars(x: np.ndarray, valid: np.ndarray, m: dict, strengthened, wcs, fs: dict,
+                    cache_dir) -> tuple[np.ndarray, dict, int, str]:
+    """A palette's measured stars with the colours that Gaia's give them, white where Gaia has none near: (the picture
+    with the stars that aren't measured one by one made white, the stars, how many got a colour, why none did).
+    strengthened: how much each channel was, as balanced() reports it."""
+    from . import gaia, photocolour, starcolour
+    if not m["n"]:
+        return x, m, 0, "no stars found"
+    x = _whiten(x, valid, m, strengthened, starcolour._glow)
+    c, known, why = np.ones((m["n"], 3)), np.zeros(m["n"], bool), "no plate solve"
+    if wcs is not None:
+        fld = photocolour.field_of(wcs, valid.shape)
+        got = gaia.fetch_catalog(fld["ra"], fld["dec"], fld["radius_deg"], float(photocolour.mag_limit_for(fld["area_deg2"])), cache_dir)
+        why = got.get("error") or "none of its stars is near one of the picture's"
+        stars = [s for s in got.get("stars") or [] if np.isfinite(s["bprp"])]
+        if stars:
+            from scipy.spatial import cKDTree
+            at = wcs.world2pix(np.array([[s["ra"], s["dec"]] for s in stars]))
+            d, i = cKDTree(at).query(np.column_stack([m["x"], m["y"]]))
+            known = d <= MATCH_PX
+            ratios = photocolour.expected_ratios(np.array([stars[k]["bprp"] for k in i[known]]), float(fs["eye_reference_k"]))
+            c[known] = np.column_stack([ratios[:, 0], np.ones(len(ratios)), ratios[:, 1]])
+            c /= c.mean(axis=1, keepdims=True)
+    m = {**m, "colour": c * np.nan_to_num(m["flux"], nan=1.0).mean(axis=1, keepdims=True)}
+    return x, m, int(known.sum()), why
+
+
 def _nebula_top(ch: np.ndarray, valid: np.ndarray) -> float:
     """How bright a channel's brightest nebulosity is above its sky; 0 when none stands out."""
     from . import finish, stars
@@ -144,9 +191,10 @@ def _nebula_top(ch: np.ndarray, valid: np.ndarray) -> float:
 
 
 def natural_stars(hoo: np.ndarray, valid: np.ndarray, sat, fs: dict, normal: dict | None,
-                  before: np.ndarray) -> tuple[np.ndarray, np.ndarray | None, int]:
+                  before: np.ndarray, boost: float = 1.0) -> tuple[np.ndarray, np.ndarray | None, int]:
     """The picture with each star in the colour it has in the normal picture (`normal`: starcolour.measure_stars() of
-    that), white where that picture has no such star; the share of each pixel that is a star; and how many got one."""
+    that), white where that picture has no such star; the share of each pixel that is a star; and how many got one.
+    boost: how much OIII was strengthened."""
     from scipy.spatial import cKDTree
 
     from . import starcolour
@@ -161,32 +209,52 @@ def natural_stars(hoo: np.ndarray, valid: np.ndarray, sat, fs: dict, normal: dic
     known = (d <= MATCH_PX) & np.isfinite(c).all(axis=1) & (c > 0).all(axis=1)
     c = np.where(known[:, None], c / np.where(known, c.mean(axis=1), 1.0)[:, None], 1.0)
     m["colour"] = c * np.nan_to_num(m["flux"], nan=1.0).mean(axis=1, keepdims=True)
-    hoo = _whiten(hoo, valid, m, starcolour._glow)
+    hoo = _whiten(hoo, valid, m, (1.0, boost, boost), starcolour._glow)
     out, share, info, _ = recolour_stars(hoo, valid, sat, fs, fs["star_colour"], fs["star_colour_amount"], measured=m)
     return out, share if info["stars_recoloured"] else None, int(known.sum())
 
 
-def _whiten(hoo: np.ndarray, valid: np.ndarray, m: dict, glow) -> np.ndarray:
-    """The stars that aren't measured one by one, made white, as they would take on the strengthened OIII's teal: those
-    at the edge of the picture and bright ones that run together. Only their light above the smooth glow round them."""
+def _whiten(hoo: np.ndarray, valid: np.ndarray, m: dict, strengthened, glow) -> np.ndarray:
+    """The starlight that isn't measured star by star, made white, as it would take on a strengthened line's colour: at the
+    edge of the picture, bright stars that run together, and the wide foot of every bright star. Only their light above the smooth glow round them, and
+    only where it is starlight by its lines (STAR_ALIKE): like the star's own, or about as strong in all of them but for
+    their strengthening, as a saturated star's own light can't be told. A bright knot or rim of nebula keeps its colour."""
     h, w = valid.shape
     where = np.zeros((h, w), bool)
     e = EDGE_PX
     where[:e] = where[-e:] = where[:, :e] = where[:, -e:] = True
-    for i in np.flatnonzero(~m["starlike"] & (m["peak"] > 100)):
-        x, y, r = int(m["x"][i]), int(m["y"][i]), int(np.ceil(3 * m["fwhm"]))
-        where[max(0, y - r):y + r + 1, max(0, x - r):x + r + 1] = True
+    colour = np.empty((h, w, 3), np.float32)              # what a star's light is like in the channels here
+    colour[:] = strengthened
+    bright = np.flatnonzero(m["peak"] > 100)
+    for i in bright[np.argsort(m["peak"][bright], kind="stable")]:
+        x, y, r = int(m["x"][i]), int(m["y"][i]), int(np.ceil(1.5 * math.log10(m["peak"][i]) * m["fwhm"]))
+        sl = np.s_[max(0, y - r):y + r + 1, max(0, x - r):x + r + 1]
+        where[sl] = True
+        own = np.asarray(m["flux"][i], np.float64) if m["starlike"][i] else np.zeros(3)
+        colour[sl] = own / own.mean() if np.isfinite(own).all() and own.min() > 0 else strengthened
     where &= valid
     out = hoo.copy()
-    half = np.stack([np.repeat(np.repeat(glow(_half(hoo[..., k]), m["fwhm"] / 2), 2, 0), 2, 1) for k in (0, 1)], axis=-1)
+    half = np.stack([np.repeat(np.repeat(glow(_half(hoo[..., k]), m["fwhm"] / 2), 2, 0), 2, 1) for k in range(3)], axis=-1)
     half = np.pad(half, ((0, h - half.shape[0]), (0, w - half.shape[1]), (0, 0)), mode="edge")
-    over = hoo[..., :2] - half                                   # (OIII is both green and blue)
-    star = np.clip(over.min(axis=2), 0, None) > 0.1 * np.clip(over.max(axis=2), 0, None)
-    level = (over[..., 0] + 2 * over[..., 1]) / 3
-    pick = where & star & (level > 0)
-    for k, g in ((0, 0), (1, 1), (2, 1)):
-        out[..., k][pick] = (half[..., g] + level)[pick]
+    over = hoo - half
+    near = np.stack([_near(over[..., k]) for k in range(3)], axis=-1)
+
+    def like(c):
+        own = near / c
+        return np.clip(own.min(axis=2), 0, None) / np.maximum(own.max(axis=2), 1e-9)
+    alike = np.maximum(like(colour), like(np.asarray(strengthened, np.float32)))
+    lo, hi = STAR_ALIKE
+    star = np.clip((alike - lo) / (hi - lo), 0, 1)
+    level = over.mean(axis=2)
+    pick = where & (star > 0) & (level > 0)
+    out[pick] = (hoo + star[..., None] * (half + level[..., None] - hoo))[pick]
     return out
+
+
+def _near(a: np.ndarray) -> np.ndarray:
+    """A channel's light round each pixel, so that its noise doesn't decide."""
+    import cv2
+    return cv2.GaussianBlur(a.astype(np.float32), (0, 0), 1.5)
 
 
 def _half(a: np.ndarray) -> np.ndarray:
@@ -220,7 +288,7 @@ def make(raw: np.ndarray, valid: np.ndarray, sat, light: dict, normal: dict | No
         x[~valid] = 0
     noise = stars.robust_noise(np.where(valid, x.mean(axis=2), np.nan))
     x, _, _ = finish.clean_background(x, valid, noise, fs, before)
-    x, share, n = natural_stars(x, valid, sat, fs, normal, half)
+    x, share, n = natural_stars(x, valid, sat, fs, normal, half, boost)
     y, _ = finish.stretch(x, valid, noise, fs, star_share=share)
     y[~valid] = 0
     stem, hist = lines.palette.lower(), xmp.with_look(lines.palette.lower())

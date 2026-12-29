@@ -49,6 +49,7 @@ from astrocore import lensmap
 from astrocore import render as _render
 from astrocore import stars as _stars
 from astrocore.events import clean, write_json
+from astrocore.frames import split_optics
 from astrocore.sessions import newest_stacks
 from astrocore.stack import full_xy, to_full_res, warp, warp_mask
 from astrocore.values import to_float as _to_float
@@ -675,6 +676,15 @@ def _contribution(dominant: np.ndarray, valid: np.ndarray, path: Path, n: int) -
     return _render.write_jpeg(path, rgb, 90)
 
 
+def _one_each(results: list[dict]) -> list[dict]:
+    """One integration of each optics, for lining up different optics: of a mono camera's, the first colour picture
+    made of its filters, or else its first filter's."""
+    out: dict[str, dict] = {}
+    for r in sorted(results, key=lambda r: "palette" not in r):
+        out.setdefault(split_optics(r["optics"])[0], r)
+    return [r for r in results if r in out.values()]
+
+
 def run_integrate(comb, out: Path, settings: dict, reporter=None, library: Path | None = None) -> dict:
     """library: the photo library, whose nights' measurements of a flat's edges are used together (flatedges)."""
     from . import flatedges
@@ -691,10 +701,12 @@ def run_integrate(comb, out: Path, settings: dict, reporter=None, library: Path 
     for optics, entries in sorted(by_optics.items()):
         r = integrate_optics(optics, entries, out / optics, settings, rep)
         results.append(r)
+    from . import channels as _channels
+    results += _channels.run(results, out, settings, rep)
     across = None
     if settings["integrate"].get("across_optics", "off") != "off":
         from . import across as _across
-        across = _across.run(results, out, settings, rep)
+        across = _across.run(_one_each(results), out, settings, rep)
     summary = {"status": "ok" if any(r["status"] == "ok" for r in results) else "nothing",
                "object": comb.object, "nights": [s.night for s in comb.sessions],
                "results": [{k: v for k, v in r.items() if k != "images"} for r in results],

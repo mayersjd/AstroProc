@@ -140,3 +140,29 @@ def test_the_normal_pictures_are_the_same_with_and_without_it(finished):
         assert not (out / "hoo.jpg").exists() and json.loads((out / "report.json").read_text())["dual_band"] is None
         for f in ("natural.tif", "linear_calibrated.fits"):
             assert (out / f).read_bytes()[-200000:] == (finished[0]["dual"][0] / f).read_bytes()[-200000:]
+
+
+def test_three_lines_are_brought_up_alike_and_two_keep_the_red_one_ahead():
+    """SHO (#1307): SII and OIII as bright as H-alpha, by 8 times at most; HOO: OIII to 0.6 of it."""
+    ha, stars_ = 0.1 * blob(450, 300, 90), stack(np.zeros((H, W), np.float32), np.zeros((H, W), np.float32))[0].mean(axis=2)
+    for sii, want in ((0.2, 5.0), (0.05, 8.0)):
+        x = np.dstack([sii * ha + stars_, ha + stars_, 0.4 * ha + stars_]).astype(np.float32)
+        ok = np.ones((H, W), bool)
+        _, info = dualband.balanced(x, ok, None, "SHO")
+        assert np.allclose(info["strengthened"], [want, 1, 2.5], rtol=0.08), info
+        _, info = dualband.balanced(x[..., [1, 2, 2]], ok, None, "HOO")
+        assert np.allclose(info["strengthened"], [1, 1.5, 1.5], rtol=0.08), info
+
+
+def test_a_bright_knot_of_nebula_is_not_painted_white_like_stars_that_run_together():
+    def spot(x, y, light):
+        return sum(blob(x + dx, y, 2.0) for dx in (-3, 3))[..., None] * np.array(light)
+    x = (0.2 * blob(450, 300, 90)[..., None] * [0.8, 1, 0.9] + spot(300, 300, [2.4, 0.3, 0.6]) + spot(600, 300, [0.5, 0.6, 0.55])
+         ).astype(np.float32)                                    # (two stars, then a knot; SII was strengthened 8 times, OIII twice)
+    m = {"starlike": np.array([False, False]), "peak": np.array([500.0, 500.0]), "x": np.array([300, 600]), "y": np.array([300, 300]),
+         "fwhm": 4.0, "flux": np.full((2, 3), np.nan)}
+    from astrocore import starcolour
+    out = dualband._whiten(x, np.ones((H, W), bool), m, (8.0, 1.0, 2.0), starcolour._glow)
+    star, knot = np.s_[300, 303], np.s_[300, 603]
+    assert np.ptp(x[star]) > 1 and np.ptp(out[star]) < 0.1
+    assert np.array_equal(out[knot], x[knot])

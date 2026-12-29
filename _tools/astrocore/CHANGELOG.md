@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.68.0
+
+- New `monofilter`: which filter a mono camera's frame was taken through, from the header's `FILTER` or else the folder's name ([#1307](https://github.com/mayersjd/AstroProc/issues/1307)). Such frames are grouped by filter (`Frame.filter`, and "550mm+Ha" as the optics' label), and take only flats through the same filter, ready-made masters included. `finish` makes narrowband palettes (HOO, SHO), and a single filter's picture in grey. **Results change:** for frames of a mono camera whose header names a filter or a camera known to be mono: every pixel is used as it is, where a colour pattern was assumed before and the colours interpolated. Run again from the first stage. Colour cameras' results are unchanged.
+
 ## 1.67.0
 
 - Amp glow is kept apart when a dark is scaled ([#1312](https://github.com/mayersjd/AstroProc/issues/1312)): new module `ampglow` finds the smooth glow in a corner or along an edge of a dark, and takes how it grows from darks of two or more exposures. The rest of the dark is still scaled by the dark current. With darks of one exposure only, a warning says that a scaled dark has amp glow. **Results change:** for a camera with amp glow, when darks of two or more exposures are at hand and the dark is scaled or fitted to the lights. Run again from the calibrate stage to get them. Without amp glow, and with darks of one exposure only, nothing changes.

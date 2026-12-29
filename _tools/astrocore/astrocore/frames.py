@@ -64,7 +64,8 @@ class Frame(FrameBase):
     exposure_s: float = float("nan")
     iso: int = 0
     focal_mm: float = 0.0           # from EXIF; 0 = no lens data (telescope)
-    optics: str = ""                # "200mm", "telescope", ...
+    optics: str = ""                # "200mm", "telescope", ...; with a mono camera's filter "telescope+Ha"
+    filter: str = ""                # a mono camera's filter (monofilter), as "L", "Ha"; "" = a colour camera, or not known
     width: int = 0
     height: int = 0
     black: float = 0.0              # raw ADU
@@ -95,10 +96,20 @@ def night_of(timestamp: str, split_hour: int = 12) -> str:
     return (t - dt.timedelta(hours=split_hour)).date().isoformat()
 
 
-def optics_label(focal_mm: float, telescope_label: str = "telescope") -> str:
-    if focal_mm and focal_mm > 0 and math.isfinite(focal_mm):
-        return f"{int(round(focal_mm))}mm"
-    return telescope_label
+def optics_label(focal_mm: float, telescope_label: str = "telescope", filter_name: str = "") -> str:
+    """"200mm", or the telescope label without lens data; a mono camera's frames also name their filter
+    ("telescope+Ha", monofilter), so that what is grouped by optics is grouped by filter too."""
+    label = f"{int(round(focal_mm))}mm" if focal_mm and focal_mm > 0 and math.isfinite(focal_mm) else telescope_label
+    return f"{label}{FILTER_MARK}{filter_name}" if filter_name else label
+
+
+FILTER_MARK = "+"
+
+
+def split_optics(optics: str) -> tuple[str, str]:
+    """(the optics without the filter, the filter or "") of an optics_label."""
+    base, _, f = optics.partition(FILTER_MARK)
+    return base, f
 
 
 # --------------------------------------------------------------------------- EXIF
@@ -589,9 +600,20 @@ def bin_to_bayer(img: np.ndarray, colors: np.ndarray, black: list[float]) -> tup
     return out, [bl[0], g_black, bl[2], g_black], b
 
 
+MONO_CFA = [[1, 1], [1, 1]]          # a mono camera's layout: no colours, every pixel the same
+
+
+def is_mono(cfa) -> bool:
+    """Whether the layout is a mono camera's (MONO_CFA)."""
+    return len({int(v) for row in cfa for v in row}) == 1
+
+
 def superpixel(mosaic: np.ndarray, cfa) -> np.ndarray:
-    """Half-resolution RGB from each 2x2 cell (R, mean of greens, B)."""
+    """Half-resolution RGB from each 2x2 cell (R, mean of greens, B); of a mono camera, the cell's mean three times."""
     h, w = (mosaic.shape[0] // 2) * 2, (mosaic.shape[1] // 2) * 2
+    if is_mono(cfa):
+        one = block_mean(mosaic[:h, :w].astype(np.float32), 2)
+        return np.stack([one] * 3, axis=-1)
     planes: dict[int, list] = {}
     for dy in (0, 1):
         for dx in (0, 1):
@@ -695,7 +717,7 @@ def process_file(path_str: str, jpeg_pair: str = "", star_sigma: float = 5.0, sa
     except Exception as e:  # noqa: BLE001 - keep going, record why
         fr.add_note(f"EXIF read failed: {e}")
     fr.night = night_of(fr.timestamp, split_hour)
-    fr.optics = optics_label(fr.focal_mm, telescope_label)
+    fr.optics = optics_label(fr.focal_mm, telescope_label, fr.filter)
     try:
         mosaic, meta = read_mosaic(Path(path_str))
         fr.height, fr.width = mosaic.shape

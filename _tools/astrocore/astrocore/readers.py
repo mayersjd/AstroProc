@@ -32,6 +32,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import monofilter
 from .folders import walk
 
 FITS_EXTS = {".fit", ".fits", ".fts"}
@@ -41,6 +42,7 @@ VIDEO_EXTS = {".ser", ".avi", ".mp4", ".mov", ".mkv"}
 VIDEO_DIR = "_video_frames"
 
 # Bayer pattern names -> 2x2 colour indices (0 R, 1 G, 2 B, 3 second G), astrocore's convention
+MONO_CFA = [[1, 1], [1, 1]]                      # astrocore.frames.MONO_CFA
 _CFA = {"RGGB": [[0, 1], [3, 2]], "BGGR": [[2, 1], [3, 0]], "GRBG": [[1, 0], [2, 3]], "GBRG": [[1, 2], [0, 3]]}
 
 
@@ -260,6 +262,9 @@ def _fits_exif(path: Path, gps: bool = False) -> dict:
     t = _fits_temperature(hdr)
     if t is not None:
         out["temperature_c"] = t
+    f = monofilter.of_frame(hdr, path)
+    if f:
+        out["filter"] = f
     if is_master(hdr) and (m := master_info(path, hdr)):
         out["master"] = m
     return out
@@ -297,6 +302,7 @@ TEMPERATURE_RANGE = (-50.0, 80.0)        # as astrocore.frames.TEMPERATURE_RANGE
 
 def _fits_mosaic(path: Path) -> tuple[np.ndarray, dict]:
     data, hdr = read_fits_data(path)
+    hdr = dict(hdr, _mono=monofilter.is_mono(hdr, path))
     white = float(hdr.get("DATAMAX") or 0.0)
     if int(hdr["BITPIX"]) < 0 and data.size and float(np.nanmax(data)) <= 1.0 and white <= 1.0:
         # PixInsight and Siril write floats from 0 to 1: put on the scale of a 16-bit camera file, as XISF is (#1391)
@@ -309,7 +315,7 @@ def _fits_mosaic(path: Path) -> tuple[np.ndarray, dict]:
 def _xisf_mosaic(path: Path) -> tuple[np.ndarray, dict]:
     from . import xisf
     data, hdr, info = xisf.read(path)
-    hdr = dict(hdr, ROWORDER="TOP-DOWN")                # XISF pixels are always top row first
+    hdr = dict(hdr, ROWORDER="TOP-DOWN", _mono=monofilter.is_mono(hdr, path))                # XISF pixels are always top row first
     black = float(hdr.get("PEDESTAL") or 0.0) if info["sample_format"] == "UInt16" else 0.0
     return _mosaic(xisf.to_adu(data, info), hdr, 65535.0, black, "xisf")
 
@@ -321,7 +327,9 @@ def _mosaic(data: np.ndarray, hdr: dict, white: float, black: float, fmt: str) -
         cfa = _CFA["RGGB"]
     else:
         img = data
-        cfa = fits_cfa(hdr) or _CFA["RGGB"]              # mono: processed as grey (all 'colours' equal)
+        # a mono camera's pixels all count for the whole picture; where nothing says that it is one, a pattern is
+        # assumed (a colour camera's file may leave it out, and a mono one's comes out grey either way)
+        cfa = fits_cfa(hdr) or (MONO_CFA if hdr.get("_mono") else _CFA["RGGB"])
     if str(hdr.get("ROWORDER", "")).upper() == "BOTTOM-UP":
         img = img[::-1]
         if fits_cfa(hdr):

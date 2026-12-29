@@ -202,8 +202,8 @@ def _folder_kinds(rel: str, files: list[Path], exif: dict, warnings: list[str]) 
     return kinds
 
 
-def _exposure_groups(files: list[Path], exif: dict) -> dict[tuple, list[Path]]:
-    """A folder's readable frames grouped by camera, ISO and exposure."""
+def _exposure_groups(files: list[Path], exif: dict, by_filter: bool = False) -> dict[tuple, list[Path]]:
+    """A folder's readable frames grouped by camera, ISO and exposure; with by_filter also by a mono camera's filter."""
     groups: dict[tuple, list[Path]] = defaultdict(list)
     clusters = cluster_exposures([exif.get(str(p), {}).get("exposure_s") for p in files])
     for p in sorted(files):
@@ -211,7 +211,8 @@ def _exposure_groups(files: list[Path], exif: dict) -> dict[tuple, list[Path]]:
         if "error" in ex:
             continue
         groups[(ex.get("camera", ""), int(ex.get("iso", 0) or 0),
-                _exp_bucket(ex.get("exposure_s", float("nan")), clusters))].append(p)
+                _exp_bucket(ex.get("exposure_s", float("nan")), clusters),
+                ex.get("filter", "") if by_filter else "")].append(p)
     return groups
 
 
@@ -231,7 +232,8 @@ def _master_set(p: Path, sid: str, kind: str, ex: dict, telescope_label: str, ta
     return CalSet(id=sid, kind=kind, camera="" if "camera" in m["missing"] else ex.get("camera", ""),
                   iso=int(ex.get("iso", 0) or 0), exposure_s=exp, files=[str(p)],
                   date=stamp[:10] or tags.get("date", "") or night, first=stamp, last=stamp,
-                  optics="" if "focal length" in m["missing"] else _frames.optics_label(ex.get("focal_mm", 0.0), telescope_label),
+                  optics=_frames.optics_label(ex.get("focal_mm", 0.0), telescope_label if "focal length" not in m["missing"]
+                                              else "", ex.get("filter", "") if kind == "flat" else ""),
                   tags=tags, source=source, folder=str(p.parent), master=m)
 
 
@@ -244,17 +246,17 @@ def _folder_sets(folder: Path, rel: str, kind: str, files: list[Path], exif: dic
                         "library") for p in sorted(ready)]
     files = [p for p in files if p not in set(ready)]
     tags = tags_from_text(rel)
-    groups = _exposure_groups(files, exif)
+    groups = _exposure_groups(files, exif, by_filter=kind == "flat")
     multi = len(groups) > 1
-    for (camera, iso, _), ps in sorted(groups.items(), key=lambda kv: (kv[0][0], kv[0][1], kv[0][2])):
+    for (camera, iso, _, band), ps in sorted(groups.items(), key=lambda kv: kv[0]):
         exp = _median_exposure([exif[str(p)] for p in ps])
         date, first, last = _median_time([exif[str(p)].get("timestamp", "") for p in ps])
         focal = statistics.median([exif[str(p)].get("focal_mm", 0.0) or 0.0 for p in ps])
-        parts = ([kind] if mixed else []) + ([f"ISO{iso}_{exposure_slug(exp)}"] if multi else [])
+        parts = ([kind] if mixed else []) + ([*([band] if band else []), f"ISO{iso}_{exposure_slug(exp)}"] if multi else [])
         sid = "#".join([rel, "_".join(parts)] if parts else [rel])
         sets.append(CalSet(id=sid, kind=kind, camera=camera or _camera_from_path(rel), iso=iso,
                            exposure_s=exp, files=[str(p) for p in ps], date=date or tags.get("date", ""),
-                           first=first, last=last, optics=_frames.optics_label(focal, gen["telescope_label"]),
+                           first=first, last=last, optics=_frames.optics_label(focal, gen["telescope_label"], band),
                            tags=tags, source="library", folder=str(folder)))
     return sets
 
@@ -322,12 +324,14 @@ def session_sets(frames: list, night: str) -> list[CalSet]:
     groups: dict[tuple, list] = defaultdict(list)
     clusters = cluster_exposures([f.exposure_s for f in frames])
     for f in frames:
-        groups[(f.cls, f.camera, f.iso, _exp_bucket(f.exposure_s, clusters))].append(f)
-    for (kind, camera, iso, _), fs in sorted(groups.items(), key=lambda kv: str(kv[0])):
+        band = f.filter if f.cls == "flat" else ""          # a dark or bias is the same behind any filter
+        groups[(f.cls, f.camera, f.iso, _exp_bucket(f.exposure_s, clusters), band)].append(f)
+    for (kind, camera, iso, _, band), fs in sorted(groups.items(), key=lambda kv: str(kv[0])):
         exp = statistics.median(f.exposure_s for f in fs)
         date, first, last = _median_time([f.timestamp for f in fs])
         folders = sorted({str(Path(f.path).parent) for f in fs})
-        out.append(CalSet(id=f"night {night}/{kind}_ISO{iso}_{exposure_slug(exp)}", kind=kind, camera=camera,
+        name = "_".join([kind, *([band] if band else []), f"ISO{iso}", exposure_slug(exp)])
+        out.append(CalSet(id=f"night {night}/{name}", kind=kind, camera=camera,
                           iso=iso, exposure_s=exp, files=sorted(f.path for f in fs), date=date or night,
                           first=first, last=last, optics=fs[0].optics,
                           tags=tags_from_text(" ".join(folders)), source="session", folder=folders[0]))
@@ -373,9 +377,23 @@ def why_not(s: CalSet, role: str, camera: str, iso: int, exposure_s: float, opti
     if role in ("dark", "flat_dark") and not (math.isfinite(s.exposure_s)
                                               and abs(s.exposure_s - exposure_s) <= tol * exposure_s):
         return f"{fmt_exposure(s.exposure_s)}, not {fmt_exposure(exposure_s)}"
-    if role == "flat" and optics and s.optics != optics and "focal length" not in s.unsaid:
-        return f"optics '{s.optics}', not '{optics}'"
+    if role == "flat" and optics and s.optics != optics and (why := _other_optics(s, optics)):
+        return why
     return ""
+
+
+def _other_optics(s: CalSet, optics: str) -> str:
+    """Why a flat of other optics, or through another filter of a mono camera, can't serve; '' when it can. When the
+    flat or the lights don't say their filter, it can't be told from the right one, so it may (guessed_filter)."""
+    (base, band), (own, mine) = _frames.split_optics(s.optics), _frames.split_optics(optics)
+    if base != own and "focal length" not in s.unsaid:
+        return f"optics '{base}', not '{own}'"
+    return f"through {band}, not {mine}" if band and mine and band != mine else ""
+
+
+def guessed_filter(s: CalSet, optics: str) -> bool:
+    """Whether only one of a mono camera's lights and this flat says which filter it was taken through."""
+    return bool(_frames.split_optics(optics)[1]) != bool(_frames.split_optics(s.optics)[1])
 
 
 def candidates(sets: list[CalSet], role: str, camera: str, iso: int, exposure_s: float, night: str,
@@ -393,7 +411,7 @@ def candidates(sets: list[CalSet], role: str, camera: str, iso: int, exposure_s:
         if role in ("dark", "flat_dark") and math.isfinite(s.exposure_s) and exposure_s > 0:
             exp_diff = abs(math.log(max(s.exposure_s, 1e-6) / exposure_s))
         # a set of only one or two frames makes a noisy master: last resort; then a master that says less
-        return (s.averaged < MIN_SET_FRAMES, len(s.unsaid), s.source != "session", _days(s.date, night), exp_diff,
+        return (role == "flat" and guessed_filter(s, optics), s.averaged < MIN_SET_FRAMES, len(s.unsaid), s.source != "session", _days(s.date, night), exp_diff,
                 -s.averaged)
 
     return sorted(out, key=key)

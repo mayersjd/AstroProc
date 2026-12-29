@@ -1798,7 +1798,7 @@ def _colour(balance_key, focal_hint, fs, library, object_name, out_dir, raw_for_
     so the colour balance is the same with deconvolution and without (#1199)."""
     # 3. colour
     cmode = _colour_mode(fs, rep)
-    cam = _camera_matrix(cmode, raw_for_colour, rep)
+    cam = _camera_matrix(cmode, raw_for_colour, rep, grey=bool(fs.get("_grey")))
     raw, raw_stars = x, x if unsharpened is None else unsharpened           # the camera's own colours
     del unsharpened
     x = apply_matrix(raw, cam["daylight_wb"], cam["matrix"])
@@ -1845,6 +1845,37 @@ def _colour(balance_key, focal_hint, fs, library, object_name, out_dir, raw_for_
     return balance, cam, gains, n_st, photo, sky, solve_info, wcs, x
 
 
+def _palette_colour(palette, focal_hint, library, object_name, out_dir, rep, sat, scale_hint, settings, valid, x):
+    """Step 3 for a narrowband palette, whose channels are single lines and no colours of a camera: each strengthened
+    until its nebulosity shows (dualband.balanced), and a neutral sky. Returns what _colour does."""
+    from . import dualband
+    fs = settings["finish"]
+    wcs, solve_info = None, {"status": "not tried"}
+    if fs.get("chart", True) or str(fs.get("colour")).lower() in ("auto", "photometric"):
+        wcs, solve_info = _solve(x, valid, settings, library, out_dir, object_name, scale_hint, rep, focal_hint)
+    gains, info = dualband.balanced(x, valid, sat, palette)
+    x = x * gains
+    sky = sky_levels(x, valid)
+    x = x - sky.astype(np.float32)
+    x[~valid] = 0
+    rep.info(f"colour: {palette} palette, its channels x{gains[0]:.3g}, x{gains[1]:.3g} and x{gains[2]:.3g}")
+    cam = {"source": None, "daylight_wb": [1, 1, 1], "matrix": np.eye(3).tolist(), "note": f"{palette} palette"}
+    return ({"source": "palette", **info}, cam, gains, info["stars"], {"ok": False, "error": "a narrowband palette"}, sky,
+            solve_info, wcs, x)
+
+
+def _palette_stars(strengthened, wcs, fs: dict, cache: Path, rep):
+    """What gives a palette's stars their natural colours (dualband.catalogue_stars): Gaia's, or white without them."""
+    from . import dualband
+
+    def recolour(x, valid, m):
+        x, m, n, why = dualband.catalogue_stars(x, valid, m, strengthened, wcs, fs, cache)
+        rep.info(f"palette's stars: {n} of {m['n']} in their colour from Gaia, the others white" if n else
+                 f"palette's stars: white ({why})")
+        return x, m
+    return recolour
+
+
 def _colour_mode(fs, rep) -> str:
     """finish.colour, with a warning and auto for an unknown one."""
     cmode = str(fs["colour"]).lower()
@@ -1854,11 +1885,14 @@ def _colour_mode(fs, rep) -> str:
     return cmode
 
 
-def _camera_matrix(cmode: str, raw_for_colour, rep) -> dict:
-    """The camera's daylight white balance and colour matrix (none: neutral), with its note or info logged."""
+def _camera_matrix(cmode: str, raw_for_colour, rep, grey: bool = False) -> dict:
+    """The camera's daylight white balance and colour matrix (none: neutral), with its note or info logged. grey: a
+    picture through one filter, which has no colour to find."""
     cam = camera_colour(raw_for_colour) if cmode != "none" else \
         {"source": None, "daylight_wb": [1, 1, 1], "matrix": np.eye(3).tolist(), "note": "colour: none"}
-    if cam.get("note"):
+    if grey:
+        cam["note"] = "one filter: grey"
+    elif cam.get("note"):
         rep.warning(cam["note"])
     elif cam.get("info"):
         rep.info(cam["info"])
@@ -2017,8 +2051,9 @@ def _star_noise(before: np.ndarray, valid: np.ndarray) -> float:
     return _stars.robust_noise(np.where(v2, half, np.nan)) / 4
 
 
-def _star_colour(fs, out_dir, rep, sat, valid, x, star_noise, half):
-    """Step 4b: the stars measured once for their colour, and the variants to repaint."""
+def _star_colour(fs, out_dir, rep, sat, valid, x, star_noise, half, recolour=None):
+    """Step 4b: the stars measured once for their colour, and the variants to repaint. recolour: takes the measured
+    stars and gives them their colours from elsewhere (_palette_stars)."""
     # 4b. star colour. Every look but "eye" uses finish.star_colour: "measured" (the camera's colours,
     # boosted with the rest by the saturation), "true" (each star's black-body colour, pale, as the
     # eye sees stars) or "white"; finish.star_colour_amount scales it (0 = white). The "eye" look
@@ -2033,6 +2068,8 @@ def _star_colour(fs, out_dir, rep, sat, valid, x, star_noise, half):
     if need_stars:
         from .starcolour import measure_stars, recolour_stars
         stars_m = measure_stars(x, valid, sat, noise=star_noise or None, before=half)
+        if recolour:
+            x, stars_m = recolour(x, valid, stars_m)
     eye_info = None
     for key in sorted(wanted):
         table = out_dir / "star_colours.csv" if key == ("true", 1.0) else None
@@ -2109,10 +2146,11 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
                weight: np.ndarray | None = None, library: Path | None = None,
                balance_key: str | None = None, object_name: str = "", scale_hint: float | None = None,
                sky_agreement: tuple[np.ndarray, int] | None = None, focal_hint: float | None = None,
-               capture: tuple = (None, "", None), light: dict | None = None) -> dict:
+               capture: tuple = (None, "", None), light: dict | None = None, palette: str | None = None) -> dict:
     """sky_agreement: (keep maps for R-G and B-G at 1/f resolution, f) from the integration's
     maps.npz, for finish.sky_colour "compare". capture: when the frames were taken (fieldobjects.middle_of),
-    for the asteroids and comets on the chart. light: the camera and filters it was taken with (_light_path)."""
+    for the asteroids and comets on the chart. light: the camera and filters it was taken with (_light_path).
+    palette: the name of a narrowband palette (HOO, SHO) whose channels the picture holds (dualband.balanced)."""
     fs = resolve_options(settings["finish"], rep.warning)
     t0 = time.time()
     img = _render.read_float(src)
@@ -2127,9 +2165,10 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
         unsharpened = None
     raw = x if _dual_band(fs, light) else None              # the camera's own colours, for its two lines (#1306)
 
-    (balance, cam, gains, n_st, photo, sky, solve_info, wcs, x) = _colour(
-            balance_key, focal_hint, fs, library, object_name, out_dir, raw_for_colour, rep, sat, scale_hint,
-            settings, valid, x, unsharpened, light)
+    (balance, cam, gains, n_st, photo, sky, solve_info, wcs, x) = _palette_colour(
+            palette, focal_hint, library, object_name, out_dir, rep, sat, scale_hint, settings, valid, x) if palette else \
+        _colour(balance_key, focal_hint, fs, library, object_name, out_dir, raw_for_colour, rep, sat, scale_hint,
+                settings, valid, x, unsharpened, light)
     del unsharpened
 
     nz, sky, x, before, half = _reduce_noise(fs, gx, rep, sky, used, valid, x)
@@ -2138,7 +2177,8 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
     star_noise = _star_noise(before, valid)
     del before
 
-    amount, eye_info, mode, stars_m, variants = _star_colour(fs, out_dir, rep, sat, valid, x, star_noise, half)
+    in_palette = palette and _palette_stars(balance["strengthened"], wcs, fs, catalog_cache(library, settings, out_dir), rep)
+    amount, eye_info, mode, stars_m, variants = _star_colour(fs, out_dir, rep, sat, valid, x, star_noise, half, in_palette)
     del half
 
     eye_share, looks, params, reduction = _looks(amount, fs, images, mode, nz_after, out_dir, rep, stars_m, valid,
@@ -2501,6 +2541,30 @@ def _balance_key(raw, optics: str) -> str | None:
         return f"|{optics}"
 
 
+def _mono_filter(d: Path, settings: dict) -> tuple[dict, str | None]:
+    """run_finish: the settings for a mono camera's integration, and its narrowband palette if it holds one. One
+    filter's picture is grey: no colour is looked for in it, and only the natural look is made."""
+    _base, band = _frames.split_optics(d.name)
+    if not band or band in ("RGB", "LRGB"):
+        return settings, None
+    try:
+        palette = json.loads((d / "report.json").read_text(encoding="utf-8")).get("palette")
+    except (OSError, ValueError):
+        palette = None
+    if palette:
+        return settings, palette
+    grey = {"colour": "none", "star_white_balance": "none", "looks": ["natural"], "star_layers": "off", "_grey": True}
+    return {**settings, "finish": {**settings["finish"], **grey}}, None
+
+
+def _mono_order(d: Path) -> tuple[int, str]:
+    """run_finish: colour pictures first, a mono camera's palettes next and its single filters last, as the first
+    natural picture becomes the run's cover."""
+    band = _frames.split_optics(d.name)[1]
+    order = ("", "LRGB", "RGB", "SHO", "HOO")
+    return (order.index(band) if band in order else len(order), d.name)
+
+
 def _finish_optics(comb, d: Path, out: Path, settings: dict, rep, library: Path | None) -> dict:
     """run_finish: one optics' integration finished, with its stack maps, reference frame, colour
     balance key and plate-scale and focal-length hints, under its processing history."""
@@ -2508,6 +2572,7 @@ def _finish_optics(comb, d: Path, out: Path, settings: dict, rep, library: Path 
     sr = _reference_stack_report(d) or {}
     raw = sr.get("reference")
     key = _balance_key(raw, d.name)
+    settings, palette = _mono_filter(d, settings)
     hist = _xmp.history(_program(), None, "finish", resolve_options(settings["finish"]),
                         ["combined_float32.tif", *_stacks_of(d)], comb.object, optics=d.name)
     with _xmp.processing(hist):
@@ -2515,7 +2580,7 @@ def _finish_optics(comb, d: Path, out: Path, settings: dict, rep, library: Path 
                        library, balance_key=key, object_name=comb.object,
                        scale_hint=sr.get("stack_scale_arcsec_px") or sr.get("image_scale_arcsec_px"),
                        sky_agreement=agreement, focal_hint=sr.get("focal_mm"), capture=middle_of(d),
-                       light=_light_path(d))
+                       light=_light_path(d), palette=palette)
     r["optics"] = d.name
     return r
 
@@ -2533,7 +2598,8 @@ def run_finish(comb, integrated: Path, out: Path, settings: dict, library: Path 
     from .events import Reporter
     rep = reporter or Reporter(_program())
     results = [_finish_optics(comb, d, out, settings, rep, library)
-               for d in sorted(p for p in integrated.iterdir() if p.is_dir() and (p / "combined_float32.tif").exists())]
+               for d in sorted((p for p in integrated.iterdir() if p.is_dir() and (p / "combined_float32.tif").exists()),
+                               key=_mono_order)]
     summary = _finish_summary(comb.object, integrated, results)
     out.mkdir(parents=True, exist_ok=True)
     write_json(out / "finish.json", summary)

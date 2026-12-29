@@ -20,6 +20,8 @@ import math
 
 import numpy as np
 
+from . import frames as _frames
+
 SCALES = (1.0, 3.0)        # the smallest and largest drizzle scale taken
 COUNT_FROM = 0.1           # a frame counts at an output pixel (for the clip's frame count) from this weight
 HOLES_WARN = 0.10          # share of the colour samples (pixels x colours) filled from neighbours, before a warning
@@ -62,9 +64,12 @@ def scaled_m(m, s: float) -> np.ndarray:
 
 
 def channel_index(shape: tuple[int, int], cfa) -> np.ndarray:
-    """Each sensor pixel's colour: 0 red, 1 green, 2 blue."""
+    """Each sensor pixel's colour: 0 red, 1 green, 2 blue. A mono camera's all count as green, whose sums then stand
+    for every colour (_frame_sums)."""
     from .stack import channel_masks
     idx = np.zeros(shape, np.int8)
+    if _frames.is_mono(cfa):
+        return idx + np.int8(1)
     for c, msk in enumerate(channel_masks(shape, cfa)):
         idx[msk] = c
     return idx
@@ -209,6 +214,9 @@ def _frame_sums(fr: dict, job: dict, s: float, full: tuple, y0: int, y1: int) ->
         at = mu[ys, xs].astype(np.float64), mv[ys, xs].astype(np.float64)
         del mu, mv
     num, den = splat(vals.astype(np.float64), ys.astype(np.float64), xs.astype(np.float64), c, ms, y0, y1, w, at)
+    if _frames.is_mono(meta["cfa"]):
+        for a in (num, den):                            # what fell on the grid counts for every colour
+            a[..., 0] = a[..., 2] = a[..., 1]
     return num, den, cov, unsat, tw, ms, lens
 
 

@@ -307,3 +307,16 @@ def test_phase_shift_starts_from_no_shift_at_an_odd_size(monkeypatch):
     monkeypatch.setattr(reg, "refine", lambda s, d, m0, tol, k: (seen.append(m0) or (m0, len(s), 0.0)))
     reg.phase_shift(_st(xy, pk), _st(xy, pk), shape, 3.0, 4)
     assert seen and np.abs(seen[0][:, 2]).max() < 0.05, seen[0]
+
+
+def test_a_mono_camera_s_filters_are_told_apart_and_said():
+    """#1307: a comet night through several filters: one warning that the picture is grey, and none for one filter."""
+    from astrocore.frames import Frame
+    from cometproc import inventory
+
+    def said(*filters):
+        fs = [Frame(path=f"{i}.fits", cls="light", auto_class="light", filter=f) for i, f in enumerate(filters)]
+        return [w for w in inventory._comet_warnings(fs, {f.path: {} for f in fs}) if "filters" in w]
+    assert said("L", "L") == [] == said("", "")
+    (w,) = said("G", "R", "G", "B")
+    assert "3 filters (B, G, R)" in w and "one grey picture" in w

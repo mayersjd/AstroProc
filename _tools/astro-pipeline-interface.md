@@ -28,6 +28,7 @@ object and date:
              Moon\2026-05-26\<capture>_processed-...\                        (lunarproc, one capture)
   <Object>\combined_processed-<stamp>_v<version>\<optics>\   all nights of a target together (deepskyproc)
   <Object>\combined_processed-<stamp>_v<version>\<optics>\finished\   finished pictures (deepskyproc)
+                                                             (a mono camera: <optics> is 550mm+Ha for one filter, 550mm+LRGB, +RGB, +HOO, +SHO for several)
   _plans\<target>\plan-<date>_<stamp>_v<version>\   observing plans (astroplan; first night, made when)
   _plans\_sky\sky-<night>[_HHMM]_<stamp>_v<version>\   what's up lists (astroplan sky)
   _plans\_eclipses\                eclipses ahead and eclipse shooting plans (astroplan)

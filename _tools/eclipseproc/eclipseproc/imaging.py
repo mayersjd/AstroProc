@@ -25,7 +25,11 @@ def demosaic_bilinear(mosaic: np.ndarray, cfa) -> np.ndarray:
     Kept apart from astrocore.stack.demosaic, which does the same with OpenCV's filter: scipy's
     and OpenCV's convolutions differ in the last bits (up to ~6e-5 of the values), so sharing it
     would change eclipseproc's results.
+
+    A mono camera's pixels, whose layout names one colour only, all count for each colour as they are.
     """
+    if len({int(v) for row in cfa for v in row}) == 1:
+        return np.repeat(np.asarray(mosaic, np.float32)[..., None], 3, axis=2)
     k_rb = np.array([[1, 2, 1], [2, 4, 2], [1, 2, 1]], np.float32) / 4
     k_g = np.array([[0, 1, 0], [1, 4, 1], [0, 1, 0]], np.float32) / 4
     out = np.empty(mosaic.shape + (3,), np.float32)

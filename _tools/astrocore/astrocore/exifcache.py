@@ -32,8 +32,9 @@ class ExifCache:
     @staticmethod
     def _key(p: Path) -> str:
         st = p.stat()
-        # "|2": what is remembered of a FITS or XISF file now says whether it is a ready-made master (#1391)
-        return f"{p}|{st.st_size}|{int(st.st_mtime)}" + ("|2" if p.suffix.lower() in _HEADER_EXTS else "")
+        # what is remembered of a FITS or XISF file says since "|2" whether it is a ready-made master (#1391), and since
+        # "|3" its filter (#1307)
+        return f"{p}|{st.st_size}|{int(st.st_mtime)}" + ("|3" if p.suffix.lower() in _HEADER_EXTS else "")
 
     def get_many(self, paths: list[Path], progress=None) -> dict[str, dict]:
         out: dict[str, dict] = {}
