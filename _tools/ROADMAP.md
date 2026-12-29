@@ -291,7 +291,7 @@ captures only so far.
   untouched, and the settings can be saved as a finish preset and applied to other results.
 - **recipes in the finishing view**, for 2.0.0, built in with it: methods from processing guides, each with
   sliders for strength. A stretch for faint detail with smaller stars (#1314), HDR for bright cores (#1315),
-  the nebula and the stars processed apart (#1316) and narrowband palettes (#1317, after #1306 and #1307).
+  the nebula and the stars processed apart (#1316) and narrowband palettes (#1317).
 - **ask (effort L): the finishing view, further.** After the first version: noise controls, more edits
   (curves, masks, crop, local contrast), and the other tools, with RegiStax-style wavelet layer sliders for
   planets. **ask:** the order.
