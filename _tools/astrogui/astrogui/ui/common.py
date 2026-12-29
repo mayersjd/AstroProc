@@ -38,6 +38,7 @@ TOUR_DIM_ALPHA = 165
 NIGHT_RED = 200
 NIGHT_LEAK = 2
 NIGHT_SHORTCUT = "Ctrl+Shift+N"
+NIGHT_NOTE = f"Night mode is on, so these pictures show in red only. Judge them with it off ({NIGHT_SHORTCUT})."
 STATUS_TEXT = {"queued": "Queued", "running": "Running", "done": "Done", "paused": "Paused for review",
                "resumed": "Continued", "nothing": "Nothing to process", "failed": "Failed",
                "cancelled": "Cancelled"}
@@ -588,6 +589,7 @@ def apply_dark_theme(app: QApplication) -> None:
     p.setColor(QPalette.ColorRole.PlaceholderText, QColor(130, 136, 146))
     for role in (QPalette.ColorRole.Text, QPalette.ColorRole.ButtonText, QPalette.ColorRole.WindowText):
         p.setColor(QPalette.ColorGroup.Disabled, role, QColor(120, 125, 133))
+    p.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Highlight, QColor(69, 75, 85))     # a greyed slider
     app.setPalette(p)
     app.setStyleSheet("""
         QToolTip { background-color: #30353e; color: #dee2e8; border: 1px solid #50565f; padding: 4px; }

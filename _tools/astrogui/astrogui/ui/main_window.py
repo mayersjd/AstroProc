@@ -526,6 +526,7 @@ class MainWindow(QMainWindow):
 
     def _fill_tools(self, tools: list[Tool], forced: bool) -> None:
         self.tools = {t.name: t for t in tools}
+        self.results_panel.tools = self.tools
         jobs_mod.TOOL_TITLES.clear()
         jobs_mod.TOOL_TITLES.update({t.name: tool_title(t) for t in tools})     # runs named as listed (set-up runs too)
         self.progress.input_hints = {t.name: (tool_title(t), ((t.info or {}).get("input") or {}).get("contains", ""))

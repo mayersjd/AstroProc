@@ -259,6 +259,10 @@ The result folders also hold the stack before any stretching, as a linear TIFF o
 finishing in another program (deep-sky processing writes an XISF copy for PixInsight too when
 `stack.outputs` or `integrate.outputs` has `"xisf": true`), and `report.json` files with everything the tool measured and chose.
 
+To try another look for a finished deep-sky or comet picture, choose the run in the **Results** tab and press
+**Adjust**. Sliders change its brightness, its colours and its contrast, and a preview at half size shows each change at
+once. **Hold to compare** shows the picture as the run made it. The pictures you have stay as they are.
+
 To see what you changed between two runs of one target, choose one of them in the **Results** tab and
 press **Compare…**. Their pictures lie over each other with a line you drag to see one or the other, or
 side by side, and below them each setting that differs, with both values, from what each run's
