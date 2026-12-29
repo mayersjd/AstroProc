@@ -145,6 +145,8 @@ DEFAULTS: dict = {
                                       # all_optics/report.json, no new picture), "one_scale" (also one picture
                                       # from every optics at the widest field's image scale, in all_optics),
                                       # "inset" (also the widest field with the others blended in, in all_optics)
+        "mosaic": "off",              # "on": frames that point at different places are panels of one large picture:
+                                      # each panel is stacked by itself, and they are joined into one
         "inset_scale": "base",        # the inset's image scale: "base" (the widest field's) or "finest" (the
                                       # finest field's, when it fits in memory: pixels grow with the ratio squared)
     },

@@ -646,6 +646,11 @@
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
 }
 
+@misc{astrocore-inventory-mosaic_hint,
+  text = {Code: [`astrocore/inventory.py, mosaic_hint`](pin:astrocore/inventory.py#mosaic_hint)},
+  commit = {1e89e65f6b8a4b1fb93f8c071449bd1979114e35},
+}
+
 @misc{astrocore-inventory-plan_group,
   text = {Code: [`astrocore/inventory.py, plan_group`](pin:astrocore/inventory.py#plan_group).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
@@ -804,6 +809,11 @@
 @misc{astrocore-platesolve-sip_keys,
   text = {Code: [`astrocore/platesolve.py, sip_keys`](pin:astrocore/platesolve.py#sip_keys); [`astrocore/chart.py, wcs_header`](pin:astrocore/chart.py#wcs_header). Tests: [`astrocore/tests/test_skyfit.py`](pin:astrocore/tests/test_skyfit.py)},
   commit = {9b5d4fdfcd459ca2984462673ec88d4e0f21f5df},
+}
+
+@misc{astrocore-pointings,
+  text = {Code: [`astrocore/pointings.py`](<pin:astrocore/pointings.py#panels>). Test: [`deepskyproc/tests/test_panels.py, test_frames_are_sorted_into_panels_by_where_they_point`](pin:deepskyproc/tests/test_panels.py#test_frames_are_sorted_into_panels_by_where_they_point) and [`test_raw_files_are_sorted_into_panels_by_their_folders_names`](pin:deepskyproc/tests/test_panels.py#test_raw_files_are_sorted_into_panels_by_their_folders_names)},
+  commit = {1e89e65f6b8a4b1fb93f8c071449bd1979114e35},
 }
 
 @misc{astrocore-readers,
@@ -2291,9 +2301,39 @@
   commit = {85fe5b50600fe7c0b9740545b0a9275f8f2e6f18},
 }
 
+@misc{deepskyproc-mosaic-night,
+  text = {Test: [`dev/tests/test_synthetic_night_deepsky.py, test_a_mosaic_s_panels_become_one_even_picture`](pin:dev/tests/test_synthetic_night_deepsky.py#test_a_mosaic_s_panels_become_one_even_picture)},
+  commit = {1e89e65f6b8a4b1fb93f8c071449bd1979114e35},
+}
+
 @misc{deepskyproc-nightcolour,
   text = {Code: [`deepskyproc/nightcolour.py, compare`](pin:deepskyproc/nightcolour.py#compare) and [`judge`](pin:deepskyproc/nightcolour.py#judge).},
   commit = {34421a09f66b6095c93658de357e7f48f5e34abb},
+}
+
+@misc{deepskyproc-panels,
+  text = {Test: [`deepskyproc/tests/test_panels.py, test_solved_panels_make_one_even_picture`](pin:deepskyproc/tests/test_panels.py#test_solved_panels_make_one_even_picture) and [`test_panels_without_a_plate_solve_are_placed_by_their_stars`](pin:deepskyproc/tests/test_panels.py#test_panels_without_a_plate_solve_are_placed_by_their_stars)},
+  commit = {1e89e65f6b8a4b1fb93f8c071449bd1979114e35},
+}
+
+@misc{deepskyproc-panels-along,
+  text = {Code: [`deepskyproc/panels.py, _along`](pin:deepskyproc/panels.py#_along). Test: [`deepskyproc/tests/test_panels.py, test_a_flat_that_does_not_fit_its_panel_is_said`](pin:deepskyproc/tests/test_panels.py#test_a_flat_that_does_not_fit_its_panel_is_said)},
+  commit = {1e89e65f6b8a4b1fb93f8c071449bd1979114e35},
+}
+
+@misc{deepskyproc-panels-attitudes,
+  text = {Code: [`deepskyproc/panels.py, _attitudes`](pin:deepskyproc/panels.py#_attitudes) and [`_agree`](pin:deepskyproc/panels.py#_agree). Test: [`deepskyproc/tests/test_panels.py, test_a_panel_that_cannot_be_placed_is_left_out_by_name`](pin:deepskyproc/tests/test_panels.py#test_a_panel_that_cannot_be_placed_is_left_out_by_name)},
+  commit = {1e89e65f6b8a4b1fb93f8c071449bd1979114e35},
+}
+
+@misc{deepskyproc-panels-by_stars,
+  text = {Code: [`deepskyproc/panels.py, _by_stars`](pin:deepskyproc/panels.py#_by_stars)},
+  commit = {1e89e65f6b8a4b1fb93f8c071449bd1979114e35},
+}
+
+@misc{deepskyproc-panels-settle,
+  text = {Code: [`deepskyproc/panels.py, _settle`](pin:deepskyproc/panels.py#_settle)},
+  commit = {1e89e65f6b8a4b1fb93f8c071449bd1979114e35},
 }
 
 @misc{deepskyproc-synthetic_check,

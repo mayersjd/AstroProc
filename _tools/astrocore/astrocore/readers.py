@@ -32,7 +32,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import monofilter
+from . import monofilter, pointings
 from .folders import walk
 
 FITS_EXTS = {".fit", ".fits", ".fts"}
@@ -265,6 +265,7 @@ def _fits_exif(path: Path, gps: bool = False) -> dict:
     f = monofilter.of_frame(hdr, path)
     if f:
         out["filter"] = f
+    out.update(pointings.of_header(hdr))
     if is_master(hdr) and (m := master_info(path, hdr)):
         out["master"] = m
     return out

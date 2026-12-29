@@ -133,11 +133,6 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   options (stretch, saturation, sky level, star colour amount, noise) to a hand-processed picture of the
   same target, then finish new targets in that style, from statistics only: no generative recolouring, and
   the linear data stay untouched.
-- **a mosaic mode of integrate** (#1309), beside its one-scale and inset modes across optics
-  (`integrate.across_optics`): panels placed from their plate solutions and their stars, brightness and gradients
-  matched, seams blended at every scale, and the panels' flats checked for mismatch before blending.
-  `astrocore.mosaic` has the matching and the blending, for the Sun's and Moon's close-ups today. The mosaic
-  planner is in *astroplan*.
 - **idea (tier 2, effort M): smart-telescope data (Seestar, DWARF and the like).** Registration already
   allows field rotation, the finish crops to the depth-aware field, and FITS subs are read. Missing:
   their FITS header quirks (a Seestar S50 Pro's frames have no `INSTRUME`: its name is in `CREATOR`),

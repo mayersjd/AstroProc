@@ -24,10 +24,10 @@ NIGHTS = {
 }
 
 
-def run_deepskyproc(out: Path) -> str:
+def run_deepskyproc(out: Path, *more: str) -> str:
     """deepskyproc in auto: it matches the night's gear setup itself."""
     env = dict(os.environ, ASTRO_GEAR=str(out / "synthetic_gear.json"))
-    cmd = [sys.executable, "-m", "deepskyproc", "run", "--root", str(out / "library"), "--workers", "1"]
+    cmd = [sys.executable, "-m", "deepskyproc", "run", "--root", str(out / "library"), "--workers", "1", *more]
     r = subprocess.run(cmd, cwd=TOOLS / "deepskyproc", env=env, capture_output=True, text=True, timeout=600)
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
     return r.stdout + r.stderr
@@ -131,6 +131,58 @@ def test_a_mono_camera_s_filters_become_one_picture_each_and_one_together(tmp_pa
         assert max(like, key=like.get) == b and like[b] > 0.9, (b, like)
     done = sorted(q.parent.parent.name.split("+")[1] for q in night.glob("*/finished/natural.jpg"))
     assert done == ["HOO", "Ha", "OIII", "SHO", "SII"]
+
+
+def test_a_mosaic_s_panels_become_one_even_picture(tmp_path):
+    """#1309: four panels, each with its own frames. Every star of the joined picture is where the whole field has it, and
+    the nebula across the seams is as bright as the truth says."""
+    from astrocore import readers as R
+    from scipy import ndimage
+    from scipy.spatial import cKDTree
+    n = S.Night(camera="ZWO ASI2600MC Pro", optic="Sky-Watcher Esprit 100ED", random_stars=True, frames=5, darks=3, flats=3,
+                bias=3, exposure=300.0, object="nebula", object_sb=19.0, sky_mag=21.0, mag_limit=19.0, size=(700, 500),
+                panels=(2, 2), seed=1)
+    t = S.make_night(n, tmp_path)
+    log = run_deepskyproc(tmp_path, "--set", "integrate.mosaic=on")
+    (run,) = (tmp_path / "library" / "_processed").glob("*/combined_processed-*")
+    rep = json.loads((run / "550mm" / "report.json").read_text(encoding="utf-8"))
+    assert len(rep["mosaic"]["panels"]) == 4 and rep["frames"] == 20, log[-3000:]
+    assert (run / "550mm" / "finished" / "natural.jpg").exists()
+    img, _ = R.read_fits_data(run / "550mm" / "combined.fits")
+    green = np.asarray(img[1], float)
+    view = t["pointing"]
+    assert green.shape[1] > 0.98 * view["width"] and green.shape[0] > 0.98 * view["height"], green.shape
+
+    # its brightest spots, against the truth's stars: one turn, scale and shift lays all of them on each other
+    smooth = ndimage.gaussian_filter(green, 1)
+    peak = (smooth == ndimage.maximum_filter(smooth, 9)) & (smooth > np.percentile(smooth, 99))
+    at = np.argwhere(peak)[:, ::-1]
+    at = at[np.argsort(-smooth[at[:, 1], at[:, 0]])][:150].astype(float)
+    stars = np.array([(q["x"], q["y"]) for q in sorted(t["stars"], key=lambda q: -q["e_s"][1])[:400]])
+    tree = cKDTree(at)
+    fit = np.array([[1, 0], [0, 1], [(green.shape[1] - view["width"]) / 2, (green.shape[0] - view["height"]) / 2]], float)
+    for near in (25, 12, 6, 3, 2, 2):
+        d, i = tree.query(np.column_stack([stars, np.ones(len(stars))]) @ fit)
+        ok = d < near
+        fit = np.linalg.lstsq(np.column_stack([stars[ok], np.ones(ok.sum())]), at[i[ok]], rcond=None)[0]
+    assert ok.sum() > 100 and np.median(d[ok]) < 0.6, (ok.sum(), np.median(d[ok]))           # (whole pixels)
+
+    # the picture itself, the sky's level and an even slope left out
+    sky, _ = R.read_fits_data(next((tmp_path / "truth").rglob("sky.fits")))
+    back = np.linalg.inv(fit[:2].T)
+    want = ndimage.affine_transform(np.asarray(sky[1], float), back[::-1, ::-1], (-back @ fit[2])[::-1], green.shape, order=1)
+    m = 30
+    g, w = (ndimage.gaussian_filter(v, 4)[m:-m, m:-m] for v in (green, want))
+    yy, xx = np.mgrid[0:g.shape[0], 0:g.shape[1]]
+    a = np.column_stack([w.ravel(), np.ones(w.size), xx.ravel() / g.shape[1], yy.ravel() / g.shape[0]])
+    keep = w.ravel() < np.percentile(w, 97)                                      # (the nebula, not the stars)
+    coef, *_ = np.linalg.lstsq(a[keep], g.ravel()[keep], rcond=None)
+    off = (g.ravel() - a @ coef).reshape(g.shape) / (coef[0] * np.ptp(w.ravel()[keep]))
+    near_seam = np.zeros(g.shape, bool)
+    near_seam[abs(yy - g.shape[0] / 2) < 60] = near_seam[abs(xx - g.shape[1] / 2) < 60] = True
+    left = np.abs(off.ravel()[keep & near_seam.ravel()])
+    print("mosaic: median and 95 % difference across the seams", np.median(left), np.percentile(left, 95), "stars", ok.sum(), np.median(d[ok]))
+    assert np.median(left) < 0.03 and np.percentile(left, 95) < 0.12
 
 
 FAKE_ASTAP = r'''

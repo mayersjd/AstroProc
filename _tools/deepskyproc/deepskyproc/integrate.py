@@ -699,7 +699,11 @@ def run_integrate(comb, out: Path, settings: dict, reporter=None, library: Path 
                 "_flat_edges": flatedges.shared_folder(library, settings) if library else None}
     results = []
     for optics, entries in sorted(by_optics.items()):
-        r = integrate_optics(optics, entries, out / optics, settings, rep)
+        if settings["integrate"].get("mosaic", "off") == "on":
+            from . import panels as _panels
+            r = _panels.integrate(optics, entries, out / optics, settings, rep)
+        else:
+            r = integrate_optics(optics, entries, out / optics, settings, rep)
         results.append(r)
     from . import channels as _channels
     results += _channels.run(results, out, settings, rep)

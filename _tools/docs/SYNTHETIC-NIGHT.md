@@ -73,6 +73,7 @@ so a night stays a few MB. A window that is larger than the sensor is cut to fit
 | `--mag-limit` | 20 | The faintest star drawn (Gaia G) |
 | `--frames`, `--exposure` | 12, 120 s | Lights (deepskyproc stacks 5 or more) |
 | `--filters` | | A mono camera's filters, such as `L,R,G,B` or `Ha,OIII,SII`: `--frames` lights and `--flats` flats through each. OIII and SII show the nebula mirrored and upside down, so no two lines look alike, and each filter has dust of its own |
+| `--panels` | `1x1` | A mosaic's panels, columns x rows, such as `2x2`: `--frames` lights of each, with 15 % of their side in common. The object is drawn over the whole mosaic. For a DSLR or mirrorless camera, each panel's lights are in a folder of their own (`Panel 1`). Not together with `--filters` |
 | `--darks`, `--flats`, `--bias` | 5 each | Calibration frames (darks at the lights' exposure) |
 | `--seeing` | 3.5″ | Star size (FWHM), guiding and optics included |
 | `--sky-mag`, `--gradient` | 20 mag/arcsec², 0.15 | Sky glow, and how much it changes across the window |
@@ -99,7 +100,8 @@ larger `--size`, a fainter `--object-sb`, or a richer field.
   vignetting or noise), electrons per second per pixel, one plane each for R, G and B (one for a mono
   camera), as seen from the *reference pointing*. Its header has the pointing as a WCS (`CRVAL`,
   `CRPIX`, `CD`). This is what a perfect calibration, registration and gradient removal would give. With
-  `--filters` there is also one for each filter, `sky_Ha.fits` and so on.
+  `--filters` there is also one for each filter, `sky_Ha.fits` and so on. With `--panels` it is the whole mosaic's sky, as are the `stars`, and
+  `pointing.panels` in `truth.json` gives each panel's place.
 - **`frames`**: for each light, `dx`, `dy` and `rot_deg`: a reference pixel (x, y) lands in that light
   by rotating it `rot_deg` (counter-clockwise on screen) about the window's centre (width/2, height/2),
   then adding (`dx`, `dy`). Also its `transparency` (1 clear, below 0.7 cloud), the star size

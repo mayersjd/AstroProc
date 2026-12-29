@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.69.0
+
+- Mosaics ([#1309](https://github.com/mayersjd/AstroProc/issues/1309)): new module `pointings` reads where a frame points from its header (`RA` and `DEC`, or `OBJCTRA` and `OBJCTDEC`) and tells which frames are one panel of a mosaic, or goes by a folder named `Panel 1`. `manifest.csv` has it in three new columns: `ra_deg`, `dec_deg` and `field_deg` (the field's short side). With the new setting `integrate.mosaic` on, each panel is a light group of its own. Without it, a hint says when a group's frames point at several places. Results are unchanged.
+
 ## 1.68.0
 
 - New `monofilter`: which filter a mono camera's frame was taken through, from the header's `FILTER` or else the folder's name ([#1307](https://github.com/mayersjd/AstroProc/issues/1307)). Such frames are grouped by filter (`Frame.filter`, and "550mm+Ha" as the optics' label), and take only flats through the same filter, ready-made masters included. `finish` makes narrowband palettes (HOO, SHO), and a single filter's picture in grey. **Results change:** for frames of a mono camera whose header names a filter or a camera known to be mono: every pixel is used as it is, where a colour pattern was assumed before and the colours interpolated. Run again from the first stage. Colour cameras' results are unchanged.
