@@ -4,8 +4,8 @@ stars and Gaia's (#1308).
 ASTAP's solution is a flat picture of the sky (a gnomonic projection). A lens or a telescope draws a star a little
 further out or in than that, most in the corners. refine() pairs the picture's stars with the catalogue's and fits
 the difference with a polynomial of degree 2 or 3, by the same method that lines up frames (lensmap): it is used
-only when stars left out of the fit land clearly closer with it, and when it is well determined over the whole
-picture. Otherwise the flat solution stays as it was.
+only when stars left out of the fit land clearly closer with it, when it is well determined over the whole
+picture, and when it moves a star somewhere by LEAST_PX or more. Otherwise the flat solution stays as it was.
 
 The polynomial goes into the coordinates themselves (platesolve.WCS.sip), written in files as the SIP convention
 has it, so that everything which uses the coordinates follows the lens, other programs too.
@@ -20,6 +20,7 @@ from .platesolve import WCS
 MAX_STARS = 1500             # the picture's brightest stars
 FIELD_MARGIN = 1.1           # the catalogue's circle against the picture's, so that the next step finds it in the cache
 SKY_TOL_PX = 4.0             # how far from the flat solution a star is looked for at first, in the middle of the picture
+LEAST_PX = 0.3               # a bend that moves no star further than this isn't one: a few close pairs of stars look like it
 
 
 def refine(wcs: WCS, xy: np.ndarray, radec: np.ndarray, shape) -> tuple[WCS, dict]:
@@ -43,6 +44,8 @@ def refine(wcs: WCS, xy: np.ndarray, radec: np.ndarray, shape) -> tuple[WCS, dic
     if not n:
         return wcs, {"used": False, "stars": int(len(xy)), "flat_rms_px": _r(got["rms_similarity"]),
                      "why": "the flat solution fits as well"}
+    if got["lens"]["max_px"] < LEAST_PX:
+        return wcs, {"used": False, "stars": n, "flat_rms_px": _r(got["rms_similarity"]), "why": "the flat solution fits as well"}
     out = _with_lens(flat, got["m"], got["lens"], shape)
     if out is None:
         return wcs, {"used": False, "stars": n, "why": "the solution's reference point is far off the picture"}

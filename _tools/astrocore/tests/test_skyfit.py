@@ -65,6 +65,16 @@ def test_without_a_lens_the_solution_stays_the_same_object():
     assert w is solved and not info["used"] and "flat" in info["why"]
 
 
+def test_close_pairs_of_stars_are_no_lens():
+    """One light in twenty is two stars in one, off its place by a pixel or two: the rest say that the field is flat."""
+    solved, xy, sky, _true = _field(0.0)
+    rng = np.random.default_rng(2)
+    off = rng.random(len(xy)) < 0.05
+    xy = xy + off[:, None] * rng.uniform(-2, 2, xy.shape)
+    w, info = skyfit.refine(solved, xy, sky, SHAPE)
+    assert w is solved and not info["used"] and "flat" in info["why"], info
+
+
 def test_too_few_stars_or_stars_in_one_part_keep_the_flat_solution():
     solved, xy, sky, _true = _field(10, n=15)
     w, info = skyfit.refine(solved, xy[:12], sky, SHAPE)
