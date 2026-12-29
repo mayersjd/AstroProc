@@ -16,7 +16,7 @@ SETTINGS = [{"key": "finish.level", "type": "float", "default": 0.5, "min": 0, "
              "depends_on": [{"key": "finish.looks", "values": ["plain"]}, {"key": "finish.way", "values": ["a"]}]},
             {"key": "finish.way", "type": "str", "default": "a", "choices": ["a", "b"]}]
 GROUPS = [adjust.group("one", "One", ("finish.level", "Level", "How bright")),
-          adjust.group("two", "Two", ("finish.way", "Way", "Which way"), text="From a guide", looks=("other",), recipe=True)]
+          adjust.group("two", "Two", ("finish.way", "Way", "Which way", {"a": "This way"}), text="From a guide", looks=("other",), recipe=True)]
 
 
 class Flat:
@@ -34,7 +34,7 @@ def server(tmp_path):
     x = np.random.default_rng(1).normal(0.1, 0.01, (H, W, 3)).astype(np.float32)
     keep.write(tmp_path, {"clean": x}, np.ones((H, W), bool), 0.01, None, {"finish": {"level": 0.25, "looks": ["other"]},
                                                                            "object": "M 0"})
-    tool = adjust.Adjustable(("plain", "other"), GROUPS, SETTINGS, Flat, defaults={"level": 0.9, "way": "a"})
+    tool = adjust.Adjustable({"plain": "Plain", "other": "Other"}, GROUPS, SETTINGS, Flat, defaults={"level": 0.9, "way": "a"})
     return adjust.Server(tool, "1.2.3", io.StringIO()), tmp_path
 
 
@@ -47,13 +47,16 @@ def test_open_says_what_can_be_changed(server):
     r = ask(srv, op="open", folder=str(folder))
     assert r["ok"], r
     got = r["result"]
-    assert got["looks"] == ["other", "plain"] and got["made"] == ["other"]          # the run's own first
+    assert got["looks"] == [{"name": "other", "title": "Other", "made": True},      # the run's own first
+                            {"name": "plain", "title": "Plain", "made": False}]
+    assert got["settings"] == {"finish.level": 0.25, "finish.way": "a", "finish.looks": ["other"]}
     assert got["size"] == (W, H) and got["scale"] == 0.5 and got["object"] == "M 0"
     level = got["groups"][0]["edits"][0]
     assert level["value"] == 0.25 and (level["min"], level["max"], level["step"]) == (0, 1, 0.1)
     assert level["depends_on"] == [{"key": "finish.way", "values": ["a"]}]
     two = got["groups"][1]
     assert two["recipe"] and two["looks"] == ["other"] and two["edits"][0]["value"] == "a"      # the run had none yet
+    assert two["edits"][0]["words"] == {"a": "This way"} and "words" not in level
     json.dumps(got)
 
 

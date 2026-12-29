@@ -74,7 +74,7 @@ def test_the_command_opens_a_run_and_draws_it(folder):
                        capture_output=True, cwd=Path(__file__).resolve().parents[1], input="\n".join(map(json.dumps, asks)))
     said = [json.loads(x) for x in r.stdout.splitlines()]
     assert r.returncode == 0 and said[0]["event"] == "ready", r.stderr
-    assert said[1]["result"]["made"] == ["natural", "hdr", "enhanced"] and said[2]["result"]["width"] == 270
+    assert [x["name"] for x in said[1]["result"]["looks"] if x["made"]] == ["natural", "hdr", "enhanced"] and said[2]["result"]["width"] == 270
 
 
 def test_the_file_is_as_the_server_says_when_it_is_gone(tmp_path):

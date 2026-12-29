@@ -5,8 +5,9 @@ with their ranges and values, and draws a look with other values, at half the pi
 to the library. An edit is a finish setting, so a new finish with the same settings gives the picture that was chosen.
 
 Requests (astrocore.live):
-  open   folder                  a run's folder of finished pictures: "looks", "size" (the full picture's), "scale" (0.5),
-                                 "object", and "groups", each with its "edits"
+  open   folder                  a run's folder of finished pictures: "looks" ("name", "title", "made" by the run), "size"
+                                 (the full picture's), "scale" (0.5), "object", "settings" (the run's own for the finish),
+                                 and "groups", each with its "edits"
   draw   look, set, width        the look with the settings in set ({"finish.saturation": 1.5}) on top of the run's, at
                                  the smallest size that is at least width pixels wide (none: half size): "image" (a
                                  PNG), "width", "height", "scale", "seconds"
@@ -22,20 +23,22 @@ from . import keep, live
 PROTOCOL = "adjust/1"
 
 
-def group(name: str, title: str, *edits: tuple[str, str, str], text: str = "", looks: tuple[str, ...] = (),
+def group(name: str, title: str, *edits: tuple, text: str = "", looks: tuple[str, ...] = (),
           recipe: bool = False) -> dict:
-    """Edits that belong together: (setting, label, what it does). looks: the only looks that they change (none: all).
-    recipe: a way of working from a processing guide, which `text` explains."""
+    """Edits that belong together: (setting, label, what it does), and for a setting with choices, what each is called
+    ({"white": "White"}). looks: the only looks that they change (none: all). recipe: a way of working from a processing
+    guide, which `text` explains."""
     return {"name": name, "title": title, "text": text, "looks": list(looks), "recipe": recipe,
-            "edits": [{"key": k, "label": label, "help": text_} for k, label, text_ in edits]}
+            "edits": [{"key": k, "label": label, "help": text_, **({"words": more[0]} if more else {})}
+                      for k, label, text_, *more in edits]}
 
 
 class Adjustable:
     """What a tool tells the server about its finish."""
 
-    def __init__(self, looks: tuple[str, ...], groups: list[dict], settings: list[dict], redraw: Callable,
+    def __init__(self, looks: dict[str, str], groups: list[dict], settings: list[dict], redraw: Callable,
                  resolve: Callable[[dict], dict] = dict, defaults: dict | None = None):
-        """settings: the tool's describe_settings(). redraw(kept): an object whose draw(look, finish settings) gives the
+        """looks: each look's name and its title. settings: the tool's describe_settings(). redraw(kept): an object whose draw(look, finish settings) gives the
         picture, or (picture, values). resolve: the finish settings with their presets filled in. defaults: the finish
         settings of today, for what an older run didn't have yet."""
         self.looks, self.groups, self.redraw, self.resolve = looks, groups, redraw, resolve
@@ -83,9 +86,10 @@ class Server(live.Server):
         self.kept = keep.Kept(path)
         self.sizes = {1: self.tool.redraw(self.kept)}
         fs = self.finish_settings()
-        made = [k for k in self.tool.looks if k in fs["looks"]]
-        return {"looks": made + [k for k in self.tool.looks if k not in made], "made": made, "size": self.kept.size,
-                "scale": self.kept.px, "object": self.kept.meta.get("object", ""), "groups": self.tool.described(fs)}
+        looks = [{"name": k, "title": title, "made": k in fs["looks"]} for k, title in self.tool.looks.items()]
+        return {"looks": sorted(looks, key=lambda d: not d["made"]), "size": self.kept.size, "scale": self.kept.px,
+                "object": self.kept.meta.get("object", ""), "groups": self.tool.described(fs),
+                "settings": {f"finish.{k}": v for k, v in fs.items()}}
 
     def _at(self, width) -> tuple[int, object]:
         """How many times smaller than half size to draw for a view that is `width` wide, and what draws it."""

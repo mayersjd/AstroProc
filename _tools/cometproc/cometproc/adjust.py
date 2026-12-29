@@ -7,8 +7,9 @@ import numpy as np
 from astrocore.adjust import Adjustable, group
 
 from .config import DEFAULTS, describe_settings
-from .finish import LOOKS, draw_look
+from .finish import draw_look
 
+LOOKS = {"composite": "Comet and stars", "comet": "Comet alone", "hdr": "HDR"}
 GROUPS = [
     group("brightness", "Brightness",
           ("finish.sky_level", "Sky and faint parts", "How bright the sky is, and with it the faint tail"),

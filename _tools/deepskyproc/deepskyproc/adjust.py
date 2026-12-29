@@ -6,6 +6,7 @@ from astrocore.adjust import Adjustable, group
 
 from .config import DEFAULTS, describe_settings
 
+LOOKS = {"natural": "Natural", "hdr": "HDR", "enhanced": "Enhanced", "eye": "As the eye sees it"}
 GROUPS = [
     group("brightness", "Brightness",
           ("finish.stretch_level", "Faint parts", "How far the faint parts are lifted out of the sky"),
@@ -14,8 +15,9 @@ GROUPS = [
                                                 "no part of the sky turns black")),
     group("colour", "Colour",
           ("finish.saturation", "Colour strength", "How strong the colours are"),
-          ("finish.star_colour", "Star colours", "true: each star's colour from its temperature, pale as the eye sees "
-                                                 "it; measured: as the camera saw it; white"),
+          ("finish.star_colour", "Star colours", "Where the stars' colours come from. From their temperature, they are as pale as "
+                                                 "the eye sees them",
+           {"true": "From their temperature", "measured": "As the camera saw them", "white": "White"}),
           ("finish.star_colour_amount", "Star colour strength", "How much of their colour the stars have: 0 is white"),
           ("finish.star_saturation", "Star saturation", "Stronger or weaker star colours after the stretch")),
     group("contrast", "Local contrast",
@@ -27,4 +29,4 @@ GROUPS = [
 
 
 def tool() -> Adjustable:
-    return Adjustable(looks.LOOKS, GROUPS, describe_settings(), looks.Redraw, finish.resolve_options, DEFAULTS["finish"])
+    return Adjustable(LOOKS, GROUPS, describe_settings(), looks.Redraw, finish.resolve_options, DEFAULTS["finish"])
