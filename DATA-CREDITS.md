@@ -111,6 +111,9 @@ field or an orbit is downloaded once.
 - The meteor-shower calendar in astroplan: the International Meteor Organization's calendar of
   showers (<https://www.imo.net>), taken from Wikipedia's *List of meteor showers* (2026 values;
   Wikipedia's text is licensed CC BY-SA 4.0). Only the facts are used: active dates, peak (solar longitude), radiant, speed and rate (ZHR).
+- *HDR*, a guide on the Night Photons website (<https://www.nightphotons.com/guides/hdr>): the method of
+  `finish.hdr_method` `midtones` is the one described there, in code of AstroProc's own. Nothing of the guide's text, pictures or
+  scripts is included.
 - Fred Espenak's eclipse photography guides (NASA Goddard): the exposure values behind
   `astroplan shoot`.
 - Eclipse contact times are checked against published tables for the 2024-04-08 total eclipse.

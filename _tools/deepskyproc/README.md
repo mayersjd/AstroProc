@@ -221,6 +221,7 @@ the command line use `--set`, as in `--set finish.stretch=gentle` [[28](#ref-ast
 | How much noise is smoothed | `finish.noise_reduction` | `off`, `light`, `normal`, `strong` |
 | Colour strength of nebula and sky | `finish.saturation` | 1 as calibrated, 1.25 by default, 1.5 vivid |
 | Star colours | `finish.star_colour` | `true` (each star's temperature colour, pale as the eye sees it), `measured` (its camera colour), `white` |
+| How bright cores are brought down in `hdr` and `enhanced` | `finish.hdr_method` | `log`, or `midtones` (more fine detail inside the core); `finish.hdr_strength` says how far |
 | Smaller stars | `finish.star_reduction` | `off`, `light`, `strong`, or a number from 0 to 1 (0.5 is light, 1 strong) |
 | Colour blotches in the faint sky | `finish.sky_colour` | `compare` (keep what the nights agree on), `smooth`, `neutral`, `keep` |
 | Which pictures | `finish.looks` | any of `natural`, `hdr`, `enhanced`, `eye` |
@@ -593,6 +594,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `finish.sky_smoothing_px` | `12` | ...over about this many pixels. Usually 2 to 60 px. Only when `finish.background_smoothing` is not `0`. |
 | `finish.sky_grain` | `0.25` | ...keeping this much of the sky's own texture (0 = perfectly smooth). Usually 0 to 1. Only when `finish.background_smoothing` is not `0`. |
 | `finish.saturation` | `1.25` | Colour strength (1 = as calibrated, 1.25 normal, 1.5 vivid). Usually 0 to 3. Only when `finish.stretch_method` is not `"arcsinh"`. |
+| `finish.hdr_method` | `"log"` | Hdr, enhanced: how bright cores are brought down: "log" (their own glow, before the stretch) or "midtones" (after the stretch, by how bright the surroundings are, which shows more fine detail inside a core). Choices: `"log"`, `"midtones"`. Only when `finish.looks` has `"hdr"` or `"enhanced"`; and `finish.hdr_strength` is not `0`. |
 | `finish.hdr_scale` | `0.02` | Hdr: size of the brightness 'base' that is compressed (fraction of width). Usually 0.002 to 0.1. Only when `finish.looks` has `"hdr"` or `"enhanced"`; and `finish.hdr_strength` is not `0`. |
 | `finish.hdr_strength` | `0.6` | Hdr: how much brighter-than-usual regions are compressed (0..1). Usually 0 to 1. Only when `finish.looks` has `"hdr"` or `"enhanced"`. |
 | `finish.enhance_contrast` | `0.6` | Enhanced: local contrast. Usually 0 to 2. Only when `finish.looks` has `"enhanced"`. |
