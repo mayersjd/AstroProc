@@ -15,9 +15,9 @@ GROUPS = [
                                                 "no part of the sky turns black")),
     group("colour", "Colour",
           ("finish.saturation", "Colour strength", "How strong the colours are"),
-          ("finish.star_colour", "Star colours", "Where the stars' colours come from. From their temperature, they are as pale as "
-                                                 "the eye sees them",
-           {"true": "From their temperature", "measured": "As the camera saw them", "white": "White"}),
+          ("finish.star_colour", "Star colours", "Where the stars' colours come from. By temperature, they are as pale as the eye "
+                                                 "sees them; as recorded, as the camera saw them",
+           {"true": "By temperature", "measured": "As recorded", "white": "White"}),
           ("finish.star_colour_amount", "Star colour strength", "How much of their colour the stars have: 0 is white"),
           ("finish.star_saturation", "Star saturation", "Stronger or weaker star colours after the stretch")),
     group("contrast", "Local contrast",
