@@ -34,6 +34,13 @@ GROUPS = [
           ("finish.ghs_hp", "Highlights from", "From this brightness on, contrast stays as it is: lower keeps more detail in bright "
                                                "cores and stars"),
           text="Choose Hyperbolic, set the sky's brightness above, then raise Shape until the faint parts show.", recipe=True),
+    group("cores", "Bright cores",
+          ("finish.hdr_method", "Method", "Glow takes the core's own glow down before the stretch; Midtones darkens bright places after "
+                                          "it, and shows more of the fine detail inside a core",
+           {"log": "Glow", "midtones": "Midtones"}),
+          ("finish.hdr_strength", "Strength", "How far bright cores are brought down"),
+          ("finish.hdr_scale", "Size", "What counts as glow, as a share of the picture's width: what is smaller keeps its contrast"),
+          looks=("hdr", "enhanced"), recipe=True),
     group("small_stars", "Smaller stars",
           ("finish.star_reduction", "Amount", "How much smaller the stars are; what lies between them stays as it is"),
           recipe=True),

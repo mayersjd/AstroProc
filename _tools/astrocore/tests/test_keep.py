@@ -93,6 +93,16 @@ def test_the_stars_shrink_on_the_smaller_copy_as_they_do_in_a_new_finish(made):
         assert d.mean() < max(0.35, 0.35 * moved), (amount, d.mean(), moved)
 
 
+def test_the_other_way_with_bright_cores_is_the_same_on_the_smaller_copy(made):
+    tmp, kind, folder = made
+    changed = {"hdr_method": "midtones", "hdr_strength": 0.9, "looks": ["hdr", "enhanced"]}
+    again = run(tmp, kind, "midtones", **changed)
+    redraw = looks.Redraw(keep.Kept(folder / keep.FILE))
+    for look in changed["looks"]:
+        d = apart(again, redraw, finish.resolve_options({**defaults.DEFAULTS["finish"], **changed}), look)
+        assert d.mean() < 1 and np.percentile(d, 99) < 15, (look, d.mean(), np.percentile(d, 99))
+
+
 def test_the_brightness_curve_is_the_full_pictures_own(made):
     _, _, folder = made
     kept = keep.Kept(folder / keep.FILE)

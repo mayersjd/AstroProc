@@ -43,6 +43,7 @@ CHOICES = {
     "integrate.across_optics": ["off", "align", "one_scale", "inset"],
     "integrate.mosaic": ["off", "on"],
     "integrate.inset_scale": ["base", "finest"],
+    "finish.hdr_method": ["log", "midtones"],
     "finish.sky_colour": ["compare", "smooth", "neutral", "keep"],
     "finish.stretch_method": ["natural", "ghs", "arcsinh"],
     "finish.engine": ["auto", "builtin", "graxpert"],
