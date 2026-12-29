@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from astrocore import curves, defaults, dualband, finish, render  # noqa: E402
+from astrocore import curves, defaults, dualband, finish, readers, render  # noqa: E402
 from astrocore.events import Reporter  # noqa: E402
 
 H, W = 600, 900
@@ -112,14 +112,13 @@ def finished(tmp_path_factory):
 
 
 def test_the_finish_writes_both_lines_and_an_hoo_picture(finished):
-    from astropy.io import fits
     (out, res), ha, oiii = finished[0]["dual"], finished[1], finished[2]
     rep = json.loads((out / "report.json").read_text())["dual_band"]
     assert rep["palette"] == "HOO" and rep["method"] == "responses" and rep["stars_coloured"] > 50
     assert {Path(p).name for p in res["images"]} >= {"h_alpha.fits", "oiii.fits", "hoo.jpg", "hoo.tif"}
-    with fits.open(out / "h_alpha.fits") as h, fits.open(out / "oiii.fits") as o:
-        assert h[0].data.shape == (H, W) and h[0].header["FILTER"] == "H-alpha" and o[0].header["FILTER"] == "OIII"
-        a, b = h[0].data, o[0].data
+    a, b = render.read_fits(out / "h_alpha.fits"), render.read_fits(out / "oiii.fits")
+    assert a.shape == (H, W) and readers.read_fits_header(out / "h_alpha.fits")[0]["FILTER"] == "H-alpha"
+    assert readers.read_fits_header(out / "oiii.fits")[0]["FILTER"] == "OIII"
 
     def level(img, x, y):                                     # the nebula's middle against the dark corner, between stars
         return np.median(img[y - 25:y + 25, x - 25:x + 25]) - np.median(img[-60:, -60:])
