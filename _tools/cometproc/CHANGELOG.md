@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.41.0
+
+- A mono camera's frames are calibrated with the flats of their own filter ([#1307](https://github.com/mayersjd/AstroProc/issues/1307)), and a warning says when a night's filters were stacked together into one grey picture. **Results change:** nights of a mono camera: each frame keeps the sensor's full detail, where it was smoothed as if it were a colour camera's. Run again from the first stage. Colour cameras' results are unchanged. Needs astrocore 1.68.
+
 ## 0.40.0
 
 - A dark that is scaled to the lights' exposure no longer scales the camera's amp glow with it ([#1312](https://github.com/mayersjd/AstroProc/issues/1312)), when darks of two or more exposures show how the glow grows. With darks of one exposure only, a warning says so. `calibration.json` (`glow`) says what was done. Needs astrocore 1.67.0. **Results change:** for a camera with amp glow, when darks of two or more exposures are at hand and the dark is scaled or fitted to the lights. Run again from the calibrate stage to get them. Without amp glow, and with darks of one exposure only, nothing changes.

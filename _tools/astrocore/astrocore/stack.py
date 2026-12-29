@@ -91,17 +91,23 @@ STACK_FIELDS = ["group", "use", "frames", "left_out", "iso", "exposure_s", "tota
 # --------------------------------------------------------------------------- image helpers
 
 def channel_masks(shape, cfa) -> list[np.ndarray]:
+    """Which pixels record red, green and blue; every pixel each of them for a mono camera."""
     h, w = shape
     idx = np.zeros((h, w), np.int8)
     for dy in (0, 1):
         for dx in (0, 1):
             idx[dy::2, dx::2] = cfa[dy][dx]
+    if _frames.is_mono(cfa):
+        return [np.ones((h, w), bool)] * 3
     return [idx == 0, (idx == 1) | (idx == 3), idx == 2]
 
 
 def demosaic(mosaic: np.ndarray, cfa) -> np.ndarray:
     """Full-resolution RGB by normalised bilinear interpolation (works on calibrated float data)."""
     import cv2
+    if _frames.is_mono(cfa):
+        one = np.asarray(mosaic, np.float32)
+        return cv2.merge([one, one, one])
     k_rb = np.array([[1, 2, 1], [2, 4, 2], [1, 2, 1]], np.float32) / 4
     k_g = np.array([[0, 1, 0], [1, 4, 1], [0, 1, 0]], np.float32) / 4
     even = _is_bayer(cfa) and min(mosaic.shape) >= 2

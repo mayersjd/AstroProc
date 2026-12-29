@@ -133,6 +133,46 @@ def palette_gains(red: np.ndarray, oiii: np.ndarray, valid: np.ndarray, sat, oii
     return r_gain, boost, info
 
 
+def balanced(x: np.ndarray, valid: np.ndarray, sat) -> tuple[np.ndarray, dict]:
+    """What to multiply the channels of a mono camera's narrowband palette by: the stars made alike in all three, then
+    each channel whose brightest nebulosity has less than OIII_SHARE of the strongest one's brought up to that, by
+    OIII_MOST at most."""
+    from . import finish
+    g, n, _ = finish.star_balance_ex(x, valid, sat)
+    tops = np.array([g[k] * _nebula_top(x[..., k], valid) for k in range(3)])
+    boost = np.ones(3)
+    if tops.max() > 0:
+        seen = tops > 0
+        boost[seen] = np.clip(OIII_SHARE * tops.max() / tops[seen], 1.0, OIII_MOST)
+    return (g * boost).astype(np.float32), {"stars": n, "stars_alike": [round(float(v), 4) for v in g],
+                                            "strengthened": [round(float(v), 3) for v in boost]}
+
+
+def catalogue_stars(x: np.ndarray, valid: np.ndarray, m: dict, wcs, fs: dict, cache_dir) -> tuple[np.ndarray, dict, int, str]:
+    """A palette's measured stars with the colours that Gaia's give them, white where Gaia has none near: (the picture
+    with the stars that aren't measured one by one made white, the stars, how many got a colour, why none did)."""
+    from . import gaia, photocolour, starcolour
+    if not m["n"]:
+        return x, m, 0, "no stars found"
+    x = _whiten(x, valid, m, starcolour._glow)
+    c, known, why = np.ones((m["n"], 3)), np.zeros(m["n"], bool), "no plate solve"
+    if wcs is not None:
+        fld = photocolour.field_of(wcs, valid.shape)
+        got = gaia.fetch_catalog(fld["ra"], fld["dec"], fld["radius_deg"], float(photocolour.mag_limit_for(fld["area_deg2"])), cache_dir)
+        why = got.get("error") or "none of its stars is near one of the picture's"
+        stars = [s for s in got.get("stars") or [] if np.isfinite(s["bprp"])]
+        if stars:
+            from scipy.spatial import cKDTree
+            at = wcs.world2pix(np.array([[s["ra"], s["dec"]] for s in stars]))
+            d, i = cKDTree(at).query(np.column_stack([m["x"], m["y"]]))
+            known = d <= MATCH_PX
+            ratios = photocolour.expected_ratios(np.array([stars[k]["bprp"] for k in i[known]]), float(fs["eye_reference_k"]))
+            c[known] = np.column_stack([ratios[:, 0], np.ones(len(ratios)), ratios[:, 1]])
+            c /= c.mean(axis=1, keepdims=True)
+    m = {**m, "colour": c * np.nan_to_num(m["flux"], nan=1.0).mean(axis=1, keepdims=True)}
+    return x, m, int(known.sum()), why
+
+
 def _nebula_top(ch: np.ndarray, valid: np.ndarray) -> float:
     """How bright a channel's brightest nebulosity is above its sky; 0 when none stands out."""
     from . import finish, stars
@@ -167,7 +207,7 @@ def natural_stars(hoo: np.ndarray, valid: np.ndarray, sat, fs: dict, normal: dic
 
 
 def _whiten(hoo: np.ndarray, valid: np.ndarray, m: dict, glow) -> np.ndarray:
-    """The stars that aren't measured one by one, made white, as they would take on the strengthened OIII's teal: those
+    """The stars that aren't measured one by one, made white, as they would take on a strengthened line's colour: those
     at the edge of the picture and bright ones that run together. Only their light above the smooth glow round them."""
     h, w = valid.shape
     where = np.zeros((h, w), bool)
@@ -178,14 +218,13 @@ def _whiten(hoo: np.ndarray, valid: np.ndarray, m: dict, glow) -> np.ndarray:
         where[max(0, y - r):y + r + 1, max(0, x - r):x + r + 1] = True
     where &= valid
     out = hoo.copy()
-    half = np.stack([np.repeat(np.repeat(glow(_half(hoo[..., k]), m["fwhm"] / 2), 2, 0), 2, 1) for k in (0, 1)], axis=-1)
+    half = np.stack([np.repeat(np.repeat(glow(_half(hoo[..., k]), m["fwhm"] / 2), 2, 0), 2, 1) for k in range(3)], axis=-1)
     half = np.pad(half, ((0, h - half.shape[0]), (0, w - half.shape[1]), (0, 0)), mode="edge")
-    over = hoo[..., :2] - half                                   # (OIII is both green and blue)
+    over = hoo - half
     star = np.clip(over.min(axis=2), 0, None) > 0.1 * np.clip(over.max(axis=2), 0, None)
-    level = (over[..., 0] + 2 * over[..., 1]) / 3
+    level = over.mean(axis=2)
     pick = where & star & (level > 0)
-    for k, g in ((0, 0), (1, 1), (2, 1)):
-        out[..., k][pick] = (half[..., g] + level)[pick]
+    out[pick] = (half + level[..., None])[pick]
     return out
 
 

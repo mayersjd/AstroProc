@@ -96,6 +96,42 @@ def test_deepskyproc_stacks_the_sky_the_generator_drew(tmp_path, kind):
     assert coef[0] > 0 and corr > 0.5, corr
 
 
+def test_a_mono_camera_s_filters_become_one_picture_each_and_one_together(tmp_path):
+    """#1307: a night through three narrow filters whose nebulae differ and whose flats have dust in different places.
+    Every filter is calibrated with its own flat, stacked by itself, and stands in the right colour of the SHO picture."""
+    from astrocore import readers as R
+    from scipy import ndimage
+    n = S.Night(camera="ZWO ASI1600MM Pro", optic="Sky-Watcher Esprit 100ED", random_stars=True, frames=5, darks=3, flats=3,
+                bias=3, exposure=300.0, object="nebula", object_sb=19.0, sky_mag=21.0, mag_limit=19.0, size=(600, 440),
+                filters=["Ha", "OIII", "SII"], seed=11)
+    t = S.make_night(n, tmp_path)
+    log = run_deepskyproc(tmp_path)
+    plan = list(csv.DictReader(next((tmp_path / "library" / "_processed").rglob("calibration_plan.csv"))
+                               .open(newline="", encoding="utf-8")))
+    for row in plan:
+        assert "CHECK flat" not in row["notes"], row
+    assert {b: b in row["flat"] for b in n.filters for row in plan if f"+{b}_" in row["group"]} == dict.fromkeys(n.filters, True), plan
+    (night,) = (tmp_path / "library" / "_processed").glob("*/combined_processed-*")
+    assert {p.name.split("+")[1] for p in night.glob("*+*")} == {"Ha", "OIII", "SII", "HOO", "SHO"}, log[-3000:]
+
+    p, ref = t["pointing"], re.search(r"\+Ha_\S+: \d+ frames aligned to (Light_\d+\.\w+)", log).group(1)
+    pt = S.Pointing(p["ra"], p["dec"], p["scale_arcsec_px"], p["angle_deg"], p["width"], p["height"])
+    fr = next(f for f in t["frames"] if f["file"] == ref)
+    move = {"dx": fr["dx"], "dy": fr["dy"], "rot": fr["rot_deg"]}
+
+    def smooth(a):
+        return ndimage.gaussian_filter(np.asarray(a, float), 3)[20:-20, 20:-20].ravel()
+    truth = {}
+    for b in n.filters:
+        sky, _ = R.read_fits_data(next((tmp_path / "truth").rglob(f"sky_{b}.fits")))
+        truth[b] = smooth(S.warp_object(np.asarray(np.stack([sky] * 3), np.float32), move, pt)[1])
+    img, _ = R.read_fits_data(next(night.glob("*+SHO/combined.fits")))
+    for k, b in enumerate(("SII", "Ha", "OIII")):
+        like = {f: np.corrcoef(smooth(img[k]), v)[0, 1] for f, v in truth.items()}
+        assert max(like, key=like.get) == b and like[b] > 0.9, (b, like)
+    done = sorted(q.parent.parent.name.split("+")[1] for q in night.glob("*/finished/natural.jpg"))
+    assert done == ["HOO", "Ha", "OIII", "SHO", "SII"]
+
 
 FAKE_ASTAP = r'''
 # stand-in for ASTAP (#1226): solves a half-resolution picture of the synthetic night by finding which

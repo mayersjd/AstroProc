@@ -97,6 +97,7 @@ class Night:
     blurred: int = 0                     # lights smeared by wind
     mag_limit: float = 20.0              # faintest Gaia star drawn
     random_stars: bool = False
+    filters: list[str] = field(default_factory=list)       # a mono camera's: --frames lights through each
     seed: int = 1
     area_m2: float = 0.0                 # the aperture's light-gathering area: worked out from the optics
 
@@ -504,7 +505,8 @@ class Writer:
         self.model = (self.cam.get("exif") or [self.cam["name"]])[0]
         self.ext = ".dng" if is_dslr(self.cam) else ".fits"
 
-    def write(self, path: Path, adu: np.ndarray, kind: str, when: dt.datetime, exposure: float) -> Path:
+    def write(self, path: Path, adu: np.ndarray, kind: str, when: dt.datetime, exposure: float,
+              band: str = "") -> Path:
         path = path.with_suffix(self.ext)
         path.parent.mkdir(parents=True, exist_ok=True)
         if self.ext == ".dng":
@@ -524,6 +526,8 @@ class Writer:
                "XPIXSZ": self.s.pixel_um, "YPIXSZ": self.s.pixel_um, "XBINNING": 1, "YBINNING": 1}
         if self.colour:
             hdr.update(BAYERPAT="RGGB", XBAYROFF=0, YBAYROFF=0)
+        if band:
+            hdr["FILTER"] = band
         if kind == "light":
             hdr.update(OBJECT=self.n.target, RA=round(self.p.ra, 5), DEC=round(self.p.dec, 5))
         R.write_fits(path, adu, hdr)
@@ -588,11 +592,35 @@ class _Scene:
     flat: np.ndarray
 
 
+# how much of the object's and the stars' red, green and blue light each filter lets through, how the object's shape is
+# turned in it (so that no two lines look alike), and how much of the sky glow
+FILTERS = {"L": ((1, 1, 1), "", 1.0), "R": ((1, 0, 0), "", 0.33), "G": ((0, 1, 0), "", 0.33), "B": ((0, 0, 1), "", 0.33),
+           "Ha": ((0.8, 0, 0), "", 0.02), "OIII": ((0, 0, 0.8), "mirrored", 0.02), "SII": ((0.4, 0, 0), "upside down", 0.02)}
+LINE_STARS = 0.05           # a narrow filter's share of a star's light
+
+
+def through(sc: _Scene, name: str) -> _Scene:
+    """The scene as a mono camera sees it through a filter: the light it records in all three planes alike."""
+    share, turn, glow = FILTERS[name]
+    share = np.array(share, np.float32)
+    obj = np.tensordot(share, sc.obj, 1)
+    obj = obj[:, ::-1] if turn == "mirrored" else obj[::-1] if turn else obj
+    flux = sc.flux @ (share / share.max() * (LINE_STARS if name in ("Ha", "OIII", "SII") else 1.0))
+    # a flat of its own: the dust on the filter, and a little more vignetting
+    yy, xx = np.mgrid[0:obj.shape[0], 0:obj.shape[1]]
+    k = list(FILTERS).index(name)
+    cy, cx = obj.shape[0] * (0.2 + 0.09 * k), obj.shape[1] * (0.8 - 0.1 * k)
+    dust = 1 - 0.12 * np.exp(-((yy - cy) ** 2 + (xx - cx) ** 2) / (2 * 14.0 ** 2))
+    return _Scene(np.stack([obj] * 3).astype(np.float32), sc.sx, sc.sy, np.column_stack([flux] * 3), sc.fwhm,
+                  sc.glow * glow, (sc.flat * dust).astype(np.float32))
+
+
 def _write_lights(n: Night, p: Pointing, sc: _Scene, plan: list[dict], writer: Writer, sensor: Sensor,
-                  night: Path, t0: dt.datetime) -> list[FrameTruth]:
-    """Draw and write each light; returns what each one holds."""
+                  night: Path, t0: dt.datetime, band: str = "", first: int = 0) -> list[FrameTruth]:
+    """Draw and write each light; returns what each one holds. band: a mono camera's filter; first: the number of
+    its first light."""
     frames: list[FrameTruth] = []
-    for i, f in enumerate(plan):
+    for i, f in enumerate(plan, first):
         frng = np.random.default_rng([n.seed, 1, i])
         rgb = warp_object(sc.obj, f, p) * f["t"]
         xs, ys = transform(sc.sx, sc.sy, f, p)
@@ -605,7 +633,7 @@ def _write_lights(n: Night, p: Pointing, sc: _Scene, plan: list[dict], writer: W
             add_trail(rgb, frng, sc.fwhm, 40 * sb_rate(n.sky_mag, p.scale, n))
         e = mosaic(rgb * sc.flat[None], writer.colour) * n.exposure
         when = t0 + dt.timedelta(seconds=(n.exposure + 4) * i)
-        path = writer.write(night / f"Light_{i:03d}", sensor.read_out(e, n.exposure, frng), "light", when, n.exposure)
+        path = writer.write(night / f"Light_{i:03d}", sensor.read_out(e, n.exposure, frng), "light", when, n.exposure, band)
         frames.append(FrameTruth(path.name, when.isoformat(), round(f["dx"], 4), round(f["dy"], 4),
                                  round(f["rot"], 5), round(f["t"], 4), round(fw * (elong if elong > 1 else 1), 3),
                                  f["flags"]))
@@ -613,8 +641,8 @@ def _write_lights(n: Night, p: Pointing, sc: _Scene, plan: list[dict], writer: W
 
 
 def _write_calibration(n: Night, p: Pointing, flat: np.ndarray, writer: Writer, sensor: Sensor, night: Path,
-                       end: dt.datetime) -> None:
-    """The darks after the lights, then the flats and the bias an hour later."""
+                       end: dt.datetime, flats: dict[str, np.ndarray] | None = None) -> None:
+    """The darks after the lights, then the flats and the bias an hour later. flats: a mono camera's, by filter."""
     zero = np.zeros((p.h, p.w), np.float32)
     for i in range(n.darks):
         r = np.random.default_rng([n.seed, 2, i])
@@ -622,11 +650,11 @@ def _write_calibration(n: Night, p: Pointing, flat: np.ndarray, writer: Writer, 
                      end + dt.timedelta(seconds=(n.exposure + 4) * i), n.exposure)
     flat_exp = 1.0
     flat_e = (sensor.white - sensor.black) * 0.45 * sensor.gain                  # about half full
-    for i in range(n.flats):
+    for i, (band, field_) in enumerate((b, fl) for b, fl in (flats or {"": flat}).items() for _ in range(n.flats)):
         r = np.random.default_rng([n.seed, 3, i])
-        lit = mosaic(np.stack([flat * k for k in (0.9, 1.0, 0.8)]), writer.colour) * flat_e
+        lit = mosaic(np.stack([field_ * k for k in (0.9, 1.0, 0.8)]), writer.colour) * flat_e
         writer.write(night / "Flats" / f"Flat_{i:03d}", sensor.read_out(lit, flat_exp, r), "flat",
-                     end + dt.timedelta(hours=1, seconds=5 * i), flat_exp)
+                     end + dt.timedelta(hours=1, seconds=5 * i), flat_exp, band)
     for i in range(n.bias):
         r = np.random.default_rng([n.seed, 4, i])
         writer.write(night / "Bias" / f"Bias_{i:03d}", sensor.read_out(zero, 0.0, r), "bias",
@@ -668,9 +696,14 @@ def make_night(n: Night, out: Path, gear_file: Path | None = None, cache: Path |
     tdir = safe_name(n.target)
     night = out / "library" / tdir / n.date
     t0 = dt.datetime.fromisoformat(n.date).replace(hour=21, tzinfo=dt.timezone.utc)
-    frames = _write_lights(n, p, sc, plan, writer, sensor, night, t0)
-    end = t0 + dt.timedelta(seconds=(n.exposure + 4) * n.frames + 600)
-    _write_calibration(n, p, flat, writer, sensor, night, end)
+    bands = {b: through(sc, b) for b in n.filters}
+    if bands and writer.colour:
+        raise SystemExit("--filters is for a mono camera")
+    frames = []
+    for b, scene in (bands or {"": sc}).items():
+        frames += _write_lights(n, p, scene, plan, writer, sensor, night, t0, b, len(frames))
+    end = t0 + dt.timedelta(seconds=(n.exposure + 4) * len(frames) + 600)
+    _write_calibration(n, p, flat, writer, sensor, night, end, {b: s.flat for b, s in bands.items()})
 
     found = stars_found(night / frames[0].file)
 
@@ -680,6 +713,10 @@ def make_night(n: Night, out: Path, gear_file: Path | None = None, cache: Path |
     sky_hdr = {"BUNIT": "electrons/s", "OBJECT": n.target, "COMMENT": "noise-free sky, no glow or vignetting",
                **p.wcs_header()}
     write_float_fits(tpath / "sky.fits", truth_sky if writer.colour else truth_sky.sum(axis=0) / 3, sky_hdr)
+    for b, s in bands.items():
+        one = s.obj.copy()
+        render_stars(one, s.sx, s.sy, s.flux, s.fwhm)
+        write_float_fits(tpath / f"sky_{b}.fits", one[0], {**sky_hdr, "FILTER": b})
     read, dark, gain, black, white = noise_defaults(n, setup.camera)
     settings = {k: v for k, v in asdict(n).items()}
     truth = {
@@ -751,6 +788,8 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--blurred", type=int, default=d.blurred, help="lights smeared by wind")
     ap.add_argument("--mag-limit", type=float, default=d.mag_limit, help="faintest star, Gaia G")
     ap.add_argument("--random-stars", action="store_true", help="made-up stars, no internet needed")
+    ap.add_argument("--filters", default="", help="a mono camera's, e.g. L,R,G,B or Ha,OIII,SII: --frames lights and "
+                    "--flats flats through each")
     ap.add_argument("--cache", type=Path, help="Gaia cache folder (default: OUT/gaia_cache)")
     ap.add_argument("--seed", type=int, default=d.seed)
     return ap
@@ -768,6 +807,9 @@ def night_from_args(a) -> Night:
         raise SystemExit("--frames must be at least 1, and at least --clouds, --trails and --blurred")
     if (a.ra is None) != (a.dec is None):
         raise SystemExit("give both --ra and --dec, or neither")
+    filters = [f.strip() for f in a.filters.split(",") if f.strip()]
+    if set(filters) - set(FILTERS):
+        raise SystemExit(f"--filters: {', '.join(FILTERS)}")
     dt.date.fromisoformat(a.date)
     return Night(camera=a.camera, optic=a.optic, accessories=a.accessory, target=a.target, ra=a.ra, dec=a.dec,
                  object=a.object, object_arcmin=a.object_arcmin, object_sb=a.object_sb, date=a.date,
@@ -775,7 +817,8 @@ def night_from_args(a) -> Night:
                  angle=a.angle, seeing=a.seeing, sky_mag=a.sky_mag, gradient=a.gradient, read_noise=a.read_noise,
                  dark_current=a.dark_current, gain=a.gain, iso=a.iso, hot_pixels=a.hot_pixels,
                  vignetting=a.vignetting, dither=a.dither, drift=a.drift, rotation=a.rotation, clouds=a.clouds,
-                 trails=a.trails, blurred=a.blurred, mag_limit=a.mag_limit, random_stars=a.random_stars, seed=a.seed)
+                 trails=a.trails, blurred=a.blurred, mag_limit=a.mag_limit, random_stars=a.random_stars, filters=filters,
+                 seed=a.seed)
 
 
 def main(argv: list[str] | None = None) -> int:

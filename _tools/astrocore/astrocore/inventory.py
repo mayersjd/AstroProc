@@ -424,7 +424,8 @@ def _plan_flat(row: dict, notes: list, sets: list[CL.CalSet], lights: list[Frame
     flats = CL.candidates(sets, "flat", camera, f0.iso, row["exposure_s"], night, optics=optics, size=size)
     if not flats:
         row.update(flat="none", flat_dark="none", flat_bias="none")
-        notes.append(f"no flats for optics '{optics}': vignetting and dust will not be corrected"
+        base, band = _frames.split_optics(optics)
+        notes.append(f"no flats {f'through {band} ' if band else ''}for optics '{base}': vignetting and dust will not be corrected"
                      + CL.turned_down(sets, "flat", camera, f0.iso, row["exposure_s"], optics, size=size))
         return
     under = functools.partial(_flat_under, sets, camera, tol, night)
@@ -432,6 +433,10 @@ def _plan_flat(row: dict, notes: list, sets: list[CL.CalSet], lights: list[Frame
     if inv["flat_check"]:
         chosen = _checked_flat(row, notes, flats, under, lights, lights_under(), night, inv, smalls, flat_cache)
     row["flat"] = chosen.id
+    if CL.guessed_filter(chosen, optics):
+        a, b = _frames.split_optics(chosen.optics)[1], _frames.split_optics(optics)[1]
+        notes.append(f"CHECK flat: {chosen.id} was taken through {a or 'a filter it does not name'}, the lights "
+                     f"through {b or 'one they do not name'}")
     fd, fb = under(chosen)
     row["flat_dark"] = fd.id if fd else "none"
     row["flat_bias"] = fb.id if fb else "none"

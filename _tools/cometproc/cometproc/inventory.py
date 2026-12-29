@@ -46,7 +46,7 @@ def measure_file(path_str: str, jpeg_pair: str, star_sigma: float, sat_level: fl
     except Exception as e:  # noqa: BLE001
         fr.add_note(f"EXIF read failed: {e}")
     fr.night = _frames.night_of(fr.timestamp, split_hour)
-    fr.optics = _frames.optics_label(fr.focal_mm, telescope_label)
+    fr.optics = _frames.optics_label(fr.focal_mm, telescope_label, fr.filter)
     try:
         mosaic, meta = _frames.read_mosaic(Path(path_str))
         fr.height, fr.width = mosaic.shape
@@ -330,6 +330,11 @@ def _comet_warnings(frames: list[Frame], comets: dict) -> list[str]:
     if n_sat:
         warnings.append(f"the comet's centre is saturated in {n_sat} of {n_light} lights; shorter exposures "
                         "fill it in when stacked (saturated pixels are left out of each frame)")
+    bands = sorted({f.filter for f in frames if f.cls == "light" and f.filter})
+    if len(bands) > 1:
+        warnings.append(f"the lights were taken through {len(bands)} filters ({', '.join(bands)}): each is calibrated with its "
+                        "own flats, but all are stacked together into one grey picture. For a picture of one filter, keep its "
+                        "frames in a folder of their own")
     return warnings
 
 
