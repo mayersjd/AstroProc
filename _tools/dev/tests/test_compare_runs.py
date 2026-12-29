@@ -203,3 +203,13 @@ def test_compare_samples(tmp_path, monkeypatch):
     result = json.loads(report.read_text())
     assert "astroplan/shoot.txt" in result["identical"]
     assert [d["file"] for d in result["differ"]] == ["astroplan eclipses --json events"]
+
+
+def test_a_tool_without_sample_frames_gets_an_empty_library(tmp_path):
+    """astroplan reads no photos, so no sample library is made for it (#1457)."""
+    dst = tmp_path / "astroplan" / "library"
+    assert C.fresh_copy(tmp_path / "synthetic-sample", dst) == dst and list(dst.iterdir()) == []
+    (dst / "_processed").mkdir()
+    src = tmp_path / "library"
+    (src / "M 31").mkdir(parents=True)
+    assert [p.name for p in C.fresh_copy(src, dst).iterdir()] == ["M 31"], "an earlier run's results are gone"
