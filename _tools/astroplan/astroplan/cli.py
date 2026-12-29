@@ -68,8 +68,8 @@ def tool_info() -> dict:
         "rerun_out": "every plan gets a new stamped folder (earlier plans are kept; --overwrite reuses the newest)",
         "stages": STAGES,
         "review_points": [],
-        "commands": ["info", "init-config"] + STAGES + ["run", "sky", "frame", "eclipses", "path", "highlights", "moon", "shoot", "weather", "untracked",
-                                                        "update", "serve"],
+        "commands": ["info", "init-config"] + STAGES + ["run", "sky", "frame", "eclipses", "path", "highlights", "moon", "shoot", "weather", "prepare",
+                                                        "untracked", "update", "serve"],
         # a live, interactive view: AstroProc's Planner tab runs `serve` and speaks this protocol to it
         "interactive": {"command": "serve", "protocol": "astroplan/1", "title": "Planner"},
         "extra_commands": [
@@ -122,6 +122,13 @@ def tool_info() -> dict:
                             "true, because it sends each site's position, rounded to 0.1 degree, to that service, which "
                             "is free for non-commercial use only.",
              "root": "optional", "outputs": "nothing: the forecast is printed"},
+            {"name": "prepare", "title": "Prepare for a trip",
+             "description": "Fetch ahead what a place without internet will need, for the nights from --start to --end, each "
+                            "--place and each --target: positions from JPL Horizons, the comet and asteroid lists, the "
+                            "eclipses ahead, the framing view's sky images and, when it is switched on, the forecast; then "
+                            "what is ready and what isn't. --check only looks, with no internet.",
+             "root": "required", "outputs": "<library>/_processed/_plans/_prepared/, and what it fetches in "
+                                            "<library>/_processed/_calibration/astroplan/"},
             {"name": "update", "title": "Update comet and asteroid lists",
              "description": "Download the comet and asteroid orbit lists from JPL's Small-Body Database again "
                             "(sky does it by itself once a day).",
@@ -129,7 +136,7 @@ def tool_info() -> dict:
         "events": ["run_start", "session_start", "stage_start", "progress", "message", "stage_done", "session_done",
                    "run_done", "error"],
         "exit_codes": {"0": "ok", "1": "nothing to plan", "2": "bad arguments", "4": "a target failed"},
-        "requires": ["astrocore >= 1.63.0 (next to astroplan in _tools)"],
+        "requires": ["astrocore >= 1.64.0 (next to astroplan in _tools)"],
         "settings": describe_settings(),
         # the options that only set one setting for a run (#843): a GUI keeps them with the settings
         "setting_flags": {"--days": "plan.days", "--ahead": "highlights.days", "--count": "moon.count", "--nights": "moon.nights", "--step": "eclipse_path.step_min", "--kind": "sky.kinds", "--limit": "sky.limit",
@@ -175,6 +182,7 @@ def build_parser() -> argparse.ArgumentParser:
                         help="write into the target's newest plan folder instead of a new one")
         sp.add_argument("--set", dest="sets", action="append", default=[], metavar="SECTION.KEY=VALUE",
                         help="change one setting (repeatable; the value is JSON, else text)")
+        sp.add_argument("--offline", action="store_true", help="ask nothing of JPL or the forecast: use what was fetched before (see prepare)")
         page(sp)
         return sp
     common(sub.add_parser("plan", help="when and how to photograph a target (JPL Horizons; needs internet once)"),
@@ -237,6 +245,7 @@ def build_parser() -> argparse.ArgumentParser:
     ec.add_argument("--months", type=float, default=24, help="how far ahead (default 24)")
     ec.add_argument("--site", default=None, metavar="LAT,LON[,ELEV_M]", help="observing site (west negative)")
     ec.add_argument("--site-name", default=None, metavar="NAME", help="use this saved site (a name from AstroProc's Site tab) for this run, over the locked one; not with --site")
+    ec.add_argument("--offline", action="store_true", help="ask nothing of JPL: use what was fetched before (see prepare)")
     ec.add_argument("--out", type=Path, default=None, metavar="DIR", help="folder for the list")
     ec.add_argument("--config", type=Path, default=None, metavar="FILE", help="JSON settings file")
     ec.add_argument("--json", action="store_true", help="JSON-lines events on stdout")
@@ -352,6 +361,25 @@ def build_parser() -> argparse.ArgumentParser:
     sv.add_argument("--root", type=Path, default=None, metavar="DIR", help="photo library")
     sv.add_argument("--config", type=Path, default=None, metavar="FILE", help="JSON settings file")
     sv.add_argument("--set", dest="sets", action="append", default=[], metavar="SECTION.KEY=VALUE",
+                    help="change one setting (repeatable; the value is JSON, else text)")
+
+    pr = sub.add_parser("prepare", help="fetch ahead what a trip without internet will need, and say what is ready")
+    pr.add_argument("--root", type=Path, required=True, metavar="DIR", help="photo library (everything is kept in its _processed)")
+    pr.add_argument("--start", default=None, metavar="YYYY-MM-DD", help="the trip's first night (default: tonight)")
+    pr.add_argument("--end", default=None, metavar="YYYY-MM-DD", help="its last night (default: plan.days nights from the first)")
+    pr.add_argument("--place", action="append", default=[], metavar="PLACE",
+                    help="where you'll be: a saved site's name, or NAME=LAT,LON[,ELEV_M][,ZONE] (west negative). Repeatable; with "
+                         "none, your own site")
+    pr.add_argument("--target", action="append", default=None, metavar="NAME", help="a target (repeatable; default: the watch list plan.targets)")
+    pr.add_argument("--months", type=float, default=24, help="how far ahead to look for eclipses (default 24)")
+    pr.add_argument("--check", action="store_true", help="only say what is ready and what is missing; asks nothing of any service")
+    pr.add_argument("--refresh", action="store_true", help="fetch positions and lists again, though they are there (a comet's change)")
+    pr.add_argument("--gear", action="append", default=None, metavar="NAME", help="sky images for this gear setup only (repeatable)")
+    pr.add_argument("--out", type=Path, default=None, metavar="DIR", help="folder for the list of what is ready")
+    pr.add_argument("--config", type=Path, default=None, metavar="FILE", help="JSON settings file")
+    pr.add_argument("--json", action="store_true", help="JSON-lines events on stdout")
+    pr.add_argument("--overwrite", action="store_true", help="write into the newest folder for that night instead of a new one")
+    pr.add_argument("--set", dest="sets", action="append", default=[], metavar="SECTION.KEY=VALUE",
                     help="change one setting (repeatable; the value is JSON, else text)")
 
     up = sub.add_parser("update", help="download the comet and asteroid orbit lists from JPL again")
@@ -496,13 +524,15 @@ def _resolve_targets(wanted: list[str]) -> tuple[list, list[str]]:
     return resolved, bad
 
 
-def _plan_one(t, out: Path, start: dt.date, settings: dict, rep, cache: Path, lib: Path):
+def _plan_one(t, out: Path, start: dt.date, settings: dict, rep, cache: Path, lib: Path, offline: bool):
     """Plan one target: (None, its outputs) when it worked, else (the exit code, None)."""
     from .plan import run_plan
+    from .prepare import no_network
     rep.session_start(t.name, t.query, out, start.isoformat())
     rep.stage_start("plan", text=f"observing plan for {t.name} ({t.kind})")
     try:
-        s = run_plan(t, start, int(settings["plan"]["days"]), settings, out, rep, cache, lib=lib)
+        s = run_plan(t, start, int(settings["plan"]["days"]), settings, out, rep, cache, lib=lib, offline=offline,
+                     fetch=no_network if offline else None)
     except Exception as e:  # noqa: BLE001
         rep.crash(e, f"{t.name}: plan failed: {type(e).__name__}: {e}")
         rep.stage = None
@@ -521,14 +551,14 @@ def _plan_one(t, out: Path, start: dt.date, settings: dict, rep, cache: Path, li
     return None, s["outputs"]
 
 
-def _plan_all(resolved: list, outs: list[Path], start: dt.date, settings: dict, rep, cache: Path, lib: Path
-              ) -> tuple[int, dict, list[str]]:
+def _plan_all(resolved: list, outs: list[Path], start: dt.date, settings: dict, rep, cache: Path, lib: Path,
+              offline: bool = False) -> tuple[int, dict, list[str]]:
     """Plan each target: (the exit code, each target's outputs, every image made)."""
     worst = EXIT_OK if resolved else EXIT_ARGS
     done: dict = {}
     images: list[str] = []
     for t, out in zip(resolved, outs, strict=True):
-        failed, outputs = _plan_one(t, out, start, settings, rep, cache, lib)
+        failed, outputs = _plan_one(t, out, start, settings, rep, cache, lib, offline)
         if failed is not None:
             worst = failed
             continue
@@ -549,7 +579,8 @@ def main(argv: list[str] | None = None) -> int:
     rep = Reporter(TOOL, json_mode=args.json)
     other = {"untracked": untracked_command, "eclipses": eclipses_command, "shoot": shoot_command,
              "sky": sky_command, "update": update_command, "frame": frame_command,
-             "highlights": highlights_command, "moon": moon_command, "path": path_command, "weather": weather_command}.get(args.command)
+             "highlights": highlights_command, "moon": moon_command, "path": path_command, "weather": weather_command,
+             "prepare": prepare_command}.get(args.command)
     if other is not None:
         return other(args, rep)
     return _plan_command(args, rep)
@@ -569,7 +600,7 @@ def _plan_command(args, rep) -> int:
                   [{"session": t.name, "kind": t.kind, "out": str(o)} for t, o in zip(resolved, outs, strict=True)])
     for msg in bad:
         rep.error(msg)
-    worst, done, images = _plan_all(resolved, outs, start, settings, rep, cache, lib)
+    worst, done, images = _plan_all(resolved, outs, start, settings, rep, cache, lib, args.offline)
     if bad and worst == EXIT_OK:
         worst = EXIT_FAILED
     rep.run_done("ok" if worst == EXIT_OK else "error", {"plans": done, "images": images})
@@ -603,6 +634,35 @@ def weather_command(args, rep) -> int:
         print("\n".join(["", *W.lines(w, tzi, ws["units"])]), file=human, flush=True)
     if rep.json_mode:
         rep.run_done("ok", {"sites": got})
+    return EXIT_OK
+
+
+def prepare_command(args, rep) -> int:
+    """Fetch ahead what a trip without internet needs, and list what is ready (#1300): prepare.txt and prepare.json."""
+    from . import prepare as P
+    try:
+        settings = settings_from_args(args, rep)
+        trip = P.trip_for(settings, _library(args, settings), args.start, args.end, args.place,
+                          args.target or settings["plan"]["targets"], args.months, args.refresh)
+    except (OSError, ValueError, json.JSONDecodeError) as e:
+        rep.error(f"bad arguments: {e}")
+        return EXIT_ARGS
+    first = trip.first.isoformat()
+    out = args.out or _new_folder(trip.lib / "_plans" / "_prepared", first, "prepare", args.overwrite)
+    name = f"trip {first} to {trip.last.isoformat()}"
+    rep.run_start(["prepare"], args.root, out, [{"session": name, "out": str(out)}])
+    rep.session_start(name, args.root, out, first)
+    rep.stage_start("prepare", text=("what is ready for " if args.check else "preparing for ") + ", ".join(p["name"] for p in trip.places))
+    try:
+        s = P.run(trip, out, rep, check=args.check)
+    except Exception as e:  # noqa: BLE001
+        rep.crash(e, f"prepare failed: {type(e).__name__}: {e}")
+        return _session_failed(rep, out, EXIT_FAILED)
+    rep.stage_done({"ready": s["ready"], "missing": s["missing"]}, s["outputs"])
+    if s["result"]["failed"]:                  # what did come is kept, and the list names the rest
+        return _session_failed(rep, out, EXIT_FAILED)
+    rep.session_done("ok", out)
+    rep.run_done("ok", s["outputs"])
     return EXIT_OK
 
 
@@ -965,7 +1025,7 @@ def _write_eclipses(args, settings: dict, d0: dt.date, start: dt.datetime, lib: 
     from . import eclipses as E
     from .whatsup import upcoming_eclipses
     tzi = start.tzinfo
-    ecl = upcoming_eclipses(settings, start, float(args.months), lib, rep)
+    ecl = upcoming_eclipses(settings, start, float(args.months), lib, rep, offline=args.offline)
     out.mkdir(parents=True, exist_ok=True)
     images, lines = [], [f"Eclipses from {d0.isoformat()} for {args.months:g} months, seen from "
                             f"{settings['site']['latitude']:.3f}, {settings['site']['longitude']:.3f} "

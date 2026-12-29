@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.64.0
+
+- Working without a network ([#1300](https://github.com/mayersjd/AstroProc/issues/1300)): when JPL Horizons can't be reached, `horizons.query` can take the rows it needs from a kept answer for a longer time at the same place (`near_deg`), and says when that was asked for. Kept answers and sky images are now written whole or not at all, so a stopped download leaves no broken file. Results are unchanged.
+- New module `stardb` ([#1303](https://github.com/mayersjd/AstroProc/issues/1303)): ASTAP's star databases, with the fields each is for, which are installed and which one ASTAP takes. When a plate solve fails and the database in use doesn't suit the picture's field, or there is none, the message says so and names the one that does. Results are unchanged.
+
 ## 1.63.0
 
 - New module `moonfeatures` ([#1302](https://github.com/mayersjd/AstroProc/issues/1302)): the Moon's named features, moved here from lunarproc with their list (`data/lunar_features.csv`), with the Sun's height over each, finding one by a part of its name or by a common name ("Straight Wall"), and the Moon's tilt as seen from a site. Results are unchanged.

@@ -244,15 +244,28 @@ def _moon_tip(n: dict, tgt: T.Target) -> str | None:
                                                                              "planetary nebula") else ""))
 
 
+NEAR_DEG = 0.5            # a kept ephemeris does for a site this near (50 km moves the nearest target, the Moon, by about 0.01 deg)
+
+
+def quantities(tgt: T.Target) -> str:
+    """What to ask Horizons about a target."""
+    from astrocore import horizons as hz
+    return hz.DEFAULT_QUANTITIES if tgt.kind == T.COMET else hz.DISC_QUANTITIES
+
+
 def _query_rows(tgt: T.Target, t0, t1, site, ps, settings, cache, fetch, lib=None, rep=None):
     from astrocore import horizons as hz
     if not tgt.moving:
         return {"ok": True, "rows": T.fixed_rows(tgt, t0, t1, int(ps["step_min"])), "target": tgt.name,
                 "source": "catalogue"}
-    quant = hz.DEFAULT_QUANTITIES if tgt.kind == T.COMET else hz.DISC_QUANTITIES
     q = hz.query(tgt.command, t0, t1, site, int(ps["step_min"]), settings["general"]["timeout_s"], cache,
-                 quantities=quant, fetch=fetch)
-    if q["ok"] or not q["error"].startswith("Horizons not reachable"):   # it answered (maybe "no such object")
+                 quantities=quantities(tgt), fetch=fetch, near_deg=NEAR_DEG)
+    if q.get("asked") and rep:                      # fetched ahead by `prepare`, or for an earlier plan (#1300)
+        age = (dt.datetime.now(dt.timezone.utc) - q["asked"]).days
+        rep.info(f"positions of {tgt.name} from JPL Horizons, asked for on {q['asked']:%Y-%m-%d}")
+        if tgt.kind == T.COMET and age >= 14:
+            rep.warning(f"the position and brightness of {tgt.name} are {age} days old, and a comet's change")
+    if q["ok"] or not q["error"].startswith(hz.NOT_REACHABLE):   # it answered (maybe "no such object")
         return q
     local = local_rows(tgt, t0, t1, int(ps["step_min"]), lib)
     if local is None:

@@ -225,18 +225,19 @@ def upcoming_eclipses(settings: dict, start: dt.datetime, months: float, lib: Pa
                       hz_fetch=None) -> list[dict]:
     """Eclipses from start for `months`, worked out for the site (memoised for the live planner)."""
     from . import eclipses as E
+    from .prepare import no_network
     site = settings["site"]
     key = (start.date(), months, site.get("latitude"), site.get("longitude"), offline, hz_fetch is None)
     import time
     hit = _ECLIPSE_MEMO.get(key)
-    if hit and (hit[1] or time.time() - hit[0] < 600):       # confirmed: keep; unconfirmed: retry after 10 min
+    if hit and (hit[1] or (not offline and time.time() - hit[0] < 600)):   # unconfirmed: ask again after 10 min (offline, look again)
         return hit[2]
     end = start + dt.timedelta(days=30.44 * months)
-    fetch = (lambda p, t: (None, "Horizons not reachable (offline)")) if offline else hz_fetch
+    fetch = no_network if offline else hz_fetch
     res = E.find(start, end, site, float(settings["general"]["timeout_s"]),
                  lib / "_calibration" / "astroplan" / "horizons", fetch=fetch, rep=rep)
     if hz_fetch is None:
-        _ECLIPSE_MEMO[key] = (time.time(), all(e["confirmed"] for e in res), res)
+        _ECLIPSE_MEMO[key] = (time.time(), all(e["visible"] is not None for e in res), res)
     return res
 
 

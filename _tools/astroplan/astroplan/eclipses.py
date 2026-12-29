@@ -275,29 +275,32 @@ def solar_global(sun_rows: list[dict], moon_rows: list[dict]) -> dict | None:
 
 # --------------------------------------------------------------------------- all together
 
+PAD_MIN = 10              # how much further on each side `prepare` asks for an eclipse
+
+
 def find(start: dt.datetime, end: dt.datetime, site: dict, timeout_s: float = 30, cache_dir: Path | None = None,
-         fetch=None, rep=None) -> list[dict]:
-    """Eclipses between start and end, worked out for the site. Each: {"kind", "type", "greatest",
+         fetch=None, rep=None, pad_min: int = 0) -> list[dict]:
+    """Eclipses between start and end, worked out for the site. `pad_min`: ask for this much more on each side, which a
+    later search without a network then finds (`prepare`). Each: {"kind", "type", "greatest",
     "times", ..., "visible", "confirmed"}; unconfirmed candidates when Horizons can't be reached."""
     from astrocore import horizons
+
+    from .prepare import no_network
     lat, lon = float(site["latitude"]), float(site["longitude"])
     out = []
     offline = False
     for c in candidates(start, end):
-        t0, t1 = c["syzygy"] - dt.timedelta(hours=6), c["syzygy"] + dt.timedelta(hours=6)
+        half = dt.timedelta(hours=6, minutes=pad_min)
+        t0, t1 = c["syzygy"] - half, c["syzygy"] + half
         step = 2 if c["kind"] == "lunar" else 1
-        if offline:
-            out.append(_unconfirmed(c))
-            continue
-
         def q(cmd, topo):
             return horizons.query(cmd, t0, t1, site if topo else {}, step, timeout_s, cache_dir,  # noqa: B023 (used in this iteration)
-                                  quantities="1,20", fetch=fetch)
+                                  quantities="1,20", fetch=fetch, near_deg=0.0)  # noqa: B023
         sg, mg = q("10", False), q("301", False)
         if not (sg["ok"] and mg["ok"]):
-            offline = True
-            if rep:
+            if rep and not offline:
                 rep.warning(f"eclipses: {sg.get('error') or mg.get('error')}; possible eclipses are listed unconfirmed")
+            offline, fetch = True, no_network          # no more waiting for it: kept answers still do for the rest
             out.append(_unconfirmed(c))
             continue
         e = _worked_out(c, sg["rows"], mg["rows"], q, lat, lon, float(site.get("elevation_m") or 0.0))
@@ -343,11 +346,12 @@ def _worked_out(c: dict, sun: list, moon: list, q, lat: float, lon: float, h: fl
     if not g:
         return None
     st, mt = q("10", True), q("301", True)
-    loc = solar_local(st["rows"], mt["rows"], lat, lon) if st["ok"] and mt["ok"] else None
+    known = st["ok"] and mt["ok"]                    # without the site's own positions, what it sees isn't known
+    loc = solar_local(st["rows"], mt["rows"], lat, lon) if known else None
     if loc:
         _real_edge(loc, lat, lon, h)
     return {"kind": "solar", "type": g["type"], "greatest": g["greatest"], "gamma": g["gamma"], "confirmed": True,
-            "local": loc, "visible": bool(loc and loc["visible"])}
+            "local": loc, "visible": bool(loc and loc["visible"]) if known else None}
 
 
 def _unconfirmed(c: dict) -> dict:
@@ -400,6 +404,8 @@ def _describe_solar(e: dict, tzi) -> str:
     where = {"total": "total somewhere on Earth", "annular": "annular somewhere on Earth",
              "hybrid": "hybrid (total/annular) somewhere on Earth", "partial": "partial only"}[e["type"]]
     s = f"{e['greatest'].astimezone(tzi).strftime('%Y-%m-%d')}: solar eclipse, {where}; "
+    if e.get("visible", False) is None:
+        return s + "what your site sees of it needs internet to work out"
     if not loc:
         return s + "not seen from your site"
     if not loc["visible"]:

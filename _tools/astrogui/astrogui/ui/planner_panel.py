@@ -41,6 +41,7 @@ from .common import (STATUS_COLOUR, ElidedLabel, EmptyOverlay, FlowLayout, WordC
 from .picture import ImageView
 from .planner_moon import MoonView
 from .planner_path import PathView, eclipse_date
+from .planner_prepare import PrepareDialog
 from .planner_print import PrintDialog, keep_and_open
 from .planner_weather import WeatherView
 
@@ -145,7 +146,7 @@ def _table(headers: list[str], key: str = "") -> QTableWidget:
 
 KIND_TEXT = {"sky": "What's up", "plan": "Planning", "eclipses": "Working out eclipses", "frame": "Framing",
              "highlights": "Highlights", "moon": "The Moon's features", "features": "Looking up names",
-             "path": "Where to go", "print": "The page to print", "weather": "The forecast",
+             "path": "Where to go", "print": "The page to print", "prepare": "What is ready", "weather": "The forecast",
              "names": "Looking up names", "update": "Updating the orbit lists", "hello": "Starting"}
 PLAN_EMPTY = ("Type a target (Jupiter, M 42, a comet's name…) and press Plan: its best nights and times "
               "appear here.")
@@ -304,6 +305,10 @@ class PlannerPanel(QWidget):
         self.offline = QCheckBox("Work offline")      # "Offline" alone read like a status (#486)
         self.offline.setToolTip("Don't download anything: use the last comet/asteroid lists and cached JPL answers")
         self.offline.toggled.connect(self._changed_all)
+        self.prepare_box: PrepareDialog | None = None
+        self.prepare_btn = QPushButton("Prepare for a trip…")
+        self.prepare_btn.setToolTip("Fetch ahead what the Planner needs from the internet, and see what is ready")
+        self.prepare_btn.clicked.connect(self._prepare)
         shared = FlowLayout()
         night_box = QWidget()          # the date and its arrows stay together when the row wraps
         nb = QHBoxLayout(night_box)
@@ -317,6 +322,7 @@ class PlannerPanel(QWidget):
         shared.addWidget(self.site_box)
         shared.addSpacing(16)
         shared.addWidget(self.offline)
+        shared.addWidget(self.prepare_btn)
         shared.addStretch(1)
 
         self.views = QTabWidget()
@@ -1179,13 +1185,17 @@ class PlannerPanel(QWidget):
             if kind == "weather":
                 self.weather.refused(str(msg.get("error")))
                 return
+            if kind == "prepare":
+                if self.prepare_box is not None:
+                    self.prepare_box.refused(str(msg.get("error")))
+                return
             self._say(f"{KIND_TEXT.get(kind, kind.capitalize())} didn't work: {msg.get('error')}", "error")
             return
         res = msg.get("result") or {}
         getattr(self, f"_show_{kind}")(res)
         if warnings:
             self._say(warnings[-1], "warning")
-        elif kind not in ("names", "features", "weather") and not self.no_site:   # with no site, the line on the page says what's needed (#1272)
+        elif kind not in ("names", "features", "weather", "prepare") and not self.no_site:   # with no site, the line on the page says what's needed (#1272)
             self._say("Ready")
 
     def _on_exit(self, code: int, err: str) -> None:
@@ -1324,12 +1334,15 @@ class PlannerPanel(QWidget):
         _fill(self.sky_table, rows[:lim], targets[:lim])
         if star is not None:
             self._mark_watched(watched, lim, star)
+        needs = self._mark_lacking(targets[:lim])
         imgs = res.get("images") or {}
         self.sky_map.show_file(imgs.get("sky_map"))
         self.tonight.show_file(imgs.get("tonight"))
         self.events.setPlainText(res.get("text", ""))
         self.sky_note.setText(_sky_note(res, len(every), lim, at, len(targets) if want is not None else None,
-                                        self.fill_box.currentText()))
+                                        self.fill_box.currentText())
+                              + (f" {needs} marked in Kind need{'s' if needs == 1 else ''} the internet for a full plan or framing: Prepare for a "
+                                 "trip… fetches that ahead." if needs else ""))
 
     def _fill_changed(self, _i: int = 0) -> None:
         """The field filter: remembered, and the list shown again from the last answer (nothing is re-planned)."""
@@ -1368,6 +1381,19 @@ class PlannerPanel(QWidget):
             if r < lim and self.sky_table.item(r, 1) is not None:
                 self.sky_table.item(r, 1).setIcon(star)
                 self.sky_table.item(r, 1).setToolTip("On your watch list")
+
+    def _mark_lacking(self, targets: list[dict]) -> int:
+        """Working offline: a mark on the listed targets whose positions or sky images aren't here; how many."""
+        rows = [(r, t["lacks"]) for r, t in enumerate(targets) if t.get("lacks")]
+        for r, what in rows:
+            it = self.sky_table.item(r, 2)
+            if it is None:
+                continue
+            if look.icon("info") is not None:
+                it.setIcon(look.icon("info"))
+            it.setToolTip("Its positions from JPL aren't here: a plan is worked out from its orbit, good to a few arcminutes" if what == "positions"
+                          else "Its sky images aren't here: the framing view draws its chart without them")
+        return len(rows)
 
     def _sky_selected(self) -> None:
         r = self.sky_table.currentRow()
@@ -1551,6 +1577,36 @@ class PlannerPanel(QWidget):
         gear = self._gear() or []
         self._queue("shoot", {"--date": place["date"], "--gear": gear[0] if gear else None},
                     f"Eclipse plan for {place['name']}", dict(site=site))
+
+    # ------------------------------------------------------------------ a trip without internet
+    def _prepare(self) -> None:
+        """Prepare for a trip…: the box, and the run behind its Prepare."""
+        if self.tool is None:
+            return
+        plan = self.config_provider(self.tool)[1].get("plan") or {}
+        typed = [t for t in (self.target.text().strip(), self.f_target.text().strip()) if t]
+        box = self.prepare_box = PrepareDialog(self.app_settings, self.night.date().toPython(), self.path.places(),
+                                               list(dict.fromkeys([*typed, *(plan.get("targets") or [])])), self)
+        box.wanted.connect(self._request_prepare)
+        ok = box.exec()
+        self.prepare_box = None
+        if ok:
+            opts = box.options()
+            if self._gear():
+                opts["--gear"] = self._gear()
+            if self.weather.enabled():
+                opts["--set"] = ["weather.enabled=true"]
+            self._queue("prepare", opts, f"Prepare for a trip from {opts['--start']}")
+
+    def _request_prepare(self) -> None:
+        box = self.prepare_box
+        if box is not None:
+            box.busy()
+            self._send("prepare", "prepare", gear=self._gear(), set={"weather.enabled": self.weather.enabled()}, **box.request())
+
+    def _show_prepare(self, res: dict) -> None:
+        if self.prepare_box is not None:
+            self.prepare_box.show_result(res)
 
     def _ask_print(self, title: str) -> dict | None:
         """Print…'s box: the paper and the coordinates, or None."""

@@ -313,7 +313,9 @@ A live view of the planner, astroplan [[22](#ref-astrogui-live-liveclient)]:
   **Restart**.
 - What's up, Target and Eclipses need your observing site. Until one is set they are greyed, and a line at the
   top of the tab says so, with **Open the Site tab**. Framing works without a site.
-- Pick the night, the gear setups to compare, and *Work offline* if you have no internet. Then use the views:
+- Pick the night, the gear setups to compare, and *Work offline* if you have no internet: a mark in *Kind* then shows the
+  targets that need it. **Prepare for a trip…** fetches ahead what a place without internet will need: pick the nights,
+  places and targets, press **Check** to see what is ready, and **Prepare** to fetch the rest. Then use the views:
   - **What's up:** the whole night, or one moment with the time slider. A ranked table, a sky map,
     altitudes through the night, events such as meteor showers and eclipses, and the selected target's
     details. Double-click a target to plan it. **Field** keeps only the targets that fit your best setup's

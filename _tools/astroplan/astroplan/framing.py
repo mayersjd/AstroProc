@@ -521,6 +521,41 @@ def _overview_half(entries: list[dict], mosaic: list, ext, margin: float) -> flo
     return reach * margin
 
 
+def _fov(half: float) -> float:
+    return 2 * math.degrees(math.atan(half))
+
+
+def _close_half(e: dict, half: float, overlap: float) -> float | None:
+    """Half the width of a setup's own close sky image; None when the overview's shows it well enough."""
+    hw, hh = half_field(e["setup"])
+    own = math.hypot(hw * (e["cols"] - (e["cols"] - 1) * overlap), hh * (e["rows"] - (e["rows"] - 1) * overlap)) * 1.05
+    return own if own < 0.6 * half else None
+
+
+def sky_image(ra: float, dec: float, fov: float, fs: dict, lib: Path, offline: bool = False, fetch=None) -> tuple:
+    """A sky image as the framing view asks for it (skyimage.get): (image or None, notes). fs: the frame settings."""
+    from astrocore import skyimage
+    return skyimage.get(ra, dec, fov, lib / "_calibration" / "astroplan" / "sky", size_px=int(fs["image_px"]), survey=fs["survey"],
+                        endpoints=list(fs["endpoints"]) or None, timeout_s=float(fs["timeout_s"]), offline=offline, fetch=fetch,
+                        fallback=bool(fs["fallback"]))
+
+
+def sky_fields(tgt: T.Target, settings: dict) -> list[float]:
+    """The widths (degrees) of the sky images that framing a target that doesn't move asks for: around every field, and
+    closer for the small ones (`prepare` fetches them ahead). Raises gear.NoGear, a ValueError."""
+    fs = settings["frame"]
+    overlap = min(max(float(fs["overlap_pct"]) / 100.0, 0.0), 0.6)
+    n = {"ra": tgt.ra, "dec": tgt.dec, "magnitude": tgt.mag}
+    seeing = float(settings["plan"]["seeing_arcsec"])
+    ranking = G.rank(tgt, G.setups(settings), n, seeing)
+    ext = target_extent(tgt, n)
+    entries, _w = _frame_entries(tgt, n, [r["setup"] for r in ranking], ranking, 0, parse_panels(fs["panels"]), ext,
+                                 float(fs["angle_deg"]) % 360, overlap, seeing)
+    half = _overview_half(entries, entries[0]["panels"], ext, float(fs["margin"]))
+    close = [_close_half(e, half, overlap) for e in entries]
+    return list(dict.fromkeys([_fov(half), *(_fov(h) for h in close if h is not None)]))
+
+
 def _camera_views(out: Path, entries: list[dict], img, half: float, sky_get, tgt: T.Target, n: dict, angle: float,
                   overlap: float, title: str) -> tuple[dict, list]:
     """Each setup as its camera sees it; a small field gets its own close sky image, so it still has detail
@@ -528,13 +563,10 @@ def _camera_views(out: Path, entries: list[dict], img, half: float, sky_get, tgt
     views, made = {}, []
     for e in entries:
         s = e["setup"]
-        hw, hh = half_field(s)
-        W = hw * (e["cols"] - (e["cols"] - 1) * overlap)
-        H = hh * (e["rows"] - (e["rows"] - 1) * overlap)
-        own_half = math.hypot(W, H) * 1.05
+        own_half = _close_half(e, half, overlap)
         own = img
-        if img is not None and own_half < 0.6 * half:
-            own, _more = sky_get(2 * math.degrees(math.atan(own_half)))
+        if img is not None and own_half is not None:
+            own, _more = sky_get(_fov(own_half))
             if own is None:
                 own = img
         e["sky"] = own
@@ -621,7 +653,6 @@ def _frame_json(tgt: T.Target, title: str, n: dict, angle: float, overlap: float
 def run_frame(tgt: T.Target, day: dt.date, at: dt.time | None, settings: dict, out: Path, rep, lib: Path,
               offline: bool = False, fetch_sky=None, fetch=None, setup_name: str | None = None) -> dict:
     """Write the framing pictures, mosaic.csv, frame.txt and frame.json for tgt into out."""
-    from astrocore import skyimage
     from astrocore.events import write_json
     fs = settings["frame"]
     angle = float(fs["angle_deg"]) % 360
@@ -653,14 +684,10 @@ def run_frame(tgt: T.Target, day: dt.date, at: dt.time | None, settings: dict, o
     best = entries[chosen]
     mosaic = best["panels"]
     half = _overview_half(entries, mosaic, ext, float(fs["margin"]))
-    sky_cache = lib / "_calibration" / "astroplan" / "sky"
-    endpoints = list(fs["endpoints"]) or None
 
     def sky_get(fov):
-        return skyimage.get(n["ra"], n["dec"], fov, sky_cache, size_px=int(fs["image_px"]), survey=fs["survey"],
-                            endpoints=endpoints, timeout_s=float(fs["timeout_s"]), offline=offline, fetch=fetch_sky,
-                            fallback=bool(fs["fallback"]))
-    img, notes = sky_get(2 * math.degrees(math.atan(half)))
+        return sky_image(n["ra"], n["dec"], fov, fs, lib, offline, fetch_sky)
+    img, notes = sky_get(_fov(half))
     for x in notes:
         rep.info(x)
     out.mkdir(parents=True, exist_ok=True)

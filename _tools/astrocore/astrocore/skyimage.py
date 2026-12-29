@@ -220,7 +220,9 @@ def _save(cache_dir: Path, img: SkyImage, data: bytes, key: str, request: dict) 
     meta = img.to_dict()
     meta.pop("path"), meta.pop("source")
     meta["request"] = request
-    (folder / f"{key}.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
+    tmp = folder / f"{key}.json.part"
+    tmp.write_text(json.dumps(meta, indent=1), encoding="utf-8")
+    tmp.replace(folder / f"{key}.json")
     return img
 
 

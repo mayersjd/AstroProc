@@ -2,6 +2,14 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 2.6.0
+
+- The Planner's **Eclipses** view has a **Where to go** tab ([#1297](https://github.com/mayersjd/AstroProc/issues/1297)): the path of the selected eclipse on a map, and several places side by side. **Plan this place** makes the shooting plan for one of them, without saving it as a site.
+- **Print…** in the Planner's **Target** and **Eclipses** views ([#1299](https://github.com/mayersjd/AstroProc/issues/1299)) makes a PDF to take outdoors: a target's best night, or an eclipse's shooting plan for your site or for a place selected in **Where to go**. It asks for the paper (A4 or US Letter), and whether the page gives the site's coordinates, and remembers both.
+- **Prepare for a trip…** in the Planner ([#1300](https://github.com/mayersjd/AstroProc/issues/1300)): pick the nights, places and targets, press **Check** to see what is ready without internet and what is missing, and **Prepare** to fetch the rest as a run. With *Work offline* ticked, *What's up* marks the targets whose positions or sky images aren't on your computer.
+- **Weather** in the Planner's **What's up** view ([#1301](https://github.com/mayersjd/AstroProc/issues/1301)): the night's cloud, humidity, dew and wind hour by hour at your site, and in words. **Compare sites** sets your other saved sites beside it. It is off until you tick **Get the weather forecast**, because it sends your site's position, rounded to 0.1 degree, to [Open-Meteo](https://open-meteo.com/), which is free for non-commercial use only.
+- **Check setup** says which ASTAP star database the field of each of your gear setups needs ([#1303](https://github.com/mayersjd/AstroProc/issues/1303)), and which one ASTAP takes when there are several. For a missing one it gives the size, the page to get it from and the folder it goes into on your system.
+
 ## 2.5.0
 
 - The Planner has a **Moon** view ([#1302](https://github.com/mayersjd/AstroProc/issues/1302)): type a crater, valley or range for the coming times it is well lit from your site, or leave the box empty for what is on the Moon's day-night line on the night chosen. A picture of the Moon marks them, and **Save to library** keeps the result.
