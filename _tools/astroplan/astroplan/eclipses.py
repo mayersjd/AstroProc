@@ -36,7 +36,9 @@ def ecliptic(ra: float, dec: float) -> tuple[float, float]:
 
 
 def candidates(start: dt.datetime, end: dt.datetime) -> list[dict]:
-    """New and full Moons between start and end with the Moon near the ecliptic."""
+    """New and full Moons between start and end with the Moon near the ecliptic, in UT: Horizons is asked round them,
+    and takes the times as UT (#1466)."""
+    start, end = start.astimezone(dt.timezone.utc), end.astimezone(dt.timezone.utc)
     out = []
     t = start
     seen = set()

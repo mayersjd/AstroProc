@@ -165,6 +165,32 @@ def test_find_with_stand_in_and_offline(tmp_path):
     assert off and not any(e["confirmed"] for e in off) and "possible" in E.describe(off[0], tzi)
 
 
+def real_sun_and_moon(params, _timeout):
+    """A stand-in Horizons with the Sun and the Moon where astrocore's own ephemeris has them, read in UT as Horizons does."""
+    from astrocore import sunmoon as SM
+    start, stop = (dt.datetime.strptime(params[k].strip("'"), "%Y-%m-%d %H:%M").replace(tzinfo=UTC) for k in ("START_TIME", "STOP_TIME"))
+    body = {"'10'": "sun", "'301'": "moon"}[params["COMMAND"]]
+    lon, lat, km = (float(x) for x in params["SITE_COORD"].strip("'").split(",")) if "SITE_COORD" in params else (None, None, 0)
+
+    def place(t):
+        p = SM.geocentric(t) if lat is None else SM.positions(t, lat, lon, km * 1000)
+        ra, dec, r = p[body]
+        return *SM.precess(ra, dec, SM._jd_T(t)[1]), r / SM.AU_KM
+    return table(start, stop, int(params["STEP_SIZE"].strip("'").split()[0]), place), None
+
+
+@pytest.mark.parametrize("zone", ["UTC", "Australia/Sydney", "America/Los_Angeles", "Pacific/Kiritimati"])
+def test_an_eclipse_is_found_from_any_time_zone(zone):
+    """Horizons reads UT, so the time zone of the search's start must not move what is asked for (#1466)."""
+    start = dt.datetime(2028, 7, 15, tzinfo=sky.tzinfo_for(zone))
+    res = E.find(start, start + dt.timedelta(days=14), {"latitude": -33.87, "longitude": 151.21}, fetch=real_sun_and_moon)
+    assert [(e["kind"], e["type"], e["visible"]) for e in res] == [("solar", "total", True)]
+    loc = res[0]["local"]
+    assert loc["type"] == "total" and loc["duration_min"] == pytest.approx(3.75, abs=0.1)
+    assert {"C1", "C2", "C3", "C4"} <= set(loc["times"])
+    assert abs(loc["greatest"] - dt.datetime(2028, 7, 22, 4, 1, tzinfo=UTC)) < dt.timedelta(minutes=2)
+
+
 # --------------------------------------------------------------------------- serve
 
 def _server(tmp_path, **sky_over):
