@@ -32,14 +32,21 @@ section named.
 the maintainer doesn't have, which makes them the best place to help: a comet night from a colour camera (#309,
 *cometproc*), H-alpha and Ca-K (#36, *solarproc*), and other cameras' raw files (#34, *eclipseproc*).
 
-**1.9.0** comes after 1.8.0 and is about filters and wide fields: mono narrowband and a mosaic
-mode. Its items are in the [1.9.0 milestone](https://github.com/mayersjd/AstroProc/milestone/5).
-
 **2.0.0** comes after 1.9.0 and is led by the **finishing view** (#1265, *AstroProc*) and **GPU stacking** (#1266,
 *astrocore*). The view has recipes from processing guides built in (#1314 to #1317, *AstroProc*). Its
 [milestone](https://github.com/mayersjd/AstroProc/milestone/2) has the rest.
 
-After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
+**After 2.0.0,** each release has a theme:
+
+| Release | Theme | What it could hold |
+|---|---|---|
+| **2.1.0** | The finishing view for every tool, and the finish on the graphics card | Its [milestone](https://github.com/mayersjd/AstroProc/milestone/6): #1502 to #1508 |
+| **2.2.0** | Truer colour, more cameras | H-alpha in natural colour, RGB stars in narrowband pictures and smart telescopes (*deepskyproc*); colour from a mono camera and star colours from Gaia (*cometproc*); colour from a mono camera and curves per filter (*planetproc*); Gaia DR4 (*astrocore*) |
+| **2.3.0** | From the telescope to the result by itself | Watch folder (*AstroProc*); projects and the depth report (*deepskyproc*); sky brightness (*astroplan*); cooling and sensor mode, back focus and guiding gear (*astrocore*); calibration library manager and observing log (*Ideas pool*) |
+| **2.4.0** | Planets, and science with your pictures | Derotated video frames, WinJUPOS export, the faithful finish as the default and Saturn in the truth test (*planetproc*); the new-star check (*deepskyproc*); planet maps, a seeing log and *what would my gear capture?* (*Ideas pool*) |
+
+The items of 2.2.0 and later stay ideas until their release comes up; then each one chosen gets its issue. No tier 1
+idea is waiting to be chosen.
 
 ## The whole suite
 
@@ -50,11 +57,10 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   code.
 - **idea (tier 3, effort S): a macOS download for Intel Macs.** The download is built for Apple silicon; an
   Intel build needs a second runner. Until then an Intel Mac uses the source.
-- **ask (effort M): default processing settings, by target, by gear setup, or both?** Suggestion: both,
-  as layers, each overriding the one before: tool defaults, then your own defaults, then the **gear
-  setup**, then the **target**, then the run's command line. Gear holds what depends on the equipment
-  (noise reduction, star reduction, the stretch for short exposures); the target holds what is a matter
-  of taste for that object (saturation, how bright the sky is). Today only cometproc has a settings file
+- **settings in layers** (#1506), for 2.1.0. Each layer overrides the one before: tool defaults, then your own
+  defaults, then the **gear setup**, then the **target**, then the run's command line. Gear holds what depends on
+  the equipment (noise reduction, star reduction, the stretch for short exposures); the target holds what is a
+  matter of taste for that object (saturation, how bright the sky is). Today only cometproc has a settings file
   per target folder (`cometproc.json`); the gear layer would sit in the gear file. Every `report.json`
   already lists the options a run used; it should also say which layer each came from, so a result can
   be reproduced. A layer could point to a finish preset (deepskyproc's `preset` command saves them); the
@@ -81,7 +87,7 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
 
 ## astrocore
 
-- **GPU stacking, with WebGPU** (#1266), for 2.0.0; the finish later. The heavy steps run on the graphics
+- **GPU stacking, with WebGPU** (#1266), for 2.0.0; the finish later (next line). The heavy steps run on the graphics
   card, as Tachyon Stacker does on Windows: calibration, the warps that align frames, pixel rejection and the
   combine first (the deep-sky, comet and lucky-imaging stacks share this code), then deconvolution and noise
   reduction in the finish. One module in astrocore with a fixed interface and two engines: numpy (today's code,
@@ -94,6 +100,18 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   FFT library, so deconvolution and noise reduction need one written for it or stay on the CPU at first; it
   works in 32-bit floats only, which the first steps already use in places; and `wgpu-py` is before 1.0, so
   its interface can still change. A new dependency, so optional: installed only when asked for.
+- **the finish on the graphics card** (#1505), for 2.1.0: noise reduction and star colour, which take most of a finish, so
+  that the finishing view might show them live. A timing test comes first. Deconvolution comes last, because it needs an
+  FFT.
+- **idea (tier 2, effort S, then M): Gaia DR4.** Photometric colour, the plate solve's distortion and comet magnitudes use
+  Gaia DR3 from VizieR. DR4, of December 2026, has low-resolution spectra for far more and fainter stars. First the
+  catalogue, once VizieR has it. Then a prototype that sets colour from the stars' own spectra and the camera's curves,
+  which could help small fields with few bright stars, and a decision on it. Gaia's licence is non-commercial, so the
+  tools go on downloading what they need, and nothing of it is shipped.
+- **ask (tier 3, effort L): a noise reduction that learns from the night's own frames.** Trained on a stack's own two
+  halves, with no ready-made model. Against it: the tools use no machine learning of their own, the results are hard
+  to repeat exactly, and it needs PyTorch (about 2 GB). At most a prototype outside the repository, after #1377.
+  **ask:** whether it fits the suite at all.
 - **idea (tier 3, effort L): live incremental stacking.** The stacks take two or three passes with
   leave-one-out clipping; an incremental stack needs a different algorithm and gives a worse result.
   The watch folder in *AstroProc* gets most of the benefit.
@@ -128,11 +146,24 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
 
 ## deepskyproc
 
-- **idea (tier 2, effort M-L): finish like this reference.** The `fit` commands of planetproc, solarproc
+- **finish like this reference** (#1507), for 2.1.0. The `fit` commands of planetproc, solarproc
   and lunarproc learn a finish from a picture processed by hand. For deep-sky: fit the existing `finish.*`
   options (stretch, saturation, sky level, star colour amount, noise) to a hand-processed picture of the
   same target, then finish new targets in that style, from statistics only: no generative recolouring, and
   the linear data stay untouched.
+- **idea (tier 2, effort M): H-alpha joined to a natural-colour picture** (HaRGB, HaLRGB), so that a galaxy's glowing
+  regions stand out while its stars and dust keep their colours. A mono camera's filters make RGB, LRGB, HOO and SHO
+  pictures today, and H-alpha taken beside RGB stays apart. The starlight in the H-alpha picture has to be taken
+  out first (continuum subtraction).
+- **idea (tier 2, effort S-M): real RGB stars in a narrowband picture.** When a night has red, green and blue frames beside the
+  narrowband ones, the stars of the HOO and SHO pictures come from them. Today their colours come from Gaia, or they are
+  white without a plate solve.
+- **idea (tier 2, effort S-M): a depth report.** How faint a stack goes: its faintest stars and its faintest glow, and about
+  how many more hours would go one step deeper. No tool says so today. Goes with *projects and return reminders*, below.
+- **idea (tier 2, effort M): a new-star check.** Stars in a finished stack that are neither in Gaia nor a known asteroid or
+  comet, listed as worth a look. Variable stars, galaxy cores, leftover hot pixels and gaps in Gaia beside bright
+  stars have to be told apart, and it never claims a discovery. *Moving-object discovery* (*cometproc*) is the larger
+  step.
 - **idea (tier 2, effort M): smart-telescope data (Seestar, DWARF and the like).** Registration already
   allows field rotation, the finish crops to the depth-aware field, and FITS subs are read. Missing:
   their FITS header quirks (a Seestar S50 Pro's frames have no `INSTRUME`: its name is in `CREATOR`),
@@ -165,6 +196,9 @@ data for telling a comet from a star.
 - **the first real comet night** (#309). Two nights of public frames (a mono camera on a telescope, credited in
   `DATA-CREDITS.md`) run from start to finish, with ASTAP, Horizons and Gaia. Left: the magnitudes and Afρ
   against published values, and a night from a colour camera or a lens.
+- **idea (tier 2, effort M): a colour comet from a mono camera.** A night through several filters makes one grey picture, with
+  a warning. The comet moves between the filters, so each filter's frames have to be lined up on the comet for the coma
+  and on the stars for the sky, and only then joined. Public frames of such a night exist (`DATA-CREDITS.md`).
 - **idea (tier 2, effort S-M): more trailed stars told from a coma.** The check is set low so no comet is lost; trailed stars
   whose light across the trail is 0.34–0.45 of the average around them still pass (4 of 6 in synthetic
   trials). Comparing with the frame's other stars (their size and trail) would catch more; it needs the
@@ -184,6 +218,9 @@ data for telling a comet from a star.
 
 - **idea (tier 2, effort M): OPAL curves per filter** for mono cameras with colour or IR filters, and Mars's curve from a
   colour map rather than its bolometric albedo.
+- **idea (tier 2, effort M): a colour planet from a mono camera.** Red, green and blue captures taken one after another, joined
+  into one picture, with a luminance or infrared one when there is any. lunarproc has such colour sets; planetproc
+  finishes each capture by itself. The planet turns between the filters, so they need derotating onto one moment.
 - **tests for two defaults** (#170): the share of frames kept and drizzle at the camera's own resolution. A
   first simulated planet didn't settle either, so they stay judgements until a simulation matched to real
   captures can.
@@ -288,13 +325,15 @@ captures only so far.
   astrophotography, for every tool's results. The first version is for deep-sky and comets: tone and colour
   sliders over a half-size preview, made from the picture just before the stretch and not from a reduced stack,
   whose noise and stars would differ. **Save** writes a full-size finish into a new stamped folder, the original
-  untouched, and the settings can be saved as a finish preset and applied to other results.
+  untouched, and the settings can be saved as a finish preset and applied to other results. Every change can be undone,
+  and a switch shows before and after.
 - **recipes in the finishing view**, for 2.0.0, built in with it: methods from processing guides, each with
   sliders for strength. A stretch for faint detail with smaller stars (#1314), HDR for bright cores (#1315),
   the nebula and the stars processed apart (#1316) and narrowband palettes (#1317).
-- **ask (effort L): the finishing view, further.** After the first version: noise controls, more edits
-  (curves, masks, crop, local contrast), and the other tools, with RegiStax-style wavelet layer sliders for
-  planets. **ask:** the order.
+- **the finishing view, further**, for 2.1.0: curves, crop, local contrast and masks (#1504); planets, with RegiStax-style
+  sliders for layers of detail (#1502); then the Sun, the Moon and eclipses (#1503).
+- **export for print, wallpaper and wide-gamut screens** (#1508), for 2.1.0: 16-bit TIFFs in Display P3 or Adobe RGB with
+  their profiles; pictures sized for a print at a chosen DPI with output sharpening; phone and desktop crops.
 - **Later, for finished features:** a **Warnings only** filter (or a count-and-jump link) for the log, the
   same bullets for the Results tab's gear warnings and the gear-check pause message; a light theme; a
   search across all documents in the help.
@@ -340,9 +379,6 @@ a fuller description (and, when it is agreed, its issue). A few may partly exist
 - **idea (tier 2, effort M): lunar occultations and conjunction framing** (two bodies in one field) in astroplan.
 - **idea (tier 2, effort M): a shared cache of intermediate results** (calibrated frames, registrations)
   keyed by their inputs, built from `reuse_earlier_stages`.
-- **idea (tier 2, effort M): wide-gamut output**: 16-bit TIFFs in Display P3 or Adobe RGB, with their profiles.
-- **idea (tier 2, effort S-M): print and wallpaper export**: sized for a print at a chosen DPI with output
-  sharpening, and phone and desktop crops.
 - **idea (tier 2, effort M): accessibility**: colour-blind-safe palettes, and screen-reader labels beyond the
   icon buttons, which have them.
 
