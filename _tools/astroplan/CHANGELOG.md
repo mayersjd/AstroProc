@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.9.2
+
+- The command line's options are in a file of their own, `args.py`, and the printed schedule is made by smaller functions ([#1474](https://github.com/mayersjd/AstroProc/issues/1474)). Results are unchanged.
+
 ## 1.9.1
 
 - **Fix** ([#1469](https://github.com/mayersjd/AstroProc/issues/1469)): `plan` and `frame` failed for a numbered comet, such as 12P or 24P, because JPL Horizons was asked in a form it doesn't take. **Results change:** such a comet can now be planned and framed; other targets are unchanged.
