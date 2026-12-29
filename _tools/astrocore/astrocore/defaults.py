@@ -205,6 +205,10 @@ DEFAULTS: dict = {
                                       # (StarNet if found, else the classic method), "classic" or "starnet"
         "starnet_path": None,         # StarNet's command-line program; None = look in _tools\\StarNet, Program Files, PATH
         "starnet_args": ["{input}", "{output}", "256"],   # StarNet's arguments ({input}/{output}: 16-bit TIFFs)
+        "dualband": "auto",           # behind a dual-band filter (named in the gear setup), also write H-alpha and OIII
+                                      # as pictures of their own and an HOO picture of the two: "auto" or "off"
+        "dualband_oiii": None,        # how much OIII is strengthened in the HOO picture (1 = as strong as the stars'
+                                      # light in it says); None = until faint OIII shows beside H-alpha
         "eye_reference_k": 5800,      # a star this hot is white: in the eye look (the median star) and in
                                       # photometric colour (Sun-like); lower = warmer stars
         "eye_colour_scale": 1.0,      # eye: spread of temperatures (1 = as measured; <1 calmer, >1 stronger)
@@ -284,7 +288,7 @@ def _limits() -> tuple[dict, dict]:
         "finish.star_saturation": span(0, 3, 0.05), "finish.eye_reference_k": span(3000, 10000, 100, "K"),
         "finish.eye_colour_scale": span(0, 2, 0.05), "finish.ghs_b": span(-5, 15, 0.1), "finish.ghs_lp": span(0, 1, 0.01),
         "finish.ghs_hp": span(0, 1, 0.01), "finish.sky_level": span(0.02, 0.3, 0.005),
-        "finish.stretch_level": span(0.03, 0.5, 0.01), "finish.shadows_mad": span(0, 8, 0.1),
+        "finish.dualband_oiii": span(0.1, 10, 0.1), "finish.stretch_level": span(0.03, 0.5, 0.01), "finish.shadows_mad": span(0, 8, 0.1),
         "finish.background_smoothing": span(0, 2, 0.1), "finish.sky_smoothing_px": span(2, 60, 1, "px"),
         "finish.sky_grain": share, "finish.saturation": span(0, 3, 0.05), "finish.hdr_scale": span(0.002, 0.1, 0.002),
         "finish.hdr_strength": share, "finish.enhance_contrast": span(0, 2, 0.05),
@@ -329,6 +333,7 @@ def _limits() -> tuple[dict, dict]:
         "finish.star_colour": [painted], "finish.star_colour_amount": [painted, unless("finish.star_colour", "white")],
         "finish.star_saturation": [unless("finish.stretch_method", "arcsinh")],
         "finish.saturation": [unless("finish.stretch_method", "arcsinh")],
+        "finish.dualband_oiii": [needs("finish.dualband", "auto")],
         "finish.starnet_path": [needs("finish.star_layers", "auto", "starnet")],
         "finish.starnet_args": [needs("finish.star_layers", "auto", "starnet")],
         "finish.eye_reference_k": [either(photometric, needs("finish.looks", "eye"), needs("finish.star_colour", "true"))],

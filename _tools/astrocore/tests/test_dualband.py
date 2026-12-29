@@ -1,0 +1,142 @@
+"""H-alpha and OIII taken apart from a colour camera's stack behind a dual-band filter (#1306), on drawn stacks
+with known amounts of each line."""
+import copy
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from astrocore import curves, defaults, dualband, finish, render  # noqa: E402
+from astrocore.events import Reporter  # noqa: E402
+
+H, W = 600, 900
+LISTED = json.loads((Path(dualband.__file__).parent / "data" / "gear_db.json").read_text(encoding="utf-8"))["filters"]
+NOISE = 0.0006
+CAMERA = {"name": "Nikon D750", "kind": "dslr"}
+MODIFIED = {"name": "an unknown mono-less camera", "colour": False}
+
+
+def filters(*names):
+    listed = {f["name"]: f for f in LISTED}
+    return [listed[n] for n in names]
+
+
+def blob(cx, cy, r):
+    yy, xx = np.mgrid[0:H, 0:W]
+    return np.exp(-((xx - cx) ** 2 + (yy - cy) ** 2) / (2 * r * r)).astype(np.float32)
+
+
+def stack(ha, oiii, camera=CAMERA, seed=2, stars=250):
+    """A linear stack without background, as the camera records it, and the stars drawn."""
+    r = curves.camera_response(camera["name"])
+    a = np.array([r.at(656.3), r.at(500.7)]).T
+    a = a / a.max(axis=0)
+    rng = np.random.default_rng(seed)
+    img = np.stack([a[k, 0] * ha + a[k, 1] * oiii for k in range(3)], axis=-1)
+    yy, xx = np.mgrid[-8:9, -8:9]
+    xy = np.column_stack([rng.uniform(12, W - 12, stars), rng.uniform(12, H - 12, stars)])
+    amp, warm = 0.3 * 10 ** (-0.4 * rng.uniform(0, 4, stars)), rng.uniform(0.6, 1.6, stars)
+    for (x, y), s, c in zip(xy, amp, warm, strict=True):
+        ix, iy = int(x), int(y)
+        psf = np.exp(-((xx + ix - x) ** 2 + (yy + iy - y) ** 2) / (2 * 1.6 ** 2))[..., None]
+        img[iy - 8:iy + 9, ix - 8:ix + 9] += s * psf * (a @ np.array([c, 1.0]))
+    return (img + rng.normal(0, NOISE, img.shape)).astype(np.float32), a
+
+
+@pytest.mark.parametrize("name, palette, red, blue", [
+    ("Optolong L-eXtreme 2\"", "HOO", "H-alpha", "OIII"),
+    ("SVBONY SV220 SII/OIII 7 nm 1.25\"", "SOO", "SII", "OIII"),
+    ("DWARF mini built-in Duo-Band", "HOO", "H-alpha", "OIII (with H-beta)")])
+def test_the_lines_of_a_filter(name, palette, red, blue):
+    lines = dualband.lines_of(filters(name))
+    assert (lines.palette, lines.label(False), lines.label(True)) == (palette, red, blue)
+
+
+def test_other_filters_have_no_two_lines():
+    listed = LISTED
+    for f in listed:
+        if f.get("kind") != "narrowband":
+            assert dualband.lines_of([f]) is None, f["name"]
+    single = next(f for f in listed if f.get("kind") == "narrowband" and len(f.get("bands_nm") or [1]) == 1
+                  and curves.filter_curve(f) and dualband.lines_of([f]) is None)
+    # a single-band filter behind a dual-band one leaves one line
+    assert dualband.lines_of([*filters("Optolong L-eXtreme 2\""), single]) is None
+    assert dualband.lines_of([]) is None
+
+
+@pytest.mark.parametrize("ratio", [1, 5, 40])
+def test_faint_oiii_keeps_its_true_strength_beside_strong_h_alpha(ratio):
+    """The simple way counts the red line that leaks into green and blue as OIII; the camera's curves don't."""
+    ha, valid = np.full((H, W), 0.2, np.float32), np.ones((H, W), bool)
+    oiii = ha / ratio
+    raw, a = stack(ha, oiii, stars=0)
+    lines = dualband.lines_of(filters("Optolong L-eXtreme 2\""))
+    got_ha, got_oiii, info = dualband.separate(raw, valid, CAMERA, lines)
+    assert info["method"] == "responses"
+    assert abs(got_ha.mean() / 0.2 - 1) < 0.005 and abs(got_oiii.mean() / oiii.mean() - 1) < 0.02
+    simple = dualband.separate(raw, valid, MODIFIED, lines)
+    assert simple[2]["method"] == "simple"
+    leak = 0.5 * (a[1, 0] + a[2, 0]) * 0.2                    # what the simple way takes for OIII
+    assert np.isclose(simple[1].mean(), 0.5 * (a[1, 1] + a[2, 1]) * oiii.mean() + leak, rtol=0.01)
+
+
+def test_the_weights_follow_the_noise_and_stay_exact():
+    a = np.array([[1.0, 0.03], [0.06, 1.0], [0.02, 0.5]])
+    for noise in ([1, 1, 1], [1, 1, 10], [3, 1, 2]):
+        w = dualband.weights(a, np.array(noise, float))
+        assert np.allclose(w @ a, np.eye(2))
+    quiet, loud = dualband.weights(a, np.array([1, 1, 1.0])), dualband.weights(a, np.array([1, 1, 10.0]))
+    assert abs(loud[1, 2]) < 0.05 * abs(quiet[1, 2])
+    assert dualband.weights(np.array([[1.0, 1.0], [1.0, 1.0], [0.5, 0.5]]), np.ones(3)) is None
+
+
+@pytest.fixture(scope="module")
+def finished(tmp_path_factory):
+    tmp = tmp_path_factory.mktemp("dual")
+    ha, oiii = 0.05 * blob(300, 300, 90), 0.012 * blob(620, 300, 70)
+    raw, _ = stack(ha, oiii)
+    src = tmp / "combined_float32.tif"
+    render.write_float(src, raw + 0.02)
+    s = copy.deepcopy(defaults.DEFAULTS)
+    s["finish"].update(looks=["natural"], crop="none", colour="matrix", chart=False)
+    out = {}
+    for name, light, dual in (("dual", {"camera": CAMERA, "filters": filters("Optolong L-eXtreme 2\"")}, "auto"),
+                              ("off", {"camera": CAMERA, "filters": filters("Optolong L-eXtreme 2\"")}, "off"),
+                              ("none", None, "auto")):
+        s["finish"]["dualband"] = dual
+        out[name] = (tmp / name, finish.finish_one(src, tmp / name, s, Reporter("test"), None, light=light))
+    return out, ha, oiii
+
+
+def test_the_finish_writes_both_lines_and_an_hoo_picture(finished):
+    from astropy.io import fits
+    (out, res), ha, oiii = finished[0]["dual"], finished[1], finished[2]
+    rep = json.loads((out / "report.json").read_text())["dual_band"]
+    assert rep["palette"] == "HOO" and rep["method"] == "responses" and rep["stars_coloured"] > 50
+    assert {Path(p).name for p in res["images"]} >= {"h_alpha.fits", "oiii.fits", "hoo.jpg", "hoo.tif"}
+    with fits.open(out / "h_alpha.fits") as h, fits.open(out / "oiii.fits") as o:
+        assert h[0].data.shape == (H, W) and h[0].header["FILTER"] == "H-alpha" and o[0].header["FILTER"] == "OIII"
+        a, b = h[0].data, o[0].data
+
+    def level(img, x, y):                                     # the nebula's middle against the dark corner, between stars
+        return np.median(img[y - 25:y + 25, x - 25:x + 25]) - np.median(img[-60:, -60:])
+    assert abs(level(a, 300, 300) / level(ha, 300, 300) - 1) < 0.1
+    assert abs(level(b, 620, 300) / level(oiii, 620, 300) - 1) < 0.15
+    assert abs(level(b, 300, 300)) < 0.02 * level(a, 300, 300)
+    hoo = render.read_float(out / "hoo.tif")
+
+    def colour(x, y):
+        return np.median(hoo[y - 20:y + 20, x - 20:x + 20].reshape(-1, 3), axis=0)
+    red, teal = colour(300, 300), colour(620, 300)
+    assert red[0] > 1.5 * red[1] and teal[1] > 1.3 * teal[0] and abs(teal[1] / teal[2] - 1) < 0.05
+
+
+def test_the_normal_pictures_are_the_same_with_and_without_it(finished):
+    for name in ("off", "none"):
+        out = finished[0][name][0]
+        assert not (out / "hoo.jpg").exists() and json.loads((out / "report.json").read_text())["dual_band"] is None
+        for f in ("natural.tif", "linear_calibrated.fits"):
+            assert (out / f).read_bytes()[-200000:] == (finished[0]["dual"][0] / f).read_bytes()[-200000:]

@@ -98,11 +98,13 @@ def read_float(path: Path) -> np.ndarray:
 
 
 def write_fits(path: Path, rgb: np.ndarray, header: dict | None = None) -> str:
-    """32-bit float FITS, 3 planes (R, G, B), top row first (ROWORDER = TOP-DOWN, as Siril writes)."""
+    """32-bit float FITS, 3 planes (R, G, B) or one for a single channel, top row first (ROWORDER = TOP-DOWN, as
+    Siril writes)."""
     h, w = rgb.shape[:2]
-    cards = [("SIMPLE", True, ""), ("BITPIX", -32, "IEEE float"), ("NAXIS", 3, ""), ("NAXIS1", w, ""),
-             ("NAXIS2", h, ""), ("NAXIS3", 3, "R, G, B"), ("BZERO", 0.0, ""), ("BSCALE", 1.0, ""),
-             ("ROWORDER", "TOP-DOWN", "first row is the top of the image"), ("CTYPE3", "RGB", "")]
+    one = rgb.ndim == 2
+    cards = [("SIMPLE", True, ""), ("BITPIX", -32, "IEEE float"), ("NAXIS", 2 if one else 3, ""), ("NAXIS1", w, ""),
+             ("NAXIS2", h, ""), *([] if one else [("NAXIS3", 3, "R, G, B")]), ("BZERO", 0.0, ""), ("BSCALE", 1.0, ""),
+             ("ROWORDER", "TOP-DOWN", "first row is the top of the image"), *([] if one else [("CTYPE3", "RGB", "")])]
     for k, v in (header or {}).items():
         if v is None or (isinstance(v, float) and not math.isfinite(v)):
             continue
@@ -110,7 +112,8 @@ def write_fits(path: Path, rgb: np.ndarray, header: dict | None = None) -> str:
 
     hdr = "".join(_fits_card(*c) for c in cards) + "END".ljust(80)
     hdr += " " * ((2880 - len(hdr) % 2880) % 2880)
-    data = np.ascontiguousarray(np.moveaxis(np.nan_to_num(rgb).astype(">f4"), -1, 0)).tobytes()
+    planes = np.nan_to_num(rgb).astype(">f4")
+    data = np.ascontiguousarray(planes if one else np.moveaxis(planes, -1, 0)).tobytes()
     pad = b"\0" * ((2880 - len(data) % 2880) % 2880)
     with open(path, "wb") as fh:
         fh.write(hdr.encode("ascii"))

@@ -2125,6 +2125,7 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
     x, deconv_info = _deconvolve(fs, rep, sat, valid, x)
     if not deconv_info["applied"]:
         unsharpened = None
+    raw = x if _dual_band(fs, light) else None              # the camera's own colours, for its two lines (#1306)
 
     (balance, cam, gains, n_st, photo, sky, solve_info, wcs, x) = _colour(
             balance_key, focal_hint, fs, library, object_name, out_dir, raw_for_colour, rep, sat, scale_hint,
@@ -2143,6 +2144,8 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
     eye_share, looks, params, reduction = _looks(amount, fs, images, mode, nz_after, out_dir, rep, stars_m, valid,
                                                  variants, x)
     layers = _star_layers(fs, looks, valid, stars_m, library, out_dir, rep, images)
+    dual = _dual_channels(raw, valid, sat, light, stars_m, wcs, fs, out_dir, rep, images)
+    del raw
 
     chart = _diagnostics(img, valid, model, bg, looks, wcs, photo, eye_share, fs, settings, object_name, out_dir,
                          rep, images, catalog_cache(library, settings, out_dir).parent / "sky_lists", capture)
@@ -2162,6 +2165,7 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
         "options": {k: fs[k] for k in presets.LOOK_KEYS},
         "star_reduction": reduction,
         "star_layers": layers,
+        "dual_band": dual,
         "sky_colour": skyc,
         "sky_cleanup": bgclean,
         "noise": {"before": nz, "after": nz_after, "reduction": nz / max(nz_after, 1e-12)},
@@ -2171,6 +2175,29 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
     rep.info(f"{src.parent.name}: {', '.join(looks)} in {out_dir} ({report['seconds']:.0f} s)")
     return {"status": "ok", "out": str(out_dir), "images": images, "engine": used,
             "noise_reduction": report["noise"]["reduction"], **(dg.get("outputs") or {})}
+
+
+def _dual_band(fs: dict, light: dict | None) -> bool:
+    """Whether the stack was taken through a dual-band filter, as its gear setup says, and finish.dualband is on."""
+    from . import dualband
+    on = str(fs.get("dualband", "auto")).lower() not in ("off", "false", "none")
+    return bool(on and light and "filters" in light and light["camera"].get("colour", True) is not False
+                and dualband.lines_of(light["filters"]))
+
+
+def _dual_channels(raw: np.ndarray | None, valid: np.ndarray, sat, light: dict | None, stars_m, wcs, fs: dict,
+                   out_dir: Path, rep, images: list) -> dict | None:
+    """The two lines of a dual-band filter as files and a picture (dualband.make), when there is one."""
+    if raw is None:
+        return None
+    from . import dualband
+    try:
+        made = dualband.make(raw, valid, sat, light, stars_m, wcs, fs, out_dir, rep)
+    except Exception as e:  # noqa: BLE001 - the normal pictures are made: never lose them over this one
+        rep.warning(f"the dual-band filter's lines weren't taken apart ({type(e).__name__}: {e})")
+        return {"error": f"{type(e).__name__}: {e}"}
+    images += made.pop("files")
+    return made
 
 
 def _star_layers(fs: dict, looks: dict, valid: np.ndarray, stars_m, library: Path | None, out_dir: Path, rep,
