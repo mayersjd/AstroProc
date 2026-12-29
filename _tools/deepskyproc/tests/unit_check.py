@@ -583,7 +583,8 @@ def test_across_optics():
         with tempfile.TemporaryDirectory() as td:
             d = Path(td)
             sky = _two_optics(d, mirrored, solved, np.array(tint))
-            res = [{"status": "ok", "optics": o, "out": str(d / "combined" / o)} for o in ("lens", "telescope")]
+            res = [{"status": "ok", "optics": o, "out": str(d / "combined" / o), "reference_dir": str(d / "stacks" / o)}
+                   for o in ("lens", "telescope")]
             rep = across.run(res, d / "combined", {"integrate": {"min_star_matches": 8}}, Reporter("deepskyproc"))
             on_disk = json.loads((d / "combined" / "all_optics" / "report.json").read_text())
             (row,) = rep["others"]
@@ -626,7 +627,8 @@ def test_across_lens():
         with tempfile.TemporaryDirectory() as td:
             d = Path(td)
             sky = _two_optics(d, mirrored, solved=True, tel_noise=0.0008, bend=bend, n=2500, light=(0.3, 1.8))
-            res = [{"status": "ok", "optics": o, "out": str(d / "combined" / o)} for o in ("lens", "telescope")]
+            res = [{"status": "ok", "optics": o, "out": str(d / "combined" / o), "reference_dir": str(d / "stacks" / o)}
+                   for o in ("lens", "telescope")]
             cfg = copy.deepcopy(DEFAULTS)
             cfg["integrate"].update({"across_optics": "inset", "inset_scale": "finest",
                                      "outputs": {"tiff16": False, "float32": True, "fits": False}})
@@ -647,6 +649,66 @@ def test_across_lens():
                   (row.get("distortion_px") or 0) > (2 if bend else -1) and ("distortion_px" in row) == bool(bend)
                   and float((dist < 1.0).mean()) > 0.85,          # (the rest are too close to a brighter star)
                   f"{100 * (dist < 1.0).mean():.0f}% of {inside.sum()} stars within 1 px, {row.get('distortion_px')}")
+
+
+def test_across_rich_field():
+    """#1481: two optics lined up by their stars' patterns in a field with 6000 stars, where a star's rank by brightness
+    differs between them (blends, another colour response). Every star's pattern at once often finds a wrong mapping
+    there; the brighter half's doesn't."""
+    from deepskyproc import across
+    f, (h, w), count = 0.476, (1600, 2400), 6000               # the lens's pixels per telescope pixel, both pictures' size
+    got = []
+    for seed in range(4):
+        rng = np.random.default_rng(seed)
+        xy = np.column_stack([rng.uniform(0, w, count), rng.uniform(0, h, count)])
+        flux = 10 ** (0.4 * rng.exponential(1 / (0.33 * np.log(10)), count))
+
+        def seen(at, keep, rng=rng, flux=flux):
+            at, fl = at[keep] + rng.normal(0, 0.4, (int(keep.sum()), 2)), (flux * np.exp(rng.normal(0, 1.2, count)))[keep]
+            i = np.argsort(-fl)[:1500]
+            return {"x": at[i, 0], "y": at[i, 1], "flux": fl[i], "count": len(i)}
+        th = rng.uniform(0, 2 * np.pi)
+        turn = f * np.array([[np.cos(th), -np.sin(th)], [np.sin(th), np.cos(th)]])
+        middle = np.array([rng.uniform(700, 1700), rng.uniform(500, 1100)])
+        tel = (xy - middle) @ np.linalg.inv(turn).T + [w / 2, h / 2]
+        inside = (tel > 0).all(axis=1) & (tel < [w, h]).all(axis=1)
+        m = across._by_pattern(seen(tel, inside), seen(xy, np.ones(count, bool)), {"shape": (h, w), "scale": f},
+                               {"shape": (h, w), "scale": 1.0}, f, 2 * across.TOL_PX, 8)
+        truth = np.column_stack([turn, middle - turn @ [w / 2, h / 2]])
+        corners = np.array([[0, 0], [w, 0], [0, h], [w, h]], float)
+        got.append(np.inf if m is None else float(np.hypot(*((corners @ (m - truth)[:, :2].T) + (m - truth)[:, 2]).T).max()))
+    check("across optics, a rich field: the mapping found within a pixel, at the corners too", max(got) < 1.0,
+          ", ".join(f"{g:.2f}" for g in got) + " px")
+
+
+def test_across_optics_after_integrate():
+    """#1481: what integrate hands on is enough to line up two optics. The reports that this test's fields have are
+    integrate's own, not made up here: across optics once looked for a stack's folder where integrate doesn't write it."""
+    import copy
+    import tempfile
+    from astrocore import render
+    from astrocore.events import Reporter
+    from deepskyproc import across, integrate
+    from deepskyproc.config import DEFAULTS
+    rep = Reporter("deepskyproc")
+    with tempfile.TemporaryDirectory() as td:
+        d = Path(td)
+        _two_optics(d, False, False, np.array((1, 1, 1)))
+        results = []
+        for optics in ("lens", "telescope"):
+            stk = d / "stacks" / optics                       # with its report.json, which has the image scale
+            img = render.read_float(d / "combined" / optics / "combined_float32.tif")
+            render.write_float(stk / "stack_float32.tif", img)
+            np.savez(stk / "maps.npz", coverage=np.ones(img.shape[:2], np.float32),
+                     saturated=np.zeros(img.shape[:2], np.float32))
+            entry = {"night": "2024-01-10", "group": f"{optics}_ISO800_60s", "dir": str(stk), "iso": 800, "exposure_s": 60.0,
+                     "total_exposure_s": 600.0, "frames": 10, "fwhm_px": 3.0}
+            results.append(integrate.integrate_optics(optics, [entry], d / "out" / optics, copy.deepcopy(DEFAULTS), rep))
+        got = across.run(results, d / "out", copy.deepcopy(DEFAULTS), rep)
+    (row,) = got["others"]
+    check("across optics after integrate: lined up, with both image scales",
+          row.get("aligned") is True and got["base"] == "lens" and got["base_image_scale_arcsec_px"] == 4.08
+          and row["image_scale_arcsec_px"] == 1.02, str(row)[:300])
 
 
 def _quiet_noise(img: np.ndarray, mask: np.ndarray) -> float:
@@ -675,7 +737,8 @@ def test_across_one_scale():
         with tempfile.TemporaryDirectory() as td:
             d = Path(td)
             _two_optics(d, tel_noise=tel_noise, tel_sky=0.05)
-            res = [{"status": "ok", "optics": o, "out": str(d / "combined" / o)} for o in ("lens", "telescope")]
+            res = [{"status": "ok", "optics": o, "out": str(d / "combined" / o), "reference_dir": str(d / "stacks" / o)}
+                   for o in ("lens", "telescope")]
             cfg = copy.deepcopy(DEFAULTS)
             cfg["integrate"].update({"across_optics": "one_scale",
                                      "outputs": {"tiff16": False, "float32": True, "fits": True}})
@@ -750,7 +813,8 @@ def test_across_inset():
         with tempfile.TemporaryDirectory() as td:
             d = Path(td)
             _two_optics(d, tel_noise=0.0008, tel_sky=0.05)
-            res = [{"status": "ok", "optics": o, "out": str(d / "combined" / o)} for o in ("lens", "telescope")]
+            res = [{"status": "ok", "optics": o, "out": str(d / "combined" / o), "reference_dir": str(d / "stacks" / o)}
+                   for o in ("lens", "telescope")]
             cfg = copy.deepcopy(DEFAULTS)
             cfg["integrate"].update({"across_optics": "inset", "inset_scale": scale,
                                      "outputs": {"tiff16": False, "float32": True, "fits": True}})
@@ -817,6 +881,8 @@ def test_review_resume():
 if __name__ == "__main__":
     test_review_resume()
     test_across_optics()
+    test_across_rich_field()
+    test_across_optics_after_integrate()
     test_across_one_scale()
     test_across_inset()
     test_across_lens()

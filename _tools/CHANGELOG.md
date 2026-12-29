@@ -7,13 +7,15 @@ Releases up to 1.4.0 are described on the [Releases page](https://github.com/may
 
 ## 1.8.0
 
-- **Results change** in astrocore, astroplan, cometproc:
+- **Results change** in astrocore, astroplan, cometproc, deepskyproc:
   - eclipse plans: the start and end of totality now follow the Moon's real mountains and valleys, which can end it several
     seconds sooner than a smooth Moon would. A plan you made before for an eclipse to come should be made again;
   - eclipses ahead: some were missed at sites whose time zone is far from UT, such as the total one of July 2028 from
     Sydney. List them again there;
   - numbered comets, such as 12P or 24P: the planner can plan them, and cometproc gets their position and motion. Run
     cometproc again from the start for such a comet;
+  - deep sky: a target taken through more than one telescope or lens now becomes one picture when you ask for it with
+    `integrate.across_optics`, which found no match before. Run deepskyproc again from its integrate stage;
   - 52 deep-sky objects that the planner listed but couldn't plan are found by their names, among them the Large
     Magellanic Cloud.
 

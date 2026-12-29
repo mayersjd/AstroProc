@@ -641,7 +641,7 @@ def integrate_optics(optics: str, entries: list[dict], out_dir: Path, settings: 
     write_json(out_dir / "report.json", report)
     rep.info(f"{optics}: {len(used)} stack(s), {report['frames']} frames, {total_exp / 60:.1f} min total")
     return {"status": "ok", "optics": optics, "stacks": len(used), "left_out": len(skipped),
-            "total_exposure_s": total_exp, "images": images, "out": str(out_dir)}
+            "total_exposure_s": total_exp, "images": images, "out": str(out_dir), "reference_dir": ref_e["dir"]}
 
 
 def _same_night_match(st: dict, ref_st: dict, e: dict, used: list[dict], min_matches: int = 4) -> dict:
