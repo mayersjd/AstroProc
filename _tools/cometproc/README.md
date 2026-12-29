@@ -387,6 +387,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `platesolve.database` | `null` | ASTAP star database, e.g. "d50"; None = ASTAP's own choice. Only when `platesolve.enabled` is not `false`. |
 | `platesolve.radius_deg` | `10` | Search radius around the comet's position (blind without Horizons). Only when `platesolve.enabled` is not `false`. |
 | `platesolve.timeout_s` | `180` | Give ASTAP this long per frame (s). Only when `platesolve.enabled` is not `false`. |
+| `platesolve.distortion` | `"auto"` | The lens's distortion in the reference's plate solve: "auto" (from its stars and Gaia's, when they show one) or "off" (a flat projection). Choices: `"auto"`, `"off"`. Only when `platesolve.enabled` is not `false`. |
 | `platesolve.max_offset_arcmin` | `3` | Bright object further than this from the ephemeris: not the comet. Only when `platesolve.enabled` is not `false`. |
 | `platesolve.frames` | `"auto"` | Which frames to solve: "auto" (the reference, frames not aligned on the stars, and sample_frames others), "all", or "off" (the reference only). Choices: `"auto"`, `"all"`, `"off"`. Only when `platesolve.enabled` is not `false`. |
 | `platesolve.sample_frames` | `6` | Frames to solve besides the reference and those not aligned on the stars. Only when `platesolve.enabled` is not `false`; and `platesolve.frames` is `"auto"`. |

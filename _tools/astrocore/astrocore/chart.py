@@ -294,7 +294,9 @@ def draw_chart(img01: np.ndarray, wcs, path: Path, title: str = "", max_width: i
 
 WCS_KEYS = ("CTYPE1", "CTYPE2", "CUNIT1", "CUNIT2", "CRVAL1", "CRVAL2", "CRPIX1", "CRPIX2", "CD1_1", "CD1_2",
             "CD2_1", "CD2_2", "CDELT1", "CDELT2", "CROTA1", "CROTA2", "PC1_1", "PC1_2", "PC2_1", "PC2_2",
-            "EQUINOX", "RADESYS")       # what a file's old sky coordinates may be written with
+            "EQUINOX", "RADESYS",       # what a file's old sky coordinates may be written with
+            *(f"{k}_ORDER" for k in ("A", "B", "AP", "BP")),
+            *(f"{k}_{i}_{j}" for k in ("A", "B", "AP", "BP") for i in range(6) for j in range(6 - i)))
 
 
 def sky_record(wcs, shape, how: str) -> dict:
@@ -321,8 +323,10 @@ def add_sky(paths, wcs) -> list[str]:
 def wcs_header(wcs) -> dict:
     """FITS WCS keywords for a picture written top row first (astrocore.render.write_fits):
     FITS pixel (i, j) is picture (x + 1, y + 1)."""
+    from .platesolve import sip_keys
     d = wcs.as_dict()
-    return {"CTYPE1": "RA---TAN", "CTYPE2": "DEC--TAN", "CUNIT1": "deg", "CUNIT2": "deg",
+    end = "-SIP" if d.get("sip") else ""
+    return {"CTYPE1": "RA---TAN" + end, "CTYPE2": "DEC--TAN" + end, "CUNIT1": "deg", "CUNIT2": "deg",
             "CRVAL1": d["crval"][0], "CRVAL2": d["crval"][1], "CRPIX1": d["crpix"][0], "CRPIX2": d["crpix"][1],
             "CD1_1": d["cd"][0][0], "CD1_2": d["cd"][0][1], "CD2_1": d["cd"][1][0], "CD2_2": d["cd"][1][1],
-            "EQUINOX": 2000.0, "RADESYS": "ICRS"}
+            "EQUINOX": 2000.0, "RADESYS": "ICRS", **sip_keys(d.get("sip"))}

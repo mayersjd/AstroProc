@@ -314,7 +314,7 @@ def main(fmt: str = "raw") -> int:
         truth_file = Path(td) / "truth_m.json"
         truth_file.write_text(json.dumps({Path(k).stem: v["m"] for k, v in truth["frames"].items()}))
         fake_astap = make_program(Path(td) / "astap_cli", FAKE_ASTAP.format(truth=str(truth_file)))
-        base += ["--set", f"platesolve.astap_path={fake_astap}"]
+        base += ["--set", f"platesolve.astap_path={fake_astap}", "--set", "platesolve.distortion=off"]
         code = cli(["run", *base, "--review"])
         check(code == 3, f"paused for review after the inventory (exit {code})", fails)
         nbase = lib / "_processed" / "C2099 Z9 Synthetic" / "2023-02-15"

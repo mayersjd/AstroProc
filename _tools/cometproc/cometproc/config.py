@@ -93,6 +93,8 @@ DEFAULTS: dict = {
         "database": None,             # ASTAP star database, e.g. "d50"; None = ASTAP's own choice
         "radius_deg": 10,             # search radius around the comet's position (blind without Horizons)
         "timeout_s": 180,                     # give ASTAP this long per frame (s)
+        "distortion": "auto",         # the lens's distortion in the reference's plate solve: "auto" (from its stars and
+                                      # Gaia's, when they show one) or "off" (a flat projection)
         "max_offset_arcmin": 3,       # bright object further than this from the ephemeris: not the comet
         "frames": "auto",             # which frames to solve: "auto" (the reference, frames not aligned on the
                                       # stars, and sample_frames others), "all", or "off" (the reference only)
@@ -238,6 +240,7 @@ def write_default_config(path: str | Path) -> None:
 # settings with a fixed set of values (a GUI shows a list to pick from)
 CHOICES = {
     "platesolve.enabled": ["auto", True, False],
+    "platesolve.distortion": ["auto", "off"],
     "platesolve.frames": ["auto", "all", "off"],
     "stack.sum_precision": ["auto", "double", "single"],
     "stack.interpolation": ["lanczos", "cubic", "linear"],

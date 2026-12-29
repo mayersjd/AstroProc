@@ -168,7 +168,7 @@ def test_the_stack_is_placed_on_the_sky(tmp_path):
                                                                    truth=str(tmp_path / "truth.json")))
     env = dict(os.environ, ASTRO_GEAR=str(tmp_path / "synthetic_gear.json"))
     cmd = [sys.executable, "-m", "deepskyproc", "run", "--root", str(tmp_path / "library"), "--workers", "1",
-           "--set", f"platesolve.astap_path={astap}", "--set", "finish.colour=matrix"]
+           "--set", f"platesolve.astap_path={astap}", "--set", "finish.colour=matrix", "--set", "platesolve.distortion=off"]
     r = subprocess.run(cmd, cwd=TOOLS / "deepskyproc", env=env, capture_output=True, text=True, timeout=600)
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
     log = r.stdout + r.stderr

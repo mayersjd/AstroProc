@@ -246,6 +246,8 @@ DEFAULTS: dict = {
         "database": None,             # ASTAP star database, e.g. "d50"; None = ASTAP's own choice
         "radius_deg": 15,             # search radius around the object the folder is named after
         "timeout_s": 180,             # give ASTAP this long (s)
+        "distortion": "auto",         # the lens's distortion in the plate solve: "auto" (from the picture's stars and
+                                      # Gaia's, when they show one) or "off" (a flat projection)
         "check_stacks": True,         # plate-solve each stack and check its image scale against the gear setup's
     },
     "video": {
@@ -339,7 +341,7 @@ def _limits() -> tuple[dict, dict]:
         "finish.enhance_contrast": [needs("finish.looks", "enhanced")],
         "finish.enhance_scale_px": [needs("finish.looks", "enhanced"), unless("finish.enhance_contrast", 0)],
         "finish.enhance_saturation": [needs("finish.looks", "enhanced")],
-        **{f"platesolve.{k}": [solve] for k in ("astap_path", "database", "radius_deg", "timeout_s", "check_stacks")},
+        **{f"platesolve.{k}": [solve] for k in ("astap_path", "database", "radius_deg", "timeout_s", "distortion", "check_stacks")},
     }
     return ranges, need
 

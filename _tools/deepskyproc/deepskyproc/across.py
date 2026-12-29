@@ -44,6 +44,7 @@ from pathlib import Path
 
 import numpy as np
 
+from astrocore import lensmap
 from astrocore import render as _render
 from astrocore import stars as _stars
 from astrocore.events import write_json
@@ -51,6 +52,8 @@ from astrocore.platesolve import WCS
 
 COLOUR_WARN = 0.10           # star colours that differ by more than this between two optics: reported
 TOL_PX = 1.5                 # star match tolerance, in the base's half-resolution pixels
+LENS_STARS = 60              # stars in common before a distortion between two optics is looked for ...
+LENS_PX = 1.0                # ... and it is followed when it moves a corner by this many of the field's own pixels
 FEATHER_FRAC = 0.05          # each field's weight fades in over this share of its smaller side ...
 FEATHER_MIN_PX = 8           # ... and at least this many pixels of the picture made
 BACKGROUND_BLOCK = 16        # the background difference between two fields is fitted on medians of blocks this
@@ -75,7 +78,7 @@ def field_of(res: dict) -> dict:
     srep = _stack_report(res)
     sky = srep.get("sky") or {}
     w = sky.get("wcs")
-    wcs = WCS(w["crval"][0], w["crval"][1], w["crpix"][0], w["crpix"][1], w["cd"]) if w else None
+    wcs = WCS.from_dict(w)
     scale = sky.get("scale_arcsec_px") or srep.get("stack_scale_arcsec_px") or srep.get("image_scale_arcsec_px")
     img = _render.read_float(Path(res["out"]) / "combined_float32.tif")
     return {"optics": res["optics"], "out": Path(res["out"]), "img": img, "shape": img.shape[:2], "wcs": wcs,
@@ -203,17 +206,41 @@ def align(other: dict, base: dict, min_matches: int = 8) -> dict:
     m, pairs = _pairs(m, xy_o, xy_b, tol)
     if len(pairs) < min_matches:
         return {"ok": False, "reason": f"only {len(pairs)} stars matched"}
-    d = _stars.apply(m, xy_o[pairs[:, 0]]) - xy_b[pairs[:, 1]]
+    m, pairs, lens = _bent(m, pairs, xy_o, xy_b, other["shape"], base["shape"])
+    d = (_stars.apply(m, xy_o[pairs[:, 0]]) if lens is None else
+         lensmap.forward(m, lens, xy_o[pairs[:, 0]])) - xy_b[pairs[:, 1]]
     rms = float(np.sqrt(np.mean(np.sum(d ** 2, axis=1))))
     if rms > TOL_PX:
         return {"ok": False, "reason": f"the stars agree only to {rms:.1f} px"}
     a = m[:, :2]
     det = float(np.linalg.det(a))
     rot = math.degrees(math.atan2(a[1, 0], a[0, 0])) if det > 0 else math.degrees(math.atan2(-a[1, 0], -a[0, 0]))
-    return {"ok": True, "m": m, "how": how, "matches": int(len(pairs)),
+    return {"ok": True, "m": m, "lens": lens, "how": how, "matches": int(len(pairs)),
             "rms_px": rms, "scale": math.sqrt(abs(det)),
             "rotation_deg": rot, "mirrored": det < 0, "pairs": pairs, "xy_other": xy_o, "xy_base": xy_b,
             "st_other": st_o, "st_base": st_b}
+
+
+def _bent(m: np.ndarray, pairs: np.ndarray, xy_o: np.ndarray, xy_b: np.ndarray, shape_o, shape_b) -> tuple:
+    """(mapping, pairs, lens): the two optics' distortions against each other (lensmap), when the stars show one;
+    else as given, with None. Two optics have few stars in common, and their pictures different star shapes, so
+    more of them are asked for than when frames of one optics are lined up."""
+    if len(pairs) < LENS_STARS:
+        return m, pairs, None
+    if np.linalg.det(m[:, :2]) < 0:                     # lensmap knows no mirror: the other's picture is flipped first
+        w = shape_o[1] - 1
+        flip = np.array([[-1.0, 0, w], [0, 1.0, 0]])
+        got = lensmap.fit(_stars.apply(flip, xy_o), xy_b, _compose(m, flip), shape_o, shape_b, tol_px=TOL_PX)
+        if not _worth(got):
+            return m, pairs, None
+        lens = {**got["lens"], "x": [-v for v in got["lens"]["x"]]}
+        return _compose(got["m"], flip), got["pairs"], lens
+    got = lensmap.fit(xy_o, xy_b, m, shape_o, shape_b, tol_px=TOL_PX)
+    return (got["m"], got["pairs"], got["lens"]) if _worth(got) else (m, pairs, None)
+
+
+def _worth(got: dict) -> bool:
+    return got["lens"] is not None and got["lens"]["max_px"] >= LENS_PX
 
 
 def brightness(other: dict, base: dict, al: dict) -> dict:
@@ -315,19 +342,33 @@ def _fits_in_memory(shape) -> tuple[bool, str]:
     return need <= room, f"about {resources.gb(need)} needed, {resources.gb(room)} free"
 
 
-def _warp(img: np.ndarray, m: np.ndarray, shape, s: float, interp: int) -> np.ndarray:
-    """img (own pixels) onto the picture made (m: own -> picture, s its pixels per own pixel). A field drawn
-    smaller is blurred first, so its finest detail doesn't alias."""
+def _warp(img: np.ndarray, m: np.ndarray, shape, s: float, interp: int, lens: dict | None = None) -> np.ndarray:
+    """img (own pixels) onto the picture made (m: own -> picture, s its pixels per own pixel; lens: the offset to
+    its inverse, on the picture's grid). A field drawn smaller is blurred first, so its finest detail doesn't alias."""
     import cv2
     a = np.nan_to_num(img.astype(np.float32))
     if s < 0.95:
         sig = 0.5 * math.sqrt(1.0 / (s * s) - 1.0)
         a = cv2.GaussianBlur(a, (0, 0), sig)
     h, w = shape
+    if lens is not None:
+        mx, my = lensmap.maps(m, lens, w, 0, h)
+        planes = [a[..., c] for c in range(a.shape[2])] if a.ndim == 3 else [a]
+        out = [cv2.remap(np.ascontiguousarray(p), mx, my, interp, borderMode=cv2.BORDER_CONSTANT) for p in planes]
+        return np.dstack(out) if a.ndim == 3 else out[0]
     if a.ndim == 3:
         return np.dstack([cv2.warpAffine(np.ascontiguousarray(a[..., c]), m, (w, h), flags=interp,
                                          borderMode=cv2.BORDER_CONSTANT) for c in range(a.shape[2])])
     return cv2.warpAffine(a, m, (w, h), flags=interp, borderMode=cv2.BORDER_CONSTANT)
+
+
+def _on_grid(lens: dict | None, g: dict) -> dict | None:
+    """A field's lens offset, measured at the base's pixels, for the pixels of the picture made (k per base pixel,
+    shifted)."""
+    if lens is None:
+        return None
+    k, t = g["k"], np.asarray(g["t"])
+    return {**lens, "centre": (k * np.asarray(lens["centre"]) + t[:, 2]).tolist(), "scale": lens["scale"] * k}
 
 
 def _blur(a: np.ndarray, sig: float) -> np.ndarray:
@@ -468,16 +509,16 @@ def combine(mode: str, base: dict, others: list[tuple[dict, dict]], settings: di
         return {"ok": False, "reason": f"the picture ({g['shape'][1]} x {g['shape'][0]} px) doesn't fit in memory "
                                        f"({why})"}
     t, k, shape = g["t"], g["k"], g["shape"]
-    items = [(base, np.array([[1.0, 0, 0], [0, 1.0, 0]]), 1.0, 1.0)]
+    items = [(base, np.array([[1.0, 0, 0], [0, 1.0, 0]]), 1.0, 1.0, None)]
     for d, row in others:
-        items.append((d, row["m"], row["scale"], row["pixel_factor"]))
+        items.append((d, row["m"], row["scale"], row["pixel_factor"], _on_grid(row.get("lens"), g)))
     layers = []
-    for d, m_own, sc, factor in items:
+    for d, m_own, sc, factor, lens in items:
         m = _compose(t, m_own)
         s = k * sc                                   # the picture's pixels per the field's own pixel
         interp = cv2.INTER_CUBIC if s >= 0.95 else cv2.INTER_LINEAR
-        img = _warp(d["img"], m, shape, s, interp) * np.float32(factor)
-        cov = cv2.warpAffine(_covered(d).astype(np.float32), m, (shape[1], shape[0]), flags=cv2.INTER_LINEAR) > 0.999
+        img = _warp(d["img"], m, shape, s, interp, lens) * np.float32(factor)
+        cov = _warp(_covered(d).astype(np.float32), m, shape, 1.0, cv2.INTER_LINEAR, lens) > 0.999
         if img.ndim == 2:
             img = np.repeat(img[..., None], 3, axis=2)
         side = min(d["shape"]) * s
@@ -538,9 +579,7 @@ def _sky_of(base: dict, g: dict) -> dict:
     if w is None:
         return {}
     from astrocore.chart import wcs_header
-    k, t = g["k"], g["t"]
-    c = _stars.apply(t, w.crpix[None, :])[0]
-    return wcs_header(WCS(math.degrees(w.ra0), math.degrees(w.dec0), c[0] + 1.0, c[1] + 1.0, w.cd / k))
+    return wcs_header(w.scaled(g["k"], np.asarray(g["t"])[:, 2]))
 
 
 def write_picture(res: dict, base: dict, out: Path, settings: dict, mode: str, results: list[dict]) -> dict:
@@ -598,6 +637,7 @@ def _line_up(d: dict, base: dict, settings: dict, mode: str, rep, rows: list, ot
     ov = overlap(d, base, al["m"])
     row.update({"aligned": True, "how": al["how"], "matrix_to_base": np.round(al["m"], 8).tolist(),
                 "scale_to_base": round(al["scale"], 6), "rotation_deg": round(al["rotation_deg"], 4),
+                **({"distortion_px": al["lens"]["max_px"]} if al["lens"] else {}),
                 "mirrored": al["mirrored"], "stars_matched": al["matches"], "rms_px": round(al["rms_px"], 4),
                 "brightness": br, "overlap": ov})
     rep.info(f"{d['optics']} on {base['optics']}: {al['matches']} stars, {al['rms_px']:.2f} px rms, "
@@ -608,7 +648,7 @@ def _line_up(d: dict, base: dict, settings: dict, mode: str, rep, rows: list, ot
                     f"{100 * br['colour_difference']:.0f}% (a different filter?): matched on the light only")
     rows.append(row)
     if br.get("pixel_factor"):
-        others.append((d, {"m": al["m"], "scale": al["scale"], "pixel_factor": br["pixel_factor"]}))
+        others.append((d, {"m": al["m"], "lens": al["lens"], "scale": al["scale"], "pixel_factor": br["pixel_factor"]}))
     elif mode != "align":
         rep.warning(f"{d['optics']}: left out of the picture: its brightness couldn't be matched "
                     f"({br.get('note', 'too few stars')})")

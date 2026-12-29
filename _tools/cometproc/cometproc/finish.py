@@ -561,7 +561,7 @@ def _known_objects(loc: dict, sky: dict, crop: tuple[int, int], shape: tuple[int
     kinds = [str(k).lower() for k in fs.get("chart_labels") or []]
     for k in sorted(set(kinds) - set(FO.KINDS)):
         rep.warning(f"finish.chart_labels: '{k}' isn't one of {', '.join(FO.KINDS)}")
-    wcs = WCS(*w["crval"], *w["crpix"], w["cd"]).scaled(1.0, -np.asarray(crop, float))
+    wcs = WCS.from_dict(w).scaled(1.0, -np.asarray(crop, float))
     when, why = None, "the time of the reference frame isn't known"
     if sky.get("utc_reference"):
         minutes = [f["time_min"] for f in loc["frame_list"]]

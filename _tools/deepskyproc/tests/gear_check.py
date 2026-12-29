@@ -205,7 +205,7 @@ def chosen_after_stacking(lib: Path, base: list[str], nights: Path) -> None:
 
     orig, platesolve.solve_picture = platesolve.solve_picture, solve
     try:
-        code, ev = run_json(["run", *base, "--set", "finish.colour=matrix"])
+        code, ev = run_json(["run", *base, "--set", "finish.colour=matrix", "--set", "platesolve.distortion=off"])
     finally:
         platesolve.solve_picture = orig
     check(code == 0, f"the run goes through (exit {code})")
