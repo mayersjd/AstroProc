@@ -41,6 +41,7 @@ CHOICES = {
     "integrate.gradient_match": ["smooth", "quadratic", "plane", "offset"],
     "integrate.colour_match": ["quadratic", "smooth", "plane", "offset"],
     "integrate.across_optics": ["off", "align", "one_scale", "inset"],
+    "integrate.mosaic": ["off", "on"],
     "integrate.inset_scale": ["base", "finest"],
     "finish.sky_colour": ["compare", "smooth", "neutral", "keep"],
     "finish.stretch_method": ["natural", "ghs", "arcsinh"],

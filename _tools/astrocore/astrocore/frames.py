@@ -79,6 +79,9 @@ class Frame(FrameBase):
     fwhm_px: float = float("nan")   # median star FWHM, full-resolution pixels
     elong: float = float("nan")     # median star elongation (major/minor axis)
     temperature_c: float = float("nan")   # the camera's (or the air's) temperature the file records, °C (#233)
+    ra_deg: float = float("nan")    # where the file says it points (pointings) ...
+    dec_deg: float = float("nan")
+    field_deg: float = float("nan")  # ... and its short side on the sky
     auto_class: str = ""
     cls: str = ""                   # final class (auto unless set by hand)
     group: str = ""                 # light group / calibration set

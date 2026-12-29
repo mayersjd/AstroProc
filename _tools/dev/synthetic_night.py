@@ -98,6 +98,7 @@ class Night:
     mag_limit: float = 20.0              # faintest Gaia star drawn
     random_stars: bool = False
     filters: list[str] = field(default_factory=list)       # a mono camera's: --frames lights through each
+    panels: tuple[int, int] = (1, 1)     # a mosaic's columns and rows: --frames lights of each panel
     seed: int = 1
     area_m2: float = 0.0                 # the aperture's light-gathering area: worked out from the optics
 
@@ -640,6 +641,34 @@ def _write_lights(n: Night, p: Pointing, sc: _Scene, plan: list[dict], writer: W
     return frames
 
 
+PANEL_OVERLAP = 0.15         # of a panel's side, shared with the next one
+
+
+def wide_view(n: Night, p: Pointing) -> tuple[Pointing, list[Pointing]]:
+    """The whole mosaic's window about the target, and each panel's pointing in it, row by row."""
+    (cols, rows), step = n.panels, 1 - PANEL_OVERLAP
+    wide = Pointing(p.ra, p.dec, p.scale, p.angle, round(p.w * (1 + (cols - 1) * step)), round(p.h * (1 + (rows - 1) * step)))
+    out = []
+    for j in range(rows):
+        for i in range(cols):
+            ra, dec = wide.to_sky(p.w * i * step + p.crpix[0], p.h * j * step + p.crpix[1])
+            out.append(Pointing(float(np.squeeze(ra)), float(np.squeeze(dec)), p.scale, p.angle, p.w, p.h))
+    return wide, out
+
+
+def _panel_scene(sc: _Scene, wide: Pointing, p: Pointing, stars: list[dict]) -> _Scene:
+    """What one panel sees of the whole mosaic's sky."""
+    from dataclasses import replace
+
+    from scipy import ndimage
+    yy, xx = np.mgrid[0:p.h, 0:p.w].astype(np.float64)
+    x, y = wide.to_pixels(*p.to_sky(xx.ravel(), yy.ravel()))
+    obj = np.stack([ndimage.map_coordinates(sc.obj[c], [y, x], order=1, mode="nearest").reshape(p.h, p.w)
+                    for c in range(3)]).astype(np.float32)
+    sx, sy = p.to_pixels([s["ra"] for s in stars], [s["dec"] for s in stars])
+    return replace(sc, obj=obj, sx=sx, sy=sy)
+
+
 def _write_calibration(n: Night, p: Pointing, flat: np.ndarray, writer: Writer, sensor: Sensor, night: Path,
                        end: dt.datetime, flats: dict[str, np.ndarray] | None = None) -> None:
     """The darks after the lights, then the flats and the bias an hour later. flats: a mono camera's, by filter."""
@@ -679,10 +708,11 @@ def make_night(n: Night, out: Path, gear_file: Path | None = None, cache: Path |
     sky_type, maj, pa = _place_target(n, rng)
     p = Pointing(n.ra, n.dec, setup.scale_arcsec_px, n.angle, w, h)
     kind = object_kind(n, sky_type)
-    arcmin = n.object_arcmin or maj or (min(w, h) * p.scale / 60 / 3)
-    stars, source = stars_for(n, p, rng, cache)
-    obj = object_light(kind, n, p, arcmin * 60 / p.scale, pa, rng)
-    sx, sy, flux = _star_light(stars, p, n)
+    view, places = wide_view(n, p)                       # (one panel: the window itself)
+    arcmin = n.object_arcmin or maj or (min(view.w, view.h) * p.scale / 60 / 3)
+    stars, source = stars_for(n, view, rng, cache)
+    obj = object_light(kind, n, view, arcmin * 60 / p.scale, pa, rng)
+    sx, sy, flux = _star_light(stars, view, n)
     fwhm = n.seeing / p.scale
 
     truth_sky = obj.copy()
@@ -699,19 +729,26 @@ def make_night(n: Night, out: Path, gear_file: Path | None = None, cache: Path |
     bands = {b: through(sc, b) for b in n.filters}
     if bands and writer.colour:
         raise SystemExit("--filters is for a mono camera")
+    if bands and len(places) > 1:
+        raise SystemExit("--panels and --filters can't be used together yet")
     frames = []
     for b, scene in (bands or {"": sc}).items():
-        frames += _write_lights(n, p, scene, plan, writer, sensor, night, t0, b, len(frames))
+        for k, place in enumerate(places, 1):
+            here, folder = scene, night
+            if len(places) > 1:
+                here, writer.p = _panel_scene(scene, view, place, stars), place
+                folder = night / f"Panel {k}" if writer.ext == ".dng" else night          # (a raw file can't say where it points)
+            frames += _write_lights(n, place, here, plan, writer, sensor, folder, t0, b, len(frames))
     end = t0 + dt.timedelta(seconds=(n.exposure + 4) * len(frames) + 600)
     _write_calibration(n, p, flat, writer, sensor, night, end, {b: s.flat for b, s in bands.items()})
 
-    found = stars_found(night / frames[0].file)
+    found = stars_found(next(night.rglob(frames[0].file)))
 
     gear_path = out / "synthetic_gear.json"
     gear_path.write_text(json.dumps(gear, indent=1), encoding="utf-8")
     tpath = out / "truth" / tdir / n.date
     sky_hdr = {"BUNIT": "electrons/s", "OBJECT": n.target, "COMMENT": "noise-free sky, no glow or vignetting",
-               **p.wcs_header()}
+               **view.wcs_header()}
     write_float_fits(tpath / "sky.fits", truth_sky if writer.colour else truth_sky.sum(axis=0) / 3, sky_hdr)
     for b, s in bands.items():
         one = s.obj.copy()
@@ -723,7 +760,9 @@ def make_night(n: Night, out: Path, gear_file: Path | None = None, cache: Path |
         "generator": f"synthetic_night {VERSION}", "settings": settings,
         "setup": setup.to_dict(), "gear_file": gear_path.name,
         "pointing": {"ra": p.ra, "dec": p.dec, "scale_arcsec_px": p.scale, "angle_deg": p.angle,
-                     "width": p.w, "height": p.h, "wcs": p.wcs_header()},
+                     "width": view.w, "height": view.h, "wcs": view.wcs_header()},
+        **({"panels": [{"ra": round(q.ra, 6), "dec": round(q.dec, 6), "width": q.w, "height": q.h, "wcs": q.wcs_header()}
+                       for q in places]} if len(places) > 1 else {}),
         "object": {"kind": kind, "catalogue_type": sky_type, "major_arcmin": round(arcmin, 3),
                    "pa_deg": pa},
         "sensor": {"colour": writer.colour, "bayer": "RGGB" if writer.colour else None, "file": writer.ext,
@@ -738,7 +777,7 @@ def make_night(n: Night, out: Path, gear_file: Path | None = None, cache: Path |
         "calibration": {"darks": n.darks, "flats": n.flats, "bias": n.bias},
         "stars_source": source,
         "first_light_measured": found,
-        "stars": _truth_stars(stars, sc, p),
+        "stars": _truth_stars(stars, sc, view),
     }
     tpath.mkdir(parents=True, exist_ok=True)
     (tpath / "truth.json").write_text(json.dumps(truth, indent=1), encoding="utf-8")
@@ -788,6 +827,8 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--blurred", type=int, default=d.blurred, help="lights smeared by wind")
     ap.add_argument("--mag-limit", type=float, default=d.mag_limit, help="faintest star, Gaia G")
     ap.add_argument("--random-stars", action="store_true", help="made-up stars, no internet needed")
+    ap.add_argument("--panels", default="1x1", help="a mosaic's panels, columns x rows, e.g. 2x1: --frames lights of each, with "
+                    f"{100 * PANEL_OVERLAP:.0f} %% of their side in common")
     ap.add_argument("--filters", default="", help="a mono camera's, e.g. L,R,G,B or Ha,OIII,SII: --frames lights and "
                     "--flats flats through each")
     ap.add_argument("--cache", type=Path, help="Gaia cache folder (default: OUT/gaia_cache)")
@@ -807,6 +848,11 @@ def night_from_args(a) -> Night:
         raise SystemExit("--frames must be at least 1, and at least --clouds, --trails and --blurred")
     if (a.ra is None) != (a.dec is None):
         raise SystemExit("give both --ra and --dec, or neither")
+    try:
+        panels = tuple(int(v) for v in a.panels.lower().split("x"))
+        assert len(panels) == 2 and min(panels) >= 1
+    except (ValueError, AssertionError):
+        raise SystemExit("--panels: columns x rows, such as 2x1") from None
     filters = [f.strip() for f in a.filters.split(",") if f.strip()]
     if set(filters) - set(FILTERS):
         raise SystemExit(f"--filters: {', '.join(FILTERS)}")
@@ -817,7 +863,7 @@ def night_from_args(a) -> Night:
                  angle=a.angle, seeing=a.seeing, sky_mag=a.sky_mag, gradient=a.gradient, read_noise=a.read_noise,
                  dark_current=a.dark_current, gain=a.gain, iso=a.iso, hot_pixels=a.hot_pixels,
                  vignetting=a.vignetting, dither=a.dither, drift=a.drift, rotation=a.rotation, clouds=a.clouds,
-                 trails=a.trails, blurred=a.blurred, mag_limit=a.mag_limit, random_stars=a.random_stars, filters=filters,
+                 trails=a.trails, blurred=a.blurred, mag_limit=a.mag_limit, random_stars=a.random_stars, filters=filters, panels=panels,
                  seed=a.seed)
 
 

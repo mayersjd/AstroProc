@@ -3,6 +3,10 @@
 Results are never overwritten: every run writes its own stamped folder
 (`<night>_processed-YYYYMMDD-HHMM_v<version>`, since 0.12 the first run too).
 
+## 1.36.0
+
+- Mosaics of a target taken in panels ([#1309](https://github.com/mayersjd/AstroProc/issues/1309)): with the new setting `integrate.mosaic` on, each panel is stacked by itself, placed by its plate solve or by the stars it shares with its neighbours, matched in brightness and sky, and joined into one picture without seams, which is finished like any other. Frames are sorted into panels by where their headers say they point, or by folders named `Panel 1`, `Panel 2`. A panel that can't be placed is left out with a warning, and another one says when a flat doesn't seem to fit its panel. Off by default. Without it, a hint says when a night's frames point at several places. Needs astrocore 1.69.0. Results are unchanged.
+
 ## 1.35.0
 
 - **Mono cameras: one picture from all your filters** ([#1307](https://github.com/mayersjd/AstroProc/issues/1307)). Frames are sorted by filter, each filter is calibrated with its own flats and stacked by itself, and the filters are lined up and put together: LRGB (or RGB), HOO and SHO, whichever they allow. In LRGB the luminance takes noise out of the colours. In HOO and SHO the weaker lines are strengthened, and the stars get their natural colours from Gaia. Each filter's own stack is kept and finished in grey. **Results change:** nights of a mono camera. Filters were stacked together into one grey picture before. A filter without flats of its own isn't divided by another filter's any more; choose one by hand if you want that. Run again from the first stage. Colour cameras' results are unchanged. Needs astrocore 1.68.

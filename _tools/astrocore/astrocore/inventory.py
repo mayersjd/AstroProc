@@ -30,6 +30,7 @@ import numpy as np
 
 from . import calib_library as CL
 from . import frames as _frames
+from . import pointings
 from .events import clean, write_json
 from .frames import JPEG_EXTS, Frame, process_file
 from . import program as _program
@@ -103,8 +104,9 @@ def reject_lit_darks(frames: list[Frame], max_lit: float) -> None:
                    "cover leak, cloud or twilight?); not used as a dark")
 
 
-def assign_light_groups(frames: list[Frame], tol: float) -> dict[str, list[Frame]]:
-    """Group lights by optics, ISO and exposure (exposures within tol stack together)."""
+def assign_light_groups(frames: list[Frame], tol: float, mosaic: bool = False) -> dict[str, list[Frame]]:
+    """Group lights by optics, ISO and exposure (exposures within tol stack together); with mosaic also by the panel that
+    they show (pointings.panels)."""
     by_key = defaultdict(list)
     for f in frames:
         if f.auto_class in ("light", "reject") or f.cls in ("light", "reject"):
@@ -113,10 +115,23 @@ def assign_light_groups(frames: list[Frame], tol: float) -> dict[str, list[Frame
     for (optics, iso), fs in sorted(by_key.items(), key=lambda kv: (kv[0][0], kv[0][1])):
         for c in _exposure_clusters(fs, tol):
             name = f"{optics}_ISO{iso}_{CL.exposure_slug(_cluster_exposure(c))}"
-            for f in c:
-                f.group = name
-            groups[name] = c
+            parts = pointings.panels(c) if mosaic else [c]
+            for n, part in enumerate(parts, 1):
+                own = f"{name}_panel{n}" if len(parts) > 1 else name
+                for f in part:
+                    f.group = own
+                groups[own] = part
     return groups
+
+
+def mosaic_hint(groups: dict[str, list[Frame]]) -> str:
+    """Said when a light group's frames point at several places and are stacked as one: only the frames of one place can be."""
+    for name, fs in sorted(groups.items()):
+        parts = pointings.panels([f for f in fs if f.cls == "light"])
+        if len(parts) > 1:
+            return (f"{name}: its frames point at {len(parts)} places ({', '.join(str(len(p)) for p in parts)} frames), and only those of "
+                    "one place can be stacked together. For a mosaic, set integrate.mosaic to on and run again from the first stage")
+    return ""
 
 
 def _exposure_or_zero(f: Frame) -> float:
@@ -732,7 +747,8 @@ def class_hint(fr: Frame, session, inv: dict) -> None:
         fr.auto_class = hint
 
 
-def hand_classes(frames: list[Frame], manifest_path: Path, groups: dict, tol: float) -> tuple[dict, dict]:
+def hand_classes(frames: list[Frame], manifest_path: Path, groups: dict, tol: float,
+                 mosaic: bool = False) -> tuple[dict, dict]:
     """The classes set by hand in an earlier manifest.csv: (overrides, light groups again if any)."""
     overrides = load_overrides(manifest_path)
     for fr in frames:
@@ -740,7 +756,7 @@ def hand_classes(frames: list[Frame], manifest_path: Path, groups: dict, tol: fl
         if fr.path in overrides:
             fr.add_note(f"class set by hand (auto: {fr.auto_class})")
     if overrides:
-        groups = assign_light_groups(frames, tol)
+        groups = assign_light_groups(frames, tol, mosaic)
     return overrides, groups
 
 
@@ -990,9 +1006,10 @@ def run_inventory(session, out: Path, settings: dict, library_sets: list[CL.CalS
     frames, smalls = _measure_frames(files, settings, workers, rep)
     frames = _classify_frames(frames, session, inv)
 
-    groups = assign_light_groups(frames, inv["exposure_tolerance"])
+    mosaic = settings.get("integrate", {}).get("mosaic", "off") == "on"
+    groups = assign_light_groups(frames, inv["exposure_tolerance"], mosaic)
     medians = {name: grade_group(fs, inv) for name, fs in groups.items()}
-    overrides, groups = hand_classes(frames, manifest_path, groups, inv["exposure_tolerance"])
+    overrides, groups = hand_classes(frames, manifest_path, groups, inv["exposure_tolerance"], mosaic)
 
     # calibration: this night's own frames first, then the library
     sets = CL.session_sets(frames, session.night) + list(library_sets)
@@ -1006,6 +1023,8 @@ def run_inventory(session, out: Path, settings: dict, library_sets: list[CL.CalS
         warnings.append(unread)
     if not any(f.cls == "light" for f in frames):
         warnings.append("no light frames found; check the contact sheets and set classes by hand")
+    if not mosaic and (hint := mosaic_hint(groups)):
+        warnings.append(hint)
 
     sheets = write_records(frames, plan, sets, library_sets, smalls, out, manifest_path, inv)
 
