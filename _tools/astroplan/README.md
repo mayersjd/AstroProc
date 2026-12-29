@@ -42,7 +42,10 @@ with `sky.txt` to read and `sky_map.png` showing where everything is.
 | `plan --target NAME` | **When to shoot a target**, night by night, and with which setup. Without `--target`, the watch list (`plan.targets`). |
 | `frame --target NAME` | **How it sits in the frame:** every setup's field over a colour sky image, with mosaic panels. |
 | `eclipses` | **Eclipses ahead** (`--months`, default 24), as seen from your site, with a chart of each. |
+| `path DATE` | **Where to go for an eclipse:** its path over the Earth, on a map and as files for other map programs, and places compared (`--place`). |
 | `shoot --date DATE` | **A shooting plan for one eclipse:** what to photograph when, the solar filter off and on, and exposures for your gear. |
+| `highlights` | **What the coming weeks bring** (`--ahead`, default 45 days), seen from your site: close pairs, oppositions, meteor showers, eclipses and comets. |
+| `moon FEATURE` | **When a feature of the Moon is well lit**, with the Moon up at your site. Without a name, what is on its day-night line that night. |
 | `weather` | **The night's weather** at your site, hour by hour, and at your other saved sites with `--compare`. Off until you switch it on. |
 | `prepare` | **Working without internet:** fetches ahead what a trip will need, and lists what is ready and what is missing. |
 | `untracked` | **How long an untracked exposure can be** before the stars trail, by the 500 and NPF rules. |
