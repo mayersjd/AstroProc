@@ -223,6 +223,7 @@ the command line use `--set`, as in `--set finish.stretch=gentle` [[28](#ref-ast
 | Star colours | `finish.star_colour` | `true` (each star's temperature colour, pale as the eye sees it), `measured` (its camera colour), `white` |
 | How bright cores are brought down in `hdr` and `enhanced` | `finish.hdr_method` | `log`, or `midtones` (more fine detail inside the core); `finish.hdr_strength` says how far |
 | Smaller stars | `finish.star_reduction` | `off`, `light`, `strong`, or a number from 0 to 1 (0.5 is light, 1 strong) |
+| The nebula and the stars stretched apart | `finish.apart` | `true` or `false`. When it is on, the settings above are about the nebula, and `finish.apart_stretch`, `finish.apart_brightness` and `finish.apart_colour` are about the stars |
 | Colour blotches in the faint sky | `finish.sky_colour` | `compare` (keep what the nights agree on), `smooth`, `neutral`, `keep` |
 | Which pictures | `finish.looks` | any of `natural`, `hdr`, `enhanced`, `eye` |
 

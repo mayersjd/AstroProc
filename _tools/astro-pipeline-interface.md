@@ -559,7 +559,8 @@ What each tool reports in `info`, checked against the tools themselves (`python 
     run's own, which come first), `size` (the full picture's width and height), `scale` (how much smaller it draws, 0.5 at most),
     `object`, `settings` (the finish settings that the run used), and `groups`: `name`, `title`, `text`, `looks` (the only looks it changes; none: all), `recipe`, and its `edits`. An edit has a
     finish setting's `key`, a `label`, a `help` line, its `value` in this run, the setting's `type`, `min`, `max`, `step`, `unit`,
-    `choices` and `depends_on`, as in `info.settings`, and `words` (what each choice is called).
+    `choices` and `depends_on`, as in `info.settings`, and `words` (what each choice is called). One with `slow` takes more than a moment to
+    draw: a view waits until the user asks for it.
   - `draw` takes `look`, `set` (the changed settings, `{"finish.saturation": 1.5}`) and `width` (how wide the view is). It answers
     `image`, a PNG in a temporary folder, its `width`, `height` and `scale`, and the `seconds` it took. It is half the full size, or
     a half, a quarter and so on of that when the view is smaller. The files of the last 6 answers are kept.
