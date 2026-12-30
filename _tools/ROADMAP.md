@@ -339,6 +339,11 @@ captures only so far.
 - **recipes in the finishing view**, for 2.0.0, built in with it: methods from processing guides, each with
   sliders for strength. A stretch for faint detail with smaller stars (#1314), HDR for bright cores (#1315),
   the nebula and the stars processed apart (#1316) and narrowband palettes (#1317).
+- **linear files for finishing by hand** (#1539), for 2.0.0: the docs say which linear file is untouched and
+  what was done to each, and the Results tab opens it.
+- **real sample photos** (#1540), for 2.0.0: **Try the sample**, the README and the guides show real, credited
+  data, downloaded when asked for. The synthetic library stays for the tests. A front page that says what is
+  done for you and what stays yours goes with it (#1541).
 - **the finishing view, further**, for 2.1.0: curves, crop, local contrast and masks (#1504); planets, with RegiStax-style
   sliders for layers of detail (#1502); then the Sun, the Moon and eclipses (#1503).
 - **export for print, wallpaper and wide-gamut screens** (#1508), for 2.1.0: 16-bit TIFFs in Display P3 or Adobe RGB with
