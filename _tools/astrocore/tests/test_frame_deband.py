@@ -83,3 +83,31 @@ def test_no_dark_rows_beside_stars():
     to 0.012 of a frame's noise here, which a stack of 41 undithered frames turns into 0.18 of its own."""
     for width in (3.0, 5.5, 12.0):
         assert abs(_dip_beside_stars(width)) < 0.003, (width, _dip_beside_stars(width))
+
+
+def _nebula(banding: float, h: int = 800, w: int = 1200):
+    """A bright nebula with dark lanes and sharp edges, on sky; its rows' own offsets."""
+    rng = np.random.default_rng(6)
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    glow = np.clip(1.2 - ((xx - 600) / 330) ** 2 - ((yy - 400) / 200) ** 2, 0, 1)
+    glow *= np.clip(0.5 + 1.5 * np.sin(xx / 47) * np.cos(yy / 31 + xx / 90), 0, 1)
+    sky = 500 + 700 * glow
+    noise = np.sqrt(sky + 16)
+    rows = rng.normal(0, banding, (h, 1)).astype(np.float32)
+    return (sky + noise * rng.standard_normal((h, w)) + rows).astype(np.float32), sky, rows
+
+
+def test_a_nebulas_edges_are_no_banding():
+    """#1493: the nebula's own light was taken out of the rows it lies in, as streaks along eighths of a row."""
+    img, sky, _ = _nebula(0)
+    out, ratio = deband_rows(img, None)
+    assert out is img and ratio < 1.3
+
+
+def test_banding_goes_and_the_nebula_stays():
+    img, sky, rows = _nebula(5.0)
+    out, ratio = deband_rows(img, None)
+    assert ratio > 2
+    wrong = (img - out) - rows                               # what was taken out against what should have been
+    wrong -= wrong.mean()
+    assert wrong.std() < 0.45 * rows.std() and np.abs(wrong).max() < 6 * rows.std()
