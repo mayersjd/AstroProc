@@ -117,6 +117,9 @@ field or an orbit is downloaded once.
 - *Independent Starless Processing* by Charles Hagen on Night Photons (<https://www.nightphotons.com/guides/star-addition/>) and
   *Synthetic Stars* by Adrian Knagg-Baugh on Siril's website (<https://siril.org/tutorials/synthetic-stars/>): the idea behind
   `finish.apart`, to stretch the stars and the nebula by themselves and join them again. The method and the code are AstroProc's own.
+- *Dynamic Narrowband Combinations with PixelMath* by Ludovic Reymond on The Coldest Nights
+  (<https://thecoldestnights.com/2020/06/pixinsight-dynamic-narrowband-combinations-with-pixelmath/>): `finish.palette` `dynamic` takes the weights of
+  its mix from the expressions given there, whose author asks for credit. The code is AstroProc's own.
 - Fred Espenak's eclipse photography guides (NASA Goddard): the exposure values behind
   `astroplan shoot`.
 - Eclipse contact times are checked against published tables for the 2024-04-08 total eclipse.
