@@ -1092,6 +1092,8 @@ the picture of the two lines in the same way.
 - **How close it is:** in the test, on a drawn nebula in the middle of the frame and on one that fills it, each look drawn from the
   copy must be within 1 of 255 brightness levels of the full-size finish on average, and within 15 for 99 % of the values. The
   largest differences are at the edges of stars.
+- **Noise reduction** can't be judged on the copy: half size averages most of the noise away. So a change of it isn't drawn, and shows in the
+  picture that is saved.
 - **What is saved** isn't the copy enlarged. `refinish` runs the whole finish on the stack again with the changed settings, so a look
   that was saved unchanged is identical to the run's own picture in every pixel in the test [[201](#ref-astrocore-refinish)].
 
