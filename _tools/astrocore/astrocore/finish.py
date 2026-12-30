@@ -926,6 +926,20 @@ def _noise_map(lum: np.ndarray, valid: np.ndarray, block: int = 64) -> np.ndarra
     return cv2.copyMakeBorder(big, 0, h - ny * block, 0, w - nx * block, cv2.BORDER_REPLICATE)
 
 
+def _unrest(off: np.ndarray, sigma: float) -> np.ndarray:
+    """How many times the sky's noise (sigma) the pixels round each one differ from their neighbourhood, 1 at least. off: how
+    far each pixel is from the median round it. In bright nebulosity the light's own noise is stronger, and fine structure
+    and the flanks of stars go up and down as well: ordinary pixels there lay 4 sky noises below the others, and were taken for specks
+    (#1377). A little more than the sky's is chance, and counts as 1."""
+    import cv2
+    times = 1.25 * cv2.blur(np.abs(off), (UNREST_PX, UNREST_PX)) / max(sigma, 1e-12)
+    lo, hi = 1.15, 1.3
+    return np.maximum(np.where(times < hi, 1 + (times - lo) * (hi - 1) / (hi - lo), times), 1)
+
+
+UNREST_PX = 11                           # wide enough that a speck of a few pixels hardly counts itself
+
+
 def _fill_pits(rgb: np.ndarray, valid: np.ndarray, lum0: np.ndarray, sigma: float) -> np.ndarray:
     """Small dark specks (a pixel or two far below everything around them) are too strong for
     shrinkage and would stay as black dots in the stretched picture: filled from their
@@ -933,9 +947,9 @@ def _fill_pits(rgb: np.ndarray, valid: np.ndarray, lum0: np.ndarray, sigma: floa
     stars counts: the middle of an out-of-focus star is dark beside its ring, but no speck (#1035).
     A copy when there are any, rgb itself if not."""
     import cv2
-    around = cv2.medianBlur(lum0, 5)
-    pit = (lum0 < around - 4.0 * sigma) & valid
-    del around
+    below = cv2.medianBlur(lum0, 5) - lum0
+    pit = (below > 4.0 * sigma * _unrest(below, sigma)) & valid
+    del below
     if pit.any():
         pit &= lum0 < _starless_large(lum0, valid)
     pit = cv2.dilate(pit.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool) & valid
