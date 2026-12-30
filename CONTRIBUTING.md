@@ -118,6 +118,8 @@ Changes to tests, docs or `dev` scripts alone need no fragment. A change to astr
 fragment; a tool that needs the new astrocore gets its own fragment too, and its minimum raised in all four
 places: its `astrocore.require(...)` call (in its `__init__.py`; eclipseproc has a second one, in `gearcheck.py`), its
 `pyproject.toml`, the comment in its `requirements.txt`, and the `requires` text in its `info`.
+When that astrocore has no number yet, because its change is a fragment in the same branch or stack, leave the
+minimum as it is: `dev/core_minimums.py --raise` sets it in all four places once `dev/bump.py` has run (below).
 
 Just before merging, the maintainer brings the branch up to date with `main` and runs, in `_tools`:
 
@@ -125,6 +127,7 @@ Just before merging, the maintainer brings the branch up to date with `main` and
 python dev/bump.py --check    # what it would do
 python dev/bump.py            # each tool's version raised by its largest fragment level, the fragments
                               # moved into its CHANGELOG.md under the new version, and deleted
+python dev/core_minimums.py --raise   # tools that use what this astrocore brings now ask for it
 ```
 
 and commits the result to the pull request, whose squash title then starts with the versions it printed
