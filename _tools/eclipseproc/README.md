@@ -16,7 +16,8 @@ How each step works, with its sources and the tests that check it, is in
 - **Install AstroProc** and let it set up its tools ([Install](../docs/INSTALL.md)).
 - **Keep the eclipse's frames in one folder,** anywhere in your photo library. A name with "eclipse"
   finds it, and so does the date alone (see [What it finds](#what-it-finds)).
-  [Library folders](../docs/LIBRARY.md#eclipses) says where darks, flats and bias frames go.
+  [Library folders](../docs/LIBRARY.md#eclipses) says where darks, flats and bias frames go. A zip file
+  works like a folder ([Photos in zip files](../docs/LIBRARY.md#photos-in-zip-files)).
 - **Set your observing site** in AstroProc's **Site** tab, or let the camera's GPS give it (see
   [Your site](#your-site)). Without a site the phase composite still runs, but without the Sun's real
   track or exact contact times.

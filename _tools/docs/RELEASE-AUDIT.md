@@ -52,6 +52,7 @@ The commands run from `_tools` unless they say otherwise. `v<previous>` is the l
 - `python dev/release_notes.py --check`: the lowest version the release may have, and the tools with breaking
   changes, which its notes must name. `python dev/release_notes.py
   --changes changes.md`: the notes and the file of every change read well.
+- `python dev/compare_runs.py zips`: the same results from photos in zip files as from folders.
 - `python dev/compare_runs.py samples --a v<previous>` and `python dev/compare_runs.py cli --a v<previous>`:
   every result or command that changed is explained in a CHANGELOG, with the
   [label](../../CONTRIBUTING.md#labels) it needs. A change nobody wrote down is a finding, and so is a

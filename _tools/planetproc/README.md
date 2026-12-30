@@ -17,7 +17,8 @@ How each step works, with its sources and the tests that check it, is in
   [Library folders](../docs/LIBRARY.md#planets-the-sun-and-the-moon) gives the rules. A file you process on its
   own needn't be named: planetproc then finds the planet from the capture time and the disc when only one
   fits ([How it works](HOW-IT-WORKS.md#finding-the-planet)). Darks go in a `Darks`
-  folder near the captures.
+  folder near the captures. A zip file works like a folder
+  ([Photos in zip files](../docs/LIBRARY.md#photos-in-zip-files)).
 - **Describe your gear** in AstroProc's **Gear** tab: the camera, the telescope, and any Barlow lens,
   reducer or star diagonal, as a setup. Planetary processing takes the pixel size and the focal length
   only from there [[1](#ref-astrocore-gearcheck)].

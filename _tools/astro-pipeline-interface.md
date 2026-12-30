@@ -40,6 +40,7 @@ object and date:
                                  _calibration\deepskyproc\ (library masters, what each flat leaves along the edges, EXIF cache, Gaia cache; astrocore keeps this name, used by both tools)
                                  _calibration\cometproc\ (EXIF cache, JPL Horizons and Gaia answers)
                                  _calibration\astroplan\ (Horizons answers; orbits\ = JPL comet and asteroid lists)
+  _unpacked\<tool>-<YYYYMMDD-HHMMSS>-<process>\   photos unpacked from zip files, during a run (see *Photos in zip files*)
   catalog.csv/json, index.html   planetproc's catalogue and gallery
 ```
 
@@ -120,6 +121,25 @@ Solar Eclipse\
   it alone.
 - A gallery or catalogue should treat the `<base>_processed-*` folders (and an
   older plain `<base>`) as versions of one session.
+
+### Photos in zip files
+
+A zip file in the library counts as a folder with the same files in it (`astrocore.zips`, #1511). A search with
+`astrocore.folders.walk` goes into it.
+
+- **Paths.** A photo in a zip has the zip's path, then its own path in it: `M 42\night 1.zip\lights\L_001.fit`. Every record
+  and event uses this path. Where a folder's name becomes an id or a results folder, a zip's name loses its `.zip`.
+- **Reading.** A reader opens a header with `zips.open(path)`, which doesn't unpack anything, and takes `zips.local(path)`
+  for the pixels: an ordinary file, unpacked the first time. Both do nothing to an ordinary path, so a reader calls them for
+  every file. For a photo's size, time and neighbours: `zips.stat`, `zips.is_file`, `zips.listdir`, `zips.beside`.
+- **A tool's part.** `zips.use(results, tool, root)` before it looks for photos, `zips.say(rep)` after, which reports what was left
+  out; `clitools.room_for` before each target, `zips.clear()` after it; `clitools.paused` keeps the copies.
+- **The copies** are in `_processed\_unpacked\<tool>-<YYYYMMDD-HHMMSS>-<process>\`. Their names are 24 hexadecimal digits and the photo's
+  ending. Beside them, `lock` is locked by the run as long as it lives, and `owner.json` holds `tool`, `root`, `state`
+  (`running` or `paused`) and `since`.
+- **Clearing up.** A folder whose lock is free and whose `state` isn't `paused` is left over from a run that was stopped: the next
+  run of any tool deletes its copies, and so does AstroProc after **Cancel**. Copies of a paused run are used by the run
+  that goes on, and deleted after 14 days. Nothing else in the folder is ever deleted.
 
 ## Commands
 
