@@ -1418,11 +1418,12 @@ def darken_sky(y: np.ndarray, s_from: float, s_to: float) -> np.ndarray:
     to s_to: below the sky everything scales down with it; just above the sky the curve keeps
     about the stretch's own slope, so faint nebulosity keeps its brightness difference from the
     sky (and gains contrast against the now darker sky), then rejoins the stretch (90 % at 2.5x
-    the sky, unchanged at 1)."""
+    the sky, unchanged at 1). For a sky above 0.2 that point rises more slowly: at 2.5x the sky it took more and more of
+    the faint parts down with the sky, so that a stronger stretch showed them darker (#1578)."""
     if s_to >= s_from or s_from <= 0:
         return y
     from scipy.interpolate import PchipInterpolator
-    k = min(2.5 * s_from, 0.7)
+    k = 2.5 * s_from if s_from <= 0.2 else 0.5 + 0.5 * (s_from - 0.2)
     xs = [0.0, 0.5 * s_from, s_from, k, 1.0]
     ys = [0.0, 0.5 * s_to * 0.8, s_to, k - 0.1 * k * (1 - s_to / s_from), 1.0]
     grid = np.linspace(0, 1, 4097)
