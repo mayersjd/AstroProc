@@ -49,6 +49,7 @@ from astrocore import stars as _stars
 from astrocore.events import clean, write_json
 from astrocore import xmp as _xmp
 from astrocore.render import load_npz, read_float, write_float, write_jpeg, write_tiff16
+from astrocore.starlayers import fill as inpaint
 
 from . import skymodel as _skymodel
 
@@ -141,23 +142,6 @@ def compact_sources(img: np.ndarray, valid: np.ndarray, keep_out: np.ndarray | N
         keep &= ndimage.maximum(keep_out.astype(np.float32), lab, idx) == 0
     m = np.isin(lab, idx[keep])
     return ndimage.binary_dilation(m, iterations=3)
-
-
-def inpaint(rgb: np.ndarray, mask: np.ndarray, radius: int = 6) -> np.ndarray:
-    """Fill masked pixels from their surroundings (per colour, OpenCV Telea), linear data kept linear."""
-    import cv2
-    if not mask.any():
-        return rgb.copy()
-    out = rgb.copy()
-    m8 = mask.astype(np.uint8)
-    for c in range(3):
-        ch = np.nan_to_num(rgb[..., c]).astype(np.float32)
-        # Telea's method adds up to 1.4 of its own to what it fills, whatever the picture's scale (#1494): the scale
-        # makes that a thousandth of the noise
-        scale = np.float32(1000 / (_stars.robust_noise(np.where(mask, np.nan, ch)) or 1e-4 * float(np.abs(ch).max()) or 1))
-        out[..., c] = ch
-        out[mask, c] = cv2.inpaint(ch * scale, m8, radius, cv2.INPAINT_TELEA)[mask] / scale
-    return out
 
 
 def _rotate_about(img: np.ndarray, x: float, y: float, deg: float, shift: float = 0.0) -> np.ndarray:

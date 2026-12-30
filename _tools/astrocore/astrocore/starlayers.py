@@ -153,6 +153,60 @@ def classic(y01: np.ndarray, stars: dict) -> tuple[np.ndarray, int]:
     return np.minimum(out, y01).astype(np.float32), n
 
 
+def fill(rgb: np.ndarray, mask: np.ndarray, radius: int = 6) -> np.ndarray:
+    """Fill masked pixels from their surroundings (per colour, OpenCV Telea), linear data kept linear."""
+    import cv2
+
+    from .stars import robust_noise
+    if not mask.any():
+        return rgb.copy()
+    out = rgb.copy()
+    m8 = mask.astype(np.uint8)
+    for c in range(3):
+        ch = np.nan_to_num(rgb[..., c]).astype(np.float32)
+        # Telea's method adds up to 1.4 of its own to what it fills, whatever the picture's scale (#1494): the scale
+        # makes that a thousandth of the noise
+        scale = np.float32(1000 / (robust_noise(np.where(mask, np.nan, ch)) or 1e-4 * float(np.abs(ch).max()) or 1))
+        out[..., c] = ch
+        out[mask, c] = cv2.inpaint(ch * scale, m8, radius, cv2.INPAINT_TELEA)[mask] / scale
+    return out
+
+
+def _starnet_linear(exe: str, x: np.ndarray, valid: np.ndarray, args, log) -> np.ndarray | None:
+    """StarNet on a linear picture: it is stretched for it by a curve that is then undone. None when it failed."""
+    v = x[valid]
+    lo, hi = float(v.min()), float(v.max())
+    if not hi > lo:
+        return None
+    sky = (float(np.median(v)) - lo) / (hi - lo)
+    a = 1.0                                             # the sky at a fifth: where StarNet expects a stretched picture's
+    while a < 1e9 and np.arcsinh(a * sky) / np.arcsinh(a) < 0.2:
+        a *= 1.5
+    out = run_starnet(exe, np.clip(np.arcsinh(a * np.clip((x - lo) / (hi - lo), 0, 1)) / np.arcsinh(a), 0, 1), args, log=log)
+    return None if out is None else (np.sinh(out * np.arcsinh(a)) / a * (hi - lo) + lo).astype(np.float32)
+
+
+def without_stars(x: np.ndarray, valid: np.ndarray, stars: dict | None, fs: dict, library: Path | None = None,
+                  log=None) -> tuple[np.ndarray, str]:
+    """The linear picture without its stars, for finish.apart, and the engine that took them out: StarNet when it is
+    found and finish.star_layers doesn't say "classic", else the stars' discs filled in from around them."""
+    from .starcolour import star_mask
+    exe = find_starnet(fs, library) if mode_of(fs.get("star_layers")) != "classic" else None
+    if exe:
+        out = _starnet_linear(exe, x, valid, fs.get("starnet_args") or DEFAULT_ARGS, log)
+        if out is not None:
+            out[~valid] = 0
+            return out, "starnet"
+    if not stars or not stars.get("n"):
+        return x.copy(), "classic"
+    soft = star_mask(x.shape[:2], stars, DISC)
+    filled = fill(x, soft > 0.02, max(3, int(round(float(stars["fwhm"])))))
+    a = soft[..., None]
+    out = (x * (1 - a) + filled * a).astype(np.float32)
+    out[~valid] = 0
+    return out, "classic"
+
+
 def stars_only(y01: np.ndarray, starless: np.ndarray) -> np.ndarray:
     """The stars layer that a screen blend over the starless layer turns back into the picture."""
     with np.errstate(invalid="ignore", divide="ignore"):

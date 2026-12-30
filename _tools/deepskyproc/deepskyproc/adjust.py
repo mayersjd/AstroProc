@@ -1,7 +1,7 @@
 """The edits of a finished deep-sky picture for `deepskyproc adjust` (astrocore.adjust)."""
 from __future__ import annotations
 
-from astrocore import finish, looks
+from astrocore import finish, looks, starlayers
 from astrocore.adjust import Adjustable, group
 
 from .config import DEFAULTS, describe_settings
@@ -41,11 +41,26 @@ GROUPS = [
           ("finish.hdr_strength", "Strength", "How far bright cores are brought down"),
           ("finish.hdr_scale", "Size", "What counts as glow, as a share of the picture's width: what is smaller keeps its contrast"),
           looks=("hdr", "enhanced"), recipe=True),
+    group("apart", "Nebula and stars apart",
+          ("finish.apart", "Apart", "Stretches the stars by themselves and lays them back over the nebula. Every other slider is then "
+                                    "about the nebula, and these are about the stars"),
+          ("finish.apart_stretch", "Stars' glow", "How far the stars' faint glow is lifted: lower keeps them small while the nebula is "
+                                                  "lifted out of the sky"),
+          ("finish.apart_brightness", "Stars' brightness", "How bright the stars are; 0 takes them out"),
+          ("finish.apart_colour", "Stars' colour", "How strong the stars' colours are"),
+          text="Switch it on, then raise Faint parts for the nebula. The stars stay as they are.", recipe=True),
     group("small_stars", "Smaller stars",
           ("finish.star_reduction", "Amount", "How much smaller the stars are; what lies between them stays as it is"),
           recipe=True),
 ]
 
 
+def _slow(fs: dict) -> set[str]:
+    """StarNet takes its time over a picture; the classic method doesn't."""
+    if starlayers.mode_of(fs.get("star_layers")) != "classic" and starlayers.find_starnet(fs, None):
+        return {"finish.apart"}
+    return set()
+
+
 def tool() -> Adjustable:
-    return Adjustable(LOOKS, GROUPS, describe_settings(), looks.Redraw, finish.resolve_options, DEFAULTS["finish"])
+    return Adjustable(LOOKS, GROUPS, describe_settings(), looks.Redraw, finish.resolve_options, DEFAULTS["finish"], _slow)

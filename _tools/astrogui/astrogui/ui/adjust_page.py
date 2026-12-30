@@ -19,6 +19,7 @@ from .file_viewer import ZoomView
 from .settings_panel import setting_label
 
 WAIT_MS = 40              # a slider's moves within this time are drawn as one
+BUSY_MS = 800             # a drawing that takes longer says that it is under way
 STEP_MS = 700             # ... and within this time of each other, one step for Undo
 OWN_VALUE = "This is the run's own value."
 UNDO_KEYS, REDO_KEYS = ("Ctrl+Z",), ("Ctrl+Shift+Z", "Ctrl+Y")
@@ -98,6 +99,8 @@ class EditRow(QWidget):
     def __init__(self, edit: dict, parent=None):
         super().__init__(parent)
         self.edit, self.key, self.start = edit, edit["key"], edit["value"]
+        self.slow = bool(edit.get("slow"))              # drawn only once Apply is pressed
+        self.applied = self.start
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(2)
@@ -164,6 +167,13 @@ class EditRow(QWidget):
             return self.start                    # as the run had it, with every decimal that the box doesn't show
         return int(round(v)) if self.edit["type"] == "int" else round(v, 6)
 
+    def drawn_value(self):
+        """The value that the picture has: a slow one's changes only with Apply."""
+        return self.applied if self.slow else self.value()
+
+    def apply(self) -> None:
+        self.applied = self.value()
+
     def set_value(self, value, quiet: bool = False) -> None:
         """Show value; quiet: without saying that it changed."""
         self.blockSignals(quiet)
@@ -203,6 +213,7 @@ class AdjustPage(QWidget):
         self.opened: dict = {}                # what the tool said about the picture that is open
         self.rows: list[EditRow] = []
         self.groups: list[tuple[list[str], list[EditRow]]] = []        # (the looks that they change, their rows)
+        self.applies: list[tuple[QPushButton, list[EditRow]]] = []      # each Apply and the slow rows that it is for
         self.keep: dict = {}                  # changes to put back once the picture is open (Try again)
         self.opening: int | None = None       # the request that opens a picture
         self.waiting: tuple | None = None     # the drawing not back yet: (id, look, changes, width, only to compare)
@@ -215,6 +226,10 @@ class AdjustPage(QWidget):
         self.timer.setSingleShot(True)
         self.timer.setInterval(WAIT_MS)
         self.timer.timeout.connect(self._draw)
+        self.busy_timer = QTimer(self)
+        self.busy_timer.setSingleShot(True)
+        self.busy_timer.setInterval(BUSY_MS)
+        self.busy_timer.timeout.connect(lambda: self.status.setText("Drawing the picture…"))
         self.history = adjusting.History()
         self.moving = ""                      # the slider whose moves are one step so far, "" for none
         self.step_timer = QTimer(self)
@@ -305,7 +320,7 @@ class AdjustPage(QWidget):
         for f in adjusting.kept_folders(self.run_folder):
             self.folder_box.addItem(adjusting.name_of(f, self.run_folder), str(f))
         self.folder_box.blockSignals(False)
-        self.rows, self.groups, self.opened = [], [], {}
+        self.rows, self.groups, self.applies, self.opened = [], [], [], {}
         self._new_history()
         self.scroll.setWidget(QWidget())
         self.picture = QImage()
@@ -333,11 +348,16 @@ class AdjustPage(QWidget):
     def stop(self) -> None:
         """End the tool's process (leaving the page, or AstroProc closing)."""
         self.timer.stop()
+        self._not_busy()
         client, self.client = self.client, None
         self.waiting = None
         if client is not None:
             client.on_exit = None
             client.stop()
+
+    def _not_busy(self) -> None:
+        self.busy_timer.stop()
+        self.status.setText(PREVIEW)
 
     def _open(self) -> None:
         folder = self.folder_box.currentData()
@@ -369,7 +389,7 @@ class AdjustPage(QWidget):
         self.look_box.blockSignals(False)
         body = QWidget()
         bl = QVBoxLayout(body)
-        self.rows, self.groups = [], []
+        self.rows, self.groups, self.applies = [], [], []
         for g in res["groups"]:
             box = QGroupBox(g["title"])
             gl = QVBoxLayout(box)
@@ -380,12 +400,20 @@ class AdjustPage(QWidget):
                 row.changed.connect(lambda key=row.key: self._edited(key))
                 gl.addWidget(row)
                 self.rows.append(row)
+            slow = [r for r in self.rows[-len(g["edits"]):] if r.slow]
+            if slow:
+                b = QPushButton("Apply")
+                b.setToolTip("Draw the picture with this. It can take a while.")
+                b.clicked.connect(lambda _on=False, rows=slow: self._apply(rows))
+                gl.addWidget(b, 0, Qt.AlignmentFlag.AlignLeft)
+                self.applies.append((b, slow))
             bl.addWidget(box)
             self.groups.append((g["looks"], self.rows[-len(g["edits"]):]))
         bl.addStretch(1)
         for r in self.rows:
             if r.key in self.keep:
                 r.set_value(self.keep[r.key], quiet=True)
+                r.apply()
         self.keep = {}
         self.scroll.setWidget(body)
         self._ready(True)
@@ -395,7 +423,7 @@ class AdjustPage(QWidget):
 
     # ------------------------------------------------------------------ editing
     def values(self) -> dict:
-        return {r.key: r.value() for r in self.rows}
+        return {r.key: r.drawn_value() for r in self.rows}
 
     def changes(self) -> dict:
         """The settings that differ from the run's."""
@@ -408,9 +436,16 @@ class AdjustPage(QWidget):
         """The run's own values, but for these."""
         for r in self.rows:
             r.set_value(changes.get(r.key, r.start), quiet=True)
+            r.apply()
 
     def reset(self) -> None:
         self._set_changes({})
+        self._edited()
+
+    def _apply(self, rows: list[EditRow]) -> None:
+        """Draw what the slow settings of a group say now."""
+        for r in rows:
+            r.apply()
         self._edited()
 
     def undo(self) -> None:
@@ -437,6 +472,9 @@ class AdjustPage(QWidget):
 
     def _edited(self, key: str = "") -> None:
         """Something moved: a step of its own for Undo, or more of the last one when its slider is still moving."""
+        if any(r.key == key and r.slow for r in self.rows):
+            self._grey()                            # (it waits for Apply)
+            return
         self.history.record(self.changes(), join=bool(key) and key == self.moving)
         self.moving = key
         self._show_change()
@@ -469,6 +507,8 @@ class AdjustPage(QWidget):
                 if not why:                         # (that gave the row's own button its first tooltip back)
                     set_applies(r.reset, r.value() != r.start, OWN_VALUE)
         set_applies(self.reset_btn, bool(self.changes()), "Every slider is where the run had it.")
+        for b, rows in self.applies:
+            set_applies(b, any(r.isEnabled() and r.value() != r.applied for r in rows), "Nothing here has changed since it was drawn.")
         set_applies(self.undo_btn, self.history.can_undo(), "Nothing to take back.")
         set_applies(self.redo_btn, self.history.can_redo(), "Nothing to make again.")
 
@@ -486,6 +526,7 @@ class AdjustPage(QWidget):
             self._send(*want)
 
     def _send(self, lk: str, changes: dict, width: int, compare: bool = False) -> None:
+        self.busy_timer.start()
         self.waiting = (self.client.send("draw", look=lk, set=changes, width=width), lk, changes, width, compare)
 
     def _before_toggled(self, on: bool) -> None:
@@ -527,6 +568,7 @@ class AdjustPage(QWidget):
     def _drawn(self, msg: dict) -> None:
         _id, lk, changes, width, compare = self.waiting
         self.waiting = None
+        self._not_busy()
         img = QImage(msg["result"]["image"]) if msg.get("ok") else QImage()
         if not compare:
             self.shown = (lk, changes, width)       # (one that failed isn't asked for again until something changes)
@@ -556,6 +598,7 @@ class AdjustPage(QWidget):
             return
         self.client = None
         self.waiting = None
+        self._not_busy()
         self._ready(False)
         tail = err.strip().splitlines()[-1] if err.strip() else ""
         self._fail(f"The preview stopped (exit {code}){': ' + tail if tail else ''}. Your pictures are untouched; press "

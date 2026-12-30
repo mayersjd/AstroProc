@@ -1731,6 +1731,8 @@ def resolve_options(fs: dict, warn=None) -> dict:
     out["stretch_method"] = _pick(out, "stretch_method", "natural", tuple(STRETCH_METHODS), warn, "using natural")
     from .starlayers import mode_of as _layers_mode
     out["star_layers"] = _layers_mode(out.get("star_layers", "off"), warn)
+    if "apart" in out and out.get("apart_stretch") is None:
+        out["apart_stretch"] = out["stretch_level"]
     from .skycolour import MODES
     out["sky_colour"] = _pick(out, "sky_colour", "compare", MODES, warn, "using compare")
     return out
@@ -2173,7 +2175,7 @@ def _report_star_colours(rep, fs, key, vinfo) -> None:
                 if key[0] == "true" and tk else ""))
 
 
-def _looks(amount, fs, images, mode, nz_after, out_dir, rep, stars_m, valid, variants, x):
+def _looks(amount, fs, images, mode, nz_after, out_dir, rep, stars_m, valid, variants, x, starless=None):
     """Step 5: the looks (pictures) of each variant."""
     # 5. looks
     from .looks import LOOKS, draw, star_key
@@ -2186,7 +2188,7 @@ def _looks(amount, fs, images, mode, nz_after, out_dir, rep, stars_m, valid, var
             continue
         key = star_key(look, fs)
         src_x, share, _ = variants.get(key, (x, None, None))
-        y, p, reduction = draw(look, src_x, share, valid, nz_after, fs, stars_m)
+        y, p, reduction = draw(look, src_x, share, valid, nz_after, fs, stars_m, starless=starless)
         p["star_colour"] = key[0] if key in variants else "measured"
         p["star_colour_amount"] = key[1]
         looks[look] = y
@@ -2245,8 +2247,10 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
         from . import keep as _keep
         _keep.write(out_dir, {"clean": x}, valid, nz_after, stars_m, {"finish": settings["finish"], "object": object_name})
 
+    starless, apart = _without_stars(fs, x, valid, stars_m, library, rep)
     eye_share, looks, params, reduction = _looks(amount, fs, images, mode, nz_after, out_dir, rep, stars_m, valid,
-                                                 variants, x)
+                                                 variants, x, starless)
+    del starless
     layers = _star_layers(fs, looks, valid, stars_m, library, out_dir, rep, images)
     dual = _dual_channels(raw, valid, sat, light, stars_m, wcs, fs, out_dir, rep, images)
     del raw
@@ -2269,6 +2273,7 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
         "options": {k: fs[k] for k in presets.LOOK_KEYS},
         "star_reduction": reduction,
         "star_layers": layers,
+        "apart": apart,
         "dual_band": dual,
         "sky_colour": skyc,
         "sky_cleanup": bgclean,
@@ -2279,6 +2284,16 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
     rep.info(f"{src.parent.name}: {', '.join(looks)} in {out_dir} ({report['seconds']:.0f} s)")
     return {"status": "ok", "out": str(out_dir), "images": images, "engine": used,
             "noise_reduction": report["noise"]["reduction"], **(dg.get("outputs") or {})}
+
+
+def _without_stars(fs: dict, x: np.ndarray, valid: np.ndarray, stars_m, library: Path | None, rep):
+    """finish.apart: the linear picture without its stars, and the engine that took them out; (None, None) without it."""
+    if not fs.get("apart"):
+        return None, None
+    from . import starlayers as _layers
+    out, engine = _layers.without_stars(x, valid, stars_m, fs, library, rep.warning)
+    rep.info(f"the nebula and the stars are stretched apart ({'StarNet' if engine == 'starnet' else 'classic method'})")
+    return out, engine
 
 
 def _dual_band(fs: dict, light: dict | None) -> bool:
