@@ -7,7 +7,8 @@ to the library; save_preset writes the presets file. An edit is a finish setting
 Requests (astrocore.live):
   open   folder                  a run's folder of finished pictures: "looks" ("name", "title", "made" by the run), "size"
                                  (the full picture's), "scale" (0.5), "object", "settings" (the run's own for the finish),
-                                 and "groups", each with its "edits" (one that is "slow" takes more than a moment)
+                                 and "groups", each with its "edits" (one that is "slow" takes more than a moment; an
+                                 "unseen" one changes a new finish and not the drawing)
   draw   look, set, width        the look with the settings in set ({"finish.saturation": 1.5}) on top of the run's, at
                                  the smallest size that is at least width pixels wide (none: half size): "image" (a
                                  PNG), "width", "height", "scale", "seconds"
@@ -30,13 +31,22 @@ PROTOCOL = "adjust/1"
 
 
 def group(name: str, title: str, *edits: tuple, text: str = "", looks: tuple[str, ...] = (),
-          recipe: bool = False) -> dict:
+          recipe: bool = False, unseen: bool = False) -> dict:
     """Edits that belong together: (setting, label, what it does), and for a setting with choices, what each is called
     ({"white": "White"}). looks: the only looks that they change (none: all). recipe: a way of working from a processing
-    guide, which `text` explains."""
+    guide, which `text` explains. unseen: the half-size drawing doesn't show them, and a new finish does."""
     return {"name": name, "title": title, "text": text, "looks": list(looks), "recipe": recipe,
-            "edits": [{"key": k, "label": label, "help": text_, **({"words": more[0]} if more else {})}
+            "edits": [{"key": k, "label": label, "help": text_, **({"words": more[0]} if more else {}),
+                       **({"unseen": True} if unseen else {})}
                       for k, label, text_, *more in edits]}
+
+
+# Noise reduction works on the full picture's noise, and half size averages most of that away: over a drawn nebula, light and
+# strong differ by 0.15 of 255 levels there. What a smaller copy's own noise reduction gives is further from the truth than that.
+NOISE = group("noise", "Noise",
+              ("finish.denoise", "Smoothing", "How far the grain is smoothed: 0 leaves it as it is, 1 is the usual"),
+              ("finish.colour_denoise", "Colour smoothing", "How far coloured grain and blotches are smoothed"),
+              text="The preview is too small to show noise, so it doesn't change with these. The picture that you save does.", unseen=True)
 
 
 class Adjustable:
@@ -136,7 +146,7 @@ class Server(live.Server):
             fs = self.tool.resolve({**own, **mine})
             items.append({"name": p["name"], "builtin": bool(p.get("builtin")),
                           "set": {f"finish.{k}": fs[k] for k in edits if k in says or fs[k] != now[k]},
-                          "unseen": [f"finish.{k}" for k in mine if k not in edits and k != "stretch"]})
+                          "unseen": [f"finish.{k}" for k in mine if k not in edits and k not in presets.stands_for()]})
         return {"presets": items}
 
     def op_save_preset(self, req, rep) -> dict:

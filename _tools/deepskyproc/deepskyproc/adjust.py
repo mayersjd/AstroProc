@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from astrocore import finish, looks, palettes, starlayers
-from astrocore.adjust import Adjustable, group
+from astrocore.adjust import NOISE, Adjustable, group
 
 from .config import CHOICES, DEFAULTS, describe_settings
 
@@ -25,6 +25,7 @@ GROUPS = [
           ("finish.enhance_scale_px", "Size", "The size of that structure, in pixels of the full picture"),
           ("finish.enhance_saturation", "Extra colour", "Colour strength on top of the other looks'"),
           looks=("enhanced",)),
+    NOISE,
     group("faint", "Faint detail",
           ("finish.stretch_method", "Curve", "How brightness is turned into the picture's. Natural keeps the sky dark while the "
                                              "faint parts are lifted; arcsinh leaves every pixel's colour as it is",

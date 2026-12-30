@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from astrocore.adjust import Adjustable, group
+from astrocore.adjust import NOISE, Adjustable, group
 
 from .config import DEFAULTS, describe_settings
 from .finish import draw_look
@@ -22,6 +22,7 @@ GROUPS = [
           ("finish.hdr_strength", "Strength", "How far the bright coma is brought down"),
           ("finish.hdr_scale", "Size", "What counts as the coma's own glow, as a share of the picture's width"),
           looks=("hdr",)),
+    NOISE,
 ]
 
 
