@@ -93,6 +93,10 @@ class QueueController(QObject):
         self.store.save(self.jobs)
         self.changed.emit()
 
+    def job_changed(self) -> None:
+        """Something kept with a run was changed from outside: saved, and shown."""
+        self._save()
+
     def add(self, job: Job, front: bool = False, start: bool = False) -> None:
         if front:
             # in front of the other queued jobs (after finished ones and the running one)

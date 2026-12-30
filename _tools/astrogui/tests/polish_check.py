@@ -137,7 +137,8 @@ if (SUITE / "astrocore").is_dir() and (SUITE / "sample_data" / "sample_gear.json
                     ignore=shutil.ignore_patterns(".venv", "__pycache__", "tests", "*.fits", "*.png"))
     shutil.copy2(SUITE / "sample_data" / "sample_gear.json", tools_dir / "astro_gear.json")
 (Path(os.environ["ASTROGUI_HOME"]) / "settings.json").write_text(
-    json.dumps({"tools_dir": str(tools_dir), "library": str(lib), "ui_scale": 125}))
+    json.dumps({"tools_dir": str(tools_dir), "library": str(lib), "ui_scale": 125,
+                "tools": {"fakeproc": {"guide": {"left": True}}}}))
 
 from astrogui.core.jobs import Job  # noqa: E402
 from astrogui.ui.main_window import MIN_WINDOW, MainWindow  # noqa: E402
