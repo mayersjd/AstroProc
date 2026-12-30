@@ -8,7 +8,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox, QLabel, QMenu, QMessageBox, QPushButton,
                                QTimeEdit, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from ..core import diskspace, queuetime, runnotice
+from ..core import diskspace, guide, queuetime, runnotice
 from ..core.jobs import FINISHED, STATUS_PAUSED, STATUS_QUEUED, STATUS_RUNNING, Job
 from . import look
 from .common import (BUG_REPORT_TIP, MUTED, STATUS_COLOUR, STATUS_TEXT, EmptyOverlay, FlowLayout, adjustable_columns, copy_path,
@@ -266,6 +266,8 @@ class QueuePanel(QWidget):
         held = self.queue.held(j)
         shown = STATUS_PAUSED if held else j.status
         status = HELD_TEXT if held else STATUS_TEXT.get(j.status, j.status)
+        if guide.waits(j):
+            status = guide.READY
         if j.id in self._times and not held:
             status += f" · {self._times[j.id]}"
         it = QTreeWidgetItem([j.describe(), status,
