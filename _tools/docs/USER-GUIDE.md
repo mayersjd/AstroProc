@@ -259,9 +259,10 @@ The result folders also hold the stack before any stretching, as a linear TIFF o
 finishing in another program (deep-sky processing writes an XISF copy for PixInsight too when
 `stack.outputs` or `integrate.outputs` has `"xisf": true`), and `report.json` files with everything the tool measured and chose.
 
-To try another look for a finished deep-sky or comet picture, choose the run in the **Results** tab and press
-**Adjust**. Sliders change its brightness, its colours and its contrast, and a preview at half size shows each change at
-once. **Hold to compare** shows the picture as the run made it. The pictures you have stay as they are.
+To try another look for a finished deep-sky or comet picture, open the **Finish** tab and double-click the run, or
+press **Adjust** beside it in the **Results** tab. Sliders change its brightness, its colours and its contrast, and a preview
+at half size shows each change at once. **Undo** takes a change back, and **Show before** shows the picture as the run made
+it. The pictures you have stay as they are.
 
 To see what you changed between two runs of one target, choose one of them in the **Results** tab and
 press **Compare…**. Their pictures lie over each other with a line you drag to see one or the other, or
@@ -310,7 +311,9 @@ Most of the window has a key as well as a button. The button's tooltip shows its
 | **F1** | Opens the user guide and every tool's README | Anywhere |
 | **Ctrl+,** | Opens AstroProc settings | Anywhere |
 | **Ctrl+Q** | Quits AstroProc | Anywhere |
-| **Ctrl+1** to **Ctrl+7** | Goes to the Run, Settings, Queue, Results, Planner, Gear or Site tab | Anywhere |
+| **Ctrl+1** to **Ctrl+8** | Goes to the Run, Settings, Queue, Results, Finish, Planner, Gear or Site tab | Anywhere |
+| **Ctrl+Z** | Takes back the last change to a picture | In the Finish tab, with a picture open |
+| **Ctrl+Shift+Z** or **Ctrl+Y** | Makes that change again | In the Finish tab, with a picture open |
 | **Ctrl+Enter** | Runs the Run tab's run now | Anywhere |
 | **Ctrl+Shift+Enter** | Adds the Run tab's run to the queue | Anywhere |
 | **F8** | Continues a run paused for review | Anywhere, while a run is paused |

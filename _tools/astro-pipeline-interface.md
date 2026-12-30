@@ -179,7 +179,7 @@ errors, and keys starting with `_` are ignored (comments).
   "requires": ["astrocore >= 1.1.8 (next to the tool in _tools)"],   // the astrocore it needs
   "gear": {"options": ["--gear-setup", "--gear-confirmed"],        // optional: the tool checks the gear
            "checks": ["inventory"], "file": "astro_gear.json in _tools, or ASTRO_GEAR"},
-  "interactive": {"command": "serve", "protocol": "astroplan/1",   // optional: a live view (the Planner, Adjust)
+  "interactive": {"command": "serve", "protocol": "astroplan/1",   // optional: a live view (the Planner, Finish)
                   "title": "Planner"},
   "choose": {"command": "list", "option": "--only",                 // optional: AstroProc's Choose... button
              "title": "Choose eclipses", "help": "Tick the eclipses to process."},
@@ -519,7 +519,7 @@ in it when:
 - **Live view.** `info.interactive` (`command`, `protocol`, `title`) names a long-running command
   that reads one JSON request per line on stdin and answers one JSON object per line on stdout
   (first `{"event": "ready", "protocol": ...}`; `astrocore.live` has the part that every such command shares). It is started with `--root <library>` and
-  `--config <the profile's settings>`. AstroProc's Planner tab speaks `astroplan/1`, and its Adjust page `adjust/1` (*The tools*, below). Requests are
+  `--config <the profile's settings>`. AstroProc's Planner tab speaks `astroplan/1`, and its Finish tab `adjust/1` (*The tools*, below). Requests are
   `{"id", "op", ...}`, and answers are `{"id", "ok", "result", "messages"}` or `{"id", "ok": false, "error"}`.
 - **Choose….** `info.choose` adds the Run tab's *Choose…* button (see
   *Choosing what to process*). The list command's own options don't have to be

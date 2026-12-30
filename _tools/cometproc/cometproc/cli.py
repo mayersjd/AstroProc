@@ -9,7 +9,7 @@ Commands
   stack --root DIR          stage 4: star-aligned stack (comet left out) and comet-aligned stack (stars left out)
   finish --root DIR         stage 5: composite, comet without stars, coma structure, chart, animation
   adjust                    change a finished picture's look, live: JSON requests on stdin, answers on stdout
-                            (astrocore.adjust; for AstroProc's Adjust page)
+                            (astrocore.adjust; for AstroProc's Finish tab)
   run --root DIR            all stages; --review pauses after the inventory and after locate; --from STAGE resumes
 
 Observing plans (formerly `cometproc plan`) are made by astroplan, next to cometproc in _tools.
