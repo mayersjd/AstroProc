@@ -187,6 +187,8 @@ Most development and CI happens on Linux; most users are on Windows. Check what 
 
 ### 5. Tests
 
+The full suites write several GB of temporary files. Check the free disk space first: a full disk fails a step that has nothing wrong with it.
+
 - The **full** suite, not only the quick one: `python run_all_tests.py`, after setup and without `--python`, so that
   each suite runs in its tool's own `.venv`. CI has one environment with every tool's packages, which hides a missing one. Every step passes, and any
   `SKIP:` or INCOMPLETE line has a reason that still holds.
@@ -228,6 +230,8 @@ reading follows [How deep to read](#how-deep-to-read). In what is read:
 Also check:
 
 - `python docs/build_site.py` (strict) passes; every page is in the site's `nav`.
+- **The front page against the release:** for each issue in the release's milestone, the top-level `README.md` doesn't still
+  call what it adds missing or planned.
 - **READMEs against the program, both ways:** each option and command in a tool's README is in its `--help`, and each
   one in `--help` is in the README (`dev/docs_audit.py` checks only the first).
 - **Passages lost in a merge:** a merge can drop a paragraph without a conflict. For each merge since the last release, look
