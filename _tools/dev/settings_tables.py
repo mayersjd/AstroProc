@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Each tool README's settings and options tables, written from the code, so the guides can't drift from it.
+"""Each tool README's settings, options and linear files tables, written from the code, so the guides can't drift from it.
 
     python dev/settings_tables.py            # rewrite the tables in every README that has the markers
     python dev/settings_tables.py --check    # exit 1 when a table is out of date (CI runs this)
@@ -11,6 +11,8 @@ A README holds a table between two markers, and only what is between them is rew
     <!-- settings: end -->
     <!-- options run: start -->         the options of one command (here `run`), from `<command> --help`
     <!-- options run: end -->
+    <!-- linear files: start -->        the pictures left for finishing by hand, from `info` (astrocore.linearfiles)
+    <!-- linear files: end -->
 
 Each tool runs from its own .venv when setup has built it, else from this Python (as `dev/docs_audit.py`).
 Standard library only, apart from the window's Qt-free help parser (`astrogui/core/helpparse.py`).
@@ -35,6 +37,7 @@ from astrocore import limits  # noqa: E402
 TOOLS_DIR = A.TOOLS_DIR
 SETTINGS = re.compile(r"(<!-- settings: start -->\n)(.*?)(<!-- settings: end -->)", re.S)
 OPTIONS = re.compile(r"(<!-- options ([\w-]+): start -->\n)(.*?)(<!-- options \2: end -->)", re.S)
+LINEAR = re.compile(r"(<!-- linear files: start -->\n)(.*?)(<!-- linear files: end -->)", re.S)
 MANAGED_ALWAYS = {"-h", "--help"}
 
 
@@ -87,6 +90,15 @@ def settings_table(info: dict) -> str:
     return "\n".join(out).lstrip("\n") + "\n"
 
 
+def linear_table(info: dict) -> str:
+    """The linear pictures that a run leaves for finishing by hand."""
+    rows = ["| Picture | File in the run's folder | What has been done to it | What is left |", "|---|---|---|---|"]
+    for e in info.get("linear_files", []):
+        files = ", ".join(f"`{cell(f)}`" for f in e["files"])
+        rows.append(f"| {cell(e['of'])}{' (untouched)' if e['kind'] == 'untouched' else ''} | {files} | {cell(e['done'])} | {cell(e['left'])} |")
+    return "\n".join(rows) + "\n"
+
+
 def tool_help(tool: str, command: str, tools_dir: Path = TOOLS_DIR) -> str:
     env = dict(os.environ, COLUMNS="200",
                PYTHONPATH=os.pathsep.join([str(tools_dir / tool), str(tools_dir / "astrocore")]))
@@ -135,12 +147,13 @@ def options_table(help_text: str) -> str:
 
 def update(text: str, tool: str, tools_dir: Path = TOOLS_DIR, info: dict | None = None) -> str:
     """The README's text with its marked tables written from the tool."""
-    if SETTINGS.search(text):
-        info = info if info is not None else A.tool_info(tool, tools_dir)
-        if not info:
-            raise RuntimeError(f"`python -m {tool} info` didn't run")
-        table = settings_table(info)
-        text = SETTINGS.sub(lambda m: m.group(1) + table + m.group(3), text)
+    for marked, make in ((SETTINGS, settings_table), (LINEAR, linear_table)):
+        if marked.search(text):
+            info = info if info is not None else A.tool_info(tool, tools_dir)
+            if not info:
+                raise RuntimeError(f"`python -m {tool} info` didn't run")
+            table = make(info)
+            text = marked.sub(lambda m, table=table: m.group(1) + table + m.group(3), text)
     for command in dict.fromkeys(m.group(2) for m in OPTIONS.finditer(text)):
         table = options_table(tool_help(tool, command, tools_dir))
         pattern = re.compile(rf"(<!-- options {re.escape(command)}: start -->\n)(.*?)(<!-- options "
@@ -150,13 +163,13 @@ def update(text: str, tool: str, tools_dir: Path = TOOLS_DIR, info: dict | None 
 
 
 def _refresh_readme(tool: str, only: set, check: bool, stale: list, failed: list) -> None:
-    """One tool README's settings and options tables brought up to date (or, with check, only
+    """One tool README's tables brought up to date (or, with check, only
     compared); a tool whose tables changed goes in stale, one whose tables can't be made in failed."""
     readme = TOOLS_DIR / tool / "README.md"
     if (only and tool not in only) or not readme.is_file():
         return
     text = readme.read_text(encoding="utf-8")
-    if not (SETTINGS.search(text) or OPTIONS.search(text)):
+    if not any(marked.search(text) for marked in (SETTINGS, OPTIONS, LINEAR)):
         return
     try:
         new = update(text, tool)

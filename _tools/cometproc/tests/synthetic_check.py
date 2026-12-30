@@ -503,6 +503,9 @@ def main(fmt: str = "raw") -> int:
                      "stars_linear_float32.tif"):
             check((fin / name).exists(), f"finished/{name}", fails)
         check((fin / "science.txt").exists(), "finished/science.txt", fails)
+        from cometproc.cli import tool_info
+        check(all((night / f).is_file() for e in tool_info()["linear_files"] for f in e["files"]),
+              "the linear pictures that info lists are in the run", fails)
         from astrocore import xmp
         hx = xmp.read(fin / "comet.jpg") or {}
         check(hx.get("tool") == "cometproc" and hx.get("step") == "finish" and hx.get("look") == "comet"

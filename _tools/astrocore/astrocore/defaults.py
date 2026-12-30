@@ -259,6 +259,8 @@ DEFAULTS: dict = {
         "enhance_contrast": 0.6,      # enhanced: local contrast
         "enhance_scale_px": 12,       # enhanced: scale of that contrast (px)
         "enhance_saturation": 1.35,   # enhanced: extra colour on top of saturation
+        "linear_prepared": True,      # write linear_prepared.fits: cropped, gradient removed, colour calibrated and not noise reduced,
+                                      # for finishing by hand (12 MB per megapixel)
         "adjustable": True,           # keep adjust.npz, a half-size copy of the picture from before the stretch, so that
                                       # its look can be changed at once (about 2 MB per megapixel)
         "tiff16": True,

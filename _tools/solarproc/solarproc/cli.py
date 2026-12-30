@@ -27,6 +27,7 @@ numpy or OpenCV). What is solarproc's own is here: `info` and the finishing opti
 """
 import sys
 
+from astrocore import linearfiles
 from astrocore.lucky import discargs as _D
 from astrocore.lucky.discargs import EXIT_ARGS, EXIT_FAILED, EXIT_NOTHING, EXIT_OK, EXIT_PAUSED, STAGES  # noqa: F401
 
@@ -84,6 +85,7 @@ def tool_info() -> dict:
         "exit_codes": {"0": "ok", "1": "nothing to process", "2": "bad arguments", "3": "paused for review",
                        "4": "stage failed"},
         "settings": describe_settings(),
+        "linear_files": list(linearfiles.DISC),
         # the options that only set one setting for a run (#843): a GUI keeps them with the settings
         "setting_flags": {"--output-dir": "general.output_dir",
                           **{"--" + arg.replace("_", "-"): f"{section}.{key}"

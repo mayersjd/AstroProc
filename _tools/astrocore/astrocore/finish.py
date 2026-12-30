@@ -2074,6 +2074,24 @@ def _teach_book(book, balance_key, object_name, balance, own, n_st, n_dark, fs) 
         book.remove(balance_key, object_name)        # an unusual field never becomes the reference
 
 
+def _write_linear_fits(path: Path, x: np.ndarray, wcs, note: str) -> str:
+    """A linear picture as a FITS file, placed on the sky when there is a plate solve."""
+    hdr = {"PROGRAM": _program(), "NOTE": note}
+    if wcs is not None:
+        from .chart import wcs_header
+        hdr.update(wcs_header(wcs))
+    _render.write_fits(path, x, hdr)
+    return str(path)
+
+
+def _write_prepared(fs, out_dir: Path, x: np.ndarray, wcs) -> list[str]:
+    """finish.linear_prepared: the picture as it goes into noise reduction, for finishing by hand (linearfiles)."""
+    if not fs.get("linear_prepared", True):
+        return []
+    out_dir.mkdir(parents=True, exist_ok=True)
+    return [_write_linear_fits(out_dir / "linear_prepared.fits", x, wcs, "cropped, background removed, colour calibrated")]
+
+
 def _reduce_noise(fs, gx, rep, sky, used, valid, x):
     """Step 4: noise reduction. Also returns the brightness as it was before, which tells stars from noise when the
     sky is cleaned, and the picture before at half size, for the stars' colours."""
@@ -2136,12 +2154,8 @@ def _sky_clean(cs, fs, out_dir, rep, rs, sat, sky_agreement, valid, valid0, wcs,
     out_dir.mkdir(parents=True, exist_ok=True)
     images = []
     _render.write_float(out_dir / "linear_calibrated_float32.tif", x)
-    hdr = {"PROGRAM": _program(), "NOTE": "background removed, colour calibrated"}
-    if wcs is not None:
-        from .chart import wcs_header
-        hdr.update(wcs_header(wcs))
-    _render.write_fits(out_dir / "linear_calibrated.fits", x, hdr)
-    images += [str(out_dir / "linear_calibrated_float32.tif"), str(out_dir / "linear_calibrated.fits")]
+    images += [str(out_dir / "linear_calibrated_float32.tif"),
+               _write_linear_fits(out_dir / "linear_calibrated.fits", x, wcs, "background removed, colour calibrated")]
 
     # 4a'. a clean sky for the pictures (the linear files above keep it as it was)
     x, _, bgclean = clean_background(x, valid, nz_after, fs, before)
@@ -2270,9 +2284,11 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
                 settings, valid, x, unsharpened, light)
     del unsharpened
 
+    prepared = _write_prepared(fs, out_dir, x, wcs)
     nz, sky, x, before, half = _reduce_noise(fs, gx, rep, sky, used, valid, x)
     bgclean, images, nz_after, skyc, x = _sky_clean(cs, fs, out_dir, rep, rs, sat, sky_agreement, valid, valid0,
                                                     wcs, x, before)
+    images += prepared
     star_noise = _star_noise(before, valid)
     del before
 

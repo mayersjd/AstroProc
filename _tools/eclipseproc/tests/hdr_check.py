@@ -320,7 +320,9 @@ def main() -> int:
             assert abs(al["rotation_rate_deg_s"] + ROT_RATE) < max(0.0012, rot_known), al["rotation_rate_deg_s"]
 
         # --- linear radiance vs truth (sky coords -> ref frame grid)
-        lin = cv2.imread(str(sess / "hdr" / "corona_linear_float32.tif"), cv2.IMREAD_UNCHANGED)[..., ::-1]
+        from eclipseproc.cli import tool_info
+        (listed,) = [f for e in tool_info()["linear_files"] for f in e["files"]]
+        lin = cv2.imread(str(sess / listed), cv2.IMREAD_UNCHANGED)[..., ::-1]
         geo = rep["geometry"]
         # the float file is cropped; find the crop offset by matching the full radiance grid size
         full = np.zeros((H, W, 3), np.float32)

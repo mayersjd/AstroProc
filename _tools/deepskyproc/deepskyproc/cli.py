@@ -40,7 +40,7 @@ import json
 from pathlib import Path
 
 from . import __version__
-from astrocore import clitools, cover, refinish
+from astrocore import clitools, cover, linearfiles, refinish
 from .config import DEFAULTS, describe_settings, load_config, write_default_config
 from astrocore.events import Reporter
 from astrocore.folders import is_results_link, walk
@@ -53,6 +53,22 @@ STAGES = ["inventory", "calibrate", "stack", "integrate", "finish"]
 NIGHT_STAGES = ["inventory", "calibrate", "stack"]
 COMBINED_STAGES = ["integrate", "finish"]
 EXIT_OK, EXIT_NOTHING, EXIT_ARGS, EXIT_PAUSED, EXIT_FAILED = 0, 1, 2, 3, 4
+
+
+LINEAR_FILES = [
+    linearfiles.entry(linearfiles.UNTOUCHED, "All nights together", ("*/combined.fits", "*/combined_float32.tif", "*/combined.xisf"),
+                      "Calibrated, lined up and stacked, each stack brought to the same brightness and gradient",
+                      "Cropping, removing the gradient, colour calibration, noise reduction and the stretch", "integrate"),
+    linearfiles.entry(linearfiles.PREPARED, "Ready for noise reduction", ("*/finished/linear_prepared.fits",),
+                      "Cropped, banding and colour fringes corrected where there were any, the gradient removed and the colour calibrated",
+                      "Noise reduction, the colour in the middles of overexposed stars, and the stretch"),
+    linearfiles.entry(linearfiles.PREPARED, "Ready to stretch", ("*/finished/linear_calibrated.fits", "*/finished/linear_calibrated_float32.tif"),
+                      "As the one before, with the noise reduced, colour blotches in the empty sky evened out and the middles of overexposed "
+                      "stars made grey", "The stretch"),
+    linearfiles.entry(linearfiles.UNTOUCHED, "One night", ("stacks/*/stack.fits", "stacks/*/stack_float32.tif", "stacks/*/stack.xisf"),
+                      "Calibrated, lined up and stacked: one night, camera and exposure time",
+                      "Cropping, removing the gradient, colour calibration, noise reduction and the stretch", "stacks"),
+]
 
 
 def tool_info() -> dict:
@@ -98,6 +114,7 @@ def tool_info() -> dict:
                  "file": "astro_gear.json in _tools, or ASTRO_GEAR"},
         "presets": {"option": "--preset", "command": "preset", "file": "astro_presets.json in _tools, or ASTRO_PRESETS"},
         "settings": describe_settings(),
+        "linear_files": LINEAR_FILES,
         # the options that only set one setting for a run (#843): a GUI keeps them with the settings
         "setting_flags": {"--no-folder-hints": "inventory.folder_hints", "--no-sheets": "inventory.contact_sheets"},
     }

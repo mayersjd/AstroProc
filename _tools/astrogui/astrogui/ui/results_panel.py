@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QDial
                                QInputDialog, QLabel, QListWidget, QListWidgetItem, QMenu, QMessageBox, QPushButton,
                                QSplitter, QStackedWidget, QTreeView, QVBoxLayout, QWidget)
 
-from ..core import adjusting, diagnosis, framebrowser, gallery, gearinfo, overtime, runs
+from ..core import adjusting, diagnosis, framebrowser, gallery, gearinfo, linear, overtime, runs
 from . import look
 from .file_viewer import FileViewer, PictureView
 from .gallery_view import GalleryView
@@ -257,8 +257,13 @@ class ResultsPanel(QWidget):
         self.adjust_btn.setToolTip("Change the look of this run's finished pictures with sliders, and see it at once. "
                                    "The pictures you have stay as they are.")
         self.adjust_btn.clicked.connect(lambda: self.request_adjust())
+        self.linear_btn = QPushButton("Finish it yourself…")
+        self.linear_btn.setToolTip("Where this run's linear pictures are, for Siril, PixInsight, GIMP and the like, and what has been done to "
+                                   "each already")
+        self.linear_btn.clicked.connect(lambda: self.open_linear())
         nbtn = QVBoxLayout()
         nbtn.addWidget(self.adjust_btn)
+        nbtn.addWidget(self.linear_btn)
         nbtn.addWidget(self.star_btn)
         nbtn.addWidget(self.note_btn)
         nbtn.addWidget(self.compare_btn)
@@ -704,6 +709,8 @@ class ResultsPanel(QWidget):
             return
         why = adjusting.why_not(run.path, self.tools)
         set_applies(self.adjust_btn, not why, why)
+        why = linear.why_none(run.path, self.tools)
+        set_applies(self.linear_btn, not why, why)
         self.frames_btn.setVisible(framebrowser.has_frames(run.path))
         self.stages_btn.setVisible(bool(runs.stages_of(run.path)))
         self.overtime_btn.setVisible(bool(run.obj) and len(overtime.nights_of(self.root, run.obj)) > 1)
@@ -774,6 +781,16 @@ class ResultsPanel(QWidget):
             return ""
         self.adjust_requested.emit(str(self._note_run))
         return str(self._note_run)
+
+    def open_linear(self):
+        """Finish it yourself…: the run's linear pictures (#1539); returns the dialog, or None when the run has none."""
+        from .linear_dialog import LinearDialog
+        run = runs.run_of(self._note_run, self.root) if self._note_run is not None else None
+        if run is None or not (pics := linear.pictures(run.path, self.tools)):
+            return None
+        dlg = LinearDialog(run.short_label, pics, self)
+        dlg.show()
+        return dlg
 
     def open_stages(self):
         """The run shown, stage by stage (#239); returns the dialog, or None when the run has no stage gallery."""

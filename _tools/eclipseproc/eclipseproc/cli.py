@@ -40,7 +40,7 @@ import json
 from pathlib import Path
 
 from . import __version__
-from astrocore import clitools, cover
+from astrocore import clitools, cover, linearfiles
 from .config import describe_settings, load_config, write_default_config
 from astrocore.events import Reporter
 from .sessions import (pick_sessions, plan_run_folder, record_gear, record_session, resolve_calibration, resolve_sessions,
@@ -78,6 +78,10 @@ def tool_info() -> dict:
         "exit_codes": {"0": "ok", "1": "nothing to process", "2": "bad arguments",
                        "3": "paused for review (or a gear check)", "4": "stage failed"},
         "settings": describe_settings(),
+        "linear_files": [linearfiles.entry(
+            linearfiles.UNTOUCHED, "The corona", ("hdr/corona_linear_float32.tif",),
+            "All exposures of totality calibrated, lined up and merged into one picture, white balanced and cropped to what they cover",
+            "Bringing out the corona's structure, noise reduction and the stretch")],
         # the options that only set one setting for a run (#843): a GUI keeps them with the settings
         "setting_flags": {"--resolution": "hdr.resolution", "--no-folder-hints": "inventory.folder_hints",
                           "--no-sheets": "inventory.contact_sheets"},
