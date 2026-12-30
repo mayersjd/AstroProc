@@ -190,6 +190,8 @@ errors, and keys starting with `_` are ignored (comments).
   "setting_flags": {"--no-folder-hints": "inventory.folder_hints"},  // optional: options that only set one setting for a run
   "presets": {"option": "--preset", "command": "preset",           // optional: named finish looks (deepskyproc)
               "file": "astro_presets.json in _tools, or ASTRO_PRESETS"},
+  "linear_files": [{"kind": "untouched",                          // optional: pictures left for finishing by hand
+                    "of": "The stack", "files": ["stack_linear.tif"], "done": "...", "left": "..."}],
   "settings": [{"key": "section.name", "default": 3.0, "type": "float",
                 "help": "one line on what it does",           // optional
                 "choices": ["auto", "all", "off"],            // optional: the allowed values
@@ -202,6 +204,12 @@ A GUI can list tools by `category`, build a settings form from `settings`
 (a list to pick from where `choices` is given, `help` beside each setting, and *Ranges and needs* below), and
 show stage progress from `stages`. It can leave the options in `setting_flags` out of its option form, because
 each has a setting that does the same: AstroProc shows them on its Settings tab only.
+
+**`linear_files`** lists the pictures that a run leaves unstretched, for finishing by hand. `kind` is `untouched` for the stack itself and
+`prepared` when some of the finish's steps have been done to it; `of` says what it shows, and `done` and `left` which steps have
+been done and which haven't. `files` are paths inside the run's folder, one for each file format, the best first, with `*` for a
+name that differs from run to run. `stage`, where given, is the key in `session.json`'s `reused` that names the earlier run
+holding the file, for a run that did only its later stages. AstroProc's **Finish it yourself…** and the READMEs' tables are made from it.
 
 ### Ranges and needs of the settings
 

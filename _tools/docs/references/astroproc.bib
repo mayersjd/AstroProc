@@ -706,6 +706,11 @@
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
 }
 
+@misc{astrocore-linearfiles,
+  text = {Code: [`astrocore/linearfiles.py, entry`](pin:astrocore/linearfiles.py#entry) and each tool's `info`, such as [`deepskyproc/cli.py, tool_info`](pin:deepskyproc/cli.py#tool_info). Tests: [`deepskyproc/tests/test_linear.py, test_info_names_what_a_finish_writes`](pin:deepskyproc/tests/test_linear.py#test_info_names_what_a_finish_writes) and, for the other tools, their `tests/synthetic_check.py` (eclipseproc: [`eclipseproc/tests/hdr_check.py`](pin:eclipseproc/tests/hdr_check.py)).},
+  commit = {610587ec8fdfe8246a222fe733ce4989e3594a05},
+}
+
 @misc{astrocore-localnorm-correction,
   text = {Code: [`astrocore/localnorm.py, correction`](pin:astrocore/localnorm.py#correction), [`sky_map`](pin:astrocore/localnorm.py#sky_map) and [`apply`](pin:astrocore/localnorm.py#apply); [`astrocore/stack.py, normalise_frame`](pin:astrocore/stack.py#normalise_frame). Tests: [`astrocore/tests/test_localnorm.py`](pin:astrocore/tests/test_localnorm.py).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
@@ -1489,6 +1494,11 @@
 @misc{astrogui-licences,
   text = {Code: [`astrogui/licences.py`](<pin:astrogui/licences.py#"def collect(">) and [`astrogui/build_exe.py`](<pin:astrogui/build_exe.py#"listed = BUILD_DIR">). Test: [`astrogui/tests/licences_check.py`](pin:astrogui/tests/licences_check.py).},
   commit = {825e40ac7260c0d3963013be14d0eb01625ee1fb},
+}
+
+@misc{astrogui-linear,
+  text = {Code: [`astrogui/core/linear.py, pictures`](pin:astrogui/core/linear.py#pictures). Test: [`astrogui/tests/linear_check.py`](pin:astrogui/tests/linear_check.py).},
+  commit = {610587ec8fdfe8246a222fe733ce4989e3594a05},
 }
 
 @misc{astrogui-live-liveclient,
@@ -2359,6 +2369,11 @@
 @misc{deepskyproc-integrate-w,
   text = {Code: [`deepskyproc/integrate.py, the weights`](pin:deepskyproc/integrate.py#w+15).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+}
+
+@misc{deepskyproc-linear,
+  text = {Code: [`astrocore/finish.py, _write_prepared`](pin:astrocore/finish.py#_write_prepared). Tests: [`deepskyproc/tests/test_linear.py, test_the_prepared_picture_has_the_gradient_removed_and_the_stack_s_own_noise`](pin:deepskyproc/tests/test_linear.py#test_the_prepared_picture_has_the_gradient_removed_and_the_stack_s_own_noise) and [`deepskyproc/tests/test_linear.py, test_with_no_noise_reduction_the_two_differ_only_in_the_middles_of_overexposed_stars`](pin:deepskyproc/tests/test_linear.py#test_with_no_noise_reduction_the_two_differ_only_in_the_middles_of_overexposed_stars).},
+  commit = {610587ec8fdfe8246a222fe733ce4989e3594a05},
 }
 
 @misc{deepskyproc-mono-night,
