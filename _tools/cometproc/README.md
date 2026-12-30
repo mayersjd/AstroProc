@@ -253,6 +253,7 @@ The options of `run`, written from the tool's own help:
 | `--gear-confirmed` | Carry on when the frames or the measured image scale disagree with the gear setup |
 | `--review` | Pause after the inventory and after locate |
 | `--from {inventory,calibrate,locate,stack,finish}` | First stage to run |
+| `--no-finish` | Leave out the finish stage, to finish the picture yourself: the run ends with the two stacks of each night, one lined up on the comet and one on the stars, linear |
 <!-- options run: end -->
 
 ## Settings

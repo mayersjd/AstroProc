@@ -435,6 +435,7 @@ The options of `run`, written from the tool's own help:
 | `--preset NAME` | Apply a named finish preset (repeatable; a later one wins; see the preset command) |
 | `--review` | Pause at the review points (after the inventory, after stacking) |
 | `--from {inventory,calibrate,stack,integrate,finish}` | First stage to run (e.g. resume after a review) |
+| `--no-finish` | Leave out the finish stage, to finish the picture yourself: the run ends with each target's nights stacked together, linear |
 <!-- options run: end -->
 
 ## Settings
@@ -631,6 +632,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `finish.enhance_contrast` | `0.6` | Enhanced: local contrast. Usually 0 to 2. Only when `finish.looks` has `"enhanced"`. |
 | `finish.enhance_scale_px` | `12` | Enhanced: scale of that contrast (px). Usually 2 to 60 px. Only when `finish.looks` has `"enhanced"`; and `finish.enhance_contrast` is not `0`. |
 | `finish.enhance_saturation` | `1.35` | Enhanced: extra colour on top of saturation. Usually 0 to 3. Only when `finish.looks` has `"enhanced"`. |
+| `finish.linear_prepared` | `true` | Write linear_prepared.fits: cropped, gradient removed, colour calibrated and not noise reduced, for finishing by hand (12 MB per megapixel) |
 | `finish.adjustable` | `true` | Keep adjust.npz, a half-size copy of the picture from before the stretch, so that its look can be changed at once (about 2 MB per megapixel) |
 | `finish.tiff16` | `true` | Also write each finished picture as a 16-bit TIFF beside its JPEG |
 | `finish.jpeg_quality` | `95` | JPEG quality of the finished pictures (1-100). Usually 1 to 100. |
