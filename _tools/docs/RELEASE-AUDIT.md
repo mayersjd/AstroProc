@@ -175,8 +175,9 @@ Most development and CI happens on Linux; most users are on Windows. Check what 
 - **A first run of the Windows download:** every *Release downloads* run (the dry run of area 8, and a tag's)
   is followed by *First run on Windows* on its Windows download. On a fresh runner, from a folder whose path has
   a space and a letter outside ASCII, with empty AstroProc settings and no Python or uv, the program itself presses
-  **Set up all tools**, checks that all seven tools are ready, takes the tour, runs the sample from its last
-  step and answers the questions of **Guide me**. It fails on a tool that isn't ready, a failed run, or a warning in the sample run that
+  **Set up all tools**, checks that all seven tools are ready, takes the tour, runs the first set of real sample photos
+  (downloaded) and the synthetic sample from its last
+  step, and answers the questions of **Guide me**. It fails on a tool that isn't ready, a failed run, or a warning in a sample run that
   `_tools/dev/first_run_expected.txt` doesn't list. Read its result, and look through the screenshots of the
   tour and of each tab in its artifact `first-run-windows`. To check another download, run it by hand
   (Actions → *First run on Windows* → Run workflow) with a *Release downloads* run's number or a published
@@ -297,6 +298,8 @@ advice: if a source's terms can't be found or aren't clear, leave it out or ask 
 - **Code and numbers:** read what was added since the last release for work taken from elsewhere: a function
   ported from another program, an answer from a forum, a table of coefficients. Its source is named beside it
   and credited, and its licence text is kept where the licence asks for it.
+- **The real sample photos:** download each set in `_tools/sample_data/real_samples.json` from its release and run
+  `python dev/real_samples.py check` on it (`--site` for an eclipse). Its README and DATA-CREDITS name the same photographer and licence.
 - **Terms at the source:** open each source's own licence page, not a copy or a memory of it. It still says what
   DATA-CREDITS says, and what it asks for is done: the author, the link, the licence's name, what was
   changed, and the exact sentence where one is asked for (Gaia's, for example).

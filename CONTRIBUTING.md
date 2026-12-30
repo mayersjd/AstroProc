@@ -21,7 +21,7 @@ on [the real-data issue](https://github.com/mayersjd/AstroProc/issues/31) or ope
 - say what camera, telescope and software made the files;
 - only share what you are happy to have public, and strip location data first (GPS tags in EXIF
   or FITS headers, a site in your settings, your home folder in a log);
-- send a small excerpt, not a whole night. The [sample library](_tools/sample_data) is synthetic and made
+- send a small excerpt, not a whole night. The [sample library](_tools/sample_data) in the repository is synthetic and made
   by a script on first use, not stored; real frames go in an issue or a discussion, not into the repository, unless we agree
   otherwise.
 
@@ -578,7 +578,18 @@ name) keeps a `# noqa: F401` with a short reason.
 
 Photos and raw files, `_processed` results, test logs, virtual environments, executables, and your
 own `astro_site.json` (where you observe from) and `astro_gear.json` (your gear). The `.gitignore` covers these; please do not force
-them in. No personal paths, coordinates or place names in code, comments, tests or docs: the
+them in.
+
+The real sample photos (#1540) are the exception, and they aren't in the repository either: they are files of a GitHub
+release, which AstroProc downloads when someone asks for them. `_tools/dev/real_samples.py make` cuts a set from the originals. It
+writes each photo anew with only the metadata that the tools read, reads every file back, and stops at anything
+personal: a position, a name, a serial number, a path. Only an eclipse's set may name the place, because eclipseproc
+needs it, and only when the photographer has agreed. The maintainer looks at each set and publishes it as a **pre-release** (or the
+update notice would take it for the newest AstroProc), then lists it in `_tools/sample_data/real_samples.json`. A set that changes gets a new
+name. Pictures made from the sets may be in the docs, with the photographer's credit. The script's recipe names files on someone's computer,
+so it stays out.
+
+No personal paths, coordinates or place names in code, comments, tests or docs: the
 examples use the Royal Observatory, Greenwich, and a neutral `D:\Astrophotography`.
 
 ## Testing on other systems

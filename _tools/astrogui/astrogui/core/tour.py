@@ -110,7 +110,7 @@ STEPS: tuple[Step, ...] = (
          "downloads and starts nothing before you choose. Without a connection there is a synthetic sample, made on "
          "this computer. Your photo library, gear and site are not touched, and the Results tab opens when the run is "
          "done.\n\nFor your own photos, close the tour and answer the questions in the **Run** tab. **Take the tour** in the **Help** menu shows this tour again.",
-         (GUIDE, "1. Try the sample library"), "Try the sample library"),
+         (GUIDE, "1. Try the sample photos"), "Try the sample photos"),
 )
 
 WELCOME_UPDATE = Step("welcome", None, "New in AstroProc",

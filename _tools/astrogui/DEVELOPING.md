@@ -94,9 +94,10 @@ inherits them runs from the first one's files, which are deleted when the first 
 [[13](#ref-astrogui-start-detached)].
 
 **First-run check:** `AstroProc --first-run-check OUT_DIR` does what a new user does first, in the window:
-**Set up all tools**, the tour with a screenshot of each step, and **Try the sample** from its last step. It fails
-when a tool isn't ready after the set-up, when a run fails, or on a warning in the sample run that
-`_tools/dev/first_run_expected.txt` doesn't list (one regular expression a line). The screenshots, both runs' logs
+**Set up all tools**, the tour with a screenshot of each step, and **Try the sample** from its last step, with the first set of real
+photos and then with the synthetic sample. It fails
+when a tool isn't ready after the set-up, when a run fails, or on a warning in a sample run that
+`_tools/dev/first_run_expected.txt` doesn't list (one regular expression a line). The screenshots, the runs' logs
 and `report.txt` go in OUT_DIR [[14](#ref-astrogui-firstrun)]. The *First run on Windows* workflow runs it on the Windows
 download on a fresh runner; the release audit says when (`docs/RELEASE-AUDIT.md`, area 4).
 
@@ -213,6 +214,7 @@ lists and runs them all):
 | `launcher_check.py` | The launcher script and menu entry left when the program can't be built. Standard library only. |
 | `exe_check.py` | Setup building the program: what counts as a change, placing the result, a failed or missing build, where a built AstroProc looks for `_tools`, shortcuts, `--no-exe` and `--rebuild-exe`, what the astropy hook collects when PyInstaller is installed, and `--selftest` and `--selftest-restart` when PySide6 is installed. |
 | `firstrun_check.py` | The first-run check with a fake tool: the set-up, the tour's screenshots, the sample from its last step, the kept logs, and failing on a warning not on the list or a tool that isn't ready. |
+| `realsample_check.py` | Try the sample's real photos: the list, the download when it works and when it doesn't (no connection, a wrong checksum, a full disk, Cancel), the marks and the credit on the results, and the dialog. |
 | `help_check.py` | The help's list of documents, where each is read from (the tools folder first, else the copy inside the program), and where a link goes. |
 | `screenshots_check.py` | How the window looks: every tab, the settings dialog and the tour at three sizes, normal and night, against the pictures in `tests/screenshots`. `--accept` makes them again ([Pictures of the window](../../CONTRIBUTING.md#pictures-of-the-window)). |
 | `audit_check.py`, `fit_check.py`, `framing_resize_check.py`, `look_check.py`, `release_check.py` | Smaller checks of the queue and review, the layout, the Planner's framing view, the look, and a downloaded release on a computer with no Python. |

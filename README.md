@@ -101,8 +101,9 @@ folder, which never touches your photos or results.
 2. **Choose your photo library:** the folder that holds your astro photos, on any drive. Your photos stay where
    they are; nothing is copied or moved. No photos sorted yet? Choose **Not now**; you can set it later in
    **File ▸ AstroProc settings…**.
-3. **Take the tour.** A short tour shows you around the window. Its last step runs a tool on the sample
-   library (its button can be pressed once the tools are set up), so you can see a whole run and its results without your own photos.
+3. **Take the tour.** A short tour shows you around the window. Its last step offers real sample
+   photos, such as the Orion Nebula and a total solar eclipse, and runs the right tool on the ones you pick. It says how much it
+   downloads first. (Its button can be pressed once a tool is set up.)
 4. **Describe your gear** (your cameras, and your telescopes or lenses) in the **Gear** tab, and where
    you observe from in the **Site** tab. The tools use them to measure and check your pictures.
 5. **Run a tool** from the **Run** tab. When it finishes, the **Results** tab shows what it made.
@@ -113,7 +114,7 @@ problem it finds.
 
 ## Where to go next
 
-- The [user guide](_tools/docs/USER-GUIDE.md): the sample library, your own library, and reading the
+- The [user guide](_tools/docs/USER-GUIDE.md): the sample photos, your own library, and reading the
   results. [Library folders](_tools/docs/LIBRARY.md) says how to name your folders, and the
   [glossary](_tools/docs/GLOSSARY.md) explains the words the guides use. They and every tool's guide can also be read
   inside AstroProc: **Help ▸ User guide** (F1).

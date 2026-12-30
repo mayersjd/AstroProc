@@ -53,8 +53,8 @@ LIBRARY_QUESTION = (
     "Choose your photo library: the folder that holds your astro photos and videos, one folder per object "
     "(How to arrange it… shows how).\n\n"
     "All results go into one _processed folder inside it. Your photos are not moved or changed.\n\n"
-    "No photos sorted yet? Choose Not now: the tour ends by running a tool on a small sample library, so you "
-    "can see what AstroProc makes first.")
+    "No photos sorted yet? Choose Not now: the tour ends with sample photos to try, so you can see "
+    "what AstroProc makes first.")
 
 
 def ask_for_library(parent: QWidget, start: str, on_help=None) -> str:

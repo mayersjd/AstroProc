@@ -1591,6 +1591,11 @@
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
 }
 
+@misc{astrogui-real-samples,
+  text = {Code: [`astrogui/core/realsample.py, get`](pin:astrogui/core/realsample.py#get) and [`core/releaseupdate.py, fetch`](pin:astrogui/core/releaseupdate.py#fetch); the list of sets, [`sample_data/real_samples.json`](pin:sample_data/real_samples.json). Test: [`astrogui/tests/realsample_check.py`](pin:astrogui/tests/realsample_check.py), a download that works, and ones with no connection, a wrong checksum, a full disk and Cancel.},
+  commit = {9453597c6d196da09e7c0ab13dcb3ed29e6f819d},
+}
+
 @misc{astrogui-realfonts,
   text = {Code: [`astrogui/tests/realfonts.py`](pin:astrogui/tests/realfonts.py).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
@@ -1677,8 +1682,8 @@
 }
 
 @misc{astrogui-synthetic-sample,
-  text = {Code: [`astrogui/core/runs.py, is_sample`](pin:astrogui/core/runs.py#is_sample) and [`core/postexport.py, caption`](pin:astrogui/core/postexport.py#caption). Tests: [`astrogui/tests/results_check.py`](<pin:astrogui/tests/results_check.py#"the sample library's mark">), a sample run and a run with the same folder names in another library, and [`postexport_check.py`](<pin:astrogui/tests/postexport_check.py#"the sample library says that it is synthetic">), every tool's caption.},
-  commit = {7d002c9a60873d039a43e357e33c770335cedab5},
+  text = {Code: [`astrogui/core/runs.py, sample_of`](pin:astrogui/core/runs.py#sample_of) and [`core/postexport.py, caption`](pin:astrogui/core/postexport.py#caption). Tests: [`astrogui/tests/results_check.py`](<pin:astrogui/tests/results_check.py#"the sample library's mark">), a sample run and a run with the same folder names in another library, and [`postexport_check.py`](<pin:astrogui/tests/postexport_check.py#"the sample library says that it is synthetic">), every tool's caption.},
+  commit = {9453597c6d196da09e7c0ab13dcb3ed29e6f819d},
 }
 
 @misc{astrogui-tour,
@@ -1686,14 +1691,14 @@
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
 }
 
-@misc{astrogui-tour-2,
-  text = {The tour's last step: code, [`astrogui/core/tour.py`](<pin:astrogui/core/tour.py#'Step("finish", None, "Try it on the sample library",'+6>) and [`astrogui/ui/main_window.py`, `run_sample`](pin:astrogui/ui/main_window.py#run_sample+4); test, [`astrogui/tests/tour_check.py`](<pin:astrogui/tests/tour_check.py#'"""The first-run tour: when it shows, its steps and docs'>).},
-  commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
-}
-
 @misc{astrogui-tour-window,
   text = {Code: [`astrogui/core/tour.py, WINDOW`](pin:astrogui/core/tour.py#WINDOW). Test: [`astrogui/tests/tour_check.py`](pin:astrogui/tests/tour_check.py).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+}
+
+@misc{astrogui-try-sample,
+  text = {Code: [`astrogui/ui/sample_dialog.py`](pin:astrogui/ui/sample_dialog.py) and [`ui/main_window.py, try_sample`](pin:astrogui/ui/main_window.py#try_sample). Test: [`astrogui/tests/tour_check.py`](pin:astrogui/tests/tour_check.py), a real set and the synthetic sample from the tour's last step.},
+  commit = {9453597c6d196da09e7c0ab13dcb3ed29e6f819d},
 }
 
 @misc{astrogui-unpacked,
