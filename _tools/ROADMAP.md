@@ -40,7 +40,7 @@ the maintainer doesn't have, which makes them the best place to help: a comet ni
 
 | Release | Theme | What it holds |
 |---|---|---|
-| **2.1.0** | The finishing view for every tool, and the finish on the graphics card | Its [milestone](https://github.com/mayersjd/AstroProc/milestone/6): #1502 to #1508 |
+| **2.1.0** | The finishing view for every tool, and the finish on the graphics card | Its [milestone](https://github.com/mayersjd/AstroProc/milestone/6): #1502 to #1508, #1542 |
 | **2.2.0** | Truer colour, more cameras | Its [milestone](https://github.com/mayersjd/AstroProc/milestone/7): #1513 to #1520 |
 | **2.3.0** | From the telescope to the result by itself | Its [milestone](https://github.com/mayersjd/AstroProc/milestone/8): #1521 to #1529 |
 | **2.4.0** | Planets, and science with your pictures | Its [milestone](https://github.com/mayersjd/AstroProc/milestone/9): #1530 to #1537 |
@@ -339,6 +339,11 @@ captures only so far.
 - **recipes in the finishing view**, for 2.0.0, built in with it: methods from processing guides, each with
   sliders for strength. A stretch for faint detail with smaller stars (#1314), HDR for bright cores (#1315),
   the nebula and the stars processed apart (#1316) and narrowband palettes (#1317).
+- **a run wizard** (#1543), for 2.0.0: at a tool's first run, and from **Guide me**, it asks where the photos
+  are, whether you finish the picture in AstroProc, in another program or not at all, and whether to check the
+  frames first. It fills in the Run form.
+- **skipping the finish in every tool** (#1542), for 2.1.0: deepskyproc and cometproc can with the wizard;
+  planetproc, solarproc, lunarproc and eclipseproc follow.
 - **linear files for finishing by hand** (#1539), for 2.0.0: the docs say which linear file is untouched and
   what was done to each, and the Results tab opens it.
 - **real sample photos** (#1540), for 2.0.0: **Try the sample**, the README and the guides show real, credited
