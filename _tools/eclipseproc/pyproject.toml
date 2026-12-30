@@ -9,7 +9,7 @@ description = "Automated solar and lunar eclipse processing: HDR corona, ring of
 readme = "README.md"
 authors = [{ name = "Joshua Mayersky" }]
 license = {text = "MIT"}                # the suite's LICENSE, at the root of the repository
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "astrocore>=1.61.0",
     "numpy>=1.24",
@@ -20,6 +20,7 @@ dependencies = [
     "opencv-python-headless>=4.8",
     "imageio-ffmpeg>=0.4",
     "tzdata>=2023.3",
+    "inflate64>=1.0",
 ]
 # astrocore (the shared code) is found next to eclipseproc (..\astrocore), via ASTROCORE_PATH, or
 # installed with: pip install ..\astrocore

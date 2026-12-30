@@ -15,8 +15,10 @@ DEFAULTS: dict = {
         "output_dirname": "_processed",    # shared output folder in the library (as planetproc/eclipseproc)
         "combined_dirname": "combined",    # <library>\_processed\<object>\combined\<optics>\ (all nights together)
         # Target folders: names starting with a catalogue designation, e.g. "M42 - Great Orion Nebula",
-        # "NGC 7000", "IC 434", "Sh2-155", "C 20", "B33" (regular expressions, case-insensitive)
-        "target_match": [r"^(M|NGC|IC|Sh2-?|C|B|LDN|LBN|vdB|Mel|Cr|Abell|Arp|UGC|PGC|Caldwell)\s?-?\d+\b"],
+        # "NGC 7000", "IC 434", "Sh2-155", "C 20", "B33", or with the catalogue's full name, "Barnard 33" (regular
+        # expressions, case-insensitive)
+        "target_match": [r"^(M|Messier|NGC|IC|Sh\s?2-?|Sharpless(\s?2-)?|C|Caldwell|B|Barnard|LDN|LBN|vdB|Mel|Melotte|Cr|Collinder|Abell|"
+                         r"Arp|UGC|PGC)\s?-?\d+\b"],
         # "catalogue": target folders are the ones named as above; "any": every folder at the top of
         # the library that holds raw files is a target (calibration-named folders and the
         # exclusions below aside), so any folder names work
@@ -80,6 +82,9 @@ DEFAULTS: dict = {
         "workers": 0,                 # 0 = as many as the processor and free memory allow, leaving some of both
     },
     "stack": {
+        "graphics_card": "off",       # "auto": stack on the computer's graphics card when it can (it needs the wgpu
+                                      # package: `deepskyproc graphics --install`; other work, and the outlier methods
+                                      # other than "sigma", stay on the processor), or "off"
         "bands": "auto",              # stack in bands of rows so a large sensor fits in memory: "auto" (only when
                                       # one worker wouldn't fit whole), or a number (1 = the whole frame at once)
         "min_frames": 5,              # light groups with fewer frames are not stacked
@@ -201,16 +206,29 @@ DEFAULTS: dict = {
                                       # vivid) or "white"
         "star_colour_amount": 1.0,    # how much star colour (0 = white, 1 = as chosen above, 1.5 = stronger)
         "star_saturation": 1.0,       # colour strength of the stars (1 = as painted above; the nebula's is saturation)
-        "star_reduction": "off",      # make stars smaller so the nebula stands out: "off", "light" or "strong"
+        "star_reduction": "off",      # make stars smaller so the nebula stands out: "off", "light" or "strong", or a
+                                      # number from 0 to 1 (0.5 is light, 1 strong)
         "star_layers": "off",         # also write a starless and a stars-only picture of the natural look, for editing
                                       # elsewhere (a screen blend of the two gives the look back): "off", "auto"
                                       # (StarNet if found, else the classic method), "classic" or "starnet"
+        "apart": False,               # stretch the nebula and the stars apart: the settings of the stretch then say how the
+                                      # nebula looks, and the three below how the stars do, which are laid back on top.
+                                      # The stars are taken out as star_layers says (StarNet if found, else classic)
+        "apart_stretch": None,        # apart: how far the stars' faint glow is lifted, as stretch_level; None = as the nebula's
+        "apart_brightness": 1.0,      # apart: the stars' brightness (0 = no stars, 1 = as they come out of the stretch)
+        "apart_colour": 1.0,          # apart: the stars' colour strength (0 = grey, 1 = as they come out of the stretch)
         "starnet_path": None,         # StarNet's command-line program; None = look in _tools\\StarNet, Program Files, PATH
         "starnet_args": ["{input}", "{output}", "256"],   # StarNet's arguments ({input}/{output}: 16-bit TIFFs)
         "dualband": "auto",           # behind a dual-band filter (named in the gear setup), also write H-alpha and OIII
                                       # as pictures of their own and an HOO picture of the two: "auto" or "off"
         "dualband_oiii": None,        # how much OIII is strengthened in the HOO picture (1 = as strong as the stars'
                                       # light in it says); None = until faint OIII shows beside H-alpha
+        "palette": "own",             # the colours of a mono camera's narrowband pictures: "own" (as each is named), "SHO",
+                                      # "HSO", "OHS", "HOO" (the lines that are red, green and blue: S is SII, H is H-alpha,
+                                      # O is OIII) or "dynamic" (the mix goes by how bright the lines are in each place)
+        "palette_ha": 1.0,            # how strong H-alpha is in them (1 = as balanced, 0 = left out)
+        "palette_oiii": 1.0,          # how strong OIII is in them
+        "palette_sii": 1.0,           # how strong SII is in them
         "eye_reference_k": 5800,      # a star this hot is white: in the eye look (the median star) and in
                                       # photometric colour (Sun-like); lower = warmer stars
         "eye_colour_scale": 1.0,      # eye: spread of temperatures (1 = as measured; <1 calmer, >1 stronger)
@@ -238,11 +256,18 @@ DEFAULTS: dict = {
         "sky_smoothing_px": 12,       # ...over about this many pixels
         "sky_grain": 0.25,            # ...keeping this much of the sky's own texture (0 = perfectly smooth)
         "saturation": 1.25,           # colour strength (1 = as calibrated, 1.25 normal, 1.5 vivid)
+        "hdr_method": "log",          # hdr, enhanced: how bright cores are brought down: "log" (their own glow, before the
+                                      # stretch) or "midtones" (after the stretch, by how bright the surroundings are,
+                                      # which shows more fine detail inside a core)
         "hdr_scale": 0.02,            # hdr: size of the brightness 'base' that is compressed (fraction of width)
         "hdr_strength": 0.6,          # hdr: how much brighter-than-usual regions are compressed (0..1)
         "enhance_contrast": 0.6,      # enhanced: local contrast
         "enhance_scale_px": 12,       # enhanced: scale of that contrast (px)
         "enhance_saturation": 1.35,   # enhanced: extra colour on top of saturation
+        "linear_prepared": True,      # write linear_prepared.fits: cropped, gradient removed, colour calibrated and not noise reduced,
+                                      # for finishing by hand (12 MB per megapixel)
+        "adjustable": True,           # keep adjust.npz, a half-size copy of the picture from before the stretch, so that
+                                      # its look can be changed at once (about 2 MB per megapixel)
         "tiff16": True,
         "jpeg_quality": 95,
     },
@@ -287,9 +312,13 @@ def _limits() -> tuple[dict, dict]:
         "finish.balance_min_stars": span(10, 200, 5, "stars"), "finish.balance_tolerance": span(1, 3, 0.05),
         "finish.deconvolution_iterations": span(0, 50, 1), "finish.denoise": span(0, 3, 0.1),
         "finish.colour_denoise": span(0, 4, 0.1), "finish.star_colour_amount": span(0, 2, 0.05),
+        "finish.star_reduction": {**span(0, 1, 0.05), "names": {"off": 0, "light": 0.5, "strong": 1}},
         "finish.star_saturation": span(0, 3, 0.05), "finish.eye_reference_k": span(3000, 10000, 100, "K"),
         "finish.eye_colour_scale": span(0, 2, 0.05), "finish.ghs_b": span(-5, 15, 0.1), "finish.ghs_lp": span(0, 1, 0.01),
         "finish.ghs_hp": span(0, 1, 0.01), "finish.sky_level": span(0.02, 0.3, 0.005),
+        **{f"finish.palette_{k}": span(0, 3, 0.05) for k in ("ha", "oiii", "sii")},
+        "finish.apart_stretch": span(0.03, 0.5, 0.01), "finish.apart_brightness": span(0, 1.5, 0.05),
+        "finish.apart_colour": span(0, 2, 0.05),
         "finish.dualband_oiii": span(0.1, 10, 0.1), "finish.stretch_level": span(0.03, 0.5, 0.01), "finish.shadows_mad": span(0, 8, 0.1),
         "finish.background_smoothing": span(0, 2, 0.1), "finish.sky_smoothing_px": span(2, 60, 1, "px"),
         "finish.sky_grain": share, "finish.saturation": span(0, 3, 0.05), "finish.hdr_scale": span(0.002, 0.1, 0.002),
@@ -306,6 +335,7 @@ def _limits() -> tuple[dict, dict]:
     flats, trails, pattern = (needs("inventory.flat_exposure_check", True), unless("stack.trails", "off"),
                               needs("stack.pattern_removal", True))
     solve = unless("platesolve.enabled", False)
+    starnet = [either(needs("finish.star_layers", "auto", "starnet"), needs("finish.apart", True))]
     need = {
         "inventory.flat_check_frames": [needs("inventory.flat_check", True)],
         "inventory.flat_target_level": [flats], "inventory.flat_level_low": [flats], "inventory.flat_level_high": [flats],
@@ -336,13 +366,14 @@ def _limits() -> tuple[dict, dict]:
         "finish.star_saturation": [unless("finish.stretch_method", "arcsinh")],
         "finish.saturation": [unless("finish.stretch_method", "arcsinh")],
         "finish.dualband_oiii": [needs("finish.dualband", "auto")],
-        "finish.starnet_path": [needs("finish.star_layers", "auto", "starnet")],
-        "finish.starnet_args": [needs("finish.star_layers", "auto", "starnet")],
+        **{f"finish.apart_{k}": [needs("finish.apart", True)] for k in ("stretch", "brightness", "colour")},
+        "finish.starnet_path": starnet, "finish.starnet_args": starnet,
         "finish.eye_reference_k": [either(photometric, needs("finish.looks", "eye"), needs("finish.star_colour", "true"))],
         "finish.eye_colour_scale": [either(needs("finish.looks", "eye"), needs("finish.star_colour", "true"))],
         **{f"finish.{k}": [needs("finish.stretch_method", "ghs")] for k in ("ghs_b", "ghs_lp", "ghs_hp")},
         "finish.sky_smoothing_px": [unless("finish.background_smoothing", 0)],
         "finish.sky_grain": [unless("finish.background_smoothing", 0)],
+        "finish.hdr_method": [needs("finish.looks", "hdr", "enhanced"), unless("finish.hdr_strength", 0)],
         "finish.hdr_strength": [needs("finish.looks", "hdr", "enhanced")],
         "finish.hdr_scale": [needs("finish.looks", "hdr", "enhanced"), unless("finish.hdr_strength", 0)],
         "finish.enhance_contrast": [needs("finish.looks", "enhanced")],

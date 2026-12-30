@@ -40,7 +40,7 @@ import json
 from pathlib import Path
 
 from . import __version__
-from astrocore import clitools, cover
+from astrocore import clitools, cover, linearfiles, zips
 from .config import describe_settings, load_config, write_default_config
 from astrocore.events import Reporter
 from .sessions import (pick_sessions, plan_run_folder, record_gear, record_session, resolve_calibration, resolve_sessions,
@@ -78,6 +78,10 @@ def tool_info() -> dict:
         "exit_codes": {"0": "ok", "1": "nothing to process", "2": "bad arguments",
                        "3": "paused for review (or a gear check)", "4": "stage failed"},
         "settings": describe_settings(),
+        "linear_files": [linearfiles.entry(
+            linearfiles.UNTOUCHED, "The corona", ("hdr/corona_linear_float32.tif",),
+            "All exposures of totality calibrated, lined up and merged into one picture, white balanced and cropped to what they cover",
+            "Bringing out the corona's structure, noise reduction and the stretch")],
         # the options that only set one setting for a run (#843): a GUI keeps them with the settings
         "setting_flags": {"--resolution": "hdr.resolution", "--no-folder-hints": "inventory.folder_hints",
                           "--no-sheets": "inventory.contact_sheets"},
@@ -603,6 +607,12 @@ def _run_session(sess, mine: list[str], ctx, s_set, rep, outputs: dict, gear_pau
     return "ok", worst
 
 
+def _room(sess, rep) -> bool:
+    """Whether the eclipse's photos that are in zip files can be unpacked (said when they can't)."""
+    from .inventory import discover
+    return clitools.room_for(rep, sess.name, [p for p, _jpeg in discover(sess.source, sess.out)[0]])
+
+
 def _gear_context(args, rep: Reporter) -> dict | None:
     """The gear setup chosen and whether it is confirmed, from the command line; None (said as an
     error) when the shared gear code can't be loaded."""
@@ -632,7 +642,10 @@ def main(argv: list[str] | None = None) -> int:
     root = args.root
     if not clitools.root_or_error(rep, root):
         return EXIT_ARGS
+    from .sessions import results_folder
+    zips.use(results_folder(root, settings["general"]), TOOL, root)
     found = _sessions_or_error(args, root, settings, rep)
+    zips.say(rep)
     if found is None:
         return EXIT_ARGS
     library, sessions = found
@@ -663,9 +676,14 @@ def main(argv: list[str] | None = None) -> int:
                 mine = _resume_stages(sess, mine, rep)
                 if mine is None:
                     continue
+            if not _room(sess, rep):
+                worst = EXIT_FAILED
+                continue
             s_set = _start_session(sess, mine, args, settings, rep)
             status, worst = _run_session(sess, mine, ctx, s_set, rep, outputs, gear_pauses, worst)
             rep.session_done(status, sess.out)
+            if status != "paused" and not pause:
+                zips.clear()
     except Exception as e:  # noqa: BLE001 - report any failure as an event
         return clitools.failed(rep, e, outputs)
 

@@ -80,7 +80,7 @@ broken.mkdir(parents=True)
 (broken / "__init__.py").write_text("", encoding="utf-8")
 (broken / "__main__.py").write_text("raise SystemExit('missing a library')\n", encoding="utf-8")
 (Path(os.environ["ASTROGUI_HOME"]) / "settings.json").write_text(
-    json.dumps({"tools_dir": str(tools_dir), "library": str(lib)}), encoding="utf-8")
+    json.dumps({"tools_dir": str(tools_dir), "library": str(lib), "tools": {"fakeproc": {"guide": {"left": True}}}}), encoding="utf-8")
 
 from astrogui.core.jobs import Job  # noqa: E402
 from astrogui.ui.main_window import MainWindow  # noqa: E402

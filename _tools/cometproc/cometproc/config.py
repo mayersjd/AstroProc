@@ -195,6 +195,8 @@ DEFAULTS: dict = {
         "animation": True,            # motion animation (needs the stack stage's animation frames)
         "animation_fps": 8,                   # frames per second of the animations
         "animation_width": 960,       # GIF width (MP4 keeps the stacked resolution, up to 1920)
+        "adjustable": True,           # keep adjust.npz, a half-size copy of the comet and the stars from before the
+                                      # stretch, so that the look can be changed at once (about 4 MB per megapixel)
         "tiff16": True,                       # also write 16-bit TIFFs of the pictures
         "jpeg_quality": 95,                   # JPEG quality (1-100)
     },

@@ -182,36 +182,40 @@ def catalogue_stars(x: np.ndarray, valid: np.ndarray, m: dict, strengthened, wcs
 
 def _nebula_top(ch: np.ndarray, valid: np.ndarray) -> float:
     """How bright a channel's brightest nebulosity is above its sky; 0 when none stands out."""
+    return nebula_range(ch, valid)[1]
+
+
+def nebula_range(ch: np.ndarray, valid: np.ndarray) -> tuple[float, float]:
+    """A channel's sky, and how bright its brightest nebulosity is above that (0 when none stands out)."""
     from . import finish, stars
     big = finish._starless_large(ch, valid)[valid]
     sky, top = np.percentile(big, [25, 99.5])
     spread = 1.4826 * np.median(np.abs(big[big <= np.median(big)] - sky))
     least = max(6 * spread, 0.2 * stars.robust_noise(np.where(valid, ch, np.nan)))
-    return float(top - sky) if top - sky > least else 0.0
+    return float(sky), float(top - sky) if top - sky > least else 0.0
 
 
-def natural_stars(hoo: np.ndarray, valid: np.ndarray, sat, fs: dict, normal: dict | None,
-                  before: np.ndarray, boost: float = 1.0) -> tuple[np.ndarray, np.ndarray | None, int]:
-    """The picture with each star in the colour it has in the normal picture (`normal`: starcolour.measure_stars() of
-    that), white where that picture has no such star; the share of each pixel that is a star; and how many got one.
-    boost: how much OIII was strengthened."""
+def natural_stars(hoo: np.ndarray, valid: np.ndarray, normal: dict | None, sat,
+                  before: np.ndarray, boost: float = 1.0) -> tuple[np.ndarray, dict, int]:
+    """The picture's stars, each with the colour it has in the normal picture (`normal`: starcolour.measure_stars() of
+    that), white where that picture has no such star: (the picture with the stars that aren't measured one by one made
+    white, the stars for starcolour.recolour_stars, how many got a colour). boost: how much OIII was strengthened."""
     from scipy.spatial import cKDTree
 
     from . import starcolour
-    from .starcolour import measure_stars, recolour_stars
+    from .starcolour import measure_stars
+    none = {"n": 0}
     if not normal or not normal.get("n"):
-        return hoo, None, 0
+        return hoo, none, 0
     m = measure_stars(hoo, valid, sat, before=before)
     if not m["n"]:
-        return hoo, None, 0
+        return hoo, none, 0
     d, i = cKDTree(np.column_stack([normal["x"], normal["y"]])).query(np.column_stack([m["x"], m["y"]]))
     c = np.asarray(normal["colour"], np.float64)[np.minimum(i, normal["n"] - 1)]
     known = (d <= MATCH_PX) & np.isfinite(c).all(axis=1) & (c > 0).all(axis=1)
     c = np.where(known[:, None], c / np.where(known, c.mean(axis=1), 1.0)[:, None], 1.0)
     m["colour"] = c * np.nan_to_num(m["flux"], nan=1.0).mean(axis=1, keepdims=True)
-    hoo = _whiten(hoo, valid, m, (1.0, boost, boost), starcolour._glow)
-    out, share, info, _ = recolour_stars(hoo, valid, sat, fs, fs["star_colour"], fs["star_colour_amount"], measured=m)
-    return out, share if info["stars_recoloured"] else None, int(known.sum())
+    return _whiten(hoo, valid, m, (1.0, boost, boost), starcolour._glow), m, int(known.sum())
 
 
 def _whiten(hoo: np.ndarray, valid: np.ndarray, m: dict, strengthened, glow) -> np.ndarray:
@@ -262,7 +266,27 @@ def _half(a: np.ndarray) -> np.ndarray:
     return np.ascontiguousarray(block_mean(a, 2), np.float32)
 
 
-def make(raw: np.ndarray, valid: np.ndarray, sat, light: dict, normal: dict | None, wcs, fs: dict, out_dir, rep) -> dict:
+def _draw(x: np.ndarray, m: dict, valid: np.ndarray, sat, noise: float, palette: str, fs: dict, library, out_dir,
+          rep) -> np.ndarray:
+    """The stretched picture of the two lines, in finish.palette's colours; with finish.adjustable, what it is drawn from
+    is kept."""
+    from . import finish, keep, looks
+    from .starcolour import recolour_stars
+    meta, mix = finish._palette_mix(palette, fs, x, valid, rep)
+    if fs["adjustable"]:
+        keep.write(out_dir, {"clean": x}, valid, noise, m, meta, keep.LINES_FILE)
+    starless, _ = finish._without_stars(fs, x, valid, m, library, rep)
+    if mix is not None:
+        x, starless, m = mix(x), None if starless is None else mix(starless), mix.stars(m)
+    share = None
+    if m["n"]:
+        x, share, info, _ = recolour_stars(x, valid, sat, fs, fs["star_colour"], fs["star_colour_amount"], measured=m)
+        share = share if info["stars_recoloured"] else None
+    return looks.draw("natural", x, share, valid, noise, {**fs, "star_reduction": "off"}, m, starless=starless)[0]
+
+
+def make(raw: np.ndarray, valid: np.ndarray, sat, light: dict, normal: dict | None, wcs, fs: dict, out_dir, rep,
+         library=None) -> dict:
     """The two channels' files and the HOO picture, for a stack taken through a dual-band filter: the report's entry,
     with the files written under "files". raw: as separate() takes it; light: finish._light_path; normal: the normal
     picture's stars."""
@@ -288,9 +312,8 @@ def make(raw: np.ndarray, valid: np.ndarray, sat, light: dict, normal: dict | No
         x[~valid] = 0
     noise = stars.robust_noise(np.where(valid, x.mean(axis=2), np.nan))
     x, _, _ = finish.clean_background(x, valid, noise, fs, before)
-    x, share, n = natural_stars(x, valid, sat, fs, normal, half, boost)
-    y, _ = finish.stretch(x, valid, noise, fs, star_share=share)
-    y[~valid] = 0
+    x, m, n = natural_stars(x, valid, normal, sat, half, boost)
+    y = _draw(x, m, valid, sat, noise, lines.palette, fs, library, out_dir, rep)
     stem, hist = lines.palette.lower(), xmp.with_look(lines.palette.lower())
     files.append(render.write_jpeg(out_dir / f"{stem}.jpg", y, fs["jpeg_quality"], history=hist))
     if fs["tiff16"]:

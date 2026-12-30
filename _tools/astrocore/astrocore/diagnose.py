@@ -33,6 +33,7 @@ import numpy as np
 
 from .events import clean, write_json
 from .health import finding
+from .starcolour import reduction_amount
 
 FILE_JSON = "diagnosis.json"
 FILE_MD = "diagnosis.md"
@@ -321,9 +322,9 @@ def stars(lin: np.ndarray, look: np.ndarray, valid: np.ndarray, fs: dict) -> lis
                 f"({b['fwhm']:.1f} px against {a['fwhm']:.1f})")
         nums = {"ratio": ratio, "fwhm_px": a["fwhm"], "picture_fwhm_px": b["fwhm"]}
         red = fs.get("star_reduction")
-        if red is not None and str(red) in ("off", "light"):
-            out.append(_change("bloated_stars", f"Bloated stars: {what}.", "star_reduction", str(red),
-                               "light" if str(red) == "off" else "strong", **nums))
+        if red is not None and (much := reduction_amount(red)) < 1:
+            out.append(_change("bloated_stars", f"Bloated stars: {what}.", "star_reduction", red,
+                               "light" if much < 0.5 else "strong", **nums))
         elif _num(fs.get("stars")) is not None and _num(fs["stars"]) > 0.5:
             out.append(_change("bloated_stars", f"Bloated stars: {what}.", "stars", _num(fs["stars"]),
                                round(max(_num(fs["stars"]) - 0.3, 0.4), 2), **nums))

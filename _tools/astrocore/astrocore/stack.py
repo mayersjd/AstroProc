@@ -1763,11 +1763,47 @@ def fill_clipped(stack: np.ndarray, have: np.ndarray, clipped: np.ndarray) -> No
     stack[clipped] = np.maximum(stack[clipped], fill)          # in place: no second copy of the stack
 
 
+def _engine(ss: dict, group: str, method: str, dz, cfa, shape: tuple, rep) -> tuple:
+    """stack.graphics_card: (the card to stack on or None, what the report says of it: None when it's "off")."""
+    asked = str(ss.get("graphics_card", "off")).lower()
+    if asked == "off":
+        return None, None
+    if asked != "auto":
+        raise ValueError(f"stack.graphics_card: unknown {asked!r} (choose from off, auto)")
+    from . import gpu, gpustack
+    try:
+        why = gpustack.can_do(method, dz, ss["interpolation"], cfa, shape)
+        card = None if why else gpu.card()
+    except gpu.Unavailable as e:
+        card, why = None, str(e)
+    if card is None:
+        rep.info(f"{group}: stacked on the processor: {why}")
+        return None, {"asked": asked, "used": "processor", "why": why}
+    rep.info(f"{group}: stacking on the graphics card, {card.name}")
+    return card, {"asked": asked, "used": "graphics card", "card": card.info["name"], "driver": card.info["driver"]}
+
+
+def _on_card(card, engine: dict | None, frames, job: dict, shape: tuple, rep, group: str, workers: int) -> dict | None:
+    """The stack made on the graphics card, or None (and engine saying why) when the card couldn't finish it."""
+    from . import gpu, gpustack
+    try:
+        return gpustack.two_pass(card, frames, job, shape, rep, group, workers)
+    except Exception as e:  # noqa: BLE001 - whatever the driver raises, the processor can still make the stack
+        why = str(e) if isinstance(e, gpu.TooBig) else f"{type(e).__name__}: {gpu._short(e)}"
+        if not isinstance(e, gpu.TooBig):
+            gpu.forget()                        # a card that failed once is opened again for the next group
+        rep.warning(f"{group}: the graphics card couldn't finish the stack ({why}); the processor makes it")
+        if engine is not None:
+            engine.update(used="processor", why=f"the graphics card couldn't finish it ({why})")
+        return None
+
+
 def _stack_passes(bands, cal_dir, frames, group, out_dir, pattern_file, ref, rep, shape, ss, t_mask, workers,
-                  dz: float | None = None, rejection: str = "sigma"):
+                  dz: float | None = None, rejection: str = "sigma", card=None, engine: dict | None = None):
     """Step 5: the stack, two streaming passes in parallel chunks. shape: the stack's (with Bayer drizzle
-    at scale dz, the drizzled shape). Returns, besides the stack and its maps, per colour where drizzle
-    filled a gap from neighbours (None without drizzle)."""
+    at scale dz, the drizzled shape). card: the graphics card to make it on (astrocore.gpustack); if that fails,
+    the processor makes it, and engine (_engine's) says why. Returns, besides the stack and its maps, per colour
+    where drizzle filled a gap from neighbours (None without drizzle)."""
     # 5. stack: two streaming passes in parallel chunks
     work = out_dir / "_work"
     work.mkdir(exist_ok=True)
@@ -1781,9 +1817,11 @@ def _stack_passes(bands, cal_dir, frames, group, out_dir, pattern_file, ref, rep
         from . import drizzle as _drizzle
         base_job["drizzle"] = dz
         fn = _drizzle.accumulate
-    res = two_pass(fn, chunks, {**base_job, "small_maps": False}, shape, bands, work, rep, group,
-                   keep=("sw", "swcov", "swsat", "ncount") + (("ntrail",) if t_mask else ()),
-                   first_band={"small_maps": True}, first_keys=("swtp",), workers=workers)
+    res = _on_card(card, engine, frames, base_job, shape, rep, group, workers) if card is not None else None
+    if res is None:
+        res = two_pass(fn, chunks, {**base_job, "small_maps": False}, shape, bands, work, rep, group,
+                       keep=("sw", "swcov", "swsat", "ncount") + (("ntrail",) if t_mask else ()),
+                       first_band={"small_maps": True}, first_keys=("swtp",), workers=workers)
     stack, sw, cover_w, sat_w, tp_small = res["stack"], res["sw"], res["swcov"], res["swsat"], res.get("swtp")
     n = res["ncount"]
     n = (n.max(axis=2) if n.ndim == 3 else n).astype(np.float32)
@@ -2142,10 +2180,11 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
         rep.warning(f"{group}: {rejection['note']}")
 
     pattern_file, pattern_info = _group_pattern(cal_dir, frames, group, out_dir, ref, rep, shape, ss, workers)
+    card, engine = _engine(ss, group, rejection["method"], dz, ref["cfa"], shape, rep)
 
     (cover_w, covered, rej_frac, sat_frac, stack, tp_small, trail_frac, wsum, filled) = _stack_passes(
             bands, cal_dir, frames, group, out_dir, pattern_file, ref, rep, st_shape, ss, t_mask, workers, dz,
-            rejection["method"])
+            rejection["method"], card, engine)
 
     _write_sky_cells(out_dir / "sky_cells.npz", frames, meas, shape, pattern_file, ref["cfa"], ss)
 
@@ -2193,6 +2232,8 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
         "frames": _frame_rows(frames),
         "seconds": round(time.time() - t0, 1),
     }
+    if engine is not None:
+        report["engine"] = engine
     _more_report(report, frames, ss, scale, cal_dir, group, images, masked_fraction, meas, out_dir, rep,
                  t_fixed, t_mode, t_opts, stack, valid)
     write_json(out_dir / "report.json", report)

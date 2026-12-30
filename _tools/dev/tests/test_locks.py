@@ -58,9 +58,9 @@ def test_setup_installs_from_the_lock(tmp_path):
 def test_compile_command_and_comparison():
     argv = locks.compile_argv(["uv"], Path("x.lock"))
     assert argv[:4] == ["uv", "pip", "compile", "requirements.txt"]
-    assert "--universal" in argv and argv[argv.index("--python-version") + 1] == "3.10" and "--upgrade" not in argv
+    assert "--universal" in argv and argv[argv.index("--python-version") + 1] == "3.11" and "--upgrade" not in argv
     assert "--upgrade" in locks.compile_argv(["uv"], Path("x.lock"), upgrade=True)
-    a = "# header\nnumpy==2.2.6 ; python_full_version < '3.11'\n    # via -r requirements.txt\n"
-    b = "# another header\nnumpy==2.2.6 ; python_full_version < '3.11'\n    # via\n    #   astropy\n"
+    a = "# header\nnumpy==2.2.6 ; python_full_version < '3.12'\n    # via -r requirements.txt\n"
+    b = "# another header\nnumpy==2.2.6 ; python_full_version < '3.12'\n    # via\n    #   astropy\n"
     assert locks.body(a) == locks.body(b)
     assert locks.body(a) != locks.body(a.replace("2.2.6", "2.2.7"))

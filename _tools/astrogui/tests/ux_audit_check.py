@@ -72,7 +72,8 @@ img.fill(QColor(90, 90, 90))
 img.save(str(run_dir / "final.jpg"))
 (run_dir / "report.json").write_text("{}", encoding="utf-8")
 (Path(os.environ["ASTROGUI_HOME"]) / "settings.json").write_text(
-    json.dumps({"tools_dir": str(tools_dir), "library": str(lib), "tour_seen": True}), encoding="utf-8")
+    json.dumps({"tools_dir": str(tools_dir), "library": str(lib), "tour_seen": True,
+                "tools": {"fakeproc": {"guide": {"left": True}}}}), encoding="utf-8")
 
 from astrogui.ui.main_window import MainWindow  # noqa: E402
 

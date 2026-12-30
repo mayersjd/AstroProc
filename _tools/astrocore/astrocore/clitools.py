@@ -10,6 +10,8 @@ import os
 import sys
 from pathlib import Path
 
+from . import zips
+
 EXIT_OK, EXIT_NOTHING, EXIT_ARGS, EXIT_PAUSED, EXIT_FAILED = 0, 1, 2, 3, 4
 
 
@@ -58,6 +60,28 @@ def add_gear_args(sp, auto_help: str, confirmed_help: str) -> None:
 def add_site_name_arg(sp) -> None:
     sp.add_argument("--site-name", default=None, metavar="NAME",
                     help="use this saved site (a name from AstroProc's Site tab) for this run, over the locked one")
+
+
+def add_no_finish_arg(run, leaves: str) -> None:
+    """run --no-finish: every stage but the finish. leaves: what the run then ends with, for the help."""
+    run.add_argument("--no-finish", action="store_true",
+                     help=f"leave out the finish stage, to finish the picture yourself: the run ends with {leaves}")
+
+
+def run_stages(args, stages: list[str]) -> list[str]:
+    """The stages that this command runs: one, or the run's from --from on, without the finish on --no-finish. ValueError when none is left."""
+    if args.command != "run":
+        return [args.command]
+    left = [st for st in stages[stages.index(args.start):] if not (args.no_finish and st == "finish")]
+    if not left:
+        raise ValueError("--from finish with --no-finish leaves nothing to run")
+    return left
+
+
+def no_finish_note(tool: str, root) -> str:
+    """What a run that left out its finish says at its end."""
+    return (f"The finish was left out, as asked: the linear pictures are yours to finish. To let {tool} finish them after all, run: "
+            f'{command(tool)} run --root "{root}" --from finish')
 
 
 def add_preset_arg(sp) -> None:
@@ -179,6 +203,18 @@ def add_list_parser(sub, help: str, root_help: str, metavars: bool = False):
 
 
 # --------------------------------------------------------------------------- running
+def add_adjust_parser(sub) -> None:
+    """The live `adjust` command (astrocore.adjust): JSON requests on stdin, answers on stdout."""
+    p = sub.add_parser("adjust", help="change a finished picture's look, live: JSON requests on stdin (for AstroProc's "
+                                      "Finish tab)")
+    p.add_argument("--root", type=Path, default=None, help="photo library (not needed: each request names its folder)")
+    p.add_argument("--config", type=Path, default=None, help="JSON settings file (not used: each picture keeps its own)")
+
+
+# what `info` says about it
+ADJUST = {"command": "adjust", "protocol": "adjust/1", "title": "Adjust"}
+
+
 def info_or_init(args, tool_info, write_default_config) -> int | None:
     """The `info` and `init-config` commands; None for any other."""
     if args.command == "info":
@@ -201,7 +237,8 @@ def settings_or_error(rep, load, *a):
 
 
 def root_or_error(rep, root: Path) -> bool:
-    if not root.is_dir():
+    """Whether --root is a folder, or a zip, which counts as one (zips)."""
+    if not zips.is_dir(root):
         rep.error(f"folder not found: {root}")
         return False
     return True
@@ -217,9 +254,20 @@ def warn_ignored(rep, ignored, warned: set, message: str) -> list[str]:
     return new
 
 
+def room_for(rep, name: str, files) -> bool:
+    """Whether a target's photos that are in zip files can be unpacked; when there is no room, the error is said."""
+    try:
+        zips.check_room(files)
+    except zips.NoRoom as e:
+        rep.error(f"{name}: {e.strerror}")
+        return False
+    return True
+
+
 def paused(rep, message: str, outputs: dict, shown: dict | None = None) -> int:
     """The run stops for a review or a gear check: say what to do, and how to go on (with `shown`,
-    the outputs to look at, else all of them)."""
+    the outputs to look at, else all of them). Photos unpacked from zip files stay for the run that goes on."""
+    zips.keep()
     rep.review_needed(message, outputs if shown is None else shown)
     rep.run_done("paused", outputs)
     return EXIT_PAUSED

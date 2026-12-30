@@ -65,6 +65,7 @@ from . import stars as _stars
 from .events import clean, write_json
 from . import program as _program, SHARED_CALIBRATION_DIR
 from . import xmp as _xmp
+from . import zips
 from .fieldobjects import middle_of
 
 
@@ -490,7 +491,7 @@ def run_graxpert(exe: str, rgb: np.ndarray, cmd: str, args: list[str], timeout_s
 def camera_colour(raw_path: str | None) -> dict:
     """Daylight white balance and camera-RGB -> linear sRGB matrix of the camera that took raw_path."""
     out = {"source": None, "daylight_wb": [1.0, 1.0, 1.0], "matrix": np.eye(3).tolist()}
-    if not raw_path or not Path(raw_path).exists():
+    if not raw_path or not zips.is_file(raw_path):
         out["note"] = "no raw frame found: camera colour matrix not applied"
         return out
     if _frames.registered_reader(raw_path):
@@ -500,7 +501,7 @@ def camera_colour(raw_path: str | None) -> dict:
         return out
     try:
         import rawpy
-        with rawpy.imread(str(raw_path)) as raw:
+        with rawpy.imread(zips.for_rawpy(raw_path)) as raw:
             wb = [float(v) for v in raw.daylight_whitebalance[:3]]
             cam_xyz = np.asarray(raw.rgb_xyz_matrix, dtype=np.float64)[:3, :3]
             cmat = np.asarray(raw.color_matrix, dtype=np.float64)[:3, :3]
@@ -926,6 +927,20 @@ def _noise_map(lum: np.ndarray, valid: np.ndarray, block: int = 64) -> np.ndarra
     return cv2.copyMakeBorder(big, 0, h - ny * block, 0, w - nx * block, cv2.BORDER_REPLICATE)
 
 
+def _unrest(off: np.ndarray, sigma: float) -> np.ndarray:
+    """How many times the sky's noise (sigma) the pixels round each one differ from their neighbourhood, 1 at least. off: how
+    far each pixel is from the median round it. In bright nebulosity the light's own noise is stronger, and fine structure
+    and the flanks of stars go up and down as well: ordinary pixels there lay 4 sky noises below the others, and were taken for specks
+    (#1377). A little more than the sky's is chance, and counts as 1."""
+    import cv2
+    times = 1.25 * cv2.blur(np.abs(off), (UNREST_PX, UNREST_PX)) / max(sigma, 1e-12)
+    lo, hi = 1.15, 1.3
+    return np.maximum(np.where(times < hi, 1 + (times - lo) * (hi - 1) / (hi - lo), times), 1)
+
+
+UNREST_PX = 11                           # wide enough that a speck of a few pixels hardly counts itself
+
+
 def _fill_pits(rgb: np.ndarray, valid: np.ndarray, lum0: np.ndarray, sigma: float) -> np.ndarray:
     """Small dark specks (a pixel or two far below everything around them) are too strong for
     shrinkage and would stay as black dots in the stretched picture: filled from their
@@ -933,9 +948,9 @@ def _fill_pits(rgb: np.ndarray, valid: np.ndarray, lum0: np.ndarray, sigma: floa
     stars counts: the middle of an out-of-focus star is dark beside its ring, but no speck (#1035).
     A copy when there are any, rgb itself if not."""
     import cv2
-    around = cv2.medianBlur(lum0, 5)
-    pit = (lum0 < around - 4.0 * sigma) & valid
-    del around
+    below = cv2.medianBlur(lum0, 5) - lum0
+    pit = (below > 4.0 * sigma * _unrest(below, sigma)) & valid
+    del below
     if pit.any():
         pit &= lum0 < _starless_large(lum0, valid)
     pit = cv2.dilate(pit.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool) & valid
@@ -1416,11 +1431,12 @@ def darken_sky(y: np.ndarray, s_from: float, s_to: float) -> np.ndarray:
 
 
 def stretch_natural(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict, white_pct: float = 99.995,
-                    lum: np.ndarray | None = None, star_share: np.ndarray | None = None) -> tuple[np.ndarray, dict]:
+                    lum: np.ndarray | None = None, star_share: np.ndarray | None = None,
+                    levels: np.ndarray | None = None, tone=None) -> tuple[np.ndarray, dict]:
     """Colour-preserving asinh stretch with auto-stretch statistics: the black point
     shadows_mad MADs below the median brightness, the median at sky_level (as Siril's and
     PixInsight's auto-stretch do, but with an asinh curve, which keeps colours)."""
-    L, med, mad, black, white, x, x0 = _stretch_stats(rgb, valid, noise, fs, white_pct, lum)
+    L, med, mad, black, white, x, x0 = _stretch_stats(rgb, valid, noise, fs, white_pct, lum, levels)
     # a soft toe instead of a hard clip at the black point: the darkest noise fades to near
     # black instead of becoming pure black specks
     toe = 0.35 * x0
@@ -1434,17 +1450,24 @@ def stretch_natural(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict, 
     y = np.arcsinh(a * x) / math.asinh(a)
     del x
     y = darken_sky(y, s_str, float(fs["sky_level"]))
+    y = y if tone is None else tone(y)
     out = _colour_after(rgb, L, black, mad, noise, y, fs, star_share)
     return out, {"black": black, "white": white, "median": med, "mad": mad, "asinh": a,
                  "stretch_level": s_str, "sky_level": float(fs["sky_level"])}
 
 
-def _stretch_stats(rgb, valid, noise, fs, white_pct, lum):
+def some_levels(lum: np.ndarray, valid: np.ndarray) -> np.ndarray:
+    """The brightness of up to 4 million valid pixels, evenly spread: what a stretch's statistics are taken from."""
+    return lum[valid][::max(1, int(valid.sum()) // 2_000_000)]
+
+
+def _stretch_stats(rgb, valid, noise, fs, white_pct, lum, levels=None):
     """The statistics every stretch starts from: (brightness, its median and MAD over the valid pixels, the black
     point shadows_mad MADs below the median, the white point at white_pct, the brightness scaled to 0..1 between
-    them, and the sky's place on that scale)."""
+    them, and the sky's place on that scale). levels: the some_levels() of the full-size picture, for a smaller copy
+    of it, whose own noise and star peaks are lower."""
     L = rgb.mean(axis=2) if lum is None else lum
-    v = L[valid][::max(1, int(valid.sum()) // 2_000_000)]
+    v = some_levels(L, valid) if levels is None else levels
     med = float(np.median(v))
     mad = 1.4826 * float(np.median(np.abs(v - med)))
     black = med - fs["shadows_mad"] * max(mad, noise)
@@ -1478,15 +1501,17 @@ def _colour_after(rgb, L, black, mad, noise, y, fs, star_share):
 
 
 def stretch_arcsinh(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict, white_pct: float = 99.995,
-                    lum: np.ndarray | None = None, star_share: np.ndarray | None = None) -> tuple[np.ndarray, dict]:
+                    lum: np.ndarray | None = None, star_share: np.ndarray | None = None,
+                    levels: np.ndarray | None = None, tone=None) -> tuple[np.ndarray, dict]:
     """finish.stretch_method "arcsinh" (#206): the colour-preserving arcsinh stretch, as Siril's asinh: each pixel
     above the black point scaled by asinh(beta x) / (x asinh(beta)) of its brightness x, so the colours keep their
     ratios all the way up (no saturation change, no fading to white; a pixel whose top colour would pass 1 is
     scaled down whole). The black and white points as natural's; beta puts the sky at sky_level."""
-    L, med, mad, black, white, x, x0 = _stretch_stats(rgb, valid, noise, fs, white_pct, lum)
+    L, med, mad, black, white, x, x0 = _stretch_stats(rgb, valid, noise, fs, white_pct, lum, levels)
     x = np.clip(x, 0, None)
     beta = _solve_asinh(x0, float(fs["sky_level"]))
     y = np.arcsinh(beta * x) / math.asinh(beta)
+    y = y if tone is None else tone(y)
     with np.errstate(invalid="ignore", divide="ignore"):
         gain = np.where(x > 0, y / np.maximum(x, 1e-12), 0.0) / max(white - black, 1e-12)
     out = np.clip(rgb - black, 0, None) * gain[..., None]
@@ -1550,16 +1575,18 @@ def _solve_ghs(sp: float, target: float, b: float, lp: float, hp: float) -> floa
 
 
 def stretch_ghs(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict, white_pct: float = 99.995,
-                lum: np.ndarray | None = None, star_share: np.ndarray | None = None) -> tuple[np.ndarray, dict]:
+                lum: np.ndarray | None = None, star_share: np.ndarray | None = None,
+                levels: np.ndarray | None = None, tone=None) -> tuple[np.ndarray, dict]:
     """finish.stretch_method "ghs" (#206): the generalised hyperbolic stretch on the brightness, its symmetry point
     at the sky, its stretch factor D putting the sky at sky_level, b, lp and hp from finish.ghs_b, ghs_lp and
     ghs_hp; the colours as natural's (finish.saturation). The black and white points as natural's."""
-    L, med, mad, black, white, x, x0 = _stretch_stats(rgb, valid, noise, fs, white_pct, lum)
+    L, med, mad, black, white, x, x0 = _stretch_stats(rgb, valid, noise, fs, white_pct, lum, levels)
     b = float(fs.get("ghs_b", 2.0))
     lp = min(max(float(fs.get("ghs_lp", 0.0)), 0.0), x0)
     hp = max(min(float(fs.get("ghs_hp", 1.0)), 1.0), x0)
     d = _solve_ghs(x0, float(fs["sky_level"]), b, lp, hp)
     y = ghs_curve(np.clip(x, 0, 1), d, b, x0, lp, hp).astype(np.float32)
+    y = y if tone is None else tone(y)
     del x
     out = _colour_after(rgb, L, black, mad, noise, y, fs, star_share)
     return out, {"method": "ghs", "black": black, "white": white, "median": med, "mad": mad, "D": d, "b": b,
@@ -1570,24 +1597,27 @@ STRETCH_METHODS = {"natural": stretch_natural, "ghs": stretch_ghs, "arcsinh": st
 
 
 def stretch(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict, white_pct: float = 99.995,
-            lum: np.ndarray | None = None, star_share: np.ndarray | None = None) -> tuple[np.ndarray, dict]:
+            lum: np.ndarray | None = None, star_share: np.ndarray | None = None,
+            levels: np.ndarray | None = None, tone=None) -> tuple[np.ndarray, dict]:
     """The stretch finish.stretch_method names (natural, the default; ghs; arcsinh), with finish.stretch's
-    strength."""
+    strength. tone: a function that changes the stretched brightness (0..1) before the colours go onto it, so that what
+    it darkens has its colour back."""
     fn = STRETCH_METHODS[fs.get("stretch_method") or "natural"]
-    return fn(rgb, valid, noise, fs, white_pct=white_pct, lum=lum, star_share=star_share)
+    return fn(rgb, valid, noise, fs, white_pct=white_pct, lum=lum, star_share=star_share, levels=levels, tone=tone)
 
 
-def hdr_compress(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict) -> tuple[np.ndarray, dict]:
+def hdr_compress(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict, px: float = 1.0) -> tuple[np.ndarray, dict]:
     """Compress large-scale brightness in log space (multi-scale HDR), keeping local detail.
 
     log L is split into a smooth base (Gaussian, hdr_scale of the image width) and detail;
     where the base is above its 90th percentile, it is reduced by hdr_strength (0..1), so the
-    bright core comes down toward the rest while every filament inside it stays."""
+    bright core comes down toward the rest while every filament inside it stays. px: the picture's size against the
+    full one (0.5 for half)."""
     import cv2
     L = np.clip(rgb.mean(axis=2), 0, None)
     eps = max(noise, 1e-9) * 3
     ll = np.log(L + eps)
-    sigma = max(4.0, fs["hdr_scale"] * rgb.shape[1])
+    sigma = max(4.0 * px, fs["hdr_scale"] * rgb.shape[1])
     base = cv2.GaussianBlur(ll.astype(np.float32), (0, 0), sigma)
     knee = float(np.percentile(base[valid], 90))
     over = np.maximum(base - knee, 0)
@@ -1597,6 +1627,51 @@ def hdr_compress(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict) -> 
     del L, ll, ll2, L2, base
     return (rgb * gain[..., None]).astype(np.float32, copy=False), {"knee_log": knee, "sigma_px": sigma,
                                                          "compression_stops_max": float(over.max() * fs["hdr_strength"] / math.log(2))}
+
+
+HDR_FROM = 0.25          # hdr_midtones: where the finished picture's smooth brightness is below this, nothing changes
+
+
+def midtones(m, x):
+    """The midtones transfer function: 0 stays 0, 1 stays 1, and x = m becomes 0.5; m above 0.5 darkens."""
+    return (m - 1) * x / ((2 * m - 1) * x - m)
+
+
+def hdr_midtones(y: np.ndarray, valid: np.ndarray, fs: dict, stars: dict | None = None,
+                 px: float = 1.0) -> tuple[np.ndarray, dict]:
+    """Bring bright cores down in a stretched brightness (0..1), keeping the detail inside them: the method of the Night
+    Photons HDR guide, in code of AstroProc's own.
+
+    A map of the picture's smooth brightness (its stars out, then the median over about twice hdr_scale of the width)
+    says how bright the surroundings of each pixel are. Where that is above HDR_FROM, the pixel goes through a
+    midtones curve that darkens the more the brighter the map is there, up to a midtones value of 0.5 + hdr_strength / 2.
+    The curve is steep near white, so what differs little in a bright core then differs more. It is for stretch's tone,
+    so the colours go on afterwards. stars: measure_stars()'s, in y's pixels. px: y's size against the full picture's
+    (0.5 for half)."""
+    import cv2
+
+    from .starcolour import star_mask
+    L = np.clip(y, 0, 1).astype(np.float32)
+    h, w = L.shape
+    size = max(4.0 * px, fs["hdr_scale"] * w)
+    f = max(1, int(size / 12))                              # the map holds nothing small: made at a smaller size
+    keep = valid.astype(np.float32)
+    if stars and stars.get("n"):
+        keep *= star_mask(L.shape, stars) < 0.02
+    part = cv2.resize(L * keep, (max(1, w // f), max(1, h // f)), interpolation=cv2.INTER_AREA)
+    share = cv2.resize(keep, (part.shape[1], part.shape[0]), interpolation=cv2.INTER_AREA)
+    # a star's place, and what lies outside the picture, take the brightness around them
+    near = max(1.0, size / f / 4)
+    around = cv2.GaussianBlur(part, (0, 0), near) / np.maximum(cv2.GaussianBlur(share, (0, 0), near), 1e-3)
+    small = np.where(share > 0.5, part / np.maximum(share, 1e-3), around)
+    m = cv2.medianBlur((np.clip(small, 0, 1) * 255 + 0.5).astype(np.uint8), 2 * max(1, round(size / f)) + 1)
+    m = cv2.GaussianBlur(m.astype(np.float32) / 255, (0, 0), size / f / 3)
+    m = cv2.resize(np.clip((m - HDR_FROM) / (1 - HDR_FROM), 0, 1), (w, h), interpolation=cv2.INTER_LINEAR)
+    out = midtones(0.5 + 0.5 * min(float(fs["hdr_strength"]), 0.98) * m, L).astype(np.float32)
+    return out, {"hdr_method": "midtones", "map_px": size, "map_max": float(m[valid].max()) if valid.any() else 0.0}
+
+
+HDR_METHODS = ("log", "midtones")
 
 
 def local_contrast(img01: np.ndarray, valid: np.ndarray, amount: float, sigma: float) -> np.ndarray:
@@ -1657,7 +1732,7 @@ def resolve_options(fs: dict, warn=None) -> dict:
         for k, v in table[name].items():
             if out.get(k) is None:
                 out[k] = v
-    from .starcolour import STAR_COLOURS, STAR_REDUCTION, star_colour_mode
+    from .starcolour import STAR_COLOURS, star_colour_mode
     sc = _pick(out, "star_colour", "true", STAR_COLOURS + ("eye",), warn, "using true", shown=STAR_COLOURS)
     out["star_colour"] = star_colour_mode(sc)
     try:
@@ -1666,13 +1741,33 @@ def resolve_options(fs: dict, warn=None) -> dict:
         out["star_colour_amount"] = 1.0
     from .deconv import STRENGTHS
     out["deconvolution"] = _pick(out, "deconvolution", "off", STRENGTHS, warn, "off")
-    out["star_reduction"] = _pick(out, "star_reduction", "off", STAR_REDUCTION, warn, "off")
+    out["hdr_method"] = _pick(out, "hdr_method", "log", HDR_METHODS, warn, "using log")
+    out["star_reduction"] = _star_reduction(out.get("star_reduction", "off"), warn)
     out["stretch_method"] = _pick(out, "stretch_method", "natural", tuple(STRETCH_METHODS), warn, "using natural")
     from .starlayers import mode_of as _layers_mode
     out["star_layers"] = _layers_mode(out.get("star_layers", "off"), warn)
+    if "palette" in out:
+        from .palettes import CHOICES as PALETTES
+        names = {c.lower(): c for c in PALETTES}
+        out["palette"] = names[_pick(out, "palette", "own", names, warn, "using own", shown=PALETTES)]
+    if "apart" in out and out.get("apart_stretch") is None:
+        out["apart_stretch"] = out["stretch_level"]
     from .skycolour import MODES
     out["sky_colour"] = _pick(out, "sky_colour", "compare", MODES, warn, "using compare")
     return out
+
+
+def _star_reduction(value, warn=None) -> str | float:
+    """finish.star_reduction: one of its names, or a number above 0 and at most 1; "off", with a warning, for anything else."""
+    from .starcolour import STAR_REDUCTION, reduction_amount
+    if str(value).lower() in STAR_REDUCTION:
+        return str(value).lower()
+    try:
+        return reduction_amount(value) or "off"
+    except (TypeError, ValueError):
+        if warn:
+            warn(f"finish.star_reduction '{value}' is not one of {', '.join(STAR_REDUCTION)} or a number from 0 to 1; off")
+        return "off"
 
 
 def _pick(out: dict, key: str, default: str, allowed, warn, fallback: str, shown=None) -> str:
@@ -1864,6 +1959,21 @@ def _palette_colour(palette, focal_hint, library, object_name, out_dir, rep, sat
             solve_info, wcs, x)
 
 
+def _palette_mix(palette: str | None, fs: dict, x: np.ndarray, valid: np.ndarray, rep) -> tuple[dict, object]:
+    """finish.palette and the lines' strengths for a narrowband palette's picture: what a later change of them needs to
+    know, and the function that mixes the lines (None: they stay as they are)."""
+    if not palette:
+        return {}, None
+    from . import palettes as _palettes
+    span = _palettes.ranges(x, valid, palette)
+    kept = {"palette": palette, "ranges": span}
+    if not _palettes.changed(fs):
+        return kept, None
+    if fs["palette"] not in _palettes.choices_for(palette) and fs["palette"] != palette:
+        rep.warning(f"finish.palette '{fs['palette']}' needs a line that this {palette} picture doesn't have: left as it is")
+    return kept, _palettes.Mix(palette, fs, span)
+
+
 def _palette_stars(strengthened, wcs, fs: dict, cache: Path, rep):
     """What gives a palette's stars their natural colours (dualband.catalogue_stars): Gaia's, or white without them."""
     from . import dualband
@@ -1965,6 +2075,24 @@ def _teach_book(book, balance_key, object_name, balance, own, n_st, n_dark, fs) 
         book.remove(balance_key, object_name)        # an unusual field never becomes the reference
 
 
+def _write_linear_fits(path: Path, x: np.ndarray, wcs, note: str) -> str:
+    """A linear picture as a FITS file, placed on the sky when there is a plate solve."""
+    hdr = {"PROGRAM": _program(), "NOTE": note}
+    if wcs is not None:
+        from .chart import wcs_header
+        hdr.update(wcs_header(wcs))
+    _render.write_fits(path, x, hdr)
+    return str(path)
+
+
+def _write_prepared(fs, out_dir: Path, x: np.ndarray, wcs) -> list[str]:
+    """finish.linear_prepared: the picture as it goes into noise reduction, for finishing by hand (linearfiles)."""
+    if not fs.get("linear_prepared", True):
+        return []
+    out_dir.mkdir(parents=True, exist_ok=True)
+    return [_write_linear_fits(out_dir / "linear_prepared.fits", x, wcs, "cropped, background removed, colour calibrated")]
+
+
 def _reduce_noise(fs, gx, rep, sky, used, valid, x):
     """Step 4: noise reduction. Also returns the brightness as it was before, which tells stars from noise when the
     sky is cleaned, and the picture before at half size, for the stars' colours."""
@@ -2027,12 +2155,8 @@ def _sky_clean(cs, fs, out_dir, rep, rs, sat, sky_agreement, valid, valid0, wcs,
     out_dir.mkdir(parents=True, exist_ok=True)
     images = []
     _render.write_float(out_dir / "linear_calibrated_float32.tif", x)
-    hdr = {"PROGRAM": _program(), "NOTE": "background removed, colour calibrated"}
-    if wcs is not None:
-        from .chart import wcs_header
-        hdr.update(wcs_header(wcs))
-    _render.write_fits(out_dir / "linear_calibrated.fits", x, hdr)
-    images += [str(out_dir / "linear_calibrated_float32.tif"), str(out_dir / "linear_calibrated.fits")]
+    images += [str(out_dir / "linear_calibrated_float32.tif"),
+               _write_linear_fits(out_dir / "linear_calibrated.fits", x, wcs, "background removed, colour calibrated")]
 
     # 4a'. a clean sky for the pictures (the linear files above keep it as it was)
     x, _, bgclean = clean_background(x, valid, nz_after, fs, before)
@@ -2051,9 +2175,10 @@ def _star_noise(before: np.ndarray, valid: np.ndarray) -> float:
     return _stars.robust_noise(np.where(v2, half, np.nan)) / 4
 
 
-def _star_colour(fs, out_dir, rep, sat, valid, x, star_noise, half, recolour=None):
+def _star_colour(fs, out_dir, rep, sat, valid, x, star_noise, half, recolour=None, mix=None):
     """Step 4b: the stars measured once for their colour, and the variants to repaint. recolour: takes the measured
-    stars and gives them their colours from elsewhere (_palette_stars)."""
+    stars and gives them their colours from elsewhere (_palette_stars). mix: gives a narrowband palette's lines other
+    colours (palettes.mixed). Returns the picture before that too."""
     # 4b. star colour. Every look but "eye" uses finish.star_colour: "measured" (the camera's colours,
     # boosted with the rest by the saturation), "true" (each star's black-body colour, pale, as the
     # eye sees stars) or "white"; finish.star_colour_amount scales it (0 = white). The "eye" look
@@ -2070,6 +2195,9 @@ def _star_colour(fs, out_dir, rep, sat, valid, x, star_noise, half, recolour=Non
         stars_m = measure_stars(x, valid, sat, noise=star_noise or None, before=half)
         if recolour:
             x, stars_m = recolour(x, valid, stars_m)
+    own, own_stars = x, stars_m
+    if mix is not None:
+        x, stars_m = mix(x), mix.stars(stars_m)
     eye_info = None
     for key in sorted(wanted):
         table = out_dir / "star_colours.csv" if key == ("true", 1.0) else None
@@ -2079,7 +2207,7 @@ def _star_colour(fs, out_dir, rep, sat, valid, x, star_noise, half, recolour=Non
         _report_star_colours(rep, fs, key, vinfo)
         if key == ("true", 1.0) or eye_info is None:
             eye_info = vinfo
-    return amount, eye_info, mode, stars_m, variants
+    return amount, eye_info, mode, own_stars, variants, x, own
 
 
 def _report_star_colours(rep, fs, key, vinfo) -> None:
@@ -2099,36 +2227,22 @@ def _report_star_colours(rep, fs, key, vinfo) -> None:
                 if key[0] == "true" and tk else ""))
 
 
-def _looks(amount, fs, images, mode, nz_after, out_dir, rep, stars_m, valid, variants, x):
+def _looks(amount, fs, images, mode, nz_after, out_dir, rep, stars_m, valid, variants, x, starless=None):
     """Step 5: the looks (pictures) of each variant."""
     # 5. looks
+    from .looks import LOOKS, draw, star_key
     looks = {}
     params = {}
-    from .starcolour import reduce_stars
     reduction = {"level": "off"}
     for look in fs["looks"]:
-        key = ("true", 1.0) if look == "eye" else (mode, amount)
-        src_x, share, _ = variants.get(key, (x, None, None))
-        if look in ("natural", "eye"):
-            y, p = stretch(src_x, valid, nz_after, fs, star_share=share)
-        elif look in ("hdr", "enhanced"):
-            xc, ph = hdr_compress(src_x, valid, nz_after, fs)
-            y, p = stretch(xc, valid, nz_after, fs, white_pct=99.999, star_share=share)
-            p.update(ph)
-            if look == "enhanced":
-                y = local_contrast(y, valid, fs["enhance_contrast"], fs["enhance_scale_px"])
-                es = fs["enhance_saturation"]
-                if share is not None:
-                    es = (es * (1 - share) + share).astype(np.float32)
-                y = colour_stretch(y, y.mean(axis=2), np.maximum(y.mean(axis=2), 1e-6), es, keep_colour=share)
-        else:
+        if look not in LOOKS:
             rep.warning(f"unknown look '{look}' (natural, hdr, enhanced, eye)")
             continue
-        if fs["star_reduction"] != "off" and stars_m is not None:
-            y, reduction = reduce_stars(y, stars_m, fs["star_reduction"])
+        key = star_key(look, fs)
+        src_x, share, _ = variants.get(key, (x, None, None))
+        y, p, reduction = draw(look, src_x, share, valid, nz_after, fs, stars_m, starless=starless)
         p["star_colour"] = key[0] if key in variants else "measured"
         p["star_colour_amount"] = key[1]
-        y[~valid] = 0
         looks[look] = y
         params[look] = p
         hist = _xmp.with_look(look)
@@ -2171,20 +2285,33 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
                 settings, valid, x, unsharpened, light)
     del unsharpened
 
+    prepared = _write_prepared(fs, out_dir, x, wcs)
     nz, sky, x, before, half = _reduce_noise(fs, gx, rep, sky, used, valid, x)
     bgclean, images, nz_after, skyc, x = _sky_clean(cs, fs, out_dir, rep, rs, sat, sky_agreement, valid, valid0,
                                                     wcs, x, before)
+    images += prepared
     star_noise = _star_noise(before, valid)
     del before
 
     in_palette = palette and _palette_stars(balance["strengthened"], wcs, fs, catalog_cache(library, settings, out_dir), rep)
-    amount, eye_info, mode, stars_m, variants = _star_colour(fs, out_dir, rep, sat, valid, x, star_noise, half, in_palette)
+    kept_meta, mix = _palette_mix(palette, fs, x, valid, rep)
+    amount, eye_info, mode, stars_m, variants, x, own = _star_colour(fs, out_dir, rep, sat, valid, x, star_noise, half,
+                                                                     in_palette, mix)
     del half
+    if fs["adjustable"]:
+        from . import keep as _keep
+        _keep.write(out_dir, {"clean": own}, valid, nz_after, stars_m,
+                    {"finish": settings["finish"], "object": object_name, **kept_meta})
 
+    starless, apart = _without_stars(fs, own, valid, stars_m, library, rep)
+    if starless is not None and mix is not None:
+        starless = mix(starless)
+    del own
     eye_share, looks, params, reduction = _looks(amount, fs, images, mode, nz_after, out_dir, rep, stars_m, valid,
-                                                 variants, x)
+                                                 variants, x, starless)
+    del starless
     layers = _star_layers(fs, looks, valid, stars_m, library, out_dir, rep, images)
-    dual = _dual_channels(raw, valid, sat, light, stars_m, wcs, fs, out_dir, rep, images)
+    dual = _dual_channels(raw, valid, sat, light, stars_m, wcs, fs, out_dir, rep, images, library)
     del raw
 
     chart = _diagnostics(img, valid, model, bg, looks, wcs, photo, eye_share, fs, settings, object_name, out_dir,
@@ -2205,6 +2332,7 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
         "options": {k: fs[k] for k in presets.LOOK_KEYS},
         "star_reduction": reduction,
         "star_layers": layers,
+        "apart": apart,
         "dual_band": dual,
         "sky_colour": skyc,
         "sky_cleanup": bgclean,
@@ -2217,6 +2345,16 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
             "noise_reduction": report["noise"]["reduction"], **(dg.get("outputs") or {})}
 
 
+def _without_stars(fs: dict, x: np.ndarray, valid: np.ndarray, stars_m, library: Path | None, rep):
+    """finish.apart: the linear picture without its stars, and the engine that took them out; (None, None) without it."""
+    if not fs.get("apart"):
+        return None, None
+    from . import starlayers as _layers
+    out, engine = _layers.without_stars(x, valid, stars_m, fs, library, rep.warning)
+    rep.info(f"the nebula and the stars are stretched apart ({'StarNet' if engine == 'starnet' else 'classic method'})")
+    return out, engine
+
+
 def _dual_band(fs: dict, light: dict | None) -> bool:
     """Whether the stack was taken through a dual-band filter, as its gear setup says, and finish.dualband is on."""
     from . import dualband
@@ -2226,13 +2364,13 @@ def _dual_band(fs: dict, light: dict | None) -> bool:
 
 
 def _dual_channels(raw: np.ndarray | None, valid: np.ndarray, sat, light: dict | None, stars_m, wcs, fs: dict,
-                   out_dir: Path, rep, images: list) -> dict | None:
+                   out_dir: Path, rep, images: list, library: Path | None = None) -> dict | None:
     """The two lines of a dual-band filter as files and a picture (dualband.make), when there is one."""
     if raw is None:
         return None
     from . import dualband
     try:
-        made = dualband.make(raw, valid, sat, light, stars_m, wcs, fs, out_dir, rep)
+        made = dualband.make(raw, valid, sat, light, stars_m, wcs, fs, out_dir, rep, library)
     except Exception as e:  # noqa: BLE001 - the normal pictures are made: never lose them over this one
         rep.warning(f"the dual-band filter's lines weren't taken apart ({type(e).__name__}: {e})")
         return {"error": f"{type(e).__name__}: {e}"}
@@ -2593,13 +2731,14 @@ def _finish_summary(object_name, integrated: Path, results: list[dict]) -> dict:
             "diagnosis": [r["diagnosis"] for r in results if r.get("diagnosis")]}
 
 
-def run_finish(comb, integrated: Path, out: Path, settings: dict, library: Path | None = None, reporter=None) -> dict:
-    """Finish every optics of one target's integration (integrated = the folder holding them)."""
+def run_finish(comb, integrated: Path, out: Path, settings: dict, library: Path | None = None, reporter=None,
+               only: str | None = None) -> dict:
+    """Finish every optics of one target's integration (integrated = the folder holding them), or one of them."""
     from .events import Reporter
     rep = reporter or Reporter(_program())
     results = [_finish_optics(comb, d, out, settings, rep, library)
-               for d in sorted((p for p in integrated.iterdir() if p.is_dir() and (p / "combined_float32.tif").exists()),
-                               key=_mono_order)]
+               for d in sorted((p for p in integrated.iterdir() if p.is_dir() and (p / "combined_float32.tif").exists()
+                                and only in (None, p.name)), key=_mono_order)]
     summary = _finish_summary(comb.object, integrated, results)
     out.mkdir(parents=True, exist_ok=True)
     write_json(out / "finish.json", summary)

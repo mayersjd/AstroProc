@@ -115,6 +115,10 @@ def test_folders() -> None:
         check("catalogue mode: only catalogue-named targets, none in Manual Processing",
               sorted(cat) == sorted(["M42 - Orion", str(Path("Old/M42 - Orion"))]), str(cat))
 
+        left = [str(p.relative_to(lib)) for p in S.passed_over(lib, gen, S.find_targets(lib, gen))]
+        check("folders with photos and no target name are named; the Moon's, darks and Manual Processing aren't",
+              left == ["Backyard Milky Way", "Horsehead attempt"], str(left))
+
         class _Cache:
             def get_many(self, files, progress=None):
                 return {str(f): {} for f in files}

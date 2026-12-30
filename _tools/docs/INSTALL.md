@@ -142,7 +142,8 @@ git pull
 
 Then run the one-click setup again: `setup.bat` in the `Windows` folder, `setup.command` in the `macOS` folder,
 or `./Linux/setup.sh`. Tools that are already set up
-only get the libraries that the new code needs. The program is built again only if the AstroProc window itself changed [[11](#ref-repo-setup_all-3)]. Run the setup
+only get the libraries that the new code needs, and one whose Python is older than 3.11 is set up again with a newer one
+[[11](#ref-repo-setup_all-old_python)]. The program is built again only if the AstroProc window itself changed [[12](#ref-repo-setup_all-3)]. Run the setup
 again too if you move the AstroProc folder, so that the shortcut points to the new place.
 
 Before AstroProc 1.6.0 the setup scripts sat at the top of the AstroProc folder. The first time you update past
@@ -160,7 +161,7 @@ so the copy stays yours. For example, for astroplan:
 
 ### Setup options
 
-The three setup scripts all run `_tools/setup_all.py`, and pass it these options [[12](#ref-repo-setup_all-4)]:
+The three setup scripts all run `_tools/setup_all.py`, and pass it these options [[13](#ref-repo-setup_all-4)]:
 
 | Option | What it does |
 |---|---|
@@ -187,7 +188,7 @@ For example, to move every tool to Python 3.12:
 ### Setting up one tool by hand
 
 AstroProc can set up one tool: pick it on the left, then press **Set up environment…** on the **Run**
-tab. To do it yourself, you need Python 3.10 or newer (3.11 or newer from AstroProc 2.0.0) [[13](#ref-astrogui-pyproject)]. In the tool's folder (for example
+tab. To do it yourself, you need Python 3.11 or newer [[14](#ref-astrogui-pyproject)]. In the tool's folder (for example
 `_tools/planetproc`):
 
 | System | Commands |
@@ -221,8 +222,8 @@ AstroProc/                 the folder you unpacked or cloned (any name works)
 Your photos don't go in this folder. You choose your photo library in AstroProc (**File ▸
 AstroProc settings…**), and it can be on any drive. The results go into a `_processed` folder inside your photo
 library. The `Results` link opens it from here: AstroProc makes the link after your first run, and
-moves it when you choose another library. It never replaces a real folder that you named `Results` [[14](#ref-astrogui-resultslink)]. The tools don't look for
-photos through it [[15](#ref-astrocore-folders)].
+moves it when you choose another library. It never replaces a real folder that you named `Results` [[15](#ref-astrogui-resultslink)]. The tools don't look for
+photos through it [[16](#ref-astrocore-folders)].
 
 With the source, `git pull` changes only the code: your photos, results, the program, your gear and site
 files, and any `<tool>_settings.json` are ignored by Git.
@@ -278,7 +279,7 @@ touched, and neither are your results, which are in the library's `_processed` f
    | macOS and Linux | `~/.config/AstroProc` |
 
    If there is an `AstroGUI` folder beside it, it is from an early version, and can go too
-   [[16](#ref-repo-uninstall-places)].
+   [[17](#ref-repo-uninstall-places)].
 6. **Delete the shortcut:** **AstroProc** on the Windows desktop. On Linux, the menu entry and its icons:
 
    ```
@@ -317,9 +318,10 @@ shows a first run on the sample library and on your own photos.
 8. <a id="ref-pyinstaller"></a>PyInstaller is not a cross-compiler: to make a Windows program it must run on Windows, and so on. PyInstaller, [project page](https://pypi.org/project/pyinstaller/).
 9. <a id="ref-repo-setup_all-2"></a>The launcher script: code, [`_tools/setup_all.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/setup_all.py#L27); test, [`astrogui/tests/launcher_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/tests/launcher_check.py#L2).
 10. <a id="ref-astrogui-updating"></a>Code: [`astrogui/core/updating.py`](https://github.com/mayersjd/AstroProc/blob/2c37cd95d91455608099600aee1843a3d4814931/_tools/astrogui/astrogui/core/updating.py) and [`ui/update_dialog.py`](https://github.com/mayersjd/AstroProc/blob/2c37cd95d91455608099600aee1843a3d4814931/_tools/astrogui/astrogui/ui/update_dialog.py). Tests: [`astrogui/tests/updating_check.py`](https://github.com/mayersjd/AstroProc/blob/2c37cd95d91455608099600aee1843a3d4814931/_tools/astrogui/tests/updating_check.py) and [`updatedialog_check.py`](https://github.com/mayersjd/AstroProc/blob/2c37cd95d91455608099600aee1843a3d4814931/_tools/astrogui/tests/updatedialog_check.py).
-11. <a id="ref-repo-setup_all-3"></a>Ready tools are skipped: [`_tools/setup_all.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/setup_all.py#L30). The program is rebuilt when the window's source hash changes: code, [`astrogui/build_exe.py`, `source_hash`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/build_exe.py#L102); test, [`astrogui/tests/exe_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/tests/exe_check.py#L133).
-12. <a id="ref-repo-setup_all-4"></a>[`_tools/setup_all.py`, the options](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/setup_all.py#L399-L413).
-13. <a id="ref-astrogui-pyproject"></a>[`astrogui/pyproject.toml`, `requires-python`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/pyproject.toml#L12); each tool's `pyproject.toml` says the same.
-14. <a id="ref-astrogui-resultslink"></a>Code, [`astrogui/core/resultslink.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/astrogui/core/resultslink.py#L8); test, [`astrogui/tests/results_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/tests/results_check.py#L159-L160).
-15. <a id="ref-astrocore-folders"></a>Code: [`astrocore/folders.py`, `is_results_link`](https://github.com/mayersjd/AstroProc/blob/93274937e10114d7875edb1fd00d05a5fd61000f/_tools/astrocore/astrocore/folders.py#L30). Tests: [`astrocore/tests/test_folders.py`](https://github.com/mayersjd/AstroProc/blob/93274937e10114d7875edb1fd00d05a5fd61000f/_tools/astrocore/tests/test_folders.py#L60).
-16. <a id="ref-repo-uninstall-places"></a>Where AstroProc keeps things outside its folder: its settings, [`astrogui/core/paths.py`, `_data_base` and `_old_data_base`](https://github.com/mayersjd/AstroProc/blob/56fcfcca657ceae497817c1aafc33df69bc027f5/_tools/astrogui/astrogui/core/paths.py#L24); the shortcut and the menu entry, [`_tools/setup_all.py`, `make_windows_shortcut`](https://github.com/mayersjd/AstroProc/blob/56fcfcca657ceae497817c1aafc33df69bc027f5/_tools/setup_all.py#L294) and [`make_linux_menu_entry`](https://github.com/mayersjd/AstroProc/blob/56fcfcca657ceae497817c1aafc33df69bc027f5/_tools/setup_all.py#L280).
+11. <a id="ref-repo-setup_all-old_python"></a>Code: [`_tools/setup_all.py`, `setup_tool`](https://github.com/mayersjd/AstroProc/blob/75061b43244131c7aec9aaf7404a1809bdda4885/_tools/setup_all.py#L109). Test: [`dev/tests/test_packaging.py`, `test_setup_makes_an_environment_with_too_old_a_python_again`](https://github.com/mayersjd/AstroProc/blob/75061b43244131c7aec9aaf7404a1809bdda4885/_tools/dev/tests/test_packaging.py#L58).
+12. <a id="ref-repo-setup_all-3"></a>Ready tools are skipped: [`_tools/setup_all.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/setup_all.py#L30). The program is rebuilt when the window's source hash changes: code, [`astrogui/build_exe.py`, `source_hash`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/build_exe.py#L102); test, [`astrogui/tests/exe_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/tests/exe_check.py#L133).
+13. <a id="ref-repo-setup_all-4"></a>[`_tools/setup_all.py`, the options](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/setup_all.py#L399-L413).
+14. <a id="ref-astrogui-pyproject"></a>[`astrogui/pyproject.toml`, `requires-python`](https://github.com/mayersjd/AstroProc/blob/75061b43244131c7aec9aaf7404a1809bdda4885/_tools/astrogui/pyproject.toml#L12); each tool's `pyproject.toml` says the same. Test: [`dev/tests/test_packaging.py`, `test_the_oldest_python_is_the_same_everywhere`](https://github.com/mayersjd/AstroProc/blob/75061b43244131c7aec9aaf7404a1809bdda4885/_tools/dev/tests/test_packaging.py#L39).
+15. <a id="ref-astrogui-resultslink"></a>Code, [`astrogui/core/resultslink.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/astrogui/core/resultslink.py#L8); test, [`astrogui/tests/results_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/tests/results_check.py#L159-L160).
+16. <a id="ref-astrocore-folders"></a>Code: [`astrocore/folders.py`, `is_results_link`](https://github.com/mayersjd/AstroProc/blob/93274937e10114d7875edb1fd00d05a5fd61000f/_tools/astrocore/astrocore/folders.py#L30). Tests: [`astrocore/tests/test_folders.py`](https://github.com/mayersjd/AstroProc/blob/93274937e10114d7875edb1fd00d05a5fd61000f/_tools/astrocore/tests/test_folders.py#L60).
+17. <a id="ref-repo-uninstall-places"></a>Where AstroProc keeps things outside its folder: its settings, [`astrogui/core/paths.py`, `_data_base` and `_old_data_base`](https://github.com/mayersjd/AstroProc/blob/56fcfcca657ceae497817c1aafc33df69bc027f5/_tools/astrogui/astrogui/core/paths.py#L24); the shortcut and the menu entry, [`_tools/setup_all.py`, `make_windows_shortcut`](https://github.com/mayersjd/AstroProc/blob/56fcfcca657ceae497817c1aafc33df69bc027f5/_tools/setup_all.py#L294) and [`make_linux_menu_entry`](https://github.com/mayersjd/AstroProc/blob/56fcfcca657ceae497817c1aafc33df69bc027f5/_tools/setup_all.py#L280).

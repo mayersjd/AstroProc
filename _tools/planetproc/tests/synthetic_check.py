@@ -419,6 +419,9 @@ def main() -> int:
         check(sess["settings"].get("post", {}).get("sharpen_strength") == 1.1, "session.json records the settings")
         nz = sources._imread(str(jup1 / "noise_linear.tif")) if (jup1 / "noise_linear.tif").exists() else None
         sl = sources._imread(str(jup1 / "stack_linear.tif"))
+        from planetproc.cli import tool_info
+        check(all(list(jup1.glob(f)) for e in tool_info()["linear_files"] for f in e["files"]),
+              "the linear pictures that info lists are in the run")
         check(nz is not None and nz.dtype == np.float32 and nz.shape == sl.shape and 0 < float(np.abs(nz).mean()) < 0.05,
               f"noise_linear.tif: the half-stacks' difference, float, in the stack's units "
               f"({None if nz is None else (nz.dtype, nz.shape, float(np.abs(nz).mean()))})")

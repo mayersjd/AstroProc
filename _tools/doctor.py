@@ -47,7 +47,7 @@ CREATE_NO_WINDOW = 0x08000000 if WINDOWS else 0
 OK, WARN, FAIL, SKIP = "ok", "warn", "fail", "skip"
 GROUPS = ["Tools", "Plate solving", "Disk and library", "Gear and site", "Online services"]
 
-PYTHONS_OK = [(3, 10), (3, 11), (3, 12), (3, 13)]       # what setup_all.py supports
+PYTHONS_OK = [(3, 11), (3, 12), (3, 13)]       # what setup_all.py supports
 GB = 1024 ** 3
 DISK_FAIL_GB, DISK_WARN_GB = 2.0, 20.0
 
@@ -244,22 +244,19 @@ def _package_checks(env: ToolEnv, info: dict, version: str, again: str, gui: boo
     return out_checks
 
 
-ENDING = (3, 10)            # works through every 1.x release; AstroProc 2.0.0 needs Python 3.11 or newer (#1267)
-ENDING_SUFFIX = ": Python 3.10"
-
-
 def _python_check(env: ToolEnv, info: dict, version: str) -> list[Check]:
-    """A warning for a Python version setup doesn't support, else the tool's Python is ready; on Python 3.10, also
-    a note that its support ends with 2.0.0, gathered into one line for all the tools (_one_ending_line, #1294)."""
+    """A Python that is too old for the tools fails (#1267), one that setup doesn't support is a warning, else the tool's
+    Python is ready."""
     g, name = "Tools", env.name
+    if tuple(info["python"][:2]) < PYTHONS_OK[0]:
+        return [Check(g, name, FAIL, f"Python {version}: AstroProc 2.0.0 and newer need Python 3.11 or newer.",
+                      "Choose a newer Python for it in AstroProc settings, or clear that to use the .venv." if env.custom
+                      else f"Run setup again: it makes the tool's environment again. Or setup_all.py --only {name} --rebuild")]
     if tuple(info["python"][:2]) not in PYTHONS_OK:
-        return [Check(g, name, WARN, f"Python {version}: setup supports 3.10 to 3.13.",
+        return [Check(g, name, WARN, f"Python {version}: setup supports 3.11 to 3.13.",
                       f"setup_all.py --only {name} --rebuild")]
     what = "Python set in AstroProc settings" if env.custom else ".venv"
-    out = [Check(g, name, OK, f"{what} ready (Python {version}).")]
-    if tuple(info["python"][:2]) == ENDING:
-        out.append(Check(g, name + ENDING_SUFFIX, WARN, "", f"setup_all.py --only {name} --rebuild"))
-    return out
+    return [Check(g, name, OK, f"{what} ready (Python {version}).")]
 
 
 def check_tool(env: ToolEnv) -> list[Check]:
@@ -303,29 +300,12 @@ def _one_pytest_line(checks: list[Check]) -> list[Check]:
     return rest
 
 
-def _one_ending_line(checks: list[Check]) -> list[Check]:
-    """The tools on Python 3.10 as one warning, not one per tool: it works through every 1.x release, and
-    AstroProc 2.0.0 needs 3.11 or newer (#1294)."""
-    ending = [c for c in checks if c.name.endswith(ENDING_SUFFIX)]
-    if not ending:
-        return checks
-    names = [c.name[:-len(ENDING_SUFFIX)] for c in ending]
-    first = checks.index(ending[0])
-    rest = [c for c in checks if c not in ending]
-    rest.insert(first, Check(ending[0].group, "Python 3.10", WARN,
-                             f"{', '.join(names)} run{'s' if len(names) == 1 else ''} on Python 3.10, which works "
-                             "with every 1.x release; AstroProc 2.0.0 needs Python 3.11 or newer.",
-                             f"Set {'it' if len(names) == 1 else 'them'} up again with Python 3.13: "
-                             f"setup_all.py --only {','.join(names)} --rebuild"))
-    return rest
-
-
 def check_tools(envs: list[ToolEnv], tools_dir: Path) -> list[Check]:
     if not envs:
         return [Check("Tools", "tools folder", FAIL, f"no tools found in {tools_dir}.",
                       "Set the tools folder (_tools in the AstroProc folder) in AstroProc settings.")]
     with ThreadPoolExecutor(max_workers=len(envs)) as ex:
-        return _one_ending_line(_one_pytest_line([c for checks in ex.map(check_tool, envs) for c in checks]))
+        return _one_pytest_line([c for checks in ex.map(check_tool, envs) for c in checks])
 
 
 def python_for(envs: list[ToolEnv], *names: str) -> tuple[str, list[str], bool]:

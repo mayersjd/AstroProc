@@ -38,6 +38,7 @@ import json
 import re
 from pathlib import Path
 
+from .. import zips
 from ..folders import walk
 
 PROCESSED_NAME = re.compile(r"(_pipp|_lapl\d|_ap\d+|_conv|_RS\d|drizzle|_stack|_final|_processed)", re.I)
@@ -136,7 +137,7 @@ def library_root(folder, targets: dict) -> Path:
     for i, part in enumerate(parts):
         if i > 0 and detect_target(Path(part), targets):
             return Path(*parts[:i])
-    return folder
+    return folder if zips.split(folder) is None else Path(zips.split(folder)[0]).parent
 
 
 def within(path, folder) -> bool:
@@ -185,7 +186,7 @@ def _file_time(p: Path, kind: str, exif: dict | None = None):
     except Exception:  # noqa: BLE001 - an odd header is no reason to drop the file
         pass
     t = S.filename_time(p)
-    return float(t) if t is not None else p.stat().st_mtime
+    return float(t) if t is not None else zips.stat(p).st_mtime
 
 
 def _meta_of(src) -> dict:
@@ -294,7 +295,7 @@ def _video_fps(src, start, end):
 
 def _video_camera(rec: dict, path: Path, src) -> None:
     """A phone or camera video: the camera from a still of the same name beside it (its EXIF)."""
-    sib = next((path.with_suffix(e) for e in (".jpg", ".JPG", ".jpeg") if path.with_suffix(e).exists()), None)
+    sib = next((path.with_suffix(e) for e in (".jpg", ".JPG", ".jpeg") if zips.is_file(path.with_suffix(e))), None)
     ex = exif_meta(sib) if sib else {}
     rec["camera"] = ex.get("camera") or f"video {src.width}x{src.height}"
     rec["camera_model"] = ex.get("camera_model")
@@ -402,7 +403,7 @@ def _scan_todo(root: Path, walk_roots, skip, targets: dict, cal_roots) -> list:
     todo = []
     for wr in walk_roots:
         for folder, names in _walk(wr, skip):
-            rel = folder.relative_to(root)
+            rel = zips.plain(folder).relative_to(root)
             top = rel.parts[0].lower() if rel.parts else ""
             target = detect_target(rel, targets)
             if target or top in cal_roots:
@@ -469,7 +470,8 @@ def _probe_captures(captures: list, progress) -> None:
 class _Catalogue:
     """What scan() gathers: the captures, the calibration frames and what it left out, and its progress."""
 
-    def __init__(self, root: Path, out_root: Path, total: int, log, progress):
+    def __init__(self, root: Path, out_root: Path, total: int, log, progress, probe_frames: bool = True):
+        self.probe_frames = probe_frames
         self.root, self.out_root, self.total = root, out_root, total
         self.log, self.progress = log, progress
         self.captures, self.calibration, self.ignored = [], [], []
@@ -487,6 +489,8 @@ class _Catalogue:
         rec["date"] = capture_date(rel.parts, rec.get("start_utc"))
         rec["output"] = str(self.out_root / rel / stem)
         self.captures.append(rec)
+        if zips.in_zip(rec["files"][0]) and self.probe_frames:
+            _probe_captures([rec], None)              # now, while it is unpacked
 
     def read_videos(self, vids: dict, rel, target, is_cal_root):
         for _k, p in sorted(vids.items()):
@@ -495,8 +499,9 @@ class _Catalogue:
                 self.progress(self.done, self.total, f"reading {p.name}")
             self.log(f"  reading {p.relative_to(self.root)}")
             rec = video_record(p)
-            rec["relpath"] = str(p.relative_to(self.root))
+            rec["relpath"] = str(rel / p.name)
             self.add(rec, rel, p.stem, target, is_cal_root)
+            zips.drop([p])
 
     def read_stills(self, folder, names, rel, target, is_cal_root, burst_gap_s, min_burst, singles):
         is_cal = is_cal_root or cal_type_of(rel.parts) is not None
@@ -514,6 +519,7 @@ class _Catalogue:
                 continue
             rec, stem = _group_record(g, rel)
             self.add(rec, rel, stem, target, is_cal_root)
+        zips.drop(folder / n for n in names)
 
 
 def scan(root, targets: dict, out_root=None, *, skip_dirs=(), calibration_dirs=("Cameras",),
@@ -531,15 +537,16 @@ def scan(root, targets: dict, out_root=None, *, skip_dirs=(), calibration_dirs=(
     cal_roots = [c.lower() for c in calibration_dirs]
     walk_roots = [root]
     if only is not None and Path(only).resolve() != root.resolve():
-        walk_roots = [Path(only)] + [root / c for c in calibration_dirs if (root / c).is_dir()]
+        walk_roots = [Path(only)] + [root / c for c in (*calibration_dirs, *(f"{c}.zip" for c in calibration_dirs))
+                                     if zips.is_dir(root / c)]
     todo = _scan_todo(root, walk_roots, skip, targets, cal_roots)
-    cat = _Catalogue(root, out_root, sum(len(n) for _, n, _, _, _ in todo) or 1, log, progress)
+    cat = _Catalogue(root, out_root, sum(len(n) for _, n, _, _, _ in todo) or 1, log, progress, probe_frames)
     for folder, names, rel, target, is_cal_root in todo:
         vids = _folder_videos(folder, names, S.VIDEO_EXTS, cat.ignored)
         cat.read_videos(vids, rel, target, is_cal_root)
         cat.read_stills(folder, names, rel, target, is_cal_root, burst_gap_s, min_burst, singles)
     if probe_frames:
-        _probe_captures(cat.captures, progress)
+        _probe_captures([c for c in cat.captures if not zips.in_zip(c["files"][0])], progress)
     return {"root": str(root), "scanned_utc": fmt_utc(dt.datetime.now(dt.timezone.utc).timestamp()),
             "captures": cat.captures, "calibration": cat.calibration, "ignored": cat.ignored}
 

@@ -9,7 +9,7 @@ description = "Automated solar lucky imaging: catalogue, calibrate, stack, sharp
 readme = "README.md"
 license = {text = "MIT"}                # the suite's LICENSE, at the root of the repository
 authors = [{ name = "Joshua Mayersky" }]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "astrocore>=1.61.0",
     "numpy>=1.24",
@@ -18,6 +18,7 @@ dependencies = [
     "scipy>=1.10",
     "rawpy>=0.19",
     "exifread>=3.0",
+    "inflate64>=1.0",
 ]
 
 [project.optional-dependencies]

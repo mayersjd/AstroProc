@@ -165,3 +165,27 @@ def test_a_bright_knot_of_nebula_is_not_painted_white_like_stars_that_run_togeth
     star, knot = np.s_[300, 303], np.s_[300, 603]
     assert np.ptp(x[star]) > 1 and np.ptp(out[star]) < 0.1
     assert np.array_equal(out[knot], x[knot])
+
+
+def test_the_picture_of_the_lines_can_be_drawn_again_in_other_colours(tmp_path, finished):
+    """What a dual-band stack keeps for a change: its own picture, and beside it that of the two lines."""
+    from astrocore import frames, keep, looks
+    raw, _ = stack(finished[1], finished[2])
+    src = tmp_path / "combined_float32.tif"
+    render.write_float(src, raw + 0.02)
+
+    def go(name, **options):
+        s = copy.deepcopy(defaults.DEFAULTS)
+        s["finish"].update(looks=["natural"], crop="none", colour="matrix", chart=False, **options)
+        s["platesolve"]["enabled"] = False
+        finish.finish_one(src, tmp_path / name, s, Reporter("test"), None,
+                          light={"camera": CAMERA, "filters": filters("Optolong L-eXtreme 2\"")})
+        return tmp_path / name
+    kept = keep.Kept(go("own") / keep.FILE)
+    assert kept.meta.get("palette") is None and kept.lines.meta["palette"] == "HOO"
+    for name, options in (("own", {}), ("weak", {"palette_ha": 0.3}), ("dynamic", {"palette": "dynamic"})):
+        fs = finish.resolve_options({**defaults.DEFAULTS["finish"], **options})
+        out = tmp_path / name if name == "own" else go(name, **options)
+        d = np.abs(looks.Redraw(kept).draw("hoo", fs)[0] - frames.block_mean(render.read_float(out / "hoo.tif") / 65535, 2)) * 255
+        assert d.mean() < 1.2 and np.percentile(d, 99) < 15, (name, d.mean(), np.percentile(d, 99))
+        assert np.array_equal(render.read_float(out / "natural.tif"), render.read_float(tmp_path / "own" / "natural.tif"))

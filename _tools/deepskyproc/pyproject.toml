@@ -9,7 +9,7 @@ description = "Hands-off deep-sky astrophotography processing for DSLR/mirrorles
 readme = "README.md"
 license = {text = "MIT"}                # the suite's LICENSE, at the root of the repository
 authors = [{ name = "Joshua Mayersky" }]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "astrocore>=1.69.0",
     "numpy>=1.24",
@@ -19,6 +19,7 @@ dependencies = [
     "pillow>=10.0",
     "opencv-python-headless>=4.8",
     "tzdata>=2023.3",
+    "inflate64>=1.0",
 ]
 classifiers = [
     "Programming Language :: Python :: 3",

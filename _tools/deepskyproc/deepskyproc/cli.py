@@ -9,6 +9,10 @@ Commands
   integrate --root DIR      stage 4: all nights of a target together, per optics (needs stage 3)
   finish --root DIR         stage 5: crop, gradient removal, colour, noise reduction, stretched pictures
                             (needs stage 4)
+  adjust                    change a finished picture's look, live: JSON requests on stdin, answers on stdout
+                            (astrocore.adjust; for AstroProc's Finish tab)
+  refinish --run DIR        finish an earlier run's pictures again, in a new run folder, with that run's settings and
+                            the changes from --set and --preset
   run --root DIR            all stages in order; --review pauses at the review points; --from STAGE resumes
                             (a night missing an earlier stage's results runs that stage too)
 
@@ -36,18 +40,35 @@ import json
 from pathlib import Path
 
 from . import __version__
-from astrocore import clitools, cover
-from .config import describe_settings, load_config, write_default_config
+from astrocore import clitools, cover, gpucheck, linearfiles, refinish, zips
+from .config import DEFAULTS, describe_settings, load_config, write_default_config
 from astrocore.events import Reporter
 from astrocore.folders import is_results_link, walk
-from astrocore.sessions import (find_targets, library_root, newest_integrated, night_has, plan_run_folder, resolve_calibration,
-                       resolve_sessions, reuse_earlier_stages, reuse_note, run_folders, write_session_info)
+from astrocore.sessions import (find_targets, library_root, newest_integrated, night_has, passed_over, plan_run_folder, resolve_calibration,
+                                resolve_integrated, resolve_sessions, reuse_earlier_stages, reuse_note, run_folders,
+                                stamped_folder, write_session_info)
 
 TOOL = "deepskyproc"
 STAGES = ["inventory", "calibrate", "stack", "integrate", "finish"]
 NIGHT_STAGES = ["inventory", "calibrate", "stack"]
 COMBINED_STAGES = ["integrate", "finish"]
 EXIT_OK, EXIT_NOTHING, EXIT_ARGS, EXIT_PAUSED, EXIT_FAILED = 0, 1, 2, 3, 4
+
+
+LINEAR_FILES = [
+    linearfiles.entry(linearfiles.UNTOUCHED, "All nights together", ("*/combined.fits", "*/combined_float32.tif", "*/combined.xisf"),
+                      "Calibrated, lined up and stacked, each stack brought to the same brightness and gradient",
+                      "Cropping, removing the gradient, colour calibration, noise reduction and the stretch", "integrate"),
+    linearfiles.entry(linearfiles.PREPARED, "Ready for noise reduction", ("*/finished/linear_prepared.fits",),
+                      "Cropped, banding and colour fringes corrected where there were any, the gradient removed and the colour calibrated",
+                      "Noise reduction, the colour in the middles of overexposed stars, and the stretch"),
+    linearfiles.entry(linearfiles.PREPARED, "Ready to stretch", ("*/finished/linear_calibrated.fits", "*/finished/linear_calibrated_float32.tif"),
+                      "As the one before, with the noise reduced, colour blotches in the empty sky evened out and the middles of overexposed "
+                      "stars made grey", "The stretch"),
+    linearfiles.entry(linearfiles.UNTOUCHED, "One night", ("stacks/*/stack.fits", "stacks/*/stack_float32.tif", "stacks/*/stack.xisf"),
+                      "Calibrated, lined up and stacked: one night, camera and exposure time",
+                      "Cropping, removing the gradient, colour calibration, noise reduction and the stretch", "stacks"),
+]
 
 
 def tool_info() -> dict:
@@ -67,7 +88,8 @@ def tool_info() -> dict:
         "rerun_out": "every run gets its own folder (the first one too); earlier results are kept; --overwrite reuses the newest",
         "stages": STAGES,
         "review_points": ["inventory", "stack"],
-        "commands": ["info", "init-config", "inventory", "calibrate", "stack", "integrate", "finish", "run", "list", "preset"],
+        "commands": ["info", "init-config", "inventory", "calibrate", "stack", "integrate", "finish", "run", "list", "preset", "adjust", "refinish", "graphics"],
+        "interactive": clitools.ADJUST,
         "extra_commands": [{"name": "list", "title": "List targets and nights",
                             "description": "What a run would process: every target and its nights, and which "
                                            "have results already. Pick some with --only.",
@@ -77,7 +99,8 @@ def tool_info() -> dict:
                                            "(--save NAME with --run), pass one on (--export, --import) or "
                                            "delete one. Apply one to a run or the finish stage with --preset.",
                             "root": "none", "outputs": "astro_presets.json in _tools (or ASTRO_PRESETS); "
-                                                       "--export writes the file --to names"}],
+                                                       "--export writes the file --to names"},
+                           refinish.COMMAND, gpucheck.COMMAND],
         "choose": {"command": "list", "option": "--only",
                    "title": "Choose targets and nights",
                    "help": "Tick whole targets, or single nights; a target with only some nights ticked "
@@ -91,6 +114,7 @@ def tool_info() -> dict:
                  "file": "astro_gear.json in _tools, or ASTRO_GEAR"},
         "presets": {"option": "--preset", "command": "preset", "file": "astro_presets.json in _tools, or ASTRO_PRESETS"},
         "settings": describe_settings(),
+        "linear_files": LINEAR_FILES,
         # the options that only set one setting for a run (#843): a GUI keeps them with the settings
         "setting_flags": {"--no-folder-hints": "inventory.folder_hints", "--no-sheets": "inventory.contact_sheets"},
     }
@@ -137,14 +161,19 @@ def build_parser() -> argparse.ArgumentParser:
                      help="pause at the review points (after the inventory, after stacking)")
     run.add_argument("--from", dest="start", choices=STAGES, default=STAGES[0],
                      help="first stage to run (e.g. resume after a review)")
+    clitools.add_no_finish_arg(run, "each target's nights stacked together, linear")
     clitools.add_preset_parser(sub)
+    clitools.add_adjust_parser(sub)
+    refinish.add_parser(sub, presets=True)
+    gpucheck.add_parser(sub)
     clitools.add_list_parser(sub, "list the targets and nights a run would process (pick some with --only)",
                              "photo library (target folders are found automatically) or one target folder")
     return p
 
 
-def _settings(args) -> dict:
-    over: dict = {}
+def _settings(args, over: dict | None = None) -> dict:
+    """The defaults < --config < over < the command line."""
+    over = over or {}
     if getattr(args, "workers", None):
         for sec in ("general", "calibrate", "stack"):
             over.setdefault(sec, {})["workers"] = args.workers
@@ -160,7 +189,7 @@ def _settings(args) -> dict:
     from .config import CHOICES
     presets.overrides(TOOL, getattr(args, "presets", None), CHOICES, over)
     apply_sets(over, getattr(args, "sets", None))
-    return load_config(args.config, over)
+    return load_config(getattr(args, "config", None), over)
 
 
 # --------------------------------------------------------------------------- stages
@@ -408,11 +437,12 @@ def stage_integrate(comb, ctx: dict, settings: dict, rep: Reporter) -> tuple[int
     return (EXIT_OK if s["status"] == "ok" else EXIT_NOTHING), s
 
 
-def stage_finish(comb, integrated: Path, ctx: dict, settings: dict, rep: Reporter) -> tuple[int, dict]:
+def stage_finish(comb, integrated: Path, ctx: dict, settings: dict, rep: Reporter, only: str | None = None) -> tuple[int, dict]:
+    """The finished pictures of an integration (only: of this optics alone)."""
     from astrocore.finish import run_finish
 
     rep.stage_start("finish", text="crop, gradient removal, colour, noise reduction, stretches")
-    s = run_finish(comb, integrated, comb.out, settings, ctx["library"], reporter=rep)
+    s = run_finish(comb, integrated, comb.out, settings, ctx["library"], reporter=rep, only=only)
     rep.stage_done({"results": s.get("results", []), "integrated": str(integrated)},
                    {"finish": str(comb.out), "images": s.get("images", []),
                     **({"diagnosis": s["diagnosis"]} if s.get("diagnosis") else {}),
@@ -454,9 +484,9 @@ def _extract_videos(root: Path, out_base: Path, settings: dict, args, rep) -> No
     if args.command not in ("run", "inventory"):
         return
     gen = settings["general"]
-    cands = [root] if is_target_name(root.name, gen) else []
+    cands = [root] if is_target_name(zips.name_of(root), gen) else []
     if gen.get("target_mode") == "any":
-        cands += [p for p in sorted(root.iterdir()) if p.is_dir() and not p.name.startswith(("_", "."))
+        cands += [p for p in sorted(root / n for n in zips.listdir(root)) if zips.is_dir(p) and not p.name.startswith(("_", "."))
                   and not is_results_link(p) and p.name not in gen["calibration_dirs"]]
     for dirpath, dirs, _ in walk(root):
         dirs[:] = [d for d in dirs if not d.startswith(("_", ".")) and d not in gen["calibration_dirs"]]
@@ -494,7 +524,7 @@ def _start_night(sess, these: list[str], missing: str | None, overwrite: bool, r
     """The night's run folder (earlier stages reused, hand edits brought along), announced and recorded."""
     # never overwrite earlier results: a new, stamped folder when needed
     out_dir, source = plan_run_folder(sess.base, these, __version__, overwrite,
-                                      stamp_first=not sess.fixed_out)
+                                      stamp_first=not sess.fixed_out, later=_later(these, NIGHT_STAGES))
     reused = {}
     if source is not None and these[0] != STAGES[0]:
         reused = reuse_earlier_stages(out_dir, source, these, STAGES)
@@ -552,7 +582,13 @@ def _skip_combined(comb, comb_stages, rep, ran_nights, paused_names, resuming_co
     return False
 
 
-def _start_combined(comb, comb_stages, rep, overwrite):
+def _later(these: list[str], stages: list[str]) -> list[str]:
+    """The stages after the last of `these`: a run folder with their results isn't continued, since they were made from
+    another stack (#1543)."""
+    return stages[stages.index(these[-1]) + 1:]
+
+
+def _start_combined(comb, comb_stages, rep, overwrite, settings):
     """The combined target's stages (integrate first when it never was), its run folder and session
     started: (the stages, the integration to finish or None)."""
     these = list(comb_stages)
@@ -561,10 +597,10 @@ def _start_combined(comb, comb_stages, rep, overwrite):
         integrated = newest_integrated(comb.base, [s.night for s in comb.sessions])
         if integrated is None:
             these = ["integrate", "finish"]          # never integrated yet: do that first
-    out_dir, _ = plan_run_folder(comb.base, these, __version__, overwrite, stamp_first=not comb.fixed_out)
+    out_dir, _ = plan_run_folder(comb.base, these, __version__, overwrite, stamp_first=not comb.fixed_out,
+                                 later=_later(these, COMBINED_STAGES))
     if not overwrite and out_dir.is_dir() and _folder_nights(out_dir) not in (None, [s.night for s in comb.sessions]):
         # a combined run only continues in a folder made from the same nights (--only can pick some)
-        from astrocore.sessions import stamped_folder
         out_dir = stamped_folder(comb.base, __version__)
     comb.out = out_dir
     rep.session_start(comb.name, comb.target, comb.out, "combined")
@@ -574,7 +610,8 @@ def _start_combined(comb, comb_stages, rep, overwrite):
     if integrated is not None and integrated.resolve() != out_dir.resolve():
         reused = {"integrate": str(integrated)}      # a finish-only re-run refers to that integration
         rep.info(f"new run folder; finishing the integration in {integrated}")
-    write_session_info(comb, TOOL, __version__, reused, these)
+    write_session_info(comb, TOOL, __version__, reused, these,
+                       settings=refinish.recorded(settings, DEFAULTS) if "finish" in these else None)
     return these, integrated
 
 
@@ -600,13 +637,17 @@ def _run_combined(combined, comb_stages: list[str], ctx: dict, settings: dict, r
     for comb in combined if comb_stages else []:
         if _skip_combined(comb, comb_stages, rep, ran_nights, paused_names, resuming_confirmed):
             continue
-        these, integrated = _start_combined(comb, comb_stages, rep, overwrite)
+        these, integrated = _start_combined(comb, comb_stages, rep, overwrite, settings)
         status, code = _combined_stages(comb, these, integrated, ctx, settings, rep, outputs)
         worst = max(worst, code)
         rep.session_done(status, comb.out)
         if status == "ok":
             done_ok.append(comb)
     return worst
+
+
+def _left_out(ctx: dict) -> str:
+    return " --no-finish" if ctx.get("no_finish") else ""
 
 
 def _end_of_run(rep: Reporter, root: Path, ctx: dict, gen: dict, stages: list[str], pause_at: str | None,
@@ -622,7 +663,7 @@ def _end_of_run(rep: Reporter, root: Path, ctx: dict, gen: dict, stages: list[st
         cmd = f'{clitools.command(TOOL)} run --root "{root}" --from {nxt}'
         if ctx["gear_setup"].lower() != "auto":
             cmd += f' --gear-setup "{ctx["gear_setup"]}"'
-        cmd += " --gear-confirmed" + (" --review" if gen["review"] else "")
+        cmd += " --gear-confirmed" + (" --review" if gen["review"] else "") + _left_out(ctx)
         what = " | ".join(f"{n} (after {st}): " + "; ".join(m) for n, st, m in gear_pauses)
         also = ""
         if pause_at and STAGES.index(pause_at) <= first:
@@ -637,12 +678,56 @@ def _end_of_run(rep: Reporter, root: Path, ctx: dict, gen: dict, stages: list[st
         what = review_what.get(pause_at, "check the results")
         gs = f' --gear-setup "{ctx["gear_setup"]}"' if ctx["gear_setup"].lower() != "auto" else ""
         return clitools.paused(rep, f"{what}, then resume with: {clitools.command(TOOL)} run --root \"{root}\" --from {nxt}{gs}"
-                                    + (" --review" if review_left(stages, nxt, gen["review_points"]) else "")
+                                    + (" --review" if review_left(stages, nxt, gen["review_points"]) else "") + _left_out(ctx)
                                     + calcheck_note(ctx, pause_at),
                                outputs, {name: o for name, o in outputs.items()})
+    if ctx.get("no_finish") and worst == EXIT_OK:
+        rep.info(clitools.no_finish_note(TOOL, root))
     rep.run_done({EXIT_OK: "ok", EXIT_NOTHING: "nothing"}.get(worst, "error"), outputs)
     rep.say("\nDone." + "".join(f"\n  {s.name}: {s.out}" for s in done_ok))
     return worst
+
+
+def _adjust() -> int:
+    from astrocore.adjust import Server
+
+    from .adjust import tool
+    return Server(tool(), __version__).run()
+
+
+def _refinish(args) -> int:
+    """The refinish command: one run's stack, or one of its pictures, finished again."""
+    rep = Reporter(TOOL, json_mode=args.json)
+    try:
+        run = refinish.Earlier(args.run, TOOL)
+        integrated = resolve_integrated(run.folder)
+        if integrated is None:
+            raise ValueError(f"{run.folder.name}: the stack that it was finished from isn't there any more")
+        only = run.within[0] if run.within else None
+        if only and not (integrated / only / "combined_float32.tif").is_file():
+            raise ValueError(f"{args.run}: not a folder of finished pictures")
+    except (OSError, ValueError) as e:
+        rep.error(str(e))
+        return EXIT_ARGS
+    settings = clitools.settings_or_error(rep, _settings, args, run.settings)
+    if settings is None:
+        return EXIT_ARGS
+    comb = run.again(stamped_folder(run.base, __version__))
+    outputs: dict = {}
+    rep.run_start(["finish"], run.folder, run.folder.parent, [comb.as_dict()])
+    rep.session_start(comb.name, comb.source, comb.out, comb.date)
+    rep.info(f"finishing {run.folder.name} again" + (f", {only} alone" if only else ""))
+    write_session_info(comb, TOOL, __version__, {"integrate": str(integrated)}, ["finish"],
+                       settings=refinish.recorded(settings, DEFAULTS))
+    try:
+        code, res = stage_finish(comb, integrated, {"library": run.library(settings["general"]["output_dirname"])}, settings, rep, only)
+    except Exception as e:  # noqa: BLE001 - report any failure as an event
+        return clitools.failed(rep, e, outputs)
+    outputs[comb.name] = {"finish": {"out": str(comb.out), "images": res.get("images", [])}}
+    status = "ok" if code == EXIT_OK else "nothing"
+    rep.session_done(status, comb.out)
+    rep.run_done(status, outputs)
+    return code
 
 
 def _startup(args):
@@ -651,6 +736,12 @@ def _startup(args):
     code = clitools.info_or_init(args, tool_info, write_default_config)
     if code is not None:
         return code
+    if args.command == "adjust":
+        return _adjust()
+    if args.command == "refinish":
+        return _refinish(args)
+    if args.command == "graphics":
+        return gpucheck.run(args, TOOL)
     if args.command == "preset":
         from .config import CHOICES, DEFAULTS
         return clitools.preset_command(args, TOOL, DEFAULTS["finish"], CHOICES)
@@ -678,6 +769,7 @@ def _find_sessions(args, settings, rep):
     from astrocore.exifcache import ExifCache
     lib0 = library_root(root, gen)
     cache = ExifCache(lib0 / gen["output_dirname"] / "_calibration" / TOOL / "exif_cache.json")
+    zips.use(lib0 / gen["output_dirname"], TOOL, root)
     _extract_videos(root, lib0 / gen["output_dirname"], settings, args, rep)
     try:
         library, sessions, combined = resolve_sessions(root, settings, cache, getattr(args, "out", None),
@@ -689,7 +781,23 @@ def _find_sessions(args, settings, rep):
         return EXIT_ARGS
     finally:
         cache.save()
+    zips.say(rep)
+    if args.command in ("run", "list", "inventory") and not (args.target if hasattr(args, "target") else None) and not args.only:
+        _say_passed_over(root, gen, rep)
     return library, sessions, combined, cache
+
+
+NAMES_PAGE = "https://mayersjd.github.io/AstroProc/docs/library/#deep-sky-objects"
+
+
+def _say_passed_over(root: Path, gen: dict, rep) -> None:
+    """Folders with frames that aren't named as targets, in one line, so that a missing target has a reason (#1510)."""
+    left = passed_over(root, gen, find_targets(root, gen))
+    if left:
+        names = ", ".join(str(p.relative_to(root)) for p in left[:8]) + (f" and {len(left) - 8} more" if len(left) > 8 else "")
+        rep.info(f"passed over {len(left)} folder{'s' if len(left) != 1 else ''} with photos, whose name{'s don' if len(left) != 1 else ' doesn'}'t "
+                 f"start with a catalogue number: {names}. Start a name with one, such as \"B33 - Horsehead\", or add it to general.target_include. "
+                 f"How folders are named: {NAMES_PAGE}")
 
 
 def _scan_calibration_library(ctx, library, gen, cache, rep) -> None:
@@ -702,6 +810,7 @@ def _scan_calibration_library(ctx, library, gen, cache, rep) -> None:
                                               progress=lambda d, t: rep.progress(d, t, "calibration library"))
     ctx["scanned"] = True
     cache.save()
+    zips.say(rep)
     for w in warns:
         rep.warning(w)
     rep.info(f"calibration library: {len(ctx['library_sets'])} sets in "
@@ -724,12 +833,17 @@ def _run_nights(sessions, night_stages, ctx, settings, rep, args, cache, outputs
                 rep.info(f"{sess.name}: already done up to {these[-1]} in {folders[-1].name}; skipped")
                 continue
         ran_nights.add(sess.name)
+        if not clitools.room_for(rep, sess.name, sess.files):
+            worst = EXIT_FAILED
+            continue
         _start_night(sess, these, missing, args.overwrite, rep)
         status, w = _run_night(sess, these, ctx, settings, rep, outputs, gear_pauses)
         worst = max(worst, w)
         if status == "ok":
             done_ok.append(sess)
         rep.session_done(status, sess.out)
+        if status != "paused" and not ctx["pausing"]:
+            zips.clear()
     return worst, done_ok, ran_nights
 
 
@@ -741,7 +855,7 @@ def review_left(stages: list[str], nxt: str, review_points) -> bool:
 
 def _stages(args, gen):
     """The run's stages, the review point it pauses at (None for none) and the stages up to it."""
-    stages = STAGES[STAGES.index(args.start):] if args.command == "run" else [args.command]
+    stages = clitools.run_stages(args, STAGES)
     pause_at = None
     if args.command == "run" and gen["review"]:
         pause_at = next((st for st in stages[:-1] if st in gen["review_points"]), None)
@@ -786,14 +900,19 @@ def main(argv: list[str] | None = None) -> int:
     library, sessions, combined, cache = found
     if args.command == "list":
         return _cmd_list(root, sessions, rep)
-    stages, pause_at, first_pass = _stages(args, gen)
+    try:
+        stages, pause_at, first_pass = _stages(args, gen)
+    except ValueError as e:
+        rep.error(str(e))
+        return EXIT_ARGS
     out_base = library / gen["output_dirname"]
     rep.run_start(stages, root, out_base, [s.as_dict() for s in sessions] + [c.as_dict() for c in combined])
     if not sessions:
         return _nothing_to_do(args, root, gen, rep)
     night_stages = [s for s in first_pass if s in NIGHT_STAGES]
     ctx = {"library": library, "library_sets": [], "gear_setup": (args.gear_setup or "auto").strip() or "auto",
-           "gear_confirmed": bool(args.gear_confirmed)}
+           "gear_confirmed": bool(args.gear_confirmed), "no_finish": bool(getattr(args, "no_finish", False)),
+           "pausing": pause_at is not None}
     resuming_confirmed = ctx["gear_confirmed"] and args.command == "run" and args.start != STAGES[0]
     gear_pauses: list = []                     # (night, last stage done, what disagrees)
     outputs: dict = {}

@@ -7,7 +7,7 @@ loads them; when one is missing or can't be drawn, the window shows the characte
 | Folder | What | Used by |
 | --- | --- | --- |
 | `tools/` | one round badge per tool category (256 grid): `planning`, `comet`, `deep-sky`, `eclipse`, `lunar`, `planetary`, `solar`; `other` for a tool of another kind, `attention` for a tool that can't run | the tool list, the Run tab's title, the Help list's headings, the Planner's tabs |
-| `ui/` | small line icons (24 grid): arrows (`up`, `down`, `left`, `right`), marks (`star`, `check`, `warn`), the toolbar (`reload`, `folder`, `settings`, `doctor`, `help`, `info`, `book`), the main tabs (`run`, `sliders`, `queue`, `results`, `frame`, `camera`, `site`) and the Gear tabs (`setup`, `camera`, `telescope`, `accessory`, `filter`, `mount`) | buttons, tabs, lists |
+| `ui/` | small line icons (24 grid): arrows (`up`, `down`, `left`, `right`), marks (`star`, `check`, `warn`), the toolbar (`reload`, `folder`, `settings`, `doctor`, `help`, `info`, `book`), the main tabs (`run`, `sliders`, `queue`, `results`, `finish`, `frame`, `camera`, `site`) and the Gear tabs (`setup`, `camera`, `telescope`, `accessory`, `filter`, `mount`) | buttons, tabs, lists |
 | `status/` | a run's status as a coloured dot (24 grid), in the colours of `STATUS_COLOUR`: `queued`, `running`, `done`, `paused`, `resumed`, `nothing`, `failed`, `cancelled` | the Queue list, status lines |
 | `empty.svg` | a faint aperture outline | the message an empty list shows (`EmptyOverlay`) |
 

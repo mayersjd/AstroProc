@@ -3,6 +3,7 @@
 
     python dev/core_minimums.py            # exit 1 with one line per problem (CI's lint job runs this)
     python dev/core_minimums.py --only cometproc
+    python dev/core_minimums.py --raise    # set the minimum of each tool that needs this astrocore, in all its places
 
 A tool names the oldest astrocore it accepts (`astrocore.require("<tool>", "1.43.0")`). It runs beside the newest
 one here, so nothing fails when the tool starts to use something newer and the number is forgotten (#950, #1148).
@@ -11,6 +12,11 @@ This reads the tool's code without running it, and astrocore's as it was at that
 - an astrocore module that the old version doesn't have;
 - a function, class or constant that isn't in the module;
 - a keyword argument that the function doesn't take.
+
+A branch can't name a number that astrocore doesn't have yet: `dev/bump.py` gives it one just before the merge. So while
+astrocore has changelog fragments (`astrocore/changes/`), a tool whose use is only in the code here is listed as waiting,
+and the check passes. Once bump.py has run, the same use is a problem until `--raise` has set the minimum. What isn't in
+astrocore here either is a problem at any time.
 
 What it can't see: a new choice for a setting (`stack.rejection`), a new key in a returned dict, or a changed
 result. Raise the minimum for those by hand (AGENTS.md, rule 3, names the places).
@@ -29,6 +35,7 @@ from pathlib import Path
 
 TOOLS_DIR = Path(__file__).resolve().parent.parent
 CORE = "_tools/astrocore/astrocore"
+WAITS = TOOLS_DIR / "astrocore" / "changes"         # bump.py's fragments: a change without a number yet
 REQUIRE = re.compile(r"""require\(\s*["'](\w+)["'],\s*["'](\d+(?:\.\d+)*)["']\)""")
 
 
@@ -87,12 +94,17 @@ def _names(tree: ast.Module) -> dict[str, ast.AST | None]:
     return out
 
 
+def _here(path: str) -> str | None:
+    p = TOOLS_DIR.parent / path
+    return p.read_text(encoding="utf-8") if p.is_file() else None
+
+
 @cache
 def module_at(commit: str, module: str) -> dict[str, ast.AST | None] | None:
     """The names in astrocore's `module` ("" for the package itself) at a commit; None when it isn't there."""
     path = module.replace(".", "/")
     for p in ([f"{CORE}/{path}.py", f"{CORE}/{path}/__init__.py"] if path else [f"{CORE}/__init__.py"]):
-        text = _git("show", f"{commit}:{p}")
+        text = _git("show", f"{commit}:{p}") if commit else _here(p)
         if text is not None:
             return _names(ast.parse(text))
     return None
@@ -174,11 +186,20 @@ def minimum(tool: str) -> str | None:
     return max(found, key=key) if found else None
 
 
-def problems(tool: str) -> list[str]:
+def waiting() -> bool:
+    """Whether astrocore has changes that bump.py hasn't given a version yet."""
+    return any(WAITS.glob("*.md"))
+
+
+HERE = ""                                # module_at's "commit" for the files as they are now
+
+
+def problems(tool: str, at: str | None = None) -> list[str]:
+    """What the tool uses that the astrocore of its minimum lacks, or, with at=HERE, the astrocore here."""
     version = minimum(tool)
     if version is None:
         return []
-    commit = commit_of(version)
+    commit = commit_of(version) if at is None else at
     if commit is None:
         return [f"{tool}: astrocore {version} isn't in the history here"]
     out: dict[str, str] = {}
@@ -191,17 +212,56 @@ def problems(tool: str) -> list[str]:
     return list(out.values())
 
 
+def raise_minimum(tool: str, version: str) -> list[str]:
+    """Set the tool's minimum to `version` everywhere it is written: its require() calls, the `requires` text in its
+    info and what its docstrings say, pyproject.toml and the comment in requirements.txt. Returns the files changed."""
+    old = minimum(tool)
+    if old is None or key(old) >= key(version):
+        return []
+    folder, changed = TOOLS_DIR / tool, []
+    number = re.compile(rf"""(astrocore(?:\.require\(\s*["']{tool}["'],\s*["']|\s*>=\s*|\s+)){re.escape(old)}(?![\d.]*\d)""")
+    for p in [*sorted((folder / tool).rglob("*.py")), folder / "pyproject.toml", folder / "requirements.txt"]:
+        text = p.read_text(encoding="utf-8") if p.is_file() else ""
+        new = number.sub(rf"\g<1>{version}", text)
+        if new != text:
+            p.write_text(new, encoding="utf-8", newline="\n")
+            changed.append(p.relative_to(TOOLS_DIR).as_posix())
+    return changed
+
+
+def _raise(found: dict[str, list[str]]) -> int:
+    if waiting():
+        print("astrocore's changes have no version yet: run dev/bump.py first")
+        return 1
+    version = re.search(r'^__version__ = "([\d.]+)"', _here(f"{CORE}/__init__.py") or "", re.M).group(1)
+    for tool in sorted(t for t, lines in found.items() if lines):
+        changed = raise_minimum(tool, version)
+        if changed:
+            print(f"{tool}: astrocore >= {version} in {', '.join(changed)}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     ap.add_argument("--only", default="", help="comma-separated tools")
+    ap.add_argument("--raise", action="store_true", dest="set_it",
+                    help="set the minimum of each tool that needs a newer astrocore to the version here")
     a = ap.parse_args(argv)
     if (_git("rev-parse", "--is-shallow-repository") or "true").strip() == "true":
         print("SKIP: astrocore minimums: this clone has no history (git fetch --unshallow)")
         return 0
     tools = [t for t in a.only.split(",") if t] or sorted(p.parent.name for p in TOOLS_DIR.glob("*/pyproject.toml"))
-    found = [line for t in tools for line in problems(t)]
-    print("\n".join(found) or "astrocore minimums: ok")
-    return 1 if found else 0
+    found = {t: problems(t) for t in tools}
+    if a.set_it:
+        return _raise(found)
+    if waiting():
+        later = sorted(t for t, lines in found.items() if lines)
+        found = {t: problems(t, HERE) for t in tools}         # what even this astrocore lacks
+        if later:
+            print(f"waiting for astrocore's next version (dev/bump.py, then --raise): {', '.join(later)}")
+    lines = [line for ls in found.values() for line in ls]
+    print("\n".join(lines) or "astrocore minimums: ok")
+    return 1 if lines else 0
 
 
 if __name__ == "__main__":

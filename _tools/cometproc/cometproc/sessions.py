@@ -33,7 +33,8 @@ def plan_run_folder(base: Path, stages: list[str], version: str, overwrite: bool
     markers. Every run gets its own folder stamped with the date and version, the first one too
     (unless --out named it); a run that only adds missing stages continues in the newest one."""
     from astrocore.sessions import plan_run_folder as _plan
-    return _plan(base, stages, version, overwrite, stamp_first=stamp_first, outputs=has_outputs)
+    return _plan(base, stages, version, overwrite, stamp_first=stamp_first, outputs=has_outputs,
+                 later=STAGES[STAGES.index(stages[-1]) + 1:])
 
 
 def resolve_stacks(folder: Path) -> Path | None:

@@ -22,6 +22,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .. import zips
 from . import flats as _flats
 from . import sources as _sources
 
@@ -91,6 +92,7 @@ def build_master(rec: dict, cache_dir, max_frames: int = 200, log=print) -> np.n
         master, _info = _flats.combine_frames(frames)
     finally:
         src.close()
+        zips.drop(files)
     _keep_master(out, master)
     return master
 

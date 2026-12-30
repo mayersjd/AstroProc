@@ -102,3 +102,28 @@ def test_a_link_that_leads_nowhere_is_no_error(tmp_path):
     gone.rmdir()
     assert folders.is_link(link) and not folders.is_results_link(link)
     assert not folders.is_link(tmp_path / "never there")
+
+
+@pytest.mark.parametrize("name", ["M31", "Messier 31 - Andromeda", "Sh2-101", "Sharpless 101", "Sharpless 2-101 Tulip", "B33", "Barnard 33 - Horsehead Nebula",
+                                  "Mel 22", "Melotte 22", "Cr 399", "Collinder 399", "C 20", "Caldwell 20", "Abell 39"])
+def test_a_catalogue_s_short_and_full_names_are_targets(name):
+    assert sessions.is_target_name(name, defaults.DEFAULTS["general"])
+
+
+@pytest.mark.parametrize("name", ["Barnard's Loop", "Messier marathon", "Sharpless", "C2020 F3", "Collinder", "Melotte Street 22"])
+def test_a_name_without_a_number_or_with_a_comet_s_is_not(name):
+    assert not sessions.is_target_name(name, defaults.DEFAULTS["general"])
+
+
+def test_folders_with_photos_that_are_passed_over_are_named(tmp_path):
+    readers.install()
+    for rel in ("B33 - Horsehead/a.fits", "Horsehead attempt/night 1/a.fits", "Nebulae/M42/a.fits", "Nebulae/Rosette/n/a.fits", "Solar/a.fits",
+                "Flats/a.fits", "Moon/a.fits", "Exports/a.fits", "_processed/x/a.fits", "Notes/readme.txt", "Videos/a.txt"):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_bytes(b"x")
+    gen = defaults.DEFAULTS["general"]
+    targets = sessions.find_targets(tmp_path, gen)
+    left = sessions.passed_over(tmp_path, gen, targets)
+    assert [str(p.relative_to(tmp_path).as_posix()) for p in left] == ["Horsehead attempt", "Nebulae/Rosette"]
+    assert sessions.passed_over(tmp_path, {**gen, "target_mode": "any"}, targets) == []
+    assert sessions.passed_over(tmp_path / "B33 - Horsehead", gen, targets) == []

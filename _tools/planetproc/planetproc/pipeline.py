@@ -22,7 +22,7 @@ from astrocore.lucky import flats as lflats
 from . import catalog as catmod
 from . import combine, combine_scales, derotate, dispersion, ephem, gearcheck, identify, post, reference, report, runs, stack
 from . import moons, stacknoise, trust
-from astrocore import cover, gearrecord
+from astrocore import cover, gearrecord, zips
 from astrocore.events import began_at
 from astrocore.lucky import disctool as D
 from astrocore.lucky import sidebyside, sources
@@ -84,6 +84,7 @@ def process_capture(rec, cfg, calibration=(), prog=None, keep_work=False, out=No
         result.update(status="failed", reason=f"{type(e).__name__}: {e}", traceback=traceback.format_exc())
     finally:
         _release_capture(held, work, keep_work, combine_dir)
+        zips.drop(rec["files"])
     return _finish(result, out, t0, rec, cfg, reused)
 
 
@@ -192,6 +193,7 @@ def _new_result(rec, out, prev, gear):
 def _open_source(rec, threads=None):
     """The capture's frames. Of an upright video only the planet's crop is turned (stack.py copies it)."""
     files = rec["files"]
+    zips.check_room(files)
     src = sources.open_source(files if len(files) > 1 else files[0], bayer_hint=rec.get("bayer"), turned_views=True,
                               threads=threads)
     if src.bayer is None and src.channels == 1 and rec.get("bayer"):
@@ -644,6 +646,7 @@ def stage_scan(cfg, rep: Reporter, only=None):
     out_root = catmod.out_root_of(cfg)
     rep.stage_start("scan", total=None, text=f"cataloguing captures under {only or cfg['general']['root']}")
     cat = catmod.scan(cfg, log=rep.say, progress=lambda d, t, m: rep.progress(d, t, m), only=only)
+    zips.say(rep)
     _keep_outside(cat, out_root, only)
     catmod.apply_edits(cat, out_root, cfg["general"]["targets"])   # keep your catalog.csv edits
     path = catmod.save_catalog(cat, out_root, rep.warning)
@@ -767,6 +770,7 @@ def _look(rec, cfg) -> int | None:
             return stack.crop_in_a_few_frames(src, cfg["detect"])
         finally:
             src.close()
+            zips.drop(rec["files"])
     except Exception:  # noqa: BLE001 - what is wrong with it is said when the capture is processed
         return None
 

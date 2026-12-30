@@ -45,6 +45,14 @@ def test_options_table_with_positionals():
     assert "--help" not in t
 
 
+def test_linear_files_table():
+    t = T.linear_table({"linear_files": [
+        {"kind": "untouched", "of": "The stack", "files": ["*/a.fits", "*/a.tif"], "done": "Stacked", "left": "The rest"},
+        {"kind": "prepared", "of": "Ready", "files": ["b.tif"], "done": "Cropped", "left": "The stretch"}]})
+    assert "| The stack (untouched) | `*/a.fits`, `*/a.tif` | Stacked | The rest |" in t
+    assert "| Ready | `b.tif` | Cropped | The stretch |" in t
+
+
 def test_update_rewrites_only_between_the_markers(monkeypatch):
     monkeypatch.setattr(T, "tool_help", lambda tool, command, tools_dir=None: HELP)
     readme = ("# faketool\n\nWords stay.\n\n<!-- settings: start -->\nold table\n<!-- settings: end -->\n\n"

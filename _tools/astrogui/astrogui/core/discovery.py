@@ -6,7 +6,7 @@ own folder with, in order of preference:
 
   1. a Python set by hand in AstroProc's settings,
   2. the folder's own `.venv` (`.venv\\Scripts\\python.exe`),
-  3. the Windows `py` launcher (`py -3.13`, else 3.12, 3.11, 3.10, else `py -3`), or python3 elsewhere,
+  3. the Windows `py` launcher (`py -3.13`, else 3.12, 3.11, else `py -3`), or python3 elsewhere,
   4. a frozen `dist\\<name>.exe` (works, but doesn't pick up script changes).
 
 What the tool can do comes from the tool itself, every time AstroProc starts:
@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .helpparse import OptionSpec, parse_help, subcommands
-from .paths import CREATE_NO_WINDOW, IS_WINDOWS, is_frozen, sub_dir
+from .paths import CREATE_NO_WINDOW, IS_WINDOWS, is_frozen, outside_env, sub_dir
 
 SKIP_FOLDERS = {"astrogui"}
 CACHE_VERSION = 4                  # 4: options hold the positional arguments too (#159)
@@ -55,7 +55,7 @@ def _runs(argv: list[str]) -> bool:
     if key not in _py_ok:
         try:
             r = subprocess.run(argv + ["-c", "import sys; print(sys.version)"], capture_output=True,
-                               timeout=30, stdin=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW)
+                               timeout=30, stdin=subprocess.DEVNULL, env=outside_env(), creationflags=CREATE_NO_WINDOW)
             _py_ok[key] = r.returncode == 0
         except (OSError, subprocess.SubprocessError):
             _py_ok[key] = False
@@ -73,7 +73,7 @@ def system_python() -> list[str] | None:
     if IS_WINDOWS:
         py = shutil.which("py")
         if py:
-            for ver in ("-3.13", "-3.12", "-3.11", "-3.10", "-3"):
+            for ver in ("-3.13", "-3.12", "-3.11", "-3"):
                 if _runs([py, ver]):
                     return [py, ver]
         for name in ("python", "python3"):
@@ -115,7 +115,7 @@ def missing_packages(python: list[str], folder: Path) -> list[str]:
             "print(' '.join(d for d in sys.argv[1:] if not has(d)))")
     try:
         r = subprocess.run(python + ["-c", code] + dists, capture_output=True, timeout=60, text=True,
-                           stdin=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW)
+                           stdin=subprocess.DEVNULL, env=outside_env(), creationflags=CREATE_NO_WINDOW)
     except (OSError, subprocess.SubprocessError):
         return []
     return r.stdout.split() if r.returncode == 0 else []
@@ -349,9 +349,8 @@ def fingerprint(tools_dir: Path) -> str:
 
 
 def _child_env() -> dict:
-    env = dict(os.environ)
-    for k in ("PYTHONHOME", "PYTHONPATH", "PYTHONSTARTUP", "QT_PLUGIN_PATH", "QT_QPA_PLATFORM_PLUGIN_PATH",
-              "_MEIPASS2", "_PYI_APPLICATION_HOME_DIR", "_PYI_ARCHIVE_FILE", "_PYI_PARENT_PROCESS_LEVEL"):
+    env = outside_env()
+    for k in ("PYTHONHOME", "PYTHONPATH", "PYTHONSTARTUP", "QT_PLUGIN_PATH", "QT_QPA_PLATFORM_PLUGIN_PATH"):
         env.pop(k, None)
     env["PYTHONUNBUFFERED"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"

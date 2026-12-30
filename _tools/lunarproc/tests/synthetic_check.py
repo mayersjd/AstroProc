@@ -177,7 +177,9 @@ def main():
     check(caps.get(sid, {}).get("status") == "ok", "the whole disc is processed")
     out = Path(caps[sid]["output"])
     rep = report_of(caps, sid)
-    for f in ("final.png", "final.tif", "final.jpg", "stack_linear.tif", "noise_linear.tif", "session.json"):
+    from lunarproc.cli import tool_info
+    for f in ("final.png", "final.tif", "final.jpg", "noise_linear.tif", "session.json",
+              *(f for e in tool_info()["linear_files"] for f in e["files"])):
         check((out / f).is_file(), f"{f} written")
     check(out.name.startswith("moon_0200_processed-") and out.parent.name == "2026-05-26"
           and out.parent.parent.name == "Moon", f"run folder {out.relative_to(lib)}")

@@ -5,3 +5,4 @@ exifread>=3.0
 pillow>=10.0
 opencv-python-headless>=4.8
 tzdata>=2023.3     # time zone database for named zones (Windows has none built in)
+inflate64>=1.0     # photos in zip files that Windows packed with Deflate64 (read by astrocore)

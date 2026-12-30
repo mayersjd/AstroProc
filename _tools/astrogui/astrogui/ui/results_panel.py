@@ -4,6 +4,7 @@ from __future__ import annotations
 import html
 import json
 import os
+from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import QDir, QSize, Qt, QThreadPool, Signal
@@ -12,12 +13,12 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QDial
                                QInputDialog, QLabel, QListWidget, QListWidgetItem, QMenu, QMessageBox, QPushButton,
                                QSplitter, QStackedWidget, QTreeView, QVBoxLayout, QWidget)
 
-from ..core import diagnosis, framebrowser, gallery, gearinfo, overtime, runs
+from ..core import adjusting, diagnosis, framebrowser, gallery, gearinfo, linear, overtime, runs
 from . import look
 from .file_viewer import FileViewer, PictureView
 from .gallery_view import GalleryView
 from .thumbs import THUMB, ThumbJob, ThumbSignals
-from .common import (MUTED, NIGHT_SHORTCUT, STATUS_COLOUR, SURFACE, ElidedLabel, EmptyOverlay, FlowLayout, WrapLabel, copy_path,
+from .common import (MUTED, NIGHT_NOTE, STATUS_COLOUR, SURFACE, ElidedLabel, EmptyOverlay, FlowLayout, WrapLabel, copy_path,
                      copy_picture, muted, open_path, set_applies, show_in_folder)
 
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp"}
@@ -102,12 +103,14 @@ def _finished_first(p: str):
 class ResultsPanel(QWidget):
     # Finish again with these… (#1249): {"tool", "root", "changes", "run"}; the window asks, then queues
     rerun_requested = Signal(object)
+    adjust_requested = Signal(str)            # Adjust (#1265): the run's folder; the window opens it in the Finish tab
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.root: Path | None = None
         self.folder: Path | None = None
         self.tools_dir: Path | None = None      # set by the main window: where astrocore's history.py is
+        self.tools: dict = {}                   # set by the main window: the tools found, by name
         self.viewer: FileViewer | None = None   # the file viewer (#81), made when a file is first opened
         self.writing = None                     # set by the main window: fn(path) -> is a run still writing it?
         self.pool = QThreadPool(self)
@@ -119,8 +122,7 @@ class ResultsPanel(QWidget):
 
         lay = QVBoxLayout(self)
         # Night mode (#1253) shows every picture in red: say so, so no one judges a picture by it
-        self.night_lab = muted(f"Night mode is on, so these pictures show in red only. Judge them with it off "
-                               f"({NIGHT_SHORTCUT}).")
+        self.night_lab = muted(NIGHT_NOTE)
         self.night_lab.hide()
         lay.addWidget(self.night_lab)
         top = FlowLayout()
@@ -252,7 +254,18 @@ class ResultsPanel(QWidget):
         self.stages_btn.setToolTip("The run stage by stage: the picture after each stage, in order, with what the "
                                    "stage did, and each stage's before and after side by side")
         self.stages_btn.clicked.connect(lambda: self.open_stages())
+        self.adjust_btn = QPushButton("Adjust")
+        self.adjust_btn.setToolTip("Change the look of this run's finished pictures with sliders, and see it at once. "
+                                   "The pictures you have stay as they are.")
+        self.adjust_btn.clicked.connect(lambda: self.request_adjust())
+        self.linear_dialog = None              # the newest Finish it yourself… dialog
+        self.linear_btn = QPushButton("Finish it yourself…")
+        self.linear_btn.setToolTip("Where this run's linear pictures are, for Siril, PixInsight, GIMP and the like, and what has been done to "
+                                   "each already")
+        self.linear_btn.clicked.connect(lambda: self.open_linear())
         nbtn = QVBoxLayout()
+        nbtn.addWidget(self.adjust_btn)
+        nbtn.addWidget(self.linear_btn)
         nbtn.addWidget(self.star_btn)
         nbtn.addWidget(self.note_btn)
         nbtn.addWidget(self.compare_btn)
@@ -696,6 +709,10 @@ class ResultsPanel(QWidget):
         if run is None:
             self.note_box.hide()
             return
+        why = adjusting.why_not(run.path, self.tools)
+        set_applies(self.adjust_btn, not why, why)
+        why = linear.why_none(run.path, self.tools)
+        set_applies(self.linear_btn, not why, why)
         self.frames_btn.setVisible(framebrowser.has_frames(run.path))
         self.stages_btn.setVisible(bool(runs.stages_of(run.path)))
         self.overtime_btn.setVisible(bool(run.obj) and len(overtime.nights_of(self.root, run.obj)) > 1)
@@ -757,6 +774,26 @@ class ResultsPanel(QWidget):
             return None
         dlg = FramesDialog(m, self)
         dlg.changed.connect(lambda _m: self._show_summary(self.folder) if self.folder else None)
+        dlg.show()
+        return dlg
+
+    def request_adjust(self) -> str:
+        """Adjust: the window opens the run shown in the Finish tab (#1265); "" when its pictures can't be adjusted."""
+        if self._note_run is None or adjusting.why_not(self._note_run, self.tools):
+            return ""
+        self.adjust_requested.emit(str(self._note_run))
+        return str(self._note_run)
+
+    def open_linear(self, folders: list | None = None):
+        """Finish it yourself…: the linear pictures of the run shown, or of these runs (#1539); returns the dialog, or None when there
+        are none."""
+        from .linear_dialog import LinearDialog
+        found = [r for f in (folders or [self._note_run]) if f is not None and (r := runs.run_of(Path(f), self.root)) is not None]
+        pics = [replace(p, where=" / ".join(w for w in (r.obj, p.where) if w)) if len(found) > 1 else p
+                for r in found for p in linear.pictures(r.path, self.tools)]
+        if not pics:
+            return None
+        dlg = self.linear_dialog = LinearDialog(found[0].short_label if len(found) == 1 else f"{len(found)} results", pics, self)
         dlg.show()
         return dlg
 

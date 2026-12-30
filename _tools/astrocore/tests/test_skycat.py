@@ -11,7 +11,7 @@ from astrocore.platesolve import WCS  # noqa: E402
 @pytest.mark.parametrize("name,expect", [
     ("M42 - Great Orion Nebula", "M 42"), ("M 31", "M 31"), ("Messier 45", "M 45"),
     ("NGC7000 North America", "NGC 7000"), ("ngc 2237", "NGC 2237"), ("IC434", "IC 434"),
-    ("Andromeda Galaxy", "M 31"), ("Horsehead Nebula", "B 33"), ("Rosette Nebula 2024", "NGC 2238"),
+    ("Andromeda Galaxy", "M 31"), ("Horsehead Nebula", "B 33"), ("Barnard 33 test", "B 33"), ("Melotte 111 - Coma", "Mel 111"), ("Rosette Nebula 2024", "NGC 2238"),
 ])
 def test_find(name, expect):
     assert skycat.find(name).designation == expect
