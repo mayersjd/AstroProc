@@ -299,7 +299,7 @@ advice: if a source's terms can't be found or aren't clear, leave it out or ask 
   ported from another program, an answer from a forum, a table of coefficients. Its source is named beside it
   and credited, and its licence text is kept where the licence asks for it.
 - **The real sample photos:** download each set in `_tools/sample_data/real_samples.json` from its release and run
-  `python dev/real_samples.py check` on it (`--site` for an eclipse). Its README and DATA-CREDITS name the same photographer and licence.
+  `python dev/real_samples.py check` on it (`--site` for an eclipse). Its README and DATA-CREDITS name the same photographer and licence, and for photos by somebody else their page, whose licence is read again.
 - **Terms at the source:** open each source's own licence page, not a copy or a memory of it. It still says what
   DATA-CREDITS says, and what it asks for is done: the author, the link, the licence's name, what was
   changed, and the exact sentence where one is asked for (Gaia's, for example).

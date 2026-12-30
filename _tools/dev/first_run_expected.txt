@@ -10,3 +10,5 @@ flats under-exposed: 7 % of the camera's range
 exposure factors: runs \d+ and \d+ \(0\.025 s and 0\.05 s\) differ by
 # and at a quarter of the camera's size the Moon moves too little in the photos to measure its speed
 the Moon's fitted speed is -\d+% off the ephemeris
+# the comet's centre is full in a few of its photos, and the tool leaves those pixels out
+the comet's centre is saturated in \d+ of 29 lights

@@ -19,6 +19,7 @@ Choose **Help ▸ Try the sample…**, or **Try the sample** on the last step of
 | The Orion Nebula | 15 photos of 20 s, with darks, flats and bias frames, from a DSLR | Deep-sky processing | 24 MB |
 | Jupiter | 400 frames of video, from a colour planetary camera | Planetary processing | 23 MB |
 | The total solar eclipse of 8 April 2024 | 74 photos, from the first partial phases to the last, with darks, flats and bias frames, from a DSLR | Eclipse processing | 59 MB |
+| Comet C/2022 E3 (ZTF) | 30 photos of 60 s, with a master dark and a master flat, from a mono camera, so the pictures are grey | Comet processing | 51 MB |
 | Synthetic sample | Made-up photos of a nebula | Deep-sky processing | none |
 
 Pick one and press **Download and run**. When the run ends, the **Results** tab shows what it made. Your library, gear
@@ -26,8 +27,8 @@ and site are not touched: each set is kept in AstroProc's own folder, with the g
 
 - **The download** comes from AstroProc's releases on GitHub, is checked, and is needed only once. Without a connection, the
   synthetic sample is offered instead [[2](#ref-astrogui-real-samples)].
-- **All the real photos** were taken through a telescope of 90 mm aperture. They are cropped, and the eclipse's and
-  the nebula's are also made smaller, so the results are smaller than your own will be.
+- **The real photos** were taken through a telescope of 90 mm aperture, the comet's through one of 254 mm. They are cropped,
+  and all but Jupiter's are also made smaller, so the results are smaller than your own will be.
 - **They are as they were taken,** so a run can warn about them. The nebula's flats are dim, and thin cloud
   passed during the eclipse. The warnings say what they mean and what to do next time.
 - **The photos have a licence** that lets you share them, and pictures made from them, as long as you name the photographer.

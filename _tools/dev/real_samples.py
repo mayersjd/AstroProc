@@ -10,8 +10,8 @@ The sets aren't in the repository. The maintainer looks at each one and publishe
 sample_data/real_samples.json lists the published ones, and AstroProc's **Try the sample** downloads them.
 
 The originals are only read. Nothing of them is copied but the pixels asked for and the few values that a tool reads:
-every photo is written anew (a DNG by sample_data/dng.py, a SER by this script), so a camera's serial number, owner,
-GPS position, thumbnail and maker notes can't come along. `make` ends with `check`, which reads each file back and
+every photo is written anew (a DNG by sample_data/dng.py, a FITS file with a few keywords, a SER by this script), so a
+camera's serial number, owner, GPS position, thumbnail and maker notes, and an observatory's position, can't come along. `make` ends with `check`, which reads each file back and
 stops at any tag, name or text that isn't on its list.
 
 The recipe says which photos, and it stays with the maintainer, because it names files on their computer:
@@ -30,6 +30,12 @@ The recipe says which photos, and it stays with the maintainer, because it names
 - average: each n x n block of same-colour pixels becomes one, and the result is a colour mosaic again, 1/n the size.
   A block with a full pixel in it counts as full. The averages are rounded to the camera's own steps, which keeps the
   file small; where their noise is under about 2 steps, `times` 2 or 4 keeps finer ones.
+- FITS files (`to` ends in .fits): mono frames and ready-made masters of an astronomy camera. `average` n makes each n x n
+  block one pixel. `step`: the numbers are rounded to multiples of it (give a part of the noise; 1 without it). `header`:
+  keywords that the original lacks and a tool needs, such as {"GAIN": 90} for a master.
+- folder_settings: {"C2022 E3 ZTF/cometproc.json": {"general": {"night_split_hour": 18}}}: the settings that a tool keeps
+  with a target's photos. Only numbers and yes or no may be in them.
+- source: the page of photos by somebody else, for the README. Their licence has to allow changes and sharing.
 - site: null leaves an empty site in the set. A site is named only where a tool can't do without (an eclipse), and
   only when the person who took the photos has agreed to publish it.
 """
@@ -62,19 +68,19 @@ class SetError(Exception):
 
 
 # ------------------------------------------------------------------------------------ the pixels
-def average_blocks(mosaic: np.ndarray, n: int, white: float, times: int = 1) -> np.ndarray:
+def average_blocks(mosaic: np.ndarray, n: int, white: float, times: int = 1, cell: int = 2) -> np.ndarray:
     """A colour mosaic 1/n the size, its numbers multiplied by `times`. Each n x n block of same-colour pixels is
-    averaged. A block with a full pixel becomes full."""
-    h, w = (s // (2 * n) * (2 * n) for s in mosaic.shape)
+    averaged. A block with a full pixel becomes full. `cell` 1: a mono picture, whose pixels are all of one kind."""
+    h, w = (s // (cell * n) * (cell * n) for s in mosaic.shape)
     m = mosaic[:h, :w].astype(np.float64)
     out = np.empty((h // n, w // n))
-    for y in (0, 1):
-        for x in (0, 1):
-            same = m[y::2, x::2]
-            blocks = same.reshape(h // (2 * n), n, w // (2 * n), n)
+    for y in range(cell):
+        for x in range(cell):
+            same = m[y::cell, x::cell]
+            blocks = same.reshape(h // (cell * n), n, w // (cell * n), n)
             mean = blocks.mean(axis=(1, 3)) * times
             mean[blocks.max(axis=(1, 3)) >= FULL * white] = white * times
-            out[y::2, x::2] = mean
+            out[y::cell, x::cell] = mean
     return np.rint(out)
 
 
@@ -88,7 +94,10 @@ def cut(mosaic: np.ndarray, crop, step: int = 2) -> np.ndarray:
 
 
 def photo(src: Path, to: Path, item: dict, rights: str) -> None:
-    """One camera raw, cropped and written anew."""
+    """One photo, a camera raw or a FITS file, cropped and written anew."""
+    if to.suffix == ".fits":
+        fits_photo(src, to, item)
+        return
     import rawpy
     from astrocore import frames
     from dng import write_dng
@@ -117,6 +126,69 @@ def photo(src: Path, to: Path, item: dict, rights: str) -> None:
 def cell_blacks(meta: dict) -> list[float]:
     """The black level of each pixel of the 2 x 2 cell, in reading order (the camera gives them by colour)."""
     return [float(meta["black"][int(c)]) for c in np.ravel(meta["cfa"])]
+
+
+# ------------------------------------------------------------------------------------ an astronomy camera's FITS file
+# the keywords that a set's FITS file may have, each with what its text may be: no site, observer, object, program or local time
+_FITS = {"IMAGETYP": r"LIGHT|Master Dark|Master Flat|Master Bias", "INSTRUME": r"", "FILTER": r"[A-Za-z]{1,10}",
+         "DATE-OBS": r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?", "ROWORDER": r"TOP-DOWN|BOTTOM-UP", "EXPTIME": None, "GAIN": None, "CCD-TEMP": None,
+         "FOCALLEN": None, "XPIXSZ": None, "YPIXSZ": None}
+_FITS_SHAPE = {"SIMPLE", "BITPIX", "NAXIS", "NAXIS1", "NAXIS2", "BZERO", "BSCALE"}
+
+
+def fits_photo(src: Path, to: Path, item: dict) -> None:
+    """One mono FITS frame or ready-made master, cropped and written anew with the few keywords that the tools read. The
+    time is the original's UTC one; its local time would tell the time zone."""
+    from astrocore import readers
+    data, old = readers.read_fits_data(src)
+    if data.ndim != 2 or old.get("BAYERPAT"):
+        raise SetError(f"{src.name}: only mono FITS files can be cut")
+    if int(old["BITPIX"]) < 0:
+        if float(np.nanmax(data)) > 1:
+            raise SetError(f"{src.name}: numbers with a fraction have to run from 0 to 1, as PixInsight's do")
+        data = data * 65535.0
+    n, step = int(item.get("average", 1)), int(item.get("step", 1))
+    img = cut(data, item["crop"], n)
+    if n > 1:
+        img = average_blocks(img, n, 65535, cell=1)
+    img = np.where(img >= 65535, 65535, np.rint(img / step) * step)
+    head = {k: old[k] for k in _FITS if old.get(k) not in (None, "")}
+    head.update({k: float(old[k]) * n for k in ("XPIXSZ", "YPIXSZ") if old.get(k)}, INSTRUME=item["camera"])
+    if not str(old.get("IMAGETYP", "")).upper().startswith("LIGHT"):
+        head.pop("DATE-OBS", None)                      # a master's date is of no use to a sample
+    head.update(item.get("header", {}))
+    to.parent.mkdir(parents=True, exist_ok=True)
+    readers.write_fits(to, img, head)
+
+
+def check_fits(name: str, data: bytes, cameras: set[str]) -> list[str]:
+    bad, at, seen, ended = [], 0, {}, False
+    while at < len(data) and not ended:
+        card = data[at:at + 80].decode("latin-1")
+        at += 80
+        key, value = card[:8].strip(), card[10:].strip()
+        if key == "END":
+            ended = True
+        elif card[8:10] != "= " or key not in _FITS.keys() | _FITS_SHAPE or key in seen:
+            bad.append(f"{name}: the header line {card.strip()[:60]!r} isn't one that a sample may have")
+        else:
+            text = value.strip("'").rstrip()
+            rule = _FITS.get(key)
+            fine = (text in cameras if key == "INSTRUME" else bool(re.fullmatch(rule, text)) if rule is not None
+                    else bool(re.fullmatch(r"[-+\d.eE]+|T", value)))
+            if not fine:
+                bad.append(f"{name}: {key} is {text[:40]!r}")
+            seen[key] = value
+    start = -(-at // 2880) * 2880
+    if not ended or data[at:start].strip(b" "):
+        return bad + [f"{name}: there is something after the header"]
+    try:
+        size = int(seen["NAXIS1"]) * int(seen["NAXIS2"]) * abs(int(seen["BITPIX"])) // 8
+    except (KeyError, ValueError):
+        return bad + [f"{name}: not a picture that this script wrote"]
+    if len(data) != start + -(-size // 2880) * 2880 or data[start + size:].strip(b"\0"):
+        bad.append(f"{name}: there is something after the pixels")
+    return bad
 
 
 # ------------------------------------------------------------------------------------ a planet's video
@@ -168,10 +240,12 @@ def readme(recipe: dict) -> str:
     changes = ["cropped to the part around the target", "written as new files, with only the metadata that the tools read"]
     averaged = sorted({int(p.get("average", 1)) for p in recipe.get("photos", [])} - {1})
     if averaged:
-        changes.insert(1, "made smaller, by averaging blocks of " + " or ".join(f"{n} x {n}" for n in averaged) + " pixels of the same colour")
+        changes.insert(1, "made smaller, by averaging blocks of " + " or ".join(f"{n} x {n}" for n in averaged) + " pixels" + (
+            "" if all(p["to"].endswith(".fits") for p in recipe["photos"]) else " of the same colour"))
+    source = f"The original photos: {recipe['source']}\n" if recipe.get("source") else ""
     return (f"{recipe['title']}: sample photos for AstroProc\n\n{recipe['about']}\n\n"
             f"Photos by {recipe['credit']}, licensed under {recipe['licence']} ({recipe['licence_url']}).\n"
-            f"Changes to the original photos: {'; '.join(changes)}.\n\n"
+            f"{source}Changes to the original photos: {'; '.join(changes)}.\n\n"
             f"If you share the photos or a picture made from them, name {recipe['credit']} and the licence, and say what you changed.\n\n"
             f"This folder is a small photo library: point AstroProc's {recipe['tool']} at it, or let the last step of the tour\n"
             f"do it. {GEAR} and {SITE} are the gear and the site that the photos were taken with"
@@ -194,6 +268,8 @@ def make(recipe: dict, photos: Path, out: Path, workers: int = 2) -> Path:
         for name, data in ((GEAR, recipe["gear"]), (SITE, recipe.get("site") or EMPTY_SITE),
                            (STAMP, {k: recipe[k] for k in ("id", "title", "tool", "credit", "licence", "licence_url")})):
             (top / name).write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+        for name, data in recipe.get("folder_settings", {}).items():
+            (top / name).write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8", newline="\n")
         (top / README).write_text(readme(recipe), encoding="utf-8", newline="\n")
         done = out / f"{recipe['id']}.zip"
         with zipfile.ZipFile(done, "w") as z:
@@ -296,6 +372,14 @@ def check_text(name: str, text: str, site: bool) -> list[str]:
     return bad
 
 
+def check_settings(name: str, text: str) -> list[str]:
+    """A tool's settings beside a target's photos: numbers and yes or no only, and nothing of a site."""
+    data = json.loads(text)
+    fine = isinstance(data, dict) and "site" not in data and all(
+        isinstance(part, dict) and all(isinstance(v, (int, float)) for v in part.values()) for part in data.values())
+    return [] if fine else [f"{name}: a sample's settings may hold only numbers and yes or no, and no site"]
+
+
 def check(path: Path, site: bool = False) -> list[str]:
     """What keeps a set from being published: every file in it read back. [] when it is fit. `site`: this set may name
     the place that its photos were taken from."""
@@ -314,11 +398,15 @@ def check(path: Path, site: bool = False) -> list[str]:
                 bad.append(f"{i.filename}: its entry in the zip has a date, a comment or a path that it shouldn't")
             if p.suffix == ".dng":
                 bad += check_dng(i.filename, z.read(i), rights, cameras)
+            elif p.suffix == ".fits":
+                bad += check_fits(i.filename, z.read(i), cameras)
             elif p.suffix == ".ser":
                 with z.open(i) as f:
                     bad += check_ser(i.filename, f.read(_SER.size), i.file_size, cameras)
             elif i.filename in (README, STAMP, GEAR, SITE) or p.name.endswith(".CameraSettings.txt"):
                 bad += check_text(i.filename, z.read(i).decode("utf-8"), site)
+            elif p.name == f"{stamp.get('tool')}.json" and len(p.parts) == 2:
+                bad += check_settings(i.filename, z.read(i).decode("utf-8"))
             else:
                 bad.append(f"{i.filename}: a kind of file that a set doesn't have")
     return bad

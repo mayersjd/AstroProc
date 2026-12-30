@@ -584,7 +584,8 @@ The real sample photos (#1540) are the exception, and they aren't in the reposit
 release, which AstroProc downloads when someone asks for them. `_tools/dev/real_samples.py make` cuts a set from the originals. It
 writes each photo anew with only the metadata that the tools read, reads every file back, and stops at anything
 personal: a position, a name, a serial number, a path. Only an eclipse's set may name the place, because eclipseproc
-needs it, and only when the photographer has agreed. The maintainer looks at each set and publishes it as a **pre-release** (or the
+needs it, and only when the photographer has agreed. Photos by somebody else need a licence that allows changes and sharing, and the set names them, their page and what was
+changed. The maintainer looks at each set and publishes it as a **pre-release** (or the
 update notice would take it for the newest AstroProc), then lists it in `_tools/sample_data/real_samples.json`. A set that changes gets a new
 name. Pictures made from the sets may be in the docs, with the photographer's credit. The script's recipe names files on someone's computer,
 so it stays out.

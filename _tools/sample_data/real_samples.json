@@ -44,6 +44,21 @@
    "credit": "Joshua Mayersky",
    "licence": "CC BY 4.0",
    "licence_url": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  {
+   "id": "comet-c2022-e3-1",
+   "title": "Comet C/2022 E3 (ZTF)",
+   "tool": "cometproc",
+   "about": "The comet with its dust and gas tails: 30 one-minute photos with a master dark and flat, from a mono camera on a 10-inch telescope. Its pictures are grey.",
+   "url": "https://github.com/mayersjd/AstroProc/releases/download/sample-photos-1/comet-c2022-e3-1.zip",
+   "size": 50705530,
+   "sha256": "b1a7342dc60c699de524282c085cf69268621a5d4e2e53450e1d7cf7ae5fb287",
+   "unpacked": 159070302,
+   "results": 400000000,
+   "minutes": 2,
+   "credit": "Moana Project",
+   "licence": "CC BY 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by/4.0/"
   }
  ]
 }

@@ -115,6 +115,90 @@ def test_nothing_personal_comes_along(made):
     assert b"Ann Example, CC BY 4.0" in blob and b"averaging blocks of 2 x 2" in blob, "the credit, and that it was changed"
 
 
+FITS_CAM = "Acme M9 (2x2)"
+FITS_GEAR = {"version": 1, "cameras": [{"name": FITS_CAM, "exif": [FITS_CAM]}], "setups": []}
+
+
+@pytest.fixture(scope="module")
+def comet(tmp_path_factory):
+    """A set from FITS files that hold an observatory's position, an observer and a local time, as real ones do."""
+    from astrocore import readers
+    top = tmp_path_factory.mktemp("comet")
+    rng = np.random.default_rng(5)
+    light = rng.integers(60, 400, (40, 60)) * 16
+    light[7, 9] = 65535                                      # a full star
+    (top / "in").mkdir()
+    old = {"IMAGETYP": "LIGHT", "EXPTIME": 60.0, "DATE-OBS": "2026-01-13T10:42:49.565", "DATE-LOC": "2026-01-13T04:42:49.565", "GAIN": 90,
+           "XPIXSZ": 3.8, "YPIXSZ": 3.8, "INSTRUME": "Acme M9", "FILTER": "L", "FOCALLEN": 1325.0, "SITELAT": 51.4779, "SITELONG": -0.0015,
+           "OBSERVER": SECRET, "TELESCOP": "at home", "OBJECT": "a note"}
+    readers.write_fits(top / "in" / "a.fits", light, old)
+    dark = (np.full((40, 60), 0.0125, ">f4") + rng.normal(0, 1e-5, (40, 60))).astype(">f4")       # a master as PixInsight writes one
+    cards = {"SIMPLE": "T", "BITPIX": -32, "NAXIS": 2, "NAXIS1": 60, "NAXIS2": 40, "IMAGETYP": "'Master Dark'", "EXPTIME": 60.0,
+             "OBSGEO-B": 51.4779, "OBSERVER": f"'{SECRET}'", "DATE-OBS": "'2025-10-24T02:52:39'"}
+    head = "".join(f"{f'{k:<8}= {v}':<80}" for k, v in cards.items()) + f"{'COMMENT by ' + SECRET:<80}" + f"{'END':<80}"
+    (top / "in" / "d.fit").write_bytes(head.ljust(2880).encode() + dark.tobytes().ljust(11520, b"\0"))
+    item = {"crop": [4, 2, 48, 36], "average": 2, "camera": FITS_CAM}
+    recipe = {"id": "test-2", "title": "A comet", "tool": "cometproc", "credit": "Ann Example", "licence": "CC BY 4.0",
+              "licence_url": "https://creativecommons.org/licenses/by/4.0/", "source": "https://example.org/comet/", "about": "A test.",
+              "gear": FITS_GEAR, "site": None, "folder_settings": {"C2099 Z9/cometproc.json": {"general": {"night_split_hour": 18}}},
+              "photos": [{**item, "files": ["a.fits"], "to": "C2099 Z9/2026-01-12/Light_{n:02d}.fits", "step": 8},
+                         {**item, "files": ["d.fit"], "to": "C2099 Z9/2026-01-12/dark.fits", "header": {"GAIN": 90}}]}
+    return {"top": top, "zip": RS.make(recipe, top / "in", top / "out"), "light": light, "dark": dark, "recipe": recipe}
+
+
+def test_a_fits_photo_keeps_its_pixels_and_what_the_tools_read(comet, tmp_path):
+    from astrocore import readers
+    with zipfile.ZipFile(comet["zip"]) as z:
+        z.extractall(tmp_path)
+    folder = tmp_path / "C2099 Z9" / "2026-01-12"
+    data, head = readers.read_fits_data(folder / "Light_01.fits")
+    want = comet["light"][2:38, 4:52].reshape(18, 2, 24, 2).mean((1, 3))
+    full = np.zeros((18, 24), bool)
+    full[2, 2] = True                                        # the block with the full star in it
+    assert data.shape == (18, 24) and data[2, 2] == 65535 and np.abs(data - want)[~full].max() <= 4 and not (data[~full] % 8).any()
+    assert head["DATE-OBS"] == "2026-01-13T10:42:49.565" and head["EXPTIME"] == 60 and head["GAIN"] == 90 and head["FILTER"] == "L"
+    assert head["XPIXSZ"] == 7.6 and head["FOCALLEN"] == 1325 and head["INSTRUME"] == FITS_CAM
+    assert not {"DATE-LOC", "SITELAT", "SITELONG", "OBSERVER", "TELESCOP", "OBJECT"} & set(head)
+    dark, head = readers.read_fits_data(folder / "dark.fits")
+    assert np.abs(dark - 65535 * comet["dark"][2:38, 4:52].reshape(18, 2, 24, 2).mean((1, 3))).max() <= 0.51
+    assert readers.is_master(head) and head["GAIN"] == 90 and "DATE-OBS" not in head
+
+
+def test_nothing_personal_comes_along_from_fits_files(comet):
+    with zipfile.ZipFile(comet["zip"]) as z:
+        blob = b"".join(z.read(n) for n in z.namelist())
+    assert RS.check(comet["zip"]) == [] and SECRET.encode() in (comet["top"] / "in" / "d.fit").read_bytes()
+    assert not [w for w in (SECRET, "at home", "SITELAT", "OBSGEO", "DATE-LOC", "51.47") if w.encode() in blob]
+    assert b"https://example.org/comet/" in blob and b"averaging blocks of 2 x 2 pixels;" in blob, "whose photos, and what was changed"
+
+
+def test_each_personal_thing_in_a_fits_file_is_found(comet, tmp_path):
+    name = "C2099 Z9/2026-01-12/Light_01.fits"
+    with zipfile.ZipFile(comet["zip"]) as z:
+        fine = z.read(name)
+    end = fine.index(b"END" + b" " * 77)
+
+    def card(text: str) -> bytes:
+        return fine[:end] + text.ljust(80).encode() + fine[end:end + 80] + fine[end + 160:]
+    cases = {"a position": card("SITELAT =              51.4779"), "a comment": card("COMMENT from the garden"), "a name": card(f"OBSERVER= '{SECRET}'"),
+             "the time zone": card("DATE-LOC= '2026-01-13T04:42:49'"), "another camera": fine.replace(b"Acme M9 (2x2)", b"SN-0123456   "),
+             "a note after a number": fine.replace(b"GAIN    =                   90", b"GAIN    = 90 / by Jane     ".ljust(30)),
+             "something after the pixels": fine + b"\0" * 2880, "something in the padding": fine[:-1] + b"x",
+             "something after the header": fine[:end + 160] + b"Jane" + fine[end + 164:]}
+    assert RS.check(altered(comet["zip"], tmp_path / "fine.zip", {name: fine})) == []
+    for what, data in cases.items():
+        assert len(data) >= len(fine) and data != fine and RS.check(altered(comet["zip"], tmp_path / "bad.zip", {name: data})), what
+    for what, data in {"a site": {"site": {"latitude": 51.5}}, "a text": {"general": {"note": "garden"}}, "a list": [1]}.items():
+        assert RS.check(altered(comet["zip"], tmp_path / "bad.zip", {"C2099 Z9/cometproc.json": json.dumps(data).encode()})), what
+
+
+def test_a_colour_fits_photo_is_refused(comet, tmp_path):
+    from astrocore import readers
+    readers.write_fits(tmp_path / "c.fits", np.full((8, 8), 500), {"IMAGETYP": "LIGHT", "BAYERPAT": "RGGB"})
+    with pytest.raises(RS.SetError, match="only mono"):
+        RS.fits_photo(tmp_path / "c.fits", tmp_path / "out.fits", {"crop": [0, 0, 8, 8], "camera": FITS_CAM})
+
+
 def altered(src: Path, to: Path, change: dict[str, bytes], comment: bytes = b"") -> Path:
     with zipfile.ZipFile(src) as z, zipfile.ZipFile(to, "w") as out:
         for name in {*z.namelist(), *change}:

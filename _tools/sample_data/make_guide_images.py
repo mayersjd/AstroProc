@@ -86,6 +86,8 @@ def real() -> None:
     ]))
     save("real-eclipse.jpg", one("eclipseproc", "Solar Eclipse/*/composite/phases_sky.jpg",
                                  "eclipseproc: the phases of the total eclipse of 8 April 2024", h=520))
+    save("real-comet.jpg", one("cometproc", "C2022 E3 ZTF/*/finished/composite.jpg",
+                               "cometproc: comet C/2022 E3 (ZTF), 29 photos of 60 s", h=520))
 
 
 def main() -> None:

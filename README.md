@@ -102,7 +102,7 @@ folder, which never touches your photos or results.
    they are; nothing is copied or moved. No photos sorted yet? Choose **Not now**; you can set it later in
    **File ▸ AstroProc settings…**.
 3. **Take the tour.** A short tour shows you around the window. Its last step offers real sample
-   photos, such as the Orion Nebula and a total solar eclipse, and runs the right tool on the ones you pick. It says how much it
+   photos, such as the Orion Nebula, a comet and a total solar eclipse, and runs the right tool on the ones you pick. It says how much it
    downloads first. (Its button can be pressed once a tool is set up.)
 4. **Describe your gear** (your cameras, and your telescopes or lenses) in the **Gear** tab, and where
    you observe from in the **Site** tab. The tools use them to measure and check your pictures.
