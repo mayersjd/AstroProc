@@ -40,6 +40,7 @@ object and date:
                                  _calibration\deepskyproc\ (library masters, what each flat leaves along the edges, EXIF cache, Gaia cache; astrocore keeps this name, used by both tools)
                                  _calibration\cometproc\ (EXIF cache, JPL Horizons and Gaia answers)
                                  _calibration\astroplan\ (Horizons answers; orbits\ = JPL comet and asteroid lists)
+  _unpacked\<tool>-<YYYYMMDD-HHMMSS>-<process>\   photos unpacked from zip files, during a run (see *Photos in zip files*)
   catalog.csv/json, index.html   planetproc's catalogue and gallery
 ```
 
@@ -120,6 +121,25 @@ Solar Eclipse\
   it alone.
 - A gallery or catalogue should treat the `<base>_processed-*` folders (and an
   older plain `<base>`) as versions of one session.
+
+### Photos in zip files
+
+A zip file in the library counts as a folder with the same files in it (`astrocore.zips`, #1511). A search with
+`astrocore.folders.walk` goes into it.
+
+- **Paths.** A photo in a zip has the zip's path, then its own path in it: `M 42\night 1.zip\lights\L_001.fit`. Every record
+  and event uses this path. Where a folder's name becomes an id or a results folder, a zip's name loses its `.zip`.
+- **Reading.** A reader opens a header with `zips.open(path)`, which doesn't unpack anything, and takes `zips.local(path)`
+  for the pixels: an ordinary file, unpacked the first time. Both do nothing to an ordinary path, so a reader calls them for
+  every file. For a photo's size, time and neighbours: `zips.stat`, `zips.is_file`, `zips.listdir`, `zips.beside`.
+- **A tool's part.** `zips.use(results, tool, root)` before it looks for photos, `zips.say(rep)` after, which reports what was left
+  out; `clitools.room_for` before each target, `zips.clear()` after it; `clitools.paused` keeps the copies.
+- **The copies** are in `_processed\_unpacked\<tool>-<YYYYMMDD-HHMMSS>-<process>\`. Their names are 24 hexadecimal digits and the photo's
+  ending. Beside them, `lock` is locked by the run as long as it lives, and `owner.json` holds `tool`, `root`, `state`
+  (`running` or `paused`) and `since`.
+- **Clearing up.** A folder whose lock is free and whose `state` isn't `paused` is left over from a run that was stopped: the next
+  run of any tool deletes its copies, and so does AstroProc after **Cancel**. Copies of a paused run are used by the run
+  that goes on, and deleted after 14 days. Nothing else in the folder is ever deleted.
 
 ## Commands
 
@@ -471,13 +491,14 @@ keys in older settings files (with a warning).
   session folder (cometproc, deepskyproc and eclipseproc: `gear.json`, and `"gear"` in the night's or
   session's `session.json`; planetproc, solarproc and lunarproc: `"gear"` in each capture's
   `session.json` and `report.json`). Every tool writes it in one layout (`astrocore/gearrecord.py`,
-  #335): `{"format": 1, "tool", "choice", "confirmed", "paused_after", "mismatches", "groups": {name:
+  #335): `{"format": 2, "tool", "choice", "confirmed", "paused_after", "mismatches", "groups": {name:
   entry}}`, with one entry per light group (deepskyproc) or one, `"all frames"`, for a check that covers
   all of a run's or capture's frames. An entry holds the setup (`setup`, `how`, `camera`, `pixel_um`,
   `focal_mm`, `mirrored`, `accessories`, `expected_scale_arcsec_px`, `mismatches`) and what the tool
-  measured beside it. A record with the one `"all frames"` entry also has that entry's keys at its top, where the
-  tools wrote them before format 1; read them under `"groups"`, because the copies go in a later major step.
-  Runs made before format 1 have each family's older shape; AstroProc reads both.
+  measured beside it. A record may also have `"file"` (the gear file read) and `"note"` at its top. So a planet
+  capture's setup is `report["gear"]["groups"]["all frames"]["setup"]`.
+  Runs made before AstroProc 2.0.0 also have the one entry's keys at the top (`"format": 1`), or their family's older
+  shape (no `"format"`); AstroProc reads them all.
 - A processing tool with no gear file, or no setups, runs from EXIF and the built-in camera list,
   and says so; it doesn't pause. astroplan, which compares setups, stops and says so.
 - The built-in list of popular gear is `astrocore/data/gear_db.json` (each entry with its source). Its `setups` are ready-made ones, for smart telescopes (`gear.add_ready_made`).
@@ -556,8 +577,8 @@ What each tool reports in `info`, checked against the tools themselves (`python 
 
 | Tool | Category | Stages | Review points | Other commands | Unit of work (`session`) |
 |---|---|---|---|---|---|
-| deepskyproc | `deep-space` | inventory, calibrate, stack, integrate, finish | inventory, stack | `list`, `preset`, `adjust` | `"<object> <YYYY-MM-DD>"`, and `"<object> combined"` for integrate and finish |
-| cometproc | `comet` | inventory, calibrate, locate, stack, finish | inventory, locate | `list`, `lightcurve`, `adjust` | `"<comet folder> <YYYY-MM-DD>"` |
+| deepskyproc | `deep-space` | inventory, calibrate, stack, integrate, finish | inventory, stack | `list`, `preset`, `adjust`, `refinish` | `"<object> <YYYY-MM-DD>"`, and `"<object> combined"` for integrate and finish |
+| cometproc | `comet` | inventory, calibrate, locate, stack, finish | inventory, locate | `list`, `lightcurve`, `adjust`, `refinish` | `"<comet folder> <YYYY-MM-DD>"` |
 | planetproc | `planetary` | scan, process | scan | `list`, `file`, `post`, `fit`, `nights` | a capture id, such as `"Jupiter/2025-01-10/<capture>"`; a night's combined results after them |
 | eclipseproc | `eclipse` | inventory, calibrate, hdr, composite, timelapse | inventory | `list` | one eclipse session |
 | solarproc | `solar` | scan, process | scan | `list`, `file`, `fit` | a capture id, then each mosaic (`"Sun/<date>/mosaic_HHMM-HHMM"`) |

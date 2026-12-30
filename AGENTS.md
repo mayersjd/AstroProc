@@ -36,7 +36,7 @@ Other key files:
 
 1. **Read the interface before changing a tool's commands, events or outputs.** AstroProc and scripts depend on them. Exit codes: 0 ok, 1 nothing to process, 2 bad arguments or config, 3 paused for review, 4 stage failed.
 2. **Input files are never modified.** A run writes only under `_processed` (or `--out`). Earlier results are never overwritten: every run writes a new folder stamped with its time and version.
-3. **Code that more than one tool needs goes in `astrocore`.** A tool keeps only what is its own. When a tool starts to need a newer astrocore, raise its minimum in four places: its `astrocore.require(...)` call (in its `__init__.py`; eclipseproc has a second one, in `gearcheck.py`), the comment in its `requirements.txt`, its `pyproject.toml`, and the `requires` text in its `info` (`tool_info()`). `python _tools/dev/core_minimums.py`, which CI runs, finds a missing module, function or argument; a setting's new choice or a changed result you have to think of yourself.
+3. **Code that more than one tool needs goes in `astrocore`.** A tool keeps only what is its own. When a tool starts to need a newer astrocore, raise its minimum in four places: its `astrocore.require(...)` call (in its `__init__.py`; eclipseproc has a second one, in `gearcheck.py`), the comment in its `requirements.txt`, its `pyproject.toml`, and the `requires` text in its `info` (`tool_info()`). An astrocore change of the same branch or stack has no number yet: then leave the minimum, and after `dev/bump.py` set it with `python _tools/dev/core_minimums.py --raise`. That script, which CI runs, finds a missing module, function or argument; a setting's new choice or a changed result you have to think of yourself.
 4. **Add a changelog fragment for every tool whose code you change; don't edit its version or `CHANGELOG.md`.**
    - The fragment is `_tools/<tool>/changes/<issue>.<level>.md`, with `<level>` `patch`, `minor` or `major` (CONTRIBUTING, *Version numbers*), and the changelog entry as its text: what a user will notice.
    - `major` is for a break in what people and scripts rely on: commands, settings files, `--json` events, the JSON and CSV files a run writes, the output layout, the gear and site files, or opening earlier runs. Additions, and settings retired with a warning, aren't breaks (CONTRIBUTING, *What counts as a break*).
@@ -125,6 +125,7 @@ ruff check .                              # lint (rules in ruff.toml)
 cd _tools
 python dev/compare_runs.py samples --a main          # main against your working tree, on the sample library
 python dev/compare_runs.py cli --a main              # every tool's --help and info
+python dev/compare_runs.py zips                      # the sample library in folders against the same one in zip files
 python dev/compare_runs.py check --a main <tool>/tests/<check>.py   # a check script that takes --keep DIR
 ```
 
@@ -155,6 +156,7 @@ python dev/compare_runs.py check --a main <tool>/tests/<check>.py   # a check sc
 - **A missing requirement can pass CI.** CI installs every tool's requirements into one environment, so a requirement missing from one tool's `requirements.txt` only fails in that tool's own `.venv`. Add new imports to the right tool's requirements, then run `python dev/locks.py` in `_tools` and commit the tool's `requirements.lock` with them (CI checks it; see CONTRIBUTING.md, *Dependencies and lock files*).
 - **New top-level files are ignored by default.** The top of a clone is also where users keep their photo folders, so `.gitignore` ignores everything there except what it lists. A new top-level file needs its own `!/name` line in `.gitignore`.
 - **Search the photo library with `astrocore.folders.walk()`,** not `os.walk`: on Windows `os.walk` goes through AstroProc's `Results` link into earlier results (#1189). `dev/tests/test_sources.py` checks.
+- **Open a photo through `astrocore.zips`:** its path may lead into a zip file, which counts as a folder (#1511). `zips.open()` for a header, `zips.local()` for the pixels, and `zips.stat()`, `zips.is_file()` and `zips.listdir()` instead of `Path`'s; an ordinary path is left alone. After a change to how photos are read, run `dev/compare_runs.py zips`.
 - **Start worker processes with `astrocore.workers.pool()`,** never a plain `ProcessPoolExecutor`. It starts fresh workers on every system, as Windows always does, and runs the main process's reader set-up in each. A plain pool leaves that set-up out, and on Linux before Python 3.14 it forks the running process, which can hang. `dev/tests/test_sources.py` checks. So on Linux too, a worker sees nothing that the main process changed after import.
 - **Keep the `--json` event schema stable.** Every tool can emit events with `--json`, and AstroProc parses them. Extra keys are fine; renamed or removed keys break the window.
 - **Memory:** the end-to-end checks of eclipseproc are memory-hungry, so run them one at a time on small machines.

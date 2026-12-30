@@ -18,7 +18,8 @@ How each step works, with its sources and the tests that check it, is in
 - **Install AstroProc** and let it set up its tools ([Install](../docs/INSTALL.md)).
 - **Put each comet's frames in a folder named after it,** starting with its designation, such as
   `C2020 F3 NEOWISE`, `C-2023 A3 Tsuchinshan-ATLAS` or `12P Pons-Brooks`, or with "comet" in the name.
-  [Library folders](../docs/LIBRARY.md#comets) gives the rules.
+  [Library folders](../docs/LIBRARY.md#comets) gives the rules. A zip file with that name works too
+  ([Photos in zip files](../docs/LIBRARY.md#photos-in-zip-files)).
 - **Describe your gear** in AstroProc's **Gear** tab, and **set your site** in its **Site** tab. The pixel
   size, focal length and mirroring come only from the Gear tab [[1](#ref-cometproc-gearcheck)].
 - **For the sky checks and the science,** install [ASTAP](https://www.hnsky.org/astap.htm) with a star

@@ -19,7 +19,8 @@ How each step works, with its sources and the tests that check it, is in
 - **Put your captures in a folder whose name says Sun or Solar**, anywhere in your photo library, such as
   `Sun/2026-05-01/`, or say it in the files' names, such as `2026-05-01/sun_0930.ser`.
   [Library folders](../docs/LIBRARY.md#planets-the-sun-and-the-moon) gives the rules. Darks and flats go in
-  folders named so near the captures.
+  folders named so near the captures. A zip file works like a folder
+  ([Photos in zip files](../docs/LIBRARY.md#photos-in-zip-files)).
 - **Describe your gear** in AstroProc's **Gear** tab: the camera, the telescope, the solar filter, and
   any Barlow lens, reducer or star diagonal, as a setup. Solar processing takes the gear only from there,
   and checks it against every capture [[1](#ref-astrocore-gearcheck-check_capture-2)].
