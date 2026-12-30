@@ -5,6 +5,33 @@ has a version and a changelog of its own, which has every change.
 
 Releases up to 1.4.0 are described on the [Releases page](https://github.com/mayersjd/AstroProc/releases).
 
+## 1.9.0
+
+- **Results change** in astrocore, astroplan, cometproc, deepskyproc, eclipseproc:
+  - mono cameras: nights taken through filters are sorted by filter, where every filter went into one grey picture before,
+    and the camera's full detail is kept, in eclipse and comet pictures too. Run them again from the first stage;
+  - deep sky and comets: a camera with amp glow, when a dark of another exposure is scaled to the lights' and darks of two or
+    more exposures are at hand. Run again from the calibrate stage;
+  - deep sky and comets: bright nebulae and comets lose a faint pattern of horizontal streaks, most of all through an
+    H-alpha filter. Run again from the stack stage;
+  - deep sky: the labelled chart, the sky coordinates in the files and, a little, the colours that Gaia's stars set, for a
+    lens with distortion. Run deepskyproc again from its finish stage;
+  - comets: the places where stars were taken out look like the sky around them, where they had a faint pattern. Run
+    cometproc again from its finish stage;
+  - lunar eclipses: the planner's chart shows the Moon touching the shadow's edge at each contact. The times were right.
+
+  Your earlier results stay as they are.
+- **Mono cameras:** one night taken through several filters becomes one colour picture: LRGB or RGB, and HOO or SHO from
+  narrowband filters. Each filter is calibrated with its own flats, and its own picture is kept in grey.
+- **Dual-band filters:** a colour camera's picture through one is also saved as its H-alpha and its OIII apart, and as an HOO
+  picture whose stars keep their natural colours. Name the filter in the Gear tab to get them.
+- **Mosaics:** the panels of a large target are joined into one picture without seams, with the setting
+  `integrate.mosaic`. It is off until you switch it on, and a hint says when a night's frames point at several places.
+- **Sharp labels to the corners:** the plate solve follows the lens's own distortion, so names on the charts sit on their
+  objects out to the corners.
+- **Darks of another exposure:** the glow that some cameras have in a corner no longer comes back when a dark is scaled.
+  Take darks of two exposures or more for it.
+
 ## 1.8.0
 
 - **Results change** in astrocore, astroplan, cometproc, deepskyproc:

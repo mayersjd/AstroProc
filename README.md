@@ -51,9 +51,10 @@ If you already process in DeepSkyStacker, Siril or PixInsight, this is how Astro
 - **You can finish elsewhere.** Each target is also kept linear, as 32-bit TIFF and FITS, cropped, with
   the gradient removed and the colour calibrated but not stretched, ready for Siril, PixInsight or
   GraXpert [[5](#ref-deepskyproc-cli)]. XISF can be written too [[6](#ref-repo-xisf-output)].
-- **What it doesn't do yet:** deep-sky mosaics of several pointings
-  [[7](#ref-deepskyproc-integrate), [8](#ref-astrocore-mosaic)], and narrowband channels from a mono camera with filters
-  [[9](#ref-repo-roadmap-narrowband)].
+- **It takes more than one frame's worth of sky.** Several pointings of a deep-sky target can be joined
+  into one mosaic, when you switch it on [[7](#ref-deepskyproc-mosaic-night)]. A mono camera's filters are
+  stacked one by one, then put together in natural colour or as narrowband pictures [[8](#ref-deepskyproc-channels)].
+  Both have been tried on synthetic nights and on one public set of real frames.
 
 ## Get AstroProc
 
@@ -64,8 +65,8 @@ your AstroProc folder:
 | System | File | Start it with |
 |---|---|---|
 | Windows | `AstroProc-<version>-windows.zip` | `AstroProc.exe` |
-| macOS (Apple silicon) [[10](#ref-github-release)] | `AstroProc-<version>-macos.zip` | `AstroProc.app`, after one step: see [Install](_tools/docs/INSTALL.md#macos) |
-| Linux (Ubuntu 22.04, Debian 12, Fedora 36 or later) [[11](#ref-github-release-2)] | `AstroProc-<version>-linux.tar.gz` | `./AstroProc` |
+| macOS (Apple silicon) [[9](#ref-github-release)] | `AstroProc-<version>-macos.zip` | `AstroProc.app`, after one step: see [Install](_tools/docs/INSTALL.md#macos) |
+| Linux (Ubuntu 22.04, Debian 12, Fedora 36 or later) [[10](#ref-github-release-2)] | `AstroProc-<version>-linux.tar.gz` | `./AstroProc` |
 
 The programs are not signed, so Windows and macOS warn you the first time.
 [Install](_tools/docs/INSTALL.md) says what to click, what Linux needs first, and how to set up
@@ -124,8 +125,7 @@ under its own terms: [`DATA-CREDITS.md`](DATA-CREDITS.md) lists them all.
 4. <a id="ref-astrocore-inventory-load_overrides"></a>Code: [`astrocore/inventory.py, load_overrides`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/inventory.py#L202) and [`load_plan_overrides`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/inventory.py#L449). Test: [`synthetic_check.py, a hand edit kept`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/deepskyproc/tests/synthetic_check.py#L760-L761).
 5. <a id="ref-deepskyproc-cli"></a>Code: [`deepskyproc/cli.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/deepskyproc/deepskyproc/cli.py#L1-L31) and [`astrocore/stack.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/stack.py#L46-L54). Test: [`deepskyproc/tests/synthetic_check.py, the combined folder`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/deepskyproc/tests/synthetic_check.py#L488).
 6. <a id="ref-repo-xisf-output"></a>The linear stack and integration written as XISF too, when asked: [`astrocore/defaults.py`, `stack.outputs` and `integrate.outputs`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/defaults.py#L136).
-7. <a id="ref-deepskyproc-integrate"></a>Code: [`deepskyproc/integrate.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/deepskyproc/deepskyproc/integrate.py#L1-L31).
-8. <a id="ref-astrocore-mosaic"></a>Code: [`astrocore/mosaic.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/mosaic.py#L1-L4).
-9. <a id="ref-repo-roadmap-narrowband"></a>Narrowband and mono cameras, still an idea: [`_tools/ROADMAP.md`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/ROADMAP.md#L94-L96).
-10. <a id="ref-github-release"></a>The macOS download is built on GitHub's `macos-latest` runner: [`.github/workflows/release.yml`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/.github/workflows/release.yml#L38). That runner is arm64 (Apple M1): GitHub, [*Supported runners and hardware resources*](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
-11. <a id="ref-github-release-2"></a>The Linux download is built on Ubuntu 22.04 [`.github/workflows/release.yml`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/.github/workflows/release.yml#L42), so it needs that system's glibc, 2.35, or newer: Ubuntu, [libc6 in jammy (22.04)](https://packages.ubuntu.com/jammy/libc6). Debian 12 has glibc 2.36 and Fedora 36 has 2.35: the GNU C Library, [*Release process*, distribution branch mapping](https://sourceware.org/glibc/wiki/Release).
+7. <a id="ref-deepskyproc-mosaic-night"></a>Test: [`dev/tests/test_synthetic_night_deepsky.py, test_a_mosaic_s_panels_become_one_even_picture`](https://github.com/mayersjd/AstroProc/blob/1e89e65f6b8a4b1fb93f8c071449bd1979114e35/_tools/dev/tests/test_synthetic_night_deepsky.py#L136).
+8. <a id="ref-deepskyproc-channels"></a>Code: [`deepskyproc/channels.py, run`](https://github.com/mayersjd/AstroProc/blob/85fe5b50600fe7c0b9740545b0a9275f8f2e6f18/_tools/deepskyproc/deepskyproc/channels.py#L37). Tests: [`deepskyproc/tests/test_channels.py, test_every_picture_that_the_filters_allow`](https://github.com/mayersjd/AstroProc/blob/85fe5b50600fe7c0b9740545b0a9275f8f2e6f18/_tools/deepskyproc/tests/test_channels.py#L20) and [`test_filters_lined_up_and_put_together`](https://github.com/mayersjd/AstroProc/blob/85fe5b50600fe7c0b9740545b0a9275f8f2e6f18/_tools/deepskyproc/tests/test_channels.py#L102).
+9. <a id="ref-github-release"></a>The macOS download is built on GitHub's `macos-latest` runner: [`.github/workflows/release.yml`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/.github/workflows/release.yml#L38). That runner is arm64 (Apple M1): GitHub, [*Supported runners and hardware resources*](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
+10. <a id="ref-github-release-2"></a>The Linux download is built on Ubuntu 22.04 [`.github/workflows/release.yml`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/.github/workflows/release.yml#L42), so it needs that system's glibc, 2.35, or newer: Ubuntu, [libc6 in jammy (22.04)](https://packages.ubuntu.com/jammy/libc6). Debian 12 has glibc 2.36 and Fedora 36 has 2.35: the GNU C Library, [*Release process*, distribution branch mapping](https://sourceware.org/glibc/wiki/Release).

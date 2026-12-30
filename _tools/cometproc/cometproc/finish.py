@@ -151,7 +151,11 @@ def inpaint(rgb: np.ndarray, mask: np.ndarray, radius: int = 6) -> np.ndarray:
     m8 = mask.astype(np.uint8)
     for c in range(3):
         ch = np.nan_to_num(rgb[..., c]).astype(np.float32)
-        out[..., c] = cv2.inpaint(ch, m8, radius, cv2.INPAINT_TELEA)
+        # Telea's method adds up to 1.4 of its own to what it fills, whatever the picture's scale (#1494): the scale
+        # makes that a thousandth of the noise
+        scale = np.float32(1000 / (_stars.robust_noise(np.where(mask, np.nan, ch)) or 1e-4 * float(np.abs(ch).max()) or 1))
+        out[..., c] = ch
+        out[mask, c] = cv2.inpaint(ch * scale, m8, radius, cv2.INPAINT_TELEA)[mask] / scale
     return out
 
 
