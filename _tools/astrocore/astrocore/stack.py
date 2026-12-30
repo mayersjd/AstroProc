@@ -773,12 +773,34 @@ def _deband_offsets(img: np.ndarray, mask: np.ndarray | None, segments: int, sca
         n = ok[:, edges[k]:edges[k + 1]].sum(axis=1)
         offs[:, k] = num / np.maximum(n, 1)
         cnt[:, k] = n
-    offs[cnt < 20] = 0
-    # only the row-to-row part: what drifts slowly down the frame is sky (or the flat), not banding
-    offs = offs - cv2.GaussianBlur(offs, (0, 0), sigmaX=0.01, sigmaY=scale / 2, borderType=cv2.BORDER_REFLECT)
+    offs = _row_to_row(offs, cnt, scale / 2)
     expected = float(np.median(sig)) / math.sqrt(max(float(np.median(cnt)), 1.0))
     ratio = float(np.std(offs[cnt >= 20])) / max(expected, 1e-12) if (cnt >= 20).any() else 0.0
     return (None if ratio < min_ratio else offs), ratio
+
+
+def _row_to_row(offs: np.ndarray, cnt: np.ndarray, slow: float) -> np.ndarray:
+    """Only the row-to-row part of the rows' brightness (rows x segments; cnt: the pixels each comes from): what
+    drifts slowly down the frame is sky (or the flat), not banding.
+
+    A nebula's edges raise rows too (#1493). Two things tell them from banding. A row that lost most of its pixels in
+    a segment, as too bright, is measured on what is left of the nebula: it takes the whole row's brightness instead.
+    And a nebula goes on from row to row where banding jumps: a segment whose slow part (4 to `slow` rows) stands out
+    more than its jumps explain loses that part as well."""
+    import cv2
+    full = np.maximum(np.median(cnt, axis=0), 20)
+    own = np.clip((cnt / full - 0.25) / 0.25, 0, 1) * (cnt >= 20)
+    if own.min() < 1:
+        whole = (offs * cnt).sum(axis=1, keepdims=True) / np.maximum(cnt.sum(axis=1, keepdims=True), 1)
+        offs = (own * offs + (1 - own) * whole).astype(np.float32)
+    fast = 4.0
+    smooth, smoother = (cv2.GaussianBlur(offs, (0, 0), sigmaX=0.01, sigmaY=s, borderType=cv2.BORDER_REFLECT)
+                        for s in (fast, slow))
+    jumps = np.diff(offs, axis=0).std(axis=0) / math.sqrt(2)
+    # how much of rows that only jump is left between the two (Gaussians of the two widths, subtracted)
+    left = math.sqrt((1 / fast + 1 / slow) / (2 * math.sqrt(math.pi)) - 2 / math.sqrt(2 * math.pi * (fast ** 2 + slow ** 2)))
+    goes_on = (smooth - smoother).std(axis=0) > 1.5 * left * jumps
+    return offs - np.where(goes_on, smooth, smoother)
 
 
 def _load_calibrated(path: str, group: str, cal_dir: str, pattern: str | None = None, deband: bool = False):
