@@ -212,6 +212,8 @@ check(not w.run_panel.root.acceptDrops(), "the folder box leaves a drop to the w
 w.tool_list.setCurrentRow(names.index("fakeproc"))
 app.processEvents()
 rp = w.run_panel
+rp.end_guide()                      # a tool that never ran starts with Guide me's questions (#1543: guide_check.py)
+rp.review_cb.setChecked(True)
 check(rp.choose_btn.isVisible(), "Choose... button shown for a tool that offers it")
 dlg = rp.open_choose()
 check(dlg is not None and wait(lambda: bool(dlg.items), 60), f"the tool's list arrives ({dlg and dlg.error})")
