@@ -150,7 +150,7 @@ field or an orbit is downloaded once.
 
 The setup scripts install these from PyPI into each tool's own environment. They are not part of
 this repository and each keeps its own licence: NumPy, SciPy, OpenCV (`opencv-python-headless`),
-Pillow, rawpy (LibRaw), ExifRead, imageio-ffmpeg (FFmpeg), PySide6 (Qt for Python, AstroProc's
+Pillow, rawpy (LibRaw), ExifRead, inflate64 (photos in zip files that Windows packed; LGPL 2.1 or later), imageio-ffmpeg (FFmpeg), PySide6 (Qt for Python, AstroProc's
 window), Astropy (FITS files in AstroProc's viewer, with PyERFA, PyYAML and astropy-iers-data),
 ReportLab (the planner's pages to print; BSD licence, with the Bitstream Vera fonts that the pages use),
 psutil (a running tool's processor and memory use), tzdata, truststore and certifi (the system's and

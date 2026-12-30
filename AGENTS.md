@@ -125,6 +125,7 @@ ruff check .                              # lint (rules in ruff.toml)
 cd _tools
 python dev/compare_runs.py samples --a main          # main against your working tree, on the sample library
 python dev/compare_runs.py cli --a main              # every tool's --help and info
+python dev/compare_runs.py zips                      # the sample library in folders against the same one in zip files
 python dev/compare_runs.py check --a main <tool>/tests/<check>.py   # a check script that takes --keep DIR
 ```
 
@@ -155,6 +156,7 @@ python dev/compare_runs.py check --a main <tool>/tests/<check>.py   # a check sc
 - **A missing requirement can pass CI.** CI installs every tool's requirements into one environment, so a requirement missing from one tool's `requirements.txt` only fails in that tool's own `.venv`. Add new imports to the right tool's requirements, then run `python dev/locks.py` in `_tools` and commit the tool's `requirements.lock` with them (CI checks it; see CONTRIBUTING.md, *Dependencies and lock files*).
 - **New top-level files are ignored by default.** The top of a clone is also where users keep their photo folders, so `.gitignore` ignores everything there except what it lists. A new top-level file needs its own `!/name` line in `.gitignore`.
 - **Search the photo library with `astrocore.folders.walk()`,** not `os.walk`: on Windows `os.walk` goes through AstroProc's `Results` link into earlier results (#1189). `dev/tests/test_sources.py` checks.
+- **Open a photo through `astrocore.zips`:** its path may lead into a zip file, which counts as a folder (#1511). `zips.open()` for a header, `zips.local()` for the pixels, and `zips.stat()`, `zips.is_file()` and `zips.listdir()` instead of `Path`'s; an ordinary path is left alone. After a change to how photos are read, run `dev/compare_runs.py zips`.
 - **Start worker processes with `astrocore.workers.pool()`,** never a plain `ProcessPoolExecutor`. It starts fresh workers on every system, as Windows always does, and runs the main process's reader set-up in each. A plain pool leaves that set-up out, and on Linux before Python 3.14 it forks the running process, which can hang. `dev/tests/test_sources.py` checks. So on Linux too, a worker sees nothing that the main process changed after import.
 - **Keep the `--json` event schema stable.** Every tool can emit events with `--json`, and AstroProc parses them. Extra keys are fine; renamed or removed keys break the window.
 - **Memory:** the end-to-end checks of eclipseproc are memory-hungry, so run them one at a time on small machines.

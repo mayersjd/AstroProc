@@ -477,6 +477,7 @@ version numbers), the `--json` events (all but `progress`) and the `--help` / `i
 cd _tools
 python dev/compare_runs.py samples --a main          # main against your working tree, on the sample library
 python dev/compare_runs.py cli --a main              # --help, run --help and info of every tool
+python dev/compare_runs.py zips                      # the sample library in folders against the same one in zip files (#1511)
 python dev/compare_runs.py check --a main cometproc/tests/synthetic_check.py
 python dev/compare_runs.py run --a main --tool deepskyproc --library D:\Astrophotography -- --only "M 42"
 ```
