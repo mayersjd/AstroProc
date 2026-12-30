@@ -318,6 +318,16 @@ def _auto_lightcurves(args, rep, base_settings: dict, sessions, outputs: dict) -
             outputs.setdefault(f"{cdir.name} light curve", {})["lightcurve"] = lc["outputs"]
 
 
+def _folder_general(args, target: Path) -> dict | None:
+    """The general settings of a comet folder with a settings file of its own (#1591). None without one, and for one that
+    can't be read: the night's own check says so (_session_settings)."""
+    try:
+        fc = folder_config(target)
+        return _settings(args, fc)["general"] if fc else None
+    except (OSError, ValueError):
+        return None
+
+
 def _comet_sessions(args, root: Path, dsk: dict, cache, rep):
     """The library and its comet sessions, or None after an error has been reported."""
     from astrocore.sessions import resolve_sessions
@@ -325,7 +335,8 @@ def _comet_sessions(args, root: Path, dsk: dict, cache, rep):
         library, sessions, _ = resolve_sessions(root, dsk, cache, getattr(args, "out", None),
                                                 getattr(args, "target", None), getattr(args, "night", None),
                                                 progress=lambda d, t: rep.progress(d, t, "reading dates"),
-                                                warn=rep.warning, only=getattr(args, "only", None))
+                                                warn=rep.warning, only=getattr(args, "only", None),
+                                                general_of=lambda t: _folder_general(args, t))
     except ValueError as e:
         rep.error(str(e))
         return None

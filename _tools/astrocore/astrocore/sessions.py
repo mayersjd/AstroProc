@@ -379,14 +379,16 @@ def _fix_output(sessions: list[Session], combined: list[Combined], out_override,
 
 def resolve_sessions(root: Path, settings: dict, cache, out_override: Path | None = None,
                      only_targets: list[Path] | None = None, only_nights: list[str] | None = None,
-                     progress=None, warn=None, only: list[str] | None = None
+                     progress=None, warn=None, only: list[str] | None = None, general_of=None
                      ) -> tuple[Path, list[Session], list[Combined]]:
     """Return (library folder, sessions (one per target and night), combined units (one per target)).
 
     only: --only ids (astrocore.choose): "Target" for every night of a target, "Target/YYYY-MM-DD"
     for one night. Exactly what's named is processed, and a target with some of its nights named
     is combined from those nights alone (Combined.chosen). An id that matches nothing is a
-    ValueError. A night in only_nights that no target has is said through warn, with the nights there are."""
+    ValueError. A night in only_nights that no target has is said through warn, with the nights there are.
+    general_of(target): the general settings that one target's photos are sorted into nights with, where they differ
+    from the run's (None: they don't)."""
     from .choose import parse_only
     gen = settings["general"]
     lib = library_root(root, gen)
@@ -395,7 +397,7 @@ def resolve_sessions(root: Path, settings: dict, cache, out_override: Path | Non
     out_base = lib / gen["output_dirname"]
     sessions, combined, found = [], [], []
     for t in targets:
-        every = _target_sessions(t, gen, out_base, cache, progress)
+        every = _target_sessions(t, (general_of(t) if general_of else None) or gen, out_base, cache, progress)
         name = zips.name_of(t)
         found.append((name, [s.night for s in every]))
         chosen = picked.get(name.lower()) if picked is not None else None
