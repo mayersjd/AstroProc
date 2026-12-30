@@ -1,5 +1,6 @@
-"""A tiny DNG writer for the sample library: an uncompressed 16-bit Bayer mosaic with the EXIF the
+"""A tiny DNG writer for the sample library: a 16-bit Bayer mosaic with the EXIF the
 tools read (camera, time, exposure, ISO, focal length, GPS). Standard library and numpy only.
+dev/real_samples.py writes the real sample photos with it too, so they hold nothing but what is named here.
 
 Enough for LibRaw (rawpy) and exifread to read it as a camera raw, so the sample frames go through
 the same raw path as a DSLR's CR2 or NEF. Not a general DNG writer: one IFD, one tile, lossless-JPEG
@@ -159,14 +160,15 @@ def _limited_bits(size: list[int]) -> list[int]:
     return bits
 
 
-def ljpeg(img: np.ndarray) -> bytes:
-    """`img` (uint16, H x W) as a lossless JPEG (SOF3, one component, predictor 1: the pixel to the
-    left; the first column from the pixel above)."""
+def ljpeg(img: np.ndarray, parts: int = 1) -> bytes:
+    """`img` (uint16, H x W) as a lossless JPEG (SOF3, predictor 1: the pixel to the left; the first column from
+    the pixel above). `parts` 2: two components, the even and the odd columns, as cameras write a colour mosaic, so
+    that each pixel is predicted from one of its own colour (smaller for real photos; the pixels are the same)."""
     a = img.astype(np.int64)
     pred = np.empty_like(a)
-    pred[:, 1:] = a[:, :-1]
-    pred[1:, 0] = a[:-1, 0]
-    pred[0, 0] = 1 << 15
+    pred[:, parts:] = a[:, :-parts]
+    pred[1:, :parts] = a[:-1, :parts]
+    pred[0, :parts] = 1 << 15
     d = ((a - pred + 32768) % 65536 - 32768).ravel()       # differences modulo 2^16
     mag = np.abs(d)
     cat = np.where(mag == 0, 0, np.floor(np.log2(np.maximum(mag, 1))).astype(np.int64) + 1)
@@ -199,21 +201,29 @@ def ljpeg(img: np.ndarray) -> bytes:
     dht = bytes([0x00] + bits_per_len + symbols)
     out = bytearray(b"\xff\xd8")
     out += b"\xff\xc4" + struct.pack(">H", 2 + len(dht)) + dht
-    out += b"\xff\xc3" + struct.pack(">HBHHB", 11, 16, h, w, 1) + bytes([1, 0x11, 0])
-    out += b"\xff\xda" + struct.pack(">HB", 8, 1) + bytes([1, 0x00, 1, 0, 0])
+    out += b"\xff\xc3" + struct.pack(">HBHHB", 8 + 3 * parts, 16, h, w // parts, parts)
+    out += b"".join(bytes([c + 1, 0x11, 0]) for c in range(parts))
+    out += b"\xff\xda" + struct.pack(">HB", 6 + 2 * parts, parts)
+    out += b"".join(bytes([c + 1, 0x00]) for c in range(parts)) + bytes([1, 0, 0])
     out += data + b"\xff\xd9"
     return bytes(out)
 
 
-def write_dng(path: Path, mosaic: np.ndarray, *, cfa: str = "RGGB", black: int = 2048, white: int = 15000,
+def write_dng(path: Path, mosaic: np.ndarray, *, cfa: str = "RGGB", black: int | list[int] = 2048, white: int = 15000,
               make: str = "Canon", model: str = "Canon EOS Sample", when: dt.datetime, exposure_s: float,
               iso: int = 100, focal_mm: float | None = None, f_number: float | None = None,
-              gps: tuple[float, float, float] | None = None, compress: bool = True) -> None:
-    """Write `mosaic` (H x W, 0-65535) as an uncompressed DNG. `when` is the camera clock (naive,
-    as a camera writes it). `focal_mm` None: no lens data, as with a camera on a telescope."""
+              gps: tuple[float, float, float] | None = None, compress: bool = True,
+              matrix: np.ndarray | None = None, neutral: tuple[float, float, float] = (1.0, 1.0, 1.0),
+              rights: str = "") -> None:
+    """Write `mosaic` (H x W, 0-65535) as a DNG. `when` is the camera clock (naive, as a camera writes it).
+    `focal_mm` None: no lens data, as with a camera on a telescope. For a real camera's pixels (#1540): `matrix` is
+    its XYZ-to-camera matrix (3 x 3, D65), `neutral` what white reads in it, `black` may be one level for each pixel
+    of the 2 x 2 cell, and `rights` goes in the Copyright tag."""
+    blacks = [int(b) for b in black] if isinstance(black, (list, tuple)) else [int(black)] * 4
+    cmat = COLOR_MATRIX if matrix is None else [(int(round(float(v) * 10000)), 10000) for v in np.ravel(matrix)]
     img = np.ascontiguousarray(np.clip(np.rint(mosaic), 0, 65535).astype("<u2"))
     h, w = img.shape
-    pix = ljpeg(img) if compress else img.tobytes()
+    pix = ljpeg(img, 2 if matrix is not None else 1) if compress else img.tobytes()
     ifd0, exif, gpsd = _IFD(), _IFD(), _IFD()
     stamp = when.strftime("%Y:%m:%d %H:%M:%S")
 
@@ -234,6 +244,8 @@ def write_dng(path: Path, mosaic: np.ndarray, *, cfa: str = "RGGB", black: int =
     ifd0.add(284, SHORT, 1)
     ifd0.add(305, ASCII, "AstroProc sample data")
     ifd0.add(306, ASCII, stamp)
+    if rights:
+        ifd0.add(33432, ASCII, rights)                       # Copyright
     ifd0.add(33421, SHORT, [2, 2])                           # CFARepeatPatternDim
     ifd0.add(33422, BYTE, [CFA_CODES[c] for c in cfa.upper()])
     ifd0.add(34665, LONG, 0)                                 # Exif IFD, set below
@@ -243,10 +255,10 @@ def write_dng(path: Path, mosaic: np.ndarray, *, cfa: str = "RGGB", black: int =
     ifd0.add(50707, BYTE, [1, 1, 0, 0])
     ifd0.add(50708, ASCII, f"{make} {model}")
     ifd0.add(50713, SHORT, [2, 2])                           # BlackLevelRepeatDim
-    ifd0.add(50714, LONG, [black] * 4)
+    ifd0.add(50714, LONG, blacks)
     ifd0.add(50717, LONG, white)
-    ifd0.add(50721, SRATIONAL, COLOR_MATRIX)
-    ifd0.add(50728, RATIONAL, [(1, 1), (1, 1), (1, 1)])    # AsShotNeutral: neutral
+    ifd0.add(50721, SRATIONAL, cmat)
+    ifd0.add(50728, RATIONAL, [_rat(v, 10000) for v in neutral])      # AsShotNeutral
     ifd0.add(50778, SHORT, 21)                               # CalibrationIlluminant1: D65
 
     exif.add(33434, RATIONAL, [_rat(exposure_s)])
