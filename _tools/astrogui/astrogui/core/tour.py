@@ -21,7 +21,7 @@ SEEN_KEY = "tour_seen"                       # in AstroProc's settings
 DOCS_SITE = "https://mayersjd.github.io/AstroProc/"
 
 # what a step points at: None (the middle of the window), "tools" (the tool list), "progress" (the run panel),
-# "run-buttons" (the Run tab's Run now and Add to queue), "tab:<title>" (one of the main tabs, which the tour
+# "run-buttons" (the Run tab's Run now and Add to queue), "guide-button" (its Guide me), "tab:<title>" (one of the main tabs, which the tour
 # also switches to) or "menu:<title>" (one of the menu bar's menus)
 
 
@@ -56,6 +56,11 @@ STEPS: tuple[Step, ...] = (
          "lines up several runs instead.\n\nThe tool finds its frames by itself, and your photos are never "
          "changed: everything it makes goes into a _processed folder in your photo library.",
          (GUIDE, "4. Run a tool"), "Run a tool"),
+    Step("guide", "guide-button", "Guide me",
+         "Not sure where to start? **Guide me** asks where your photos are, how you want to finish the picture (in AstroProc, in "
+         "another program, or not at all: it can be done for you) and whether to check the frames first. Then it says what will happen, and "
+         "**Start** starts it.\n\nThe questions show by themselves the first time you use a tool.",
+         (GUIDE, "4. Run a tool"), "Run a tool", added=3),
     Step("settings", "tab:Settings", "Settings",
          "The selected tool's settings, each with its default. Most nights need no changes. When you do change "
          "something, save it as a profile to use again.",
@@ -104,7 +109,7 @@ STEPS: tuple[Step, ...] = (
          "AstroProc comes with a small synthetic photo library to practise on. **Try the sample** makes its "
          "frames in AstroProc's own folder and runs {tool} on them, with the sample's own gear and site, so your "
          "photo library, gear and site are not touched. It takes a minute or two, and the Results tab opens "
-         "when it's done.\n\n**Take the tour** in the **Help** menu shows this tour again.",
+         "when it's done.\n\nFor your own photos, close the tour and answer the questions in the **Run** tab. **Take the tour** in the **Help** menu shows this tour again.",
          (GUIDE, "1. Try the sample library"), "Try the sample library"),
 )
 

@@ -11,12 +11,13 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QFileDialog, 
                                QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMenu, QMessageBox, QPushButton,
                                QRadioButton, QScrollArea, QSpinBox, QToolButton, QVBoxLayout, QWidget)
 
-from ..core import recent
+from ..core import guide, recent
 from ..core.choose import choose_spec
 from ..core.discovery import Tool
 from ..core.helpparse import MANAGED, OptionSpec
 from ..core.jobs import Job, build_args, quote_cmd
 from . import look
+from .guide_page import GuidePage
 from .settings_panel import setting_label
 from .common import (BASE_POINT_SIZE, MUTED, STATUS_COLOUR, ElidedLabel, FlowLayout, WrapLabel, breakable, muted, open_path,
                      relax_combo, scaled_font, set_applies, tool_glyph, tool_title, WrapCheckBox)
@@ -48,6 +49,9 @@ class RunPanel(QWidget):
     readme_requested = Signal(object)           # Tool: show its README in the Help tab
     library_requested = Signal()                # the first run's Choose library… (the main window asks for it)
     add_photos_requested = Signal()             # Add photos…: copy photos into the library (#479)
+    tool_wanted = Signal(str)                   # Guide me: another tool was picked under What did you photograph?
+    gear_requested = Signal()                   # Guide me: the Gear tab, or the Site tab
+    site_requested = Signal()
     options_folded = Signal(bool)               # the form folded away during a run, or shown again (#136)
 
     def __init__(self, app_settings, config_provider, parent=None):
@@ -67,6 +71,12 @@ class RunPanel(QWidget):
         self._busy = False                     # a run is going (set_busy)
         self.setting_up = lambda: False        # the tools are being set up (the window sets it, #1271)
         self.folded = False                    # the form is folded away to give the log room (#136)
+        self.guiding = False                   # Guide me's questions show in place of the form (#1543)
+        self.jobs_provider = lambda: []        # the queue's runs: a tool that has run before isn't guided by itself
+        self.tools_provider = lambda: []       # the tools, for What did you photograph?
+        self.time_provider = lambda job: ""    # how long a run should take, in words
+        self.gear_names: list[str] = []
+        self.site_names: list[str] = []
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -82,6 +92,7 @@ class RunPanel(QWidget):
         fl = self._build_source(lay)
         self._build_stages(fl)
         self._build_tool_options(fl)
+        self._build_guide(lay)
         lay.addStretch(1)
         # Run now and Add to queue stay in view below the scrolling form: at the bottom of it they were
         # below the fold at the default size, and even maximised on a 4K screen (#472)
@@ -117,6 +128,11 @@ class RunPanel(QWidget):
         self.readme_btn.setToolTip("Read the tool's README in AstroProc's help: what it needs, its stages and settings")
         self.readme_btn.clicked.connect(self._open_readme)
         head.addWidget(self.readme_btn)
+        self.guide_btn = QPushButton("Guide me")
+        self.guide_btn.setToolTip("A few questions in place of the form: where your photos are, how you want to finish the picture, and "
+                                  "whether to check the frames first")
+        self.guide_btn.clicked.connect(lambda: self.start_guide(ask_what=True))
+        head.addWidget(self.guide_btn)
         lay.addLayout(head)
         self.desc = muted()
         self.desc.setTextFormat(Qt.TextFormat.RichText)
@@ -154,6 +170,11 @@ class RunPanel(QWidget):
         fl = QVBoxLayout(self.form_box)
         fl.setContentsMargins(0, 0, 0, 0)
         lay.addWidget(self.form_box)
+        self.guide_lab = WrapLabel()          # what was chosen in Guide me, with Change…
+        self.guide_lab.setTextFormat(Qt.TextFormat.RichText)
+        self.guide_lab.linkActivated.connect(lambda _href: self.start_guide())
+        self.guide_lab.hide()
+        fl.addWidget(self.guide_lab)
 
         g1 = QGroupBox("What to process")
         g1v = QVBoxLayout(g1)
@@ -351,6 +372,11 @@ class RunPanel(QWidget):
         self.fold_lab = ElidedLabel("Folded while a run goes, to give the log room", min_width=40)
         self.fold_lab.setObjectName("muted")
         btns.addWidget(self.fold_lab, 1)
+        self.all_btn = QPushButton("Show all options")
+        self.all_btn.setToolTip("Leave the questions, and set up the run in the full form. Your answers stay in it.")
+        self.all_btn.clicked.connect(lambda: self.end_guide())
+        btns.addWidget(self.all_btn)
+        self.all_btn.hide()
         self.fold_btn.hide()
         self.fold_lab.hide()
         btns.addStretch(1)
@@ -380,6 +406,7 @@ class RunPanel(QWidget):
             self.gear_box.addItem(f"{cur} ({'retired' if cur in retired else 'not in the gear file'})", cur)
         self.gear_box.setCurrentIndex(max(self.gear_box.findData(cur), 0))
         self.gear_box.blockSignals(False)
+        self.gear_names = list(names)
         self.gear_note.setText(note or ("" if names else "no setups yet: add your gear in the Gear tab"))
         self._changed()
 
@@ -397,6 +424,7 @@ class RunPanel(QWidget):
             self.site_box.addItem(f"{cur} (not in the site file)", cur)
         self.site_box.setCurrentIndex(max(self.site_box.findData(cur), 0))
         self.site_box.blockSignals(False)
+        self.site_names = list(names)
         self.site_note.setText(note)
         self._changed()
 
@@ -472,6 +500,10 @@ class RunPanel(QWidget):
         self.tool = tool
         for w in (self.folder_btn, self.readme_btn):          # greyed with the reason, not hidden (principle 2)
             set_applies(w, tool is not None, PICK_TOOL)
+        asked, self._guide_next = self._guide_next, False
+        self.end_guide(remember=False)
+        set_applies(self.guide_btn, guide.has_guide(tool), PICK_TOOL if tool is None else
+                    f"{tool_title(tool)} can't run yet." if not tool.ok else f"{tool_title(tool)} processes no photos.")
         if tool is None:
             self._no_tool()
             return
@@ -491,6 +523,8 @@ class RunPanel(QWidget):
         self._restore()
         self._restoring = False
         self._command_changed()
+        if asked or guide.due(tool, self.app_settings.tool_state(tool.name), self.jobs_provider()):
+            self.start_guide(ask_what=asked)
 
     def _no_tool(self) -> None:
         """The tab with no tool picked."""
@@ -609,7 +643,8 @@ class RunPanel(QWidget):
     def fold(self, on: bool) -> None:
         """Fold the form away (the title, Add to queue and Run now stay), or show it again."""
         on = bool(on) and self._busy
-        self.form_box.setVisible(not on)
+        self.form_box.setVisible(not on and not self.guiding)
+        self.guide_page.setVisible(not on and self.guiding)
         self.fold_lab.setVisible(on)
         self.fold_btn.setText("Show options" if on else "Hide options")
         self.fold_btn.setToolTip("Show this tool's run options again, to change them and add another run to the "
@@ -633,6 +668,11 @@ class RunPanel(QWidget):
         if t.ok:
             set_applies(self.run_btn, not self._busy,
                         "A run is going: use Add to queue (Run selected next in the Queue tab puts it first).")
+            if self.guiding and not self.guide_page.answers.finish:
+                for b in (self.run_btn, self.queue_btn):
+                    set_applies(b, False, "Choose how you want to finish the picture first.")
+            else:
+                set_applies(self.queue_btn, True)
 
     def refresh_settings_summary(self) -> None:
         if self.tool and self.tool.ok and self.summary_provider:
@@ -897,6 +937,8 @@ class RunPanel(QWidget):
         def apply():
             if dlg.chosen is not None:
                 field.set(dlg.chosen)
+                if self.guiding:
+                    self.guide_page.set_only(dlg.chosen)
                 self._changed()
         dlg.accepted.connect(apply)
         self.choose_dialog = dlg
@@ -1001,6 +1043,110 @@ class RunPanel(QWidget):
         if self.tool:
             self.readme_requested.emit(self.tool)       # read inside AstroProc (the help window)
 
+    # ---------------------------------------------------------------- Guide me (#1543)
+    def _build_guide(self, lay) -> None:
+        self._guide_next = False                       # the next tool picked is the answer to What did you photograph?
+        self.guide_page = p = GuidePage()
+        p.hide()
+        lay.addWidget(p)
+        p.answered.connect(self._guide_answered)
+        p.tool_wanted.connect(self._guide_tool)
+        p.gear_requested.connect(self.gear_requested.emit)
+        p.site_requested.connect(self.site_requested.emit)
+        p.browse_btn.clicked.connect(self._browse_root)
+        p.library_btn.clicked.connect(lambda: self.root.setText(self.library))
+        p.add_btn.clicked.connect(self.add_photos_requested.emit)
+        p.choose_btn.clicked.connect(lambda: self.open_choose())
+
+    def start_guide(self, ask_what: bool = False) -> bool:
+        """The questions, in place of the form. ask_what: with What did you photograph? first (the Guide me button)."""
+        if not guide.has_guide(self.tool):
+            return False
+        st = self.app_settings.tool_state(self.tool.name)
+        a = guide.start(self.tool, st.get("guide"), self.app_settings.get("guide_last"))
+        if self.folded:
+            self.fold(False)
+        self.guiding = True
+        self.all_radio.setChecked(True)                # the questions are about a whole run
+        self.start_box.setCurrentIndex(0)
+        field = self.choose_field()
+        only = field.get() if field is not None else None
+        _, cfg, _, _ = self.config_provider(self.tool)
+        self.guide_page.set_tools(self.tools_provider())
+        self.guide_page.open_for(self.tool, a, self.root.text().strip(), only if isinstance(only, list) else [], cfg, ask_what)
+        self._show_guide()
+        self._guide_answered()
+        return True
+
+    def end_guide(self, remember: bool = True) -> None:
+        """Back to the form, which has the answers. remember: the questions don't come back by themselves for this tool."""
+        if not self.guiding:
+            return
+        self.guiding = False
+        self.guide_page.stop()
+        if remember and self.tool is not None:
+            st = self.app_settings.tool_state(self.tool.name)
+            a = self.guide_page.answers
+            st["guide"] = a.kept() if a.finish else {"left": True}
+            if a.finish:
+                self.app_settings.set("guide_last", a.kept())
+            self.app_settings.save()
+        self._show_guide()
+        self._changed()
+
+    def _show_guide(self) -> None:
+        self.form_box.setVisible(not self.guiding and not self.folded)
+        self.guide_page.setVisible(self.guiding and not self.folded)
+        self.all_btn.setVisible(self.guiding)
+        self.run_btn.setText("Start" if self.guiding else "Run now")
+        self._apply_run_buttons()
+
+    def _guide_tool(self, name: str) -> None:
+        """What did you photograph? was answered: that tool's questions, if it isn't this one."""
+        if self.tool is not None and name != self.tool.name:
+            self._guide_next = True
+            self.tool_wanted.emit(name)
+
+    def _guide_answered(self) -> None:
+        """An answer: into the form, and what follows from it onto the page."""
+        if not self.guiding:
+            return
+        p, field = self.guide_page, self.choose_field()
+        if self.root.text() != p.root.text():
+            self.root.setText(p.root.text())
+            if field is not None:
+                field.set([])
+        do = guide.sets(self.tool, p.answers)
+        self.review_cb.setChecked(do["review"])
+        left_out = next((f for f in self._fields if f.spec.flag == guide.NO_FINISH), None)
+        if left_out is not None:
+            left_out.set(do["no_finish"])
+        self.app_settings.tool_state(self.tool.name)["guide"] = p.answers.kept() if p.answers.finish else None
+        p.set_setup(self._guide_setup())
+        self._apply_run_buttons()
+        self._changed()
+
+    def _guide_setup(self) -> str:
+        """The gear and the site of the run, as found, for the questions' summary."""
+        out = []
+        for flag, box, names, word, href in (("--gear-setup", self.gear_box, self.gear_names, "Gear", "gear"),
+                                             ("--site-name", self.site_box, self.site_names, "Site", "site")):
+            if self.tool.supports("run", flag):
+                has = bool(names)
+                out.append(f"{word}: {html.escape(box.currentText()) if has else '<b>not set</b>'} "
+                           f"(<a href='{href}'>{'change it' if has else 'set it up'} in the {word} tab</a>)")
+        return "<br>".join(out)
+
+    def _say_chosen(self) -> None:
+        """The line above the form with what was chosen, as the form has it now."""
+        a = guide.of_state(self.app_settings.tool_state(self.tool.name).get("guide"))
+        if a.finish == guide.HERE and self._field_options().get(guide.NO_FINISH):
+            a.finish = guide.ELSEWHERE
+        a.check = self.review_cb.isChecked() and self.review_cb.isEnabled()
+        words = guide.chosen(a) if self.command() == "run" else ""
+        self.guide_lab.setText(f"{html.escape(words)} &nbsp;<a href='change'>Change…</a>" if words else "")
+        self.guide_lab.setVisible(bool(words))
+
     # ---------------------------------------------------------------- job
     def build_job(self) -> Job | None:
         if not self.tool or not self.tool.ok:
@@ -1017,7 +1163,11 @@ class RunPanel(QWidget):
                    workers=self.workers.value() or None, options=options, extra=self.extra.text(),
                    gear_setup=self._choice_for(self.gear_box, cmd, "--gear-setup"),
                    site_name=self._choice_for(self.site_box, cmd, "--site-name"),
-                   profile=label, config=cfg)
+                   profile=label, config=cfg, ending=self._ending(cmd, options))
+
+    def _ending(self, cmd: str, options: dict) -> str:
+        kept = guide.of_state(self.app_settings.tool_state(self.tool.name).get("guide"))
+        return guide.ending(kept.finish, self.tool, Job(tool=self.tool.name, command=cmd, options=options))
 
     def _field_options(self) -> dict:
         """The options filled in on the form ({flag: value}); empty fields left out."""
@@ -1040,6 +1190,10 @@ class RunPanel(QWidget):
             return
         if job.start_stage == (self.tool.stages[0] if self.tool.stages else None):
             job.start_stage = None
+        self._say_chosen()
+        if self.guiding:
+            self.guide_page.set_folder(self.root.text())
+            self.guide_page.set_time(self.time_provider(job) if job.root else "")
         try:
             argv = self.tool.argv(build_args(job, self.tool, "<settings.json>" if job.config else None))
             self.cmd.setText(quote_cmd(argv))
@@ -1058,6 +1212,8 @@ class RunPanel(QWidget):
             return
         self._remember()
         self._note_recent(job.root)
+        if self.guiding:
+            self.end_guide()
         self.app_settings.save()
         self.run_requested.emit(job, now)
 
