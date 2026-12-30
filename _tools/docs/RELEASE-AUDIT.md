@@ -108,7 +108,7 @@ Most development and CI happens on Linux; most users are on Windows. Check what 
 - **Text:** every `open()` of text names its encoding; line endings are handled; console output
   survives a non-UTF-8 console.
 - **Time zones:** the quick suite with `TZ=Asia/Shanghai` and with `TZ=America/Los_Angeles`.
-- **Python 3.10:** the quick suite on 3.10.
+- **The oldest Python:** the quick suite on 3.11.
 - **Windows itself:** run the tests workflow by hand (Actions → *Tests* → Run workflow, suite *full*,
   system *both*) and read the Windows job, and run the release workflow by hand (area 8) so the Windows
   download is built and started.
@@ -267,7 +267,7 @@ Audited commit: <sha>   Compared with: v<previous>
 - [ ] 1. What changed since the last release (log, release_notes, compare_runs samples and cli)
 - [ ] 2. Privacy and repository hygiene
 - [ ] 3. Structure and code quality (ruff wide, vulture, size, complexity, duplication, boundary, interface, minimums, errors)
-- [ ] 4. Windows and other systems (worker processes, paths, encodings, time zones, 3.10, Windows CI, the first run of the Windows download)
+- [ ] 4. Windows and other systems (worker processes, paths, encodings, time zones, the oldest Python, Windows CI, the first run of the Windows download)
 - [ ] 5. Tests (full suite, coverage, new features tested)
 - [ ] 6. Docs: DOCS-AUDIT.md (docs_audit.py, settings_tables.py --check, refs.py --check and --unused, followed literally, structure, clarity, term and claim check, writing, citation audit); site build, READMEs vs --help, user guide, changelogs, roadmap, CONTRIBUTING vs AGENTS
 - [ ] 7. The AstroProc window (style guide, screenshots, keyboard)

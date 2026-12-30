@@ -1517,8 +1517,8 @@
 }
 
 @misc{astrogui-pyproject,
-  text = {[`astrogui/pyproject.toml`, `requires-python`](<pin:astrogui/pyproject.toml#'requires-python = "'>); each tool's `pyproject.toml` says the same.},
-  commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+  text = {[`astrogui/pyproject.toml`, `requires-python`](<pin:astrogui/pyproject.toml#'requires-python = "'>); each tool's `pyproject.toml` says the same. Test: [`dev/tests/test_packaging.py`, `test_the_oldest_python_is_the_same_everywhere`](pin:dev/tests/test_packaging.py#test_the_oldest_python_is_the_same_everywhere).},
+  commit = {75061b43244131c7aec9aaf7404a1809bdda4885},
 }
 
 @misc{astrogui-queue-continue_job,
@@ -4039,6 +4039,11 @@
 @misc{repo-setup_all-main,
   text = {Code: [`setup_all.py, main`](pin:setup_all.py#main) and [`astrogui/build_exe.py`](pin:astrogui/build_exe.py). Test: [`astrogui/tests/exe_check.py`](pin:astrogui/tests/exe_check.py).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+}
+
+@misc{repo-setup_all-old_python,
+  text = {Code: [`_tools/setup_all.py`, `setup_tool`](pin:setup_all.py#setup_tool). Test: [`dev/tests/test_packaging.py`, `test_setup_makes_an_environment_with_too_old_a_python_again`](pin:dev/tests/test_packaging.py#test_setup_makes_an_environment_with_too_old_a_python_again).},
+  commit = {75061b43244131c7aec9aaf7404a1809bdda4885},
 }
 
 @misc{repo-uninstall-places,
