@@ -10,44 +10,44 @@ which comet processing shares.
 
 Most checks quoted here come from `tests/synthetic_check.py`. It renders two nights of a synthetic
 nebula at 300 mm whose every star, colour, drift and defect is known, and runs the real command line on
-them [[1](#ref-deepskyproc-synthetic_check)].
+them [[0](#ref-deepskyproc-synthetic_check)].
 
 ## Sorting and grading frames
 
 Each frame is measured at reduced size: its stars, their size and roundness, the sky level and the
-noise [[2](#ref-astrocore-frames-process_file)]. A folder named like `bias`, `dark` or `flat` sets the class. Otherwise the frame's
-own numbers decide [[3](#ref-astrocore-inventory-classify_single)]:
+noise [[0](#ref-astrocore-frames-process_file)]. A folder named like `bias`, `dark` or `flat` sets the class. Otherwise the frame's
+own numbers decide [[0](#ref-astrocore-inventory-classify_single)]:
 
 - **Light:** at least 12 stars, or at least 3 stars with bright structure, such as a nebula's core in a
   short exposure.
 - **Flat:** starless, lit at least 5 times above its noise, exposed for 5 s or less.
 - **Bias:** starless, 1/1000 s or shorter. **Dark:** any other starless frame.
 
-A starless frame taken between two lights with the same settings is a light under cloud [[4](#ref-astrocore-inventory-temporal_pass)].
+A starless frame taken between two lights with the same settings is a light under cloud [[0](#ref-astrocore-inventory-temporal_pass)].
 A "dark" brighter in the middle than in the corners by more than `inventory.dark_max_lit_adu` (0.3 ADU)
-caught light through the optics, and is rejected [[5](#ref-astrocore-inventory-reject_lit_darks)]. The test checks both: two frames are
-rejected for their reasons, and darks that leaked light are rejected [[6](#ref-deepskyproc-synthetic_check-2), [7](#ref-deepskyproc-synthetic_check-3)].
+caught light through the optics, and is rejected [[0](#ref-astrocore-inventory-reject_lit_darks)]. The test checks both: two frames are
+rejected for their reasons, and darks that leaked light are rejected [[0](#ref-deepskyproc-synthetic_check-2), [0](#ref-deepskyproc-synthetic_check-3)].
 
 Lights of one optics, ISO and exposure (within 15 %) form a **light group**. Each frame is graded
-against its group's medians [[8](#ref-astrocore-inventory-grade_group)]. It is rejected when:
+against its group's medians [[0](#ref-astrocore-inventory-grade_group)]. It is rejected when:
 
 - its stars are 1.5 times larger;
 - they are elongated beyond 1.6, or 1.3 times the group's usual, whichever is larger;
 - it has under half the stars;
-- its sky is 2.5 times brighter. The test rejects a trailed frame and a cloudy one [[6](#ref-deepskyproc-synthetic_check-2)].
+- its sky is 2.5 times brighter. The test rejects a trailed frame and a cloudy one [[0](#ref-deepskyproc-synthetic_check-2)].
 
 All of a frame's stars count, also when there are more than the 400 brightest that are measured: the rest
 are counted, less the share of the measured ones that turned out not to be stars. So a frame that dimmed
-until 40 % of 2,000 stars are left is rejected, although it still has 800 [[9](#ref-astrocore-star-count)].
+until 40 % of 2,000 stars are left is rejected, although it still has 800 [[0](#ref-astrocore-star-count)].
 
-A frame taken before noon belongs to the night that began the evening before [[10](#ref-deepskyproc-synthetic_check-4)].
+A frame taken before noon belongs to the night that began the evening before [[0](#ref-deepskyproc-synthetic_check-4)].
 
 **Why.** A library holds frames from many nights and programs, often with nothing in their names to say
 what they are, so the frames are sorted by their own content. A frame's stars are the plainest sign of
 a light, and a dark or bias has none. A leaky dark is rejected because subtracting it would take real
 sky away in the optics' vignetting pattern. Grading against the group's own medians, not fixed limits,
 works for any camera, focal length and sky. The common alternative is a fixed quality score with a
-user-set cut-off, as stacking programs such as Siril offer [[11](#ref-siril-stacking)]; it needs a number chosen per
+user-set cut-off, as stacking programs such as Siril offer [[0](#ref-siril-stacking)]; it needs a number chosen per
 setup. The four limits are judgements.
 
 ## Calibration
@@ -58,11 +58,11 @@ Each light group gets a bias of the same camera and ISO, and a dark of the same 
 (within 15 %). The night's own frames come first, then the calibration library, nearest in date. A
 set of fewer than `calibrate.min_dark_frames` (5) loses to a larger set scaled to the exposure. With
 no dark of that exposure, the bias plus the dark current of another exposure, scaled to the lights', is used
-[[12](#ref-astrocore-inventory-plan_group)]. The test checks the night's own darks for one group and a scaled dark for another
-[[13](#ref-deepskyproc-synthetic_check-5)].
+[[0](#ref-astrocore-inventory-plan_group)]. The test checks the night's own darks for one group and a scaled dark for another
+[[0](#ref-deepskyproc-synthetic_check-5)].
 
 The dark to scale is chosen by the noise it would bring in, which is the exposure ratio divided by the
-square root of its number of frames, in units of one frame's read noise [[14](#ref-astrocore-dark-choice)]:
+square root of its number of frames, in units of one frame's read noise [[0](#ref-astrocore-dark-choice)]:
 
 - above 1 the dark isn't used, and the lights get the bias only;
 - between 0.5 and 1 the least noisy set wins;
@@ -70,15 +70,15 @@ square root of its number of frames, in units of one frame's read noise [[14](#r
   and date.
 
 So five 1 s darks of the same night (6.7 for 15 s lights) lose to twenty 20 s darks from the library
-(0.17), and twelve 10 s darks of the night (0.43) win over it [[14](#ref-astrocore-dark-choice)].
+(0.17), and twelve 10 s darks of the night (0.43) win over it [[0](#ref-astrocore-dark-choice)].
 
 A mono camera's lights take only flats through their own filter, because each filter has its own dust and vignetting. A flat that names no
 filter can still be taken when there is nothing better, and the plan says so. Darks and bias frames are the same behind any filter
-[[15](#ref-astrocore-mono-flats)].
+[[0](#ref-astrocore-mono-flats)].
 
 **Why.** Every light gets the same master taken off, so its noise becomes a pattern that all the lights
 share, and stacking averages it down only as far as the frames were shifted against each other. A short dark is nearly all
-read noise, and scaling it up scales that noise too [[14](#ref-astrocore-dark-choice)]. Darks of the same night have the right
+read noise, and scaling it up scales that noise too [[0](#ref-astrocore-dark-choice)]. Darks of the same night have the right
 temperature, which is why they come first when they are quiet; with a fitted dark current (*Dark
 optimisation*, below) an older set follows the temperature as well. The common alternative, always the
 nearest exposure or the nearest date, ignores the noise. The limits 0.5 and 1 are judgements.
@@ -88,14 +88,14 @@ sky divided by the flat should leave only a smooth plane. "No flat" is scored to
 without one, their bias) is subtracted from their sky first, as each flat's own dark flat or bias is
 subtracted from it. Otherwise a camera offset that the file doesn't state, as in FITS files with no
 `PEDESTAL` keyword, would dilute the vignetting, and "no flat" could fit better than the right flat.
-Among flats that fit about as well as the best (within 15 %), the one nearest in date wins [[16](#ref-astrocore-inventory-flat_check)]. The test's library
-holds a decoy flat closer in date that fits worse, and the matching flat is chosen [[17](#ref-deepskyproc-synthetic_check-6)].
+Among flats that fit about as well as the best (within 15 %), the one nearest in date wins [[0](#ref-astrocore-inventory-flat_check)]. The test's library
+holds a decoy flat closer in date that fits worse, and the matching flat is chosen [[0](#ref-deepskyproc-synthetic_check-6)].
 
 **A flat's colour** says something about its light source, not about the sky, so each colour of a flat is scaled to
 reach 1 where the flat is brightest (the 95th percentile). Local means are used for that, not single pixels: noise
 spreads the pixels' values, and in a faintly exposed flat the brightest ones are mostly noise. Red is often the
 faintest colour, would be scaled too low, and would leave the lights too red. In the test, a faint flat's colours
-come out within 1 % of each other [[18](#ref-astrocore-calibrate-flat_normaliser)].
+come out within 1 % of each other [[0](#ref-astrocore-calibrate-flat_normaliser)].
 
 **Dust that has moved.** A flat from another session may have dust shadows that the lights no longer have, and
 dividing by it leaves a bright spot at each. With `calibrate.flat_dust` on, up to 12 of the group's lights
@@ -105,7 +105,7 @@ the share of the shadow that the lights have: 1 when the dust is still there, 0 
 at 12 places around the shadow gives the share's error. When the share plus twice its error is under a half,
 the shadow is filled in: the flat is divided by the shadow's smoothed profile, which fades out around it.
 The vignetting and the pixels' own differences stay. This is done in a copy of the master that only this
-group uses [[19](#ref-astrocore-flatdust)]. Nothing is changed when:
+group uses [[0](#ref-astrocore-flatdust)]. Nothing is changed when:
 
 - the flat is from the lights' own session;
 - fewer than 3 lights can be read, or their black level isn't known (no bias, no dark, none in the file);
@@ -113,7 +113,7 @@ group uses [[19](#ref-astrocore-flatdust)]. Nothing is changed when:
 
 In the test, a flat has three shadows and the lights have one of them, and a new one of their own. The other
 two are gone from the flat afterwards, to 0.6 % at 99.9 % of its pixels, the third is kept, and the calibrated
-lights are even to 1.2 % where the old dust was [[19](#ref-astrocore-flatdust)].
+lights are even to 1.2 % where the old dust was [[0](#ref-astrocore-flatdust)].
 
 **No flats.** With `calibrate.synthetic_flat` on, a group with no flat gets one fitted to its lights' own
 sky. Up to 15 lights are calibrated without a flat, each colour's sky is taken as the median of blocks
@@ -121,17 +121,17 @@ of 16 x 16 of its pixels (which leaves the stars out), and the frames' median is
 in logarithms, by a plane plus a bowl around a centre near the middle. The plane is the sky's gradient,
 left for the finish, and only the bowl becomes the flat. It is not used when the corners fall off by
 under 2 % or over 70 %, or when the fit misses the sky by more than about 3 %, as with a nebula
-filling the field [[20](#ref-astrocore-synthflat-build)]. It is approximate: it corrects the fall-off toward the
+filling the field [[0](#ref-astrocore-synthflat-build)]. It is approximate: it corrects the fall-off toward the
 corners, not dust. The calibration log, `calibration.json`, each stack's `report.json` (`flat`),
 `stacks.csv` and the Results tab's summary say when it was used.
 
 **Why darks this way.** Dark current grows with exposure time, so a dark of another exposure can be
-scaled once the bias is taken out [[21](#ref-berry2005)]. A master from one or two frames carries their noise into
+scaled once the bias is taken out [[0](#ref-berry2005)]. A master from one or two frames carries their noise into
 every light, and stacking can't average it away, because every light gets the same master; a scaled,
-larger set has less [[21](#ref-berry2005)]. The minimum of 5 frames is a judgement.
+larger set has less [[0](#ref-berry2005)]. The minimum of 5 frames is a judgement.
 
 **Why flats by fit, not by date alone.** Dust moves and a flat from another session can leave dust
-shadows; the usual rule is "the flat from the same night" [[21](#ref-berry2005)]. But a flat can be badly exposed or
+shadows; the usual rule is "the flat from the same night" [[0](#ref-berry2005)]. But a flat can be badly exposed or
 taken with a different setup. Scoring candidates on the lights' own vignetting picks the flat that
 fits, and the date only breaks ties. Its vignetting is then right even when its dust is not, which is why
 only the dust is repaired. The alternatives lose more: flats taken every night are best but aren't always
@@ -141,14 +141,14 @@ sensor pattern (below) takes a constant off each frame, while a flat's error gro
 ### Masters and bad pixels
 
 Masters are sigma-clipped means, made in two streaming passes from at most 64 frames
-[[22](#ref-astrocore-calibrate-combine)]. Masters from the library are built once, named by a hash of their inputs, and shared by
-every night that uses them [[23](#ref-astrocore-calibrate-master_key)].
+[[0](#ref-astrocore-calibrate-combine)]. Masters from the library are built once, named by a hash of their inputs, and shared by
+every night that uses them [[0](#ref-astrocore-calibrate-master_key)].
 
 A **ready-made master** from another program is used as it is. Values from 0 to 1 are put on the scale of a 16-bit
 camera file, and a master flat has no dark flat or bias taken off, since its own were taken off before. When darks are
 chosen, it counts as the number of frames its header or history gives, or as 16, a judgement, when it gives none. The
 test calibrates a light with masters from 0 to 1 and with 16-bit ones, and requires the same picture within 0.02 of a
-camera unit [[24](#ref-astrocore-ready-made)].
+camera unit [[0](#ref-astrocore-ready-made)].
 
 **Why.** Public data and nights begun in another program often have only the masters. Treated as a set of one frame, a
 master would be passed over as too noisy, and several flats in one folder would be averaged into one that fits none of
@@ -156,39 +156,39 @@ the filters. The alternative is to ask people to complete the headers of masters
 length. The plan names what was missing instead, so that the match can be checked.
 
 Hot pixels come from the dark, or from the median of the
-lights when there is no dark, and are replaced by their same-colour neighbours [[25](#ref-astrocore-calibrate-hot_from_dark)].
+lights when there is no dark, and are replaced by their same-colour neighbours [[0](#ref-astrocore-calibrate-hot_from_dark)].
 
 Cold pixels are those far below the rest of their colour in the dark, or below half their
 neighbours in the flat. A row or column that is more than half bad is dead, and all of it is
-replaced from the good pixels beside it [[26](#ref-code:astrocore/calibrate.py:bad_pixel_map), [27](#ref-test:astrocore/tests/test_bad_pixels.py:test_dead_column_repaired_from_its_neighbours)]. Each camera's map (per sensor size) is kept beside the
+replaced from the good pixels beside it [[0](#ref-code:astrocore/calibrate.py:bad_pixel_map), [0](#ref-test:astrocore/tests/test_bad_pixels.py:test_dead_column_repaired_from_its_neighbours)]. Each camera's map (per sensor size) is kept beside the
 shared masters, the one from the newest darks; a night with no darks uses it, and the calibration index says which map each light group used
-[[28](#ref-code:astrocore/calibrate.py:load_bad_map)].
+[[0](#ref-code:astrocore/calibrate.py:load_bad_map)].
 
 **Why.** A clipped mean keeps most of a mean's lower noise while dropping a cosmic-ray hit or a stray
-bright frame; a median is the common alternative and is noisier for the same frames [[21](#ref-berry2005)]. A hot
+bright frame; a median is the common alternative and is noisier for the same frames [[0](#ref-berry2005)]. A hot
 pixel is replaced rather than subtracted because its dark signal is also noisier than its
-neighbours' [[21](#ref-berry2005)].
+neighbours' [[0](#ref-berry2005)].
 
 ### Dark optimisation
 
 With `calibrate.dark_optimise` on, each light gets the bias plus k times the dark current, with k fitted
-to that light's own pattern of warm and hot pixels [[29](#ref-astrocore-calibrate-fit_dark)]. The test makes the second night 1.5 times
-warmer than the library darks; the fitted k must come out between 1.35 and 1.65 [[30](#ref-deepskyproc-synthetic_check-7)].
+to that light's own pattern of warm and hot pixels [[0](#ref-astrocore-calibrate-fit_dark)]. The test makes the second night 1.5 times
+warmer than the library darks; the fitted k must come out between 1.35 and 1.65 [[0](#ref-deepskyproc-synthetic_check-7)].
 
 k is held between 0 and 3, or 3 times what the exposures give when the dark is scaled up. When the lights show less than a fifth of that,
 the log says so and names the dark, because the dark then does next to nothing; both numbers are in
-`report.json` under `dark_current` [[31](#ref-astrocore-dark-fit)].
+`report.json` under `dark_current` [[0](#ref-astrocore-dark-fit)].
 
 **Why.** Dark current doubles for every few degrees of sensor temperature, and an uncooled DSLR warms
-and cools through a night [[21](#ref-berry2005)]. A dark taken at another temperature leaves warm pixels over- or
+and cools through a night [[0](#ref-berry2005)]. A dark taken at another temperature leaves warm pixels over- or
 under-subtracted. Fitting k to each light follows the temperature. The alternative, darks matched by
 temperature, needs a cooled camera or a temperature for every frame, which a DSLR doesn't record.
 
 ### Amp glow
 
 Circuits beside some sensors give off heat or near-infrared light, which shows in a dark as a soft glow in a corner or along
-an edge [[32](#ref-zwo-ampglow)]. It needn't grow with exposure as the dark current does [[33](#ref-beltrame-cmos)], so a dark that is scaled whole can leave some of it in
-the picture, or cut a dark hole there [[32](#ref-zwo-ampglow)]. When a dark is scaled or fitted to the lights, the glow is therefore looked for first [[34](#ref-astrocore-ampglow)]:
+an edge [[0](#ref-zwo-ampglow)]. It needn't grow with exposure as the dark current does [[0](#ref-beltrame-cmos)], so a dark that is scaled whole can leave some of it in
+the picture, or cut a dark hole there [[0](#ref-zwo-ampglow)]. When a dark is scaled or fitted to the lights, the glow is therefore looked for first [[0](#ref-astrocore-ampglow)]:
 
 1. **Finding it.** The dark, with the bias taken off, is cut into blocks of 32 px, and each block's median taken. Blocks that stand 6 times
    their own scatter above the rest, and 2 raw units at least, are glow when they touch each other and cover less than 40 % of the
@@ -200,9 +200,9 @@ the picture, or cut a dark hole there [[32](#ref-zwo-ampglow)]. When a dark is s
 
 With darks of one exposure only, the dark is scaled whole and a warning says so. A sensor without glow is calibrated exactly as before.
 In the test, a glow that is 60 raw units strong at 60 s and 100 at 300 s must be taken out of a 120 s light to within 6 units, where the
-whole dark leaves over 25 [[34](#ref-astrocore-ampglow)].
+whole dark leaves over 25 [[0](#ref-astrocore-ampglow)].
 
-**Why.** The usual advice is never to scale darks of a camera with glow [[32](#ref-zwo-ampglow), [33](#ref-beltrame-cmos)], and darks of the lights' own exposure are
+**Why.** The usual advice is never to scale darks of a camera with glow [[0](#ref-zwo-ampglow), [0](#ref-beltrame-cmos)], and darks of the lights' own exposure are
 still the best answer. This helps when there are none, but some of two other exposures. No law is assumed for the glow's growth, because it
 differs from sensor to sensor.
 
@@ -212,7 +212,7 @@ differs from sensor to sensor.
 
 Each calibrated light's stars are measured at half resolution. One frame, the reference, sets the
 framing that the others are moved to, so the stack's picture is that frame's field. It is chosen in three
-steps [[35](#ref-astrocore-reference-frame)]:
+steps [[0](#ref-astrocore-reference-frame)]:
 
 1. the frames are matched to the sharpest one with plenty of stars; when fewer than half match, the
    target was somewhere else in the picture then, and the sharpest of the others is tried too;
@@ -222,18 +222,18 @@ steps [[35](#ref-astrocore-reference-frame)]:
 When that isn't the sharpest frame, the log names both and what each covers, and `reference_choice` in
 `report.json` keeps it. Each frame is matched to it by triangles of bright stars,
 whose shapes don't change under shift, rotation or scale; matching triangles vote for star pairs, and
-RANSAC picks the pairs that agree [[36](#ref-astrocore-stars-match)]. All matched stars then give the frame's shift, rotation and
-a small change of scale, by least squares [[37](#ref-astrocore-stars-similarity_lsq)]. The test compares each frame's transform with the
-true one at three points of the frame: the error must stay under 0.15 px [[38](#ref-deepskyproc-synthetic_check-8)].
+RANSAC picks the pairs that agree [[0](#ref-astrocore-stars-match)]. All matched stars then give the frame's shift, rotation and
+a small change of scale, by least squares [[0](#ref-astrocore-stars-similarity_lsq)]. The test compares each frame's transform with the
+true one at three points of the frame: the error must stay under 0.15 px [[0](#ref-deepskyproc-synthetic_check-8)].
 
 A frame whose scale differs from the reference's by more than 5 % is left out, since nothing in one
 night's frames from one lens changes it that much. When a tenth of the frames or more are left out, a
-warning gives the commonest reason and names them [[35](#ref-astrocore-reference-frame)].
+warning gives the commonest reason and names them [[0](#ref-astrocore-reference-frame)].
 
 **Why.** The frames of a night drift, rotate a little and change scale slightly with refraction and
 focus. Triangle matching finds the transform without knowing it in advance, from star lists alone; it
-is the method of Groth and of Valdes and colleagues [[39](#ref-valdes1995-groth)]. RANSAC keeps wrong pairs, such as two
-stars mistaken for each other, from pulling the fit [[40](#ref-fischler1981)]. The common alternative,
+is the method of Groth and of Valdes and colleagues [[0](#ref-valdes1995-groth)]. RANSAC keeps wrong pairs, such as two
+stars mistaken for each other, from pulling the fit [[0](#ref-fischler1981)]. The common alternative,
 cross-correlating the whole frame, finds a shift but not a rotation, and a bright nebula or a gradient
 pulls it.
 
@@ -241,25 +241,25 @@ The sharpest frame alone is the usual choice of reference, but it is often one o
 the target was centred. The rest of the night then falls partly outside its field, and a strip of the
 stack is made of a few frames only. The test takes three sharp frames and then moves the target by 15 %
 of the picture's height: the reference must be the sharpest of the later frames, which the group covers
-by more than 95 %, not one of the first three, covered by less than 90 % [[35](#ref-astrocore-reference-frame)]. The
+by more than 95 %, not one of the first three, covered by less than 90 % [[0](#ref-astrocore-reference-frame)]. The
 alternative, a picture large enough for every frame's field, keeps the thin strips and leaves them to be
 cropped.
 
 The scale's limit is there to catch wrong matches. It has to leave room for focusing: moving a lens's
 elements changes its focal length slightly, so the image of a night's soft frames can be a few percent
 smaller than that of the sharp ones. In the test, twenty frames that are 3.2 % smaller than the sharpest
-must all be stacked [[35](#ref-astrocore-reference-frame)].
+must all be stacked [[0](#ref-astrocore-reference-frame)].
 
 ### Lens distortion
 
 A lens draws a star a little closer to the middle of the picture, or further from it, than the ideal
-picture would, by an amount that grows quickly toward the corners [[41](#ref-brown1971)]. Frames framed alike are
+picture would, by an amount that grows quickly toward the corners [[0](#ref-brown1971)]. Frames framed alike are
 distorted alike and line up. When the mount was moved or the camera turned, the same star sits at another
 distance from the middle, and no shift, rotation and scale can bring its two images together at the edges.
 
 With `stack.distortion` on `auto`, the stars matched so far are used to pair more of them outward, and a
 polynomial of degree 2 or 3 in each axis is fitted to all of them. It replaces the plain alignment of that
-frame only when three things hold [[42](#ref-astrocore-lensmap-fit)]:
+frame only when three things hold [[0](#ref-astrocore-lensmap-fit)]:
 
 - at least 24 stars for degree 2, or 40 for degree 3, are paired;
 - stars left out of the fit, a fifth at a time, land within 0.7 times the plain alignment's error, and at
@@ -270,11 +270,11 @@ Otherwise the frame is aligned as before. The frame is still resampled only once
 and Bayer drizzle follow the same mapping. The test draws two framings, 3 degrees and about 420 px apart,
 through a lens that moves its corners by 1.2 %: the mapping must be right to 0.1 px for the middle half of
 the overlap and within 0.5 px everywhere, where the plain alignment is off by more than 5 px. A second
-test makes sure that it isn't used when the lens is perfect or the frames hardly moved [[42](#ref-astrocore-lensmap-fit)].
+test makes sure that it isn't used when the lens is perfect or the frames hardly moved [[0](#ref-astrocore-lensmap-fit)].
 
 **Why.** The distortion between two framings is smooth, so a low polynomial follows it; astronomical image
-headers describe a camera's distortion the same way [[43](#ref-shupe2005)]. A polynomial with too few stars bends
-wildly between and beyond them, so it is judged on stars it hasn't seen [[44](#ref-stone1974)] and by its own
+headers describe a camera's distortion the same way [[0](#ref-shupe2005)]. A polynomial with too few stars bends
+wildly between and beyond them, so it is judged on stars it hasn't seen [[0](#ref-stone1974)] and by its own
 uncertainty at the corners. The main alternative is to measure the lens's distortion once, from a plate
 solve, and undo it in every frame. That needs a plate solver and a solve that includes distortion; the
 stars of the frames themselves are always there. The finished picture's own plate solve does follow the
@@ -283,19 +283,19 @@ distortion (*The lens in the plate solve*, below).
 ### Brightness, weights and rejection
 
 Each frame's brightness is matched to the reference by the median flux ratio of matched stars, and its
-sky level by an offset per colour [[45](#ref-astrocore-stack)]. Frames are weighted by one over their noise squared
-[[46](#ref-astrocore-stack-wts)]. With `stack.weights` on `quality`, each weight is also multiplied by (best FWHM / FWHM)²,
+sky level by an offset per colour [[0](#ref-astrocore-stack)]. Frames are weighted by one over their noise squared
+[[0](#ref-astrocore-stack-wts)]. With `stack.weights` on `quality`, each weight is also multiplied by (best FWHM / FWHM)²,
 (best elongation / elongation) and the frame's star count against the group's median (at most 1), so
 soft, trailed and clouded frames count for less. A faint star's light spreads over an area that grows as
 FWHM² × elongation, so its signal-to-noise squared, which sets how deep the stack goes, falls by just those
-factors [[46](#ref-astrocore-stack-wts)]. The weights, the formula and each part of it are in `report.json` under `weighting`.
+factors [[0](#ref-astrocore-stack-wts)]. The weights, the formula and each part of it are in `report.json` under `weighting`.
 
 With `stack.weights` on `auto` (the default), the group's own best frames decide between the two. The sky
 that a star covers, FWHM² × elongation, is compared: the median frame's against the median of the best
 quarter. At 1.7 times or more the group is uneven and gets the `quality` weights; below that, or with fewer
 than 12 measured frames, it gets the `noise` weights. In the tests, a group of like frames and one with 30 %
 poor frames keep exactly the noise weights, and one with 70 % trailed frames gives stars at least 15 %
-rounder than with noise weights [[47](#ref-astrocore-stack-auto-weights)].
+rounder than with noise weights [[0](#ref-astrocore-stack-auto-weights)].
 
 **Why `auto`.** The grading's limits are relative to the group's median, so they move with a night on which
 most frames are poor. Rejecting more frames would lose light: a soft frame still adds signal on a smooth
@@ -309,23 +309,23 @@ frames' measurements alone makes one of them look best.
 The stack is made in two streaming passes, so memory doesn't grow with the frame count. The first pass
 makes each pixel's weighted mean and spread. The second compares each frame's value with the mean and
 spread of the **other** frames. It leaves the value out when it lies beyond a Student's t limit, set to
-reject as rarely as a `stack.clip_sigma` (3) sigma clip would on Gaussian noise [[48](#ref-astrocore-stack-_t_thresholds)]. A stack of fewer than
-`stack.min_clip_frames` (5) frames isn't clipped [[48](#ref-astrocore-stack-_t_thresholds)]. The test keeps rejection to under 1 % of good
+reject as rarely as a `stack.clip_sigma` (3) sigma clip would on Gaussian noise [[0](#ref-astrocore-stack-_t_thresholds)]. A stack of fewer than
+`stack.min_clip_frames` (5) frames isn't clipped [[0](#ref-astrocore-stack-_t_thresholds)]. The test keeps rejection to under 1 % of good
 pixels, and reaches at least three quarters of the noise reduction the frame count allows
-[[49](#ref-deepskyproc-synthetic_check-9), [50](#ref-deepskyproc-synthetic_check-10)].
+[[0](#ref-deepskyproc-synthetic_check-9), [0](#ref-deepskyproc-synthetic_check-10)].
 
 `stack.rejection` picks another way to find the outliers; the default, `sigma`, is the one above. With
 `winsorized`, three more passes find a centre and spread that outliers can't pull: each value is pulled in to
 the centre ± 1.5 spreads, and the spread of what results, times 1.134 (what such clamping takes off a normal
 distribution's spread), is the next spread. The last pass leaves out the values beyond the same Student's t
-limit around that centre [[51](#ref-astrocore-stack-rejection)]. With `esd`, each pixel's values are tested
+limit around that centre [[0](#ref-astrocore-stack-rejection)]. With `esd`, each pixel's values are tested
 one at a time by the generalized extreme studentized deviate test: the value furthest from the mean of the
 rest is taken out, up to 30 % of them, and the outliers are as many as the last one that lay beyond its
-critical value [[51](#ref-astrocore-stack-rejection), [52](#ref-rosner1983)]. That needs every frame's
+critical value [[0](#ref-astrocore-stack-rejection), [0](#ref-rosner1983)]. That needs every frame's
 values at once, so the frames are read again for each band of rows that fits in memory. `auto` uses ESD up
 to 20 frames and Winsorized above. Bayer drizzle keeps `sigma`. The tests stack frames with a satellite
 trail, a cosmic ray and hot pixels: each method takes all of them out and rejects under 0.3 % of the plain
-sky [[51](#ref-astrocore-stack-rejection)].
+sky [[0](#ref-astrocore-stack-rejection)].
 
 A gradient that changes during the night (the Moon rising, twilight) sits differently in each frame, and
 one offset per colour leaves a trace of every version of it in the stack. With
@@ -333,23 +333,23 @@ one offset per colour leaves a trace of every version of it in the stack. With
 matched to the reference's place by place instead. Each frame's sky is kept as medians in cells of
 64 x 64 pixels, which leaves out the stars. After registration, the reference's cells are read where
 the frame's land, and the difference is fitted by the chosen surface. A nebula is in both and cancels.
-That surface then takes the place of the single offset [[53](#ref-astrocore-localnorm-correction)]. The report
+That surface then takes the place of the single offset [[0](#ref-astrocore-localnorm-correction)]. The report
 says how much each frame's gradient differed from the reference's (`ln_spread`).
 
 Saturated pixels (raw level at least 0.85 of clipping) and the area outside the flat's usable field are
-left out of each frame, so the stack stays linear [[45](#ref-astrocore-stack)]. Where a star is saturated in every
+left out of each frame, so the stack stays linear [[0](#ref-astrocore-stack)]. Where a star is saturated in every
 frame, it is filled with the brightest value in the stack or beside such pixels, so that star cores show white
-[[54](#ref-astrocore-stack-fill_clipped)].
+[[0](#ref-astrocore-stack-fill_clipped)].
 
-**Why.** Weighting by inverse variance gives the least noise for independent measurements [[55](#ref-taylor1997)]. A
+**Why.** Weighting by inverse variance gives the least noise for independent measurements [[0](#ref-taylor1997)]. A
 plain sigma clip compares a value with a mean and spread that include it. In a small stack, one outlier
 can then never lie more than (N − 1)/√N sigma out, 2.3 sigma for 7 frames, so a 3-sigma clip never
-fires [[48](#ref-astrocore-stack-_t_thresholds)]. Leaving the frame out of its own mean and spread, and using Student's t for the few
+fires [[0](#ref-astrocore-stack-_t_thresholds)]. Leaving the frame out of its own mean and spread, and using Student's t for the few
 frames left, rejects satellite trails even in small stacks at the same false-rejection rate as a sigma
-clip on many frames. Common alternatives are a median, which is noisier [[21](#ref-berry2005)], and winsorized or
-linear-fit clipping, which Siril offers [[11](#ref-siril-stacking)]. Winsorizing keeps a large stack's outliers
+clip on many frames. Common alternatives are a median, which is noisier [[0](#ref-berry2005)], and winsorized or
+linear-fit clipping, which Siril offers [[0](#ref-siril-stacking)]. Winsorizing keeps a large stack's outliers
 from widening the spread they are judged by, and ESD finds several outliers in one pixel where a single test
-of the furthest value is fooled by the others widening the spread [[52](#ref-rosner1983)]. Linear-fit
+of the furthest value is fooled by the others widening the spread [[0](#ref-rosner1983)]. Linear-fit
 clipping isn't offered: it fits each pixel's values against the frames' brightness, which needs every value at
 once, and the stack keeps its memory independent of the frame count.
 
@@ -357,27 +357,27 @@ once, and the stack keeps its memory independent of the frame count.
 
 Each calibrated frame is searched for straight streaks while it is measured. The smooth sky and the
 stars are taken out, and a probabilistic Hough transform finds line pieces. Each line is then checked
-along its whole length against the sky beside it [[56](#ref-astrocore-trails), [57](#ref-duda1972)]. A streak at the same place in several
+along its whole length against the sky beside it [[0](#ref-astrocore-trails), [0](#ref-duda1972)]. A streak at the same place in several
 frames is a feature of the sky or the sensor and is kept. With `stack.trails` on `mask` (the default),
-each trail's pixels are left out of their frame before both passes [[56](#ref-astrocore-trails)]. The tests remove a trail
+each trail's pixels are left out of their frame before both passes [[0](#ref-astrocore-trails)]. The tests remove a trail
 from stacks of 11, 6 and 3 frames: on the trail, the stack must match the sky beside it within 3 noise
-levels. They also find no trail on the night that has none [[58](#ref-deepskyproc-synthetic_check-11), [59](#ref-deepskyproc-synthetic_check-12), [60](#ref-deepskyproc-synthetic_check-13)].
+levels. They also find no trail on the night that has none [[0](#ref-deepskyproc-synthetic_check-11), [0](#ref-deepskyproc-synthetic_check-12), [0](#ref-deepskyproc-synthetic_check-13)].
 
 **Why.** The clip removes a trail only in a stack large enough to clip, and two frames with trails over
 the same sky pull the mean up. Masking each trail before stacking removes it at any frame count. The
-Hough transform is the standard way to find straight lines in an image [[57](#ref-duda1972)].
+Hough transform is the standard way to find straight lines in an image [[0](#ref-duda1972)].
 
 ### The fixed sensor pattern
 
 When the frames moved on the sensor by at least 20 px or 4 star widths, whichever is larger, whatever stays put on the sensor is measured from
 the lights themselves and subtracted from each frame. Up to `stack.pattern_frames` (24) frames are
 registered into a sky model; the sky is mapped back onto each frame and taken away; a robust mean of
-what is left at each sensor pixel is the pattern [[61](#ref-astrocore-stack-measure_pattern)]. The test adds pixel offsets and a dust
-shadow to drifting frames: the pattern found must correlate with the truth above 0.6 [[62](#ref-deepskyproc-synthetic_check-14)].
+what is left at each sensor pixel is the pattern [[0](#ref-astrocore-stack-measure_pattern)]. The test adds pixel offsets and a dust
+shadow to drifting frames: the pattern found must correlate with the truth above 0.6 [[0](#ref-deepskyproc-synthetic_check-14)].
 
 The frames are worked on by several threads, as many as the processor and the free memory allow, and added
 up in a fixed order. The pattern is the same for any number of threads and on any computer
-[[63](#ref-astrocore-stack-pattern_threads)].
+[[0](#ref-astrocore-stack-pattern_threads)].
 
 The pattern also shows what the flat got wrong: spots at least 1.2 % darker than their surroundings are
 dust that the flat didn't have, and bright ones are dust that only the flat had. They are listed in
@@ -386,11 +386,11 @@ extended objects, and the part of the field where the flat is under a quarter of
 division by the flat multiplies noise and any small error of the dark by more than 4. The finding says how
 much of the field that is. A shadow deeper than all the light is dropped as a failed measurement. The test
 makes such a corner with noise and a small dark error, and no dust: nothing may be reported, and a real
-shadow nearer the middle must still be found [[64](#ref-astrocore-calcheck-dark_field)].
+shadow nearer the middle must still be found [[0](#ref-astrocore-calcheck-dark_field)].
 
 **Why.** Warm pixels, dark residues and dust shadows that the flat missed stay at one place on the
 sensor. When frames drift the same way all night without dithering, stacking smears that pattern into
-streaks, often called walking noise. Dithering between exposures prevents it [[21](#ref-berry2005)]; this step repairs
+streaks, often called walking noise. Dithering between exposures prevents it [[0](#ref-berry2005)]; this step repairs
 nights that weren't dithered. Stars and the nebula move with the sky, so they cancel out of the pattern.
 
 ### Row banding
@@ -398,10 +398,10 @@ nights that weren't dithered. Stars and the nebula move with the sky, so they ca
 A DSLR reads each sensor row with a small offset of its own. With `stack.deband_frames` on, each
 calibrated frame's rows are measured per colour, on the frame less its smooth sky, with the stars left
 out, in eighths of the row. The row-to-row part is taken away when it clearly exceeds the noise
-[[65](#ref-astrocore-stack-deband_rows)]. A frame is measured once in a run: its offsets are kept for its later loads,
+[[0](#ref-astrocore-stack-deband_rows)]. A frame is measured once in a run: its offsets are kept for its later loads,
 in both passes and every band, and removed when the stacking ends. The test adds row offsets to a synthetic frame: the rows must spread less than 0.4 times as much
 afterwards, with the sky's level and gradient kept, and a clean frame must be left untouched
-[[66](#ref-astrocore-test_frame_deband-test_banding_removed)].
+[[0](#ref-astrocore-test_frame_deband-test_banding_removed)].
 
 **Why.** Averaged over frames, row offsets mostly cancel, unless the frames drifted along the rows
 without dithering. Then each sky row sits on the same sensor row in every frame and the banding adds up
@@ -409,13 +409,23 @@ to streaks. Removing it per frame, before stacking, stops that. A star's faint o
 rows' offset, or the sky beside it comes out too dark, by the same little amount in every frame. They are
 below the noise in any one pixel, so they are found by smoothing over a star's core and over its outskirts.
 In the test, the rows of the brightest stars must end within 0.003 of one frame's noise of the sky around them
-[[65](#ref-astrocore-stack-deband_rows)].
+[[0](#ref-astrocore-stack-deband_rows)].
+
+A bright nebula with sharp edges raises its rows as well. Two things tell it from banding [[0](#ref-astrocore-stack-_row_to_row)]:
+
+- **It goes on from row to row,** where banding jumps. In an eighth where the brightness changes over 4 to 16 rows by more than
+  the jumps explain, that slower part stays in the picture too.
+- **It leaves few pixels to measure.** Where a row lost most of its pixels in an eighth, as too bright, the rest of them show the
+  nebula, so the offset of the whole row is used there.
+
+In the tests, a synthetic nebula without banding must stay as it is to the last digit. With banding, what is taken out must differ
+from the true offsets by less than 0.45 times their spread.
 
 ### Large sensors
 
 When even one stacking worker wouldn't fit in memory with the whole frame, each light group is stacked
 in bands of rows (`stack.bands`, `auto`). The result is the same as stacking the frame whole, which the
-test checks [[67](#ref-astrocore-test_stack_bands-test_deepsky_bands_equal_the_whole_frame)].
+test checks [[0](#ref-astrocore-test_stack_bands-test_deepsky_bands_equal_the_whole_frame)].
 
 ### Bayer drizzle (off by default)
 
@@ -423,17 +433,17 @@ With `stack.drizzle` set to 1.5 or 2, the stack is made on a grid that much fine
 The usual stack fills in each pixel's two missing colours from its neighbours and then resamples the
 frame onto the reference, and both steps blur. Bayer drizzle skips both: every raw sample keeps its own
 colour and is placed where it falls on the finer grid, spread over the
-four output pixels around it in proportion to how close it lands [[68](#ref-code:astrocore/drizzle.py:splat)]. This is Fruchter and Hook's drizzle
-[[69](#ref-fruchter2002)], applied to the raw samples. One frame covers only part of each colour's grid. Frames that were
+four output pixels around it in proportion to how close it lands [[0](#ref-code:astrocore/drizzle.py:splat)]. This is Fruchter and Hook's drizzle
+[[0](#ref-fruchter2002)], applied to the raw samples. One frame covers only part of each colour's grid. Frames that were
 dithered, moved by a few pixels and some fraction of a pixel between exposures, land on different parts,
 so together they fill it. The weights are kept per colour, and the outlier clip works on each colour's
 samples. Where no frame put a sample of some colour, the gap is filled from the samples around it, and
 the report gives how much was filled and how many positions within the 2 by 2 colour pattern the frames
 reached. It warns when more than a tenth of the samples were filled or the frames
-reached fewer than half of those positions [[70](#ref-code:astrocore/drizzle.py:message)]. The tests stack a field of undersampled
+reached fewer than half of those positions [[0](#ref-code:astrocore/drizzle.py:message)]. The tests stack a field of undersampled
 stars (about one pixel across) from 24 dithered frames: the stars come out about 30% narrower than in
 the plain stack, with the same sky level, colour and total light, and 8 frames that never moved get the warning
-[[71](#ref-test:astrocore/tests/test_drizzle.py:test_drizzle_gives_finer_stars_than_the_plain_stack), [72](#ref-test:astrocore/tests/test_drizzle.py:test_a_night_without_dither_is_warned)].
+[[0](#ref-test:astrocore/tests/test_drizzle.py:test_drizzle_gives_finer_stars_than_the_plain_stack), [0](#ref-test:astrocore/tests/test_drizzle.py:test_a_night_without_dither_is_warned)].
 
 **Why.** A short lens or large pixels can make stars smaller than two pixels, and then the sensor's
 grid, and the colour filter pattern on top of it, set the detail more than the sky does. Dithering
@@ -444,31 +454,31 @@ only worth it for undersampled fields with plenty of dithered frames.
 ## Combining the nights
 
 All nights' stacks of a target and optics, with `use` set to `yes`, are combined into one image
-[[73](#ref-deepskyproc-integrate)]:
+[[0](#ref-deepskyproc-integrate)]:
 
 1. **Aligned** to the stack with the most total exposure, by rotation, shift and scale, so frames with
    and without a focal reducer line up. The test aligns nights with a true scale of 0.8 and a known
-   rotation [[74](#ref-deepskyproc-synthetic_check-15)]. The lens's distortion between two nights' framings
+   rotation [[0](#ref-deepskyproc-synthetic_check-15)]. The lens's distortion between two nights' framings
    is followed as it is within a night. A warning says when the stars of part of the field are still more than
-   1.5 px off. In the test, stars near the edges of two combined nights stay round [[75](#ref-deepskyproc-integrate-bend)].
+   1.5 px off. In the test, stars near the edges of two combined nights stay round [[0](#ref-deepskyproc-integrate-bend)].
 2. **Brightness** scaled by star fluxes in matched apertures, and by the scale squared. The test checks
-   the scale against the exposure ratio [[74](#ref-deepskyproc-synthetic_check-15)]. A night shot through more air or haze is redder as
+   the scale against the exposure ratio [[0](#ref-deepskyproc-synthetic_check-15)]. A night shot through more air or haze is redder as
    well as dimmer, so each colour gets a factor of its own when the stars show it clearly
    (`integrate.brightness_by_colour`, below).
 3. **Sky** difference to the reference removed: its brightness as a smooth surface, its colour only as
-   a gentle quadratic (`integrate.colour_match`) [[73](#ref-deepskyproc-integrate)].
+   a gentle quadratic (`integrate.colour_match`) [[0](#ref-deepskyproc-integrate)].
 4. **Weighted** by one over the noise squared, the coverage, and the square of the light the optics
-   delivered there, fading in over 8 % of the width from each stack's field edge [[76](#ref-deepskyproc-integrate-w)].
+   delivered there, fading in over 8 % of the width from each stack's field edge [[0](#ref-deepskyproc-integrate-w)].
 5. **High dynamic range:** where a long exposure saturated, its weight falls with the share of its
-   frames that saturated there, so shorter exposures take over [[76](#ref-deepskyproc-integrate-w)]. In the test, a nebula core
+   frames that saturated there, so shorter exposures take over [[0](#ref-deepskyproc-integrate-w)]. In the test, a nebula core
    saturates the long exposures; the combined core must match the true brightness profile within 10 %
-   [[77](#ref-deepskyproc-synthetic_check-16)].
+   [[0](#ref-deepskyproc-synthetic_check-16)].
 
 **Nights of another colour** (`integrate.brightness_by_colour`). Air takes more blue than red from starlight: at La
-Silla 0.17 magnitudes for each air mass at 460 nm and 0.08 at 620 nm [[78](#ref-eso-extinction)]; typically 0.25 in B and 0.10
-in R [[79](#ref-massey-atmosphere)]. With one factor, a low night's redder colour goes into the combined picture. So up to 150 stars that both nights show, unsaturated in
+Silla 0.17 magnitudes for each air mass at 460 nm and 0.08 at 620 nm [[0](#ref-eso-extinction)]; typically 0.25 in B and 0.10
+in R [[0](#ref-massey-atmosphere)]. With one factor, a low night's redder colour goes into the combined picture. So up to 150 stars that both nights show, unsaturated in
 both, are measured in red, green and blue. Each star is compared with itself, so its own colour and brightness cancel, and the median and
-its error follow [[80](#ref-deepskyproc-nightcolour)]. What happens then depends on the difference:
+its error follow [[0](#ref-deepskyproc-nightcolour)]. What happens then depends on the difference:
 
 - **under 1 %, or under four times its error in every colour:** one factor for all, as without the setting;
 - **as air and haze change light,** green between red and blue, and blue against red at most 0.38 magnitudes: a factor
@@ -479,7 +489,7 @@ its error follow [[80](#ref-deepskyproc-nightcolour)]. What happens then depends
 
 In the test, a night through about one more air mass leaves 1.9 % of false colour in the combined stars with one factor, and
 under 0.2 % with three. Nights without a difference combine exactly as before, and three filters' changes aren't
-taken for air [[81](#ref-deepskyproc-unit_check-nightcolour)].
+taken for air [[0](#ref-deepskyproc-unit_check-nightcolour)].
 
 The combined picture has the colour of the reference night, the one with the most exposure, whatever that was: the
 finish sets the overall balance on the stars. A colour that is raised gets noisier, and the stack's weight follows,
@@ -490,16 +500,16 @@ a plate solve and a catalogue for each night, and gives the same colours after t
 out the change from the target's height would need the site, the clock and the haze. The stars have it all in them.
 
 Each stack's colour change from the centre to the edge is measured on its sky and divided out first
-(`integrate.colour_vignetting`) [[82](#ref-deepskyproc-integrate-colour_vignetting)]. The
+(`integrate.colour_vignetting`) [[0](#ref-deepskyproc-integrate-colour_vignetting)]. The
 correction is at most 5 %. It is left out when the fitted change is over 10 % or under 3 times its own
-error [[83](#ref-deepskyproc-colour-vignetting-skip)]. While combining, the nights' large-scale colours are compared:
+error [[0](#ref-deepskyproc-colour-vignetting-skip)]. While combining, the nights' large-scale colours are compared:
 colour that every night shares is kept, colour that differs between nights is marked for the finish
-[[84](#ref-astrocore-skycolour-agreementmap)].
+[[0](#ref-astrocore-skycolour-agreementmap)].
 
 A change over 10 % isn't a flat that fits badly. In an exposure of a few seconds the sky is a fraction of
 an ADU to a few ADU above black, and what is left of the dark's level then decides its colour. The test
 makes a sky of 0.5 ADU with 0.3 ADU left of the dark, which must be left alone
-[[83](#ref-deepskyproc-colour-vignetting-skip)].
+[[0](#ref-deepskyproc-colour-vignetting-skip)].
 
 **A flat's error along an edge** (`integrate.flat_edges`). A flat that is a percent off towards an edge leaves a strip of
 the sky's own light there, which looks just like faint nebula. The two part ways over many frames: nebula
@@ -513,15 +523,15 @@ group, in cells of 64 pixels, are described together as:
 
 What the last one shows along each edge, up to 512 pixels in, is measured with its uncertainty, from eight
 solutions that each leave out a part of the night. It is held towards zero, so light that the frames can't place
-counts as sky [[85](#ref-deepskyproc-flatedges-measure)].
+counts as sky [[0](#ref-deepskyproc-flatedges-measure)].
 
 The measurements are kept with the flat, in `_processed/_calibration/deepskyproc/flat_edges/`, because an error of
 the flat is the same for every night and target that used it. When nights are combined, all of a flat's
 measurements count together. A strip is taken away when it is at least 0.2 % of the sky and 4 times its
-uncertainty, or 8 times when only one group of frames speaks for it [[86](#ref-deepskyproc-flatedges-decide)]. In
+uncertainty, or 8 times when only one group of frames speaks for it [[0](#ref-deepskyproc-flatedges-decide)]. In
 the test, two made-up nights with a strip lose it along that edge only, two with nebula as bright as that strip keep
 every pixel as it was, and with both, the strip goes and the nebula stays. Frames that never moved change
-nothing [[87](#ref-deepskyproc-flat_edges_check)].
+nothing [[0](#ref-deepskyproc-flat_edges_check)].
 
 **Why.** A vignetted corner is noisier once flat-fielded, so it gets less weight. A field's edge often
 keeps a little vignetting the flat missed, so it fades in rather than starting at full weight. The sky's
@@ -532,8 +542,8 @@ exposures by hand with masks, needs a person's judgement for each target.
 
 Flats made with a screen, a panel or the twilight sky aren't lit quite like the night sky. One wide-field
 survey found its sky flats off by up to 0.13 mag from peak to valley in the near infrared, and up to half that in
-visible light, and corrected them from its own overlapping exposures [[88](#ref-wittman2011)]. That a detector's response can be found from displaced exposures of an uneven
-scene alone was shown by Kuhn, Lin and Loranz [[89](#ref-kuhn1991)]. Theirs is worked out for each pixel; here only a smooth
+visible light, and corrected them from its own overlapping exposures [[0](#ref-wittman2011)]. That a detector's response can be found from displaced exposures of an uneven
+scene alone was shown by Kuhn, Lin and Loranz [[0](#ref-kuhn1991)]. Theirs is worked out for each pixel; here only a smooth
 strip along each edge is, which a night of short exposures can show. The limits are a judgement, set so that nebula isn't
 touched even if a strip is sometimes left. The alternative, to judge the finished picture alone (a strip that is
 faint and even), can't tell the two apart when a nebula is faint and even too. Better flats need none of this.
@@ -541,37 +551,37 @@ faint and even), can't tell the two apart when a nebula is faint and even too. B
 ### A mono camera's filters
 
 A mono camera records one colour at a time, through the filter in front of it. Its frames are told apart by the `FILTER`
-that their headers name, or else by the name of the folder they are in [[90](#ref-astrocore-monofilter)]. Each filter is a light group
+that their headers name, or else by the name of the folder they are in [[0](#ref-astrocore-monofilter)]. Each filter is a light group
 and an optics of its own ("550mm+Ha"): graded, calibrated with its own flats, stacked at the sensor's full resolution without
-interpolating any colours, and combined over the nights. Then [[91](#ref-deepskyproc-channels)]:
+interpolating any colours, and combined over the nights. Then [[0](#ref-deepskyproc-channels)]:
 
 1. **On one grid.** Every filter's combined stack is lined up by its stars on that of the luminance filter, or of green, red, blue,
    H-alpha and so on, the first there is. A filter that can't be lined up is left out, with a warning.
 2. **Put together** into every picture that the filters allow, each in a folder of its own that finish takes like any other:
    RGB from red, green and blue, LRGB when there is luminance too, HOO from H-alpha and OIII, and SHO when there is SII as well.
-3. **Luminance** joins the three colours by least squares [[92](#ref-deepskyproc-channels-luminance)]. Its filter lets through what the other
+3. **Luminance** joins the three colours by least squares [[0](#ref-deepskyproc-channels-luminance)]. Its filter lets through what the other
    three let through together, so it is written as their sum, each with a share that the picture itself gives, plus a background of its
    own. Where the sum and the luminance differ, one of them is noisy, and the difference is shared out by how noisy each one is.
 4. **HOO and SHO** are single lines and not a camera's colours, so they get no colour calibration. The stars are made equally bright in
    every line. Then the weaker lines are strengthened by their brightest nebulosity: in SHO until all three are alike, by 8 times at most,
    and in HOO until OIII has 0.6 of H-alpha's, by 4 times at most.
-   Each star that is measured takes its natural colour from Gaia, and the others are made white [[93](#ref-astrocore-dualband-balanced)].
+   Each star that is measured takes its natural colour from Gaia, and the others are made white [[0](#ref-astrocore-dualband-balanced)].
    Stars that run together are told from a bright knot of nebula by their lines: a star shines about as strongly in all of them, nebula
-   doesn't [[94](#ref-astrocore-dualband-whiten)].
+   doesn't [[0](#ref-astrocore-dualband-whiten)].
 
 A filter's own stack is finished as well, in grey and in the natural look only.
 
 In the tests, seven filters that are each moved and turned a little are lined up, and each colour of the three pictures holds the right
-filter's light within 3 % on bright stars [[91](#ref-deepskyproc-channels)]. With luminance, the noise of the brightness must fall to within
+filter's light within 3 % on bright stars [[0](#ref-deepskyproc-channels)]. With luminance, the noise of the brightness must fall to within
 5 % of the least that the four filters together allow, and the light of a nebula and of bright stars must stay the same within 2 %
-in every colour [[92](#ref-deepskyproc-channels-luminance)]. And a whole night through three narrow filters is made whose nebulae differ
+in every colour [[0](#ref-deepskyproc-channels-luminance)]. And a whole night through three narrow filters is made whose nebulae differ
 and whose flats have dust in different places: each filter must take its own flat, and each colour of SHO must look like its own
-line's true sky and not like another's [[95](#ref-deepskyproc-mono-night)].
+line's true sky and not like another's [[0](#ref-deepskyproc-mono-night)].
 
 **Why.** A luminance picture has the better signal, but no colour. The usual LRGB takes all the brightness from it and only the hue from the
-others, which adds light that lacks a colour of its own and loses what the three say apart [[96](#ref-rector2007)]. Weighting by noise uses
+others, which adds light that lacks a colour of its own and loses what the three say apart [[0](#ref-rector2007)]. Weighting by noise uses
 all four, so an hour of red isn't thrown away because there is luminance, and a luminance with much noise does no harm. SHO is the order of the
-Hubble Space Telescope's picture of the Eagle Nebula, with SII in red, hydrogen in green and OIII in blue [[97](#ref-nasa-m16-palette)]. Hydrogen is
+Hubble Space Telescope's picture of the Eagle Nebula, with SII in red, hydrogen in green and OIII in blue [[0](#ref-nasa-m16-palette)]. Hydrogen is
 mostly the strongest line by far, and drawn as it is, the picture would be green all over; and stars, bright in H-alpha and
 strengthened in the others, would turn magenta. That is why the lines are balanced on their nebulosity and the stars get their
 colours from the catalogue.
@@ -582,50 +592,50 @@ With `integrate.mosaic` on, a target taken in panels becomes one picture:
 
 1. **Frames are sorted by panel** when they are graded. The place in the header is compared with the others': frames that point within 35 % of
    the field's short side of each other are one panel, which leaves room for dithering and for centring the target anew. Without places, the
-   folder or file name tells ("Panel 2") [[98](#ref-astrocore-pointings)]. Each panel is a light group of its own, stacked and combined over
+   folder or file name tells ("Panel 2") [[0](#ref-astrocore-pointings)]. Each panel is a light group of its own, stacked and combined over
    the nights as above.
-2. **Each panel gets its place on the sky** [[99](#ref-deepskyproc-panels-attitudes)]. When all panels are plate-solved, that is the solution, with the
+2. **Each panel gets its place on the sky** [[0](#ref-deepskyproc-panels-attitudes)]. When all panels are plate-solved, that is the solution, with the
    lens's distortion in it. Otherwise it comes from the stars that neighbours share, beginning at the deepest panel. A place counts only
    when at least half of the brighter stars in the overlap are there in both panels, 8 at the least.
 3. **All panels are turned a little, together,** until the shared stars lie on each other as well as they can everywhere at once
-   [[100](#ref-deepskyproc-panels-settle), [101](#ref-szeliski2006)]. Stars that don't fit count for less. Without plate solves, what the optics do to the picture is
+   [[0](#ref-deepskyproc-panels-settle), [0](#ref-szeliski2006)]. Stars that don't fit count for less. Without plate solves, what the optics do to the picture is
    found from the same stars: how much further out than on a flat map they draw a corner, growing with the cube of the distance from the
    middle, a slight tilt of the camera, both the same for all panels, and each panel's own scale, which the focus and the air change a
    little. It takes 30 shared stars, and what the overlaps can't tell stays small.
-4. **One flat map** of the sky is laid out about the mosaic's middle, the same tangent projection that a plate solve uses [[102](#ref-greisen2002)], and
+4. **One flat map** of the sky is laid out about the mosaic's middle, the same tangent projection that a plate solve uses [[0](#ref-greisen2002)], and
    each panel is drawn onto it once.
 5. **Brightness:** each panel is multiplied so that the shared stars are as bright in all of them, by least squares over all overlaps. Then
-   the sky is evened out: each panel gets a sloping plane of its own added, so that the overlaps agree [[103](#ref-deepskyproc-panels-by_stars), [104](#ref-astrocore-mosaic)].
+   the sky is evened out: each panel gets a sloping plane of its own added, so that the overlaps agree [[0](#ref-deepskyproc-panels-by_stars), [0](#ref-astrocore-mosaic)].
    When the stars' ratio changes by more than 10 % along an overlap, clear of their scatter, a warning says that a flat may not
-   fit its panel [[105](#ref-deepskyproc-panels-along)].
-6. **Blending** joins the panels at every scale of detail by itself: broad light over a wide strip, stars over a narrow one [[106](#ref-burt1983)].
+   fit its panel [[0](#ref-deepskyproc-panels-along)].
+6. **Blending** joins the panels at every scale of detail by itself: broad light over a wide strip, stars over a narrow one [[0](#ref-burt1983)].
    Where panels overlap, the deeper one counts for more.
 
 In the tests, four panels that are each turned, with different brightness and sky slopes, make one picture: by their plate solves, also
 through a lens that bends the field, and by their stars alone, also when the optics mirrors the sky or moves the panels' edges by 4 pixels of 760
-[[107](#ref-deepskyproc-panels)]. And a whole
+[[0](#ref-deepskyproc-panels)]. And a whole
 night of 2 × 2 panels is made and processed: at least 100 of the brightest stars must be where the whole field has them, within a pixel, and along
 the seams the nebula may differ from the truth by at most 3 % of its brightness in the middle case and 12 % in the worst twentieth
-[[108](#ref-deepskyproc-mosaic-night)].
+[[0](#ref-deepskyproc-mosaic-night)].
 
 **Why.** Stacking programs line frames up on one reference, which works only for frames of one place. Lining panels up in a chain, each on the one
-before, adds up small errors until the last ones don't meet; settling all at once shares them out [[101](#ref-szeliski2006)]. A plane in brightness is
+before, adds up small errors until the last ones don't meet; settling all at once shares them out [[0](#ref-szeliski2006)]. A plane in brightness is
 the most that is taken from a panel, because anything more curved could take a nebula's faint outskirts with it. A narrow feather at the
 seams would show where the sky differs a little, and a wide one doubles stars that aren't quite on each other; blending by scale does
-neither [[106](#ref-burt1983)].
+neither [[0](#ref-burt1983)].
 
 ### Across optics (off by default)
 
 A target taken through more than one optics, such as a short lens and a telescope, ends as one result per
 optics. With `integrate.across_optics` set to `align`, each is then lined up on the one with the widest field,
-the base, and the figures go to `all_optics/report.json` [[109](#ref-deepskyproc-across)]:
+the base, and the figures go to `all_optics/report.json` [[0](#ref-deepskyproc-across)]:
 
 1. **Image scale** from each integration's reference stack: its plate solve, or else the scale its gear and
    EXIF give.
-2. **Where it sits.** When both are plate-solved, their sky coordinates [[102](#ref-greisen2002)] give the mapping, which
+2. **Where it sits.** When both are plate-solved, their sky coordinates [[0](#ref-greisen2002)] give the mapping, which
    the stars then refine. Otherwise the other optics' star positions are scaled to the base's image scale, and
    both lists are cut to their brightest stars so that each has as many per square degree. Then the
-   neighbouring stars that make up each matched triangle [[39](#ref-valdes1995-groth)] are the same stars in both
+   neighbouring stars that make up each matched triangle [[0](#ref-valdes1995-groth)] are the same stars in both
    pictures, even though the telescope sees far fainter ones. The brighter 70, 50 and 35 % of both lists are
    tried as well, and the mapping that most stars agree on is kept. An optics that mirrors the picture is tried
    too. The mapping is fitted on every star the two share.
@@ -637,15 +647,15 @@ the base, and the figures go to `all_optics/report.json` [[109](#ref-deepskyproc
 
 In the test, a field drawn through a 4"/px lens and a 1"/px telescope, turned 7°, half as bright per star,
 mirrored in one case and with a different filter in another, is lined up within a pixel by the stars alone
-and by the plate solves, and its brightness ratio is found within 5 % [[110](#ref-deepskyproc-unit_check-across)].
+and by the plate solves, and its brightness ratio is found within 5 % [[0](#ref-deepskyproc-unit_check-across)].
 In a second test, two views of a field of 6000 stars, whose ranks by brightness differ between the views, are lined
-up within a pixel out to the corners [[110](#ref-deepskyproc-unit_check-across)].
+up within a pixel out to the corners [[0](#ref-deepskyproc-unit_check-across)].
 
 **Two lenses.** Each optics draws the sky with its own distortion, so one that lines up in the middle can double
 its stars at the corners. The plate solves say how the two differ when they follow their lenses (*The lens in the
-plate solve*, below); the shared stars say it again, with the polynomial that lines up frames [[42](#ref-astrocore-lensmap-fit)].
+plate solve*, below); the shared stars say it again, with the polynomial that lines up frames [[0](#ref-astrocore-lensmap-fit)].
 A curved mapping is used only when at least 60 shared stars are left over it and it moves some place in the field by
-a pixel or more [[111](#ref-deepskyproc-across-_bent)], and `report.json` gives how far (`distortion_px`). The test gives one optics a lens that
+a pixel or more [[0](#ref-deepskyproc-across-_bent)], and `report.json` gives how far (`distortion_px`). The test gives one optics a lens that
 moves its corners by several pixels: every star must land within half a pixel, and a pair without distortion keeps its
 plain mapping.
 
@@ -657,7 +667,7 @@ further apart. Comparing whole stars rather than peaks is what makes two optics 
 comparable.
 
 **One picture at one scale.** With `one_scale`, a picture is made from every field as well, in `all_optics`,
-written as an optics' integration is, so finish takes it like any other [[112](#ref-deepskyproc-across-combine)]:
+written as an optics' integration is, so finish takes it like any other [[0](#ref-deepskyproc-across-combine)]:
 
 1. **The grid** is the base's image scale, wide enough for every field.
 2. **Each field** is resampled onto it with its mapping. A field drawn smaller is blurred first, by a Gaussian
@@ -667,7 +677,7 @@ written as an optics' integration is, so finish takes it like any other [[112](#
    difference where both have data, leaving out the light within 2 px of anything twice the noise above its
    block's median, and clipped at 3σ. Another sky, or a gradient across the narrow field, is taken out.
 4. **Two bands.** Each field is split by a Gaussian blur into large scales and fine detail. The large scales
-   are every field's mean weighted by the inverse of its noise variance there [[55](#ref-taylor1997)], so the overlap
+   are every field's mean weighted by the inverse of its noise variance there [[0](#ref-taylor1997)], so the overlap
    is no noisier than the better field. The fine detail is weighted the same way among the fields drawn at
    their own pixel size or smaller, since a field blown up from coarser pixels has no fine detail of its own.
    Each field's noise in each band is measured by drawing white noise through the same resampling and blur,
@@ -679,17 +689,17 @@ written as an optics' integration is, so finish takes it like any other [[112](#
 In the test, the telescope's field above, made deep or shallow and given another sky with a gradient across
 it, lands on the lens's picture with its stars where the lens shows them, as bright within 5 %. The sky
 inside its edge matches the sky outside within half the noise, and the noise where it covers is no more than
-the better field's [[113](#ref-deepskyproc-unit_check-one_scale)].
+the better field's [[0](#ref-deepskyproc-unit_check-one_scale)].
 
 **Inset.** With `inset`, the picture is the base's field instead, at its image scale or, with
 `integrate.inset_scale = "finest"`, at the finest field's. That makes as many more pixels as the square of the
 ratio, so the picture falls back to the base's scale, with a warning, when it wouldn't fit in memory. The
 steps are the same. The base, blown up from coarser pixels, gives its fine detail only where no finer field
 covers it, so the inset keeps the telescope's sharpness while the lens's light and sky are kept around it
-[[112](#ref-deepskyproc-across-combine)]. In the test, at the telescope's scale (4 times the lens's pixels), the
+[[0](#ref-deepskyproc-across-combine)]. In the test, at the telescope's scale (4 times the lens's pixels), the
 stars inside the inset are 0.6 of the lens's pixels wide where the lens draws 3.5, they are as bright as the
 lens's within 5 %, no step shows at the inset's edge, and away from it the picture is the lens's
-[[114](#ref-deepskyproc-unit_check-inset)].
+[[0](#ref-deepskyproc-unit_check-inset)].
 
 **Why.** Weighting by inverse variance is the least-noise way to average measurements of the same thing, and
 splitting by scale keeps it from blurring: a lens and a telescope measure the same large-scale light, but only
@@ -702,27 +712,27 @@ difference.
 ### Crop, banding and colour fringes
 
 The image is cropped to the largest rectangle where the integration is at least 30 % as deep as its
-deepest part (`finish.crop_min_depth`) [[115](#ref-astrocore-finish-auto_crop)]. Rows or columns offset from each other are measured
+deepest part (`finish.crop_min_depth`) [[0](#ref-astrocore-finish-auto_crop)]. Rows or columns offset from each other are measured
 along each line and removed, but only when lines differ more than diagonals do, since diagonals share
-the image's noise and stars but not a row pattern [[116](#ref-astrocore-finish-deband)]. The test removes row offsets and leaves a
-clean image alone [[117](#ref-deepskyproc-synthetic_check-17)].
+the image's noise and stars but not a row pattern [[0](#ref-astrocore-finish-deband)]. The test removes row offsets and leaves a
+clean image alone [[0](#ref-deepskyproc-synthetic_check-17)].
 
 A lens images red and blue at a slightly different scale from green: lateral chromatic aberration
-[[118](#ref-hecht2017-chromatic)]. Red and blue are matched to green with a scale and shift fitted to a few hundred stars, only
-when the stars clearly show it [[119](#ref-astrocore-finish-align_colours)]. The test's image has none, and none is applied [[120](#ref-deepskyproc-synthetic_check-18)].
+[[0](#ref-hecht2017-chromatic)]. Red and blue are matched to green with a scale and shift fitted to a few hundred stars, only
+when the stars clearly show it [[0](#ref-astrocore-finish-align_colours)]. The test's image has none, and none is applied [[0](#ref-deepskyproc-synthetic_check-18)].
 
 ### Removing the gradient
 
 The frame is cut into about 32 cells across, and each cell's sky is a median. A smooth polynomial
 surface, of degree `finish.background_degree` (3), is fitted again and again. Each round leaves out cells
 that stand above it (nebula, galaxy) or below it (dust), until it settles on the sky. That surface is
-subtracted from each colour [[121](#ref-astrocore-finish-background_builtin)]. The test adds a light-pollution gradient: after the finish, the sky's
-range must be under a fifth of what it was, and its level within 2 noise levels of zero [[122](#ref-deepskyproc-synthetic_check-19)].
+subtracted from each colour [[0](#ref-astrocore-finish-background_builtin)]. The test adds a light-pollution gradient: after the finish, the sky's
+range must be under a fifth of what it was, and its level within 2 noise levels of zero [[0](#ref-deepskyproc-synthetic_check-19)].
 
 **Why.** Light pollution, the Moon and leftover vignetting add a smooth glow that varies across the
 field. A low-order polynomial can follow that glow but not a nebula's structure, and leaving out the
 cells that stand above it keeps the nebula from being fitted as sky. The common alternatives are
-placing sky samples by hand, and machine-learning models such as GraXpert's [[123](#ref-graxpert)]. Hand placement
+placing sky samples by hand, and machine-learning models such as GraXpert's [[0](#ref-graxpert)]. Hand placement
 needs a person; GraXpert is used instead when it is installed (`finish.engine`).
 
 ### Deconvolution (off by default)
@@ -732,17 +742,17 @@ With `finish.deconvolution` set to `light`, `normal` or `strong` (6, 12 or 25 ro
 is removed, while it is still linear. The star shape is measured from the stack's own stars: up to 400
 clean, unclipped stars are cut out around their centres and their median is the star shape. When the
 star size differs by more than a fifth between the parts of a 3 by 3 grid, each part gets its own shape
-and the results are blended smoothly [[124](#ref-code:astrocore/deconv.py:measure)]. Richardson-Lucy deconvolution [[125](#ref-richardson1972), [126](#ref-lucy1974)] works on the brightness only.
+and the results are blended smoothly [[0](#ref-code:astrocore/deconv.py:measure)]. Richardson-Lucy deconvolution [[0](#ref-richardson1972), [0](#ref-lucy1974)] works on the brightness only.
 The colour comes from a copy in which red, green and blue stars are the same size: the sharper colours are
 softened to match the softest one. The white balance is measured on the picture from before the
 sharpening. In the test, white stars that are 20 % wider in red and blue come out white, in their middle and in
-their total light, and the balance is the same with and without deconvolution [[127](#ref-astrocore-deconv-_even_colours)]. Three guards stop the usual
+their total light, and the balance is the same with and without deconvolution [[0](#ref-astrocore-deconv-_even_colours)]. Three guards stop the usual
 damage: no pixel may fall more than one noise level below its darkest neighbour (no dark rings), the
 result is blended in only where the signal stands 3 to 10 noise levels above the sky (the sky's noise
 is untouched), and the cores of clipped stars are left alone. With fewer than 8 good stars it does
-nothing and the report says why [[128](#ref-astrocore-deconv-deconvolve)]. The tests blur a synthetic field
+nothing and the report says why [[0](#ref-astrocore-deconv-deconvolve)]. The tests blur a synthetic field
 with a known star shape and check that the shape is measured, that stars shrink, that the sky noise and
-colours stay, and that no ring forms [[129](#ref-test:astrocore/tests/test_deconv.py:test_known_blur_gives_smaller_stars_and_leaves_the_sky), [130](#ref-test:astrocore/tests/test_deconv.py:test_no_ringing_around_a_bright_star)].
+colours stay, and that no ring forms [[0](#ref-test:astrocore/tests/test_deconv.py:test_known_blur_gives_smaller_stars_and_leaves_the_sky), [0](#ref-test:astrocore/tests/test_deconv.py:test_no_ringing_around_a_bright_star)].
 
 **Why.** The atmosphere and the optics spread each point of light into a small disc, and
 deconvolution undoes part of that when the spread is known. Measuring it from the stack's own stars
@@ -755,33 +765,33 @@ at one size. Working on the linear stack, before the stretch
 and noise reduction, is where the blur model holds. It is off by default because it amplifies noise
 on a thin stack. The alternatives are a Wiener filter, which can't keep the result from going below zero, and
 neural-network sharpeners, which need a trained model and can draw detail the data doesn't hold; many rounds of
-Richardson-Lucy raise noise too, which is why the count is fixed and low [[131](#ref-starck2002)].
+Richardson-Lucy raise noise too, which is why the count is fixed and low [[0](#ref-starck2002)].
 
 ### Colour
 
 The camera's own colour matrix and daylight white balance, read from a raw frame, turn camera colour
-into real colour [[132](#ref-astrocore-finish-camera_colour)]. Red and blue gains are set in one of two ways (`finish.colour`):
+into real colour [[0](#ref-astrocore-finish-camera_colour)]. Red and blue gains are set in one of two ways (`finish.colour`):
 
-- **Photometric** (`auto` when it can be done): the picture is plate-solved with ASTAP [[133](#ref-astap)], its
-  stars are matched to Gaia DR3 [[134](#ref-gaia2023)], and each star's BP-RP colour gives its temperature
-  [[135](#ref-mucciarelli2020), [136](#ref-astrocore-gaia-teff_from_bprp)]. A black body at that temperature, relative to a 5800 K star as white, gives the
-  colour the star should have; the gains bring the measured colours to those [[137](#ref-astrocore-photocolour-expected_ratios)].
+- **Photometric** (`auto` when it can be done): the picture is plate-solved with ASTAP [[0](#ref-astap)], its
+  stars are matched to Gaia DR3 [[0](#ref-gaia2023)], and each star's BP-RP colour gives its temperature
+  [[0](#ref-mucciarelli2020), [0](#ref-astrocore-gaia-teff_from_bprp)]. A black body at that temperature, relative to a 5800 K star as white, gives the
+  colour the star should have; the gains bring the measured colours to those [[0](#ref-astrocore-photocolour-expected_ratios)].
   No camera sees colours just as expected, least of all through a light-pollution filter, so blue and red stars
   ask for different gains. A line through what the stars ask for against their colour is therefore read off
   for a white star. The simpler choice, the median of all stars, depends on which stars are in the field: in the
-  test, a field of blue stars and one of red stars both give the right balance within 3 % [[138](#ref-astrocore-photocolour-_gains_at_white)].
-  The gains are found on the camera's own colours and used before the colour matrix [[139](#ref-astrocore-filtercolour)].
-- **Star balance** (otherwise): after the matrix, the median star on dark sky is made white [[140](#ref-astrocore-finish-star_balance_ex)]. A field whose
+  test, a field of blue stars and one of red stars both give the right balance within 3 % [[0](#ref-astrocore-photocolour-_gains_at_white)].
+  The gains are found on the camera's own colours and used before the colour matrix [[0](#ref-astrocore-filtercolour)].
+- **Star balance** (otherwise): after the matrix, the median star on dark sky is made white [[0](#ref-astrocore-finish-star_balance_ex)]. A field whose
   stars aren't typical, such as a cluster of hot blue stars, uses the balance the same camera and optics
-  gave on other targets [[141](#ref-astrocore-finish-choose_balance)].
+  gave on other targets [[0](#ref-astrocore-finish-choose_balance)].
 
 The darkest sky is then set to neutral grey. The test checks the star colours against the true ones
-within 6 % in red and blue [[142](#ref-deepskyproc-synthetic_check-20)], and that an unusual field takes the equipment's balance while a
-typical one uses its own [[143](#ref-deepskyproc-synthetic_check-21)]. The photometric path is tested with a stand-in for ASTAP and Gaia
-[[144](#ref-astrocore-test_photometric_finish-test_gains_undo_the_cast)].
+within 6 % in red and blue [[0](#ref-deepskyproc-synthetic_check-20)], and that an unusual field takes the equipment's balance while a
+typical one uses its own [[0](#ref-deepskyproc-synthetic_check-21)]. The photometric path is tested with a stand-in for ASTAP and Gaia
+[[0](#ref-astrocore-test_photometric_finish-test_gains_undo_the_cast)].
 
 **Behind a light-pollution filter** that the gear setup names, photometric colour also adjusts the colour matrix
-[[139](#ref-astrocore-filtercolour)]. From the light curves of the camera and the filter [[145](#ref-astrocore-curves)], two matrices are fitted
+[[0](#ref-astrocore-filtercolour)]. From the light curves of the camera and the filter [[0](#ref-astrocore-curves)], two matrices are fitted
 to the same smooth lights, one with the filter and one without. The camera's own matrix is multiplied by the first and
 the inverse of the second. White stays white. A camera without a curve of its own gets the typical one of its maker. The
 error of that curve is in both matrices, so most of it cancels.
@@ -790,12 +800,12 @@ The stars then decide whether the adjustment is used. Behind the named filter, t
 follow from blue stars to red ones as typical star spectra give it through that filter. The adjustment is used when
 they drift from that by less than 0.15 per magnitude of BP-RP, and by less than 0.6 of their drift from what no filter
 gives. Stars redder than BP-RP 1.6 are left out: many are ordinary stars reddened by dust, with another spectrum. The
-typical spectra come from Hubble's Next Generation Spectral Library [[146](#ref-ngsl)]. The two limits are a judgement: they were
+typical spectra come from Hubble's Next Generation Spectral Library [[0](#ref-ngsl)]. The two limits are a judgement: they were
 set on simulated fields, so that a wrong filter name seldom does harm. A similar filter's name can pass, and its
 adjustment then mostly helps too. A filter is never adjusted for when it would change a part of the matrix by more than 1.2, when it is a narrow-band filter, or when
 it has no light curve. In the test, the median distance between star colours with and without an L-Pro, a CLS-CCD or a
 Moon & Skyglow filter falls by at least 30 %, though the camera's own curve isn't known. A filter that wasn't there
-changes nothing [[147](#ref-astrocore-test_filter_colour)].
+changes nothing [[0](#ref-astrocore-test_filter_colour)].
 
 **Why.** A camera's raw colour isn't the eye's; its colour matrix maps one to the other. What white is
 remains a choice. Making the median star white is the simplest choice and needs no internet, but it
@@ -803,26 +813,26 @@ turns a field of blue stars grey. Gaia's measured colour for every star gives an
 keeps a blue cluster blue. The gains come before the matrix because a filter
 dims the camera's colours, and the matrix mixes them: after it, one number per colour can't undo what the filter did. In
 the test, star colours with and without an L-Pro end at least 20 % closer together this way than with the gains after
-the matrix [[147](#ref-astrocore-test_filter_colour)]. A balance only scales three numbers, so it can't bring back colours that the
+the matrix [[0](#ref-astrocore-test_filter_colour)]. A balance only scales three numbers, so it can't bring back colours that the
 filter moved against each other; that takes a matrix.
 
 The main alternative is spectrophotometric calibration, as in Siril: it fits the balance to Gaia DR3's spectra seen
-through the camera's and the filters' response, which it needs to be told [[148](#ref-siril-spcc)]. Here the response goes
+through the camera's and the filters' response, which it needs to be told [[0](#ref-siril-spcc)]. Here the response goes
 into the matrix instead, and the stars check what the gear file says, because an old entry there would otherwise spoil a
-picture unnoticed. Gaia's spectra aren't used for the check: their licence allows no commercial use [[149](#ref-gaia-licence)], and
+picture unnoticed. Gaia's spectra aren't used for the check: their licence allows no commercial use [[0](#ref-gaia-licence)], and
 AstroProc is free for any use. No method makes an emission nebula look the same through such a filter. The filter passes
 the nebula's lines and removes part of the starlight, so the two really do change against each other. A temperature from BP-RP is approximate for stars
-reddened by dust, which keep their reddened look here, as they appear [[136](#ref-astrocore-gaia-teff_from_bprp)].
+reddened by dust, which keep their reddened look here, as they appear [[0](#ref-astrocore-gaia-teff_from_bprp)].
 
 ### Noise reduction
 
 Brightness noise is reduced with the à trous wavelet transform: the image is split into detail scales,
 and each scale is shrunk where it doesn't stand above the noise measured on the faint sky at that scale
-[[150](#ref-astrocore-finish-denoise_builtin), [151](#ref-starck2006)]. At the three finest scales, a pixel is kept by the
+[[0](#ref-astrocore-finish-denoise_builtin), [0](#ref-starck2006)]. At the three finest scales, a pixel is kept by the
 strength of the 3 x 3 pixels around it, not by its own. Colour noise is reduced more strongly. Before that, dark
 specks a pixel or two across are filled in from their surroundings, if they are darker than the sky or nebula around them; the
-darker middle of an out-of-focus star isn't, and stays [[152](#ref-astrocore-finish-_fill_pits)]. The test checks the noise reduced
-[[153](#ref-deepskyproc-synthetic_check-22)].
+darker middle of an out-of-focus star isn't, and stays [[0](#ref-astrocore-finish-_fill_pits)]. The test checks the noise reduced
+[[0](#ref-deepskyproc-synthetic_check-22)].
 
 **Why.** A stacked, resampled image's noise is blotchy rather than white: stronger at coarse scales
 than white noise would be. Measuring the noise at each scale, rather than assuming white noise, sets the
@@ -830,51 +840,51 @@ right amount at each. Real structure sits on the sky at the coarser scales too a
 noise there is taken as at most what a blur would make of it. How strong a blur is read from the second-finest
 scale, in the emptiest fifth of the picture. In the test, a nebula with blotchy noise ends with at most 0.1 to
 0.2 % of its pixels standing out, and threads 4 times as bright as the pixel noise keep over half of their
-light [[150](#ref-astrocore-finish-denoise_builtin)]. Where something bright clearly stands out at a star's own size,
+light [[0](#ref-astrocore-finish-denoise_builtin)]. Where something bright clearly stands out at a star's own size,
 half the threshold is used, so stars give up less light.
 
 A stack is noisier toward its edges, where vignetting took light away and, after dithering, fewer frames overlap. The
 picture is therefore divided by a map of the sky's noise for this step and the clean sky below, and multiplied
 back afterwards. One level for the whole picture, the simpler choice, leaves specks at the edges and takes
 light from faint stars in the middle. In the test, with 2.2 times the noise in the corners, under 2 % of the pixels there
-stand out [[154](#ref-astrocore-finish-_noise_map)].
+stand out [[0](#ref-astrocore-finish-_noise_map)].
 
 Bright stars get a step of their own. In wavelets, a bright thing has negative values all round it, which can leave
-marks once small values are taken out [[155](#ref-starck1995)]: the noise beside a star passed for part of the star and
+marks once small values are taken out [[0](#ref-starck1995)]: the noise beside a star passed for part of the star and
 stayed, as dark dots. So round the stars that stand out clearly, the picture is cleaned without the stars' light,
 which is put back afterwards. In the test, with stars 4, 8 and 12 pixels wide, at most 5, 1.2 and 1 % of the
-pixels within 4 pixels of a star are dark dots [[156](#ref-astrocore-finish-_clear_stars)]. The usual alternative, medians in
+pixels within 4 pixels of a star are dark dots [[0](#ref-astrocore-finish-_clear_stars)]. The usual alternative, medians in
 place of averages, makes no such negative values, but is slow or can't be put together again exactly
-[[155](#ref-starck1995)].
+[[0](#ref-starck1995)].
 
 Going by the neighbourhood removes the noise's own extremes: a few in a thousand pixels
 of pure noise pass any usable limit by themselves, and would stay as black and white dots in a smooth sky,
 while a star's light covers several pixels. Cai and Silverman showed that using the neighbours estimates
-better than judging each coefficient alone [[157](#ref-cai2001)]. Wavelets separate scales without the ringing of a Fourier filter [[151](#ref-starck2006)].
+better than judging each coefficient alone [[0](#ref-cai2001)]. Wavelets separate scales without the ringing of a Fourier filter [[0](#ref-starck2006)].
 The alternatives are a single Gaussian blur, which blurs detail as much as noise, and machine-learning
-denoisers such as GraXpert's, used instead when installed [[123](#ref-graxpert)].
+denoisers such as GraXpert's, used instead when installed [[0](#ref-graxpert)].
 
 ### Two lines from a dual-band filter
 
 Behind a filter that lets through a red line (H-alpha or SII) and OIII, a camera's red pixels record nearly only the
 first, and its green and blue ones nearly only the second. Nearly: green and blue pixels see a little of the red line
 too. So the stack's red, green and blue are written as a sum of the two lines, each times how much that colour records
-of it by the camera's light curve [[145](#ref-astrocore-curves)], and solved for the two by least squares, each colour weighted by one over
-its noise squared [[158](#ref-astrocore-dualband-separate)]. A camera without a curve, such as one whose own filter was replaced, gets the simple way: red is the
+of it by the camera's light curve [[0](#ref-astrocore-curves)], and solved for the two by least squares, each colour weighted by one over
+its noise squared [[0](#ref-astrocore-dualband-separate)]. A camera without a curve, such as one whose own filter was replaced, gets the simple way: red is the
 red line, and the mean of green and blue is OIII. `report.json` (`dual_band`) says which, and with what numbers. It runs on the linear stack with its
 background removed, in the camera's own colours.
 
 In the test, H-alpha 1, 5 and 40 times as strong as OIII is drawn with the camera's curves, and OIII must come out within
-2 % each time, where the simple way counts the leak as OIII [[158](#ref-astrocore-dualband-separate)].
+2 % each time, where the simple way counts the leak as OIII [[0](#ref-astrocore-dualband-separate)].
 
 For the HOO picture, the stars' light is first made equal in both lines, since a star shines in both. Then OIII is strengthened until its
 brightest nebulosity has 0.6 of H-alpha's, by 4 times at most, or by `finish.dualband_oiii`. Noise reduction, the clean sky and
 the stretch are those of the natural look, and each star gets the colour it has there; stars at the picture's edge and ones that run
-together are made white [[159](#ref-astrocore-dualband)].
+together are made white [[0](#ref-astrocore-dualband)].
 
 **Why.** The leak is small, but OIII is often many times fainter than H-alpha, so a few percent of H-alpha can outshine it
 and put a false OIII cloud wherever hydrogen glows. Siril takes the red pixels as H-alpha and the green and blue ones as OIII
-[[160](#ref-siril-extraction)], which is the simple way here. The alternative of measuring the leak from frames through a single H-alpha
+[[0](#ref-siril-extraction)], which is the simple way here. The alternative of measuring the leak from frames through a single H-alpha
 filter would be more exact than a typical curve, but needs that filter. Two narrow bands say little about a star's
 temperature, so painting the stars from the natural look keeps them from all turning teal when OIII is strengthened.
 
@@ -882,15 +892,15 @@ temperature, so painting the stars from the natural look keeps them from all tur
 
 Large colour blotches of the faint sky are faded by how much the nights disagree on them (the
 integration's agreement map), or, for one night, where the sky has no brightness to carry colour
-(`finish.sky_colour`) [[161](#ref-astrocore-skycolour-apply)]. For the pictures, but not the linear files, places that hold only sky
+(`finish.sky_colour`) [[0](#ref-astrocore-skycolour-apply)]. For the pictures, but not the linear files, places that hold only sky
 are replaced by their local average plus a quarter of the original texture (`finish.background_smoothing`)
-[[162](#ref-astrocore-finish-clean_background)]. A small bright spot counts as a star, and is left alone, when it also
+[[0](#ref-astrocore-finish-clean_background)]. A small bright spot counts as a star, and is left alone, when it also
 stands 4 times above the noise in the picture before noise reduction, averaged over a star's core. On pure
 noise, the tests require at least 85 % of the picture to count as sky and under 0.08 % of its pixels to stand
 out; stars that peak at 6, 10 and 20 times the pixel noise must keep 60, 70 and 85 % of their light. Fainter stars
 can fade into the sky; the linear files keep more of them. The stars that get one colour each are found by the
 noise from before noise reduction too, so leftovers of the noise in a smooth sky are not coloured as stars. The test requires the stretched sky's noise to fall below 0.6 of what it was, and the sky to
-be neutral grey [[153](#ref-deepskyproc-synthetic_check-22), [163](#ref-deepskyproc-synthetic_check-23)].
+be neutral grey [[0](#ref-deepskyproc-synthetic_check-22), [0](#ref-deepskyproc-synthetic_check-23)].
 
 **Why.** The faint sky's colour comes partly from light pollution and from each night's flat, which
 differ from night to night, and partly from real faint nebulosity, which doesn't. Comparing nights tells
@@ -899,51 +909,51 @@ keeps the nebula's detail.
 
 ### Stretches
 
-The finished pictures are stretched with a colour-preserving asinh curve [[164](#ref-lupton2004)]. Its black point sits
+The finished pictures are stretched with a colour-preserving asinh curve [[0](#ref-lupton2004)]. Its black point sits
 a few spreads below the median brightness and its midpoint puts the sky at `finish.stretch_level`, as
 Siril's and PixInsight's automatic stretches set theirs. A second curve then takes the sky down to
-`finish.sky_level` while what stands above keeps its brightness [[165](#ref-astrocore-finish-stretch_natural)]. The test requires the natural
-picture's sky between 3 % and 12 % of white and the nebula's core above 80 % [[166](#ref-deepskyproc-synthetic_check-24)].
+`finish.sky_level` while what stands above keeps its brightness [[0](#ref-astrocore-finish-stretch_natural)]. The test requires the natural
+picture's sky between 3 % and 12 % of white and the nebula's core above 80 % [[0](#ref-deepskyproc-synthetic_check-24)].
 
 `finish.stretch_method` swaps that curve for one of two others; `finish.stretch` still sets how bright the sky
 comes out. `ghs` is the generalised hyperbolic stretch: a curve whose contrast is greatest at a symmetry point,
 here the sky, and falls off on either side, exponential for `finish.ghs_b` 0, harmonic for 1, tighter around the
 sky above that and toward a logarithm below 0. Below `finish.ghs_lp` and above `finish.ghs_hp` it goes on as a
 straight line, which keeps the shadows or the star cores from being compressed. Its strength D is chosen so the
-sky lands at `finish.sky_level` [[167](#ref-ghs-primer), [168](#ref-astrocore-finish-stretch_methods)]. Siril's tutorial by the curve's authors
+sky lands at `finish.sky_level` [[0](#ref-ghs-primer), [0](#ref-astrocore-finish-stretch_methods)]. Siril's tutorial by the curve's authors
 advises the same for faint detail: the symmetry point at the background's brightness with a high shape value, and the highlight
-point brought down when stars or cores swell [[169](#ref-siril-ghs)]. **Faint detail** on AstroProc's Adjust page has these as sliders.
+point brought down when stars or cores swell [[0](#ref-siril-ghs)]. **Faint detail** on AstroProc's Adjust page has these as sliders.
 `arcsinh` is the asinh curve alone, as Siril's asinh stretch: each pixel above the black point is scaled by the
 same factor in every colour, so the colour ratios stay as they were and `finish.saturation` isn't used
-[[168](#ref-astrocore-finish-stretch_methods)]. The tests check that each curve rises everywhere, keeps black and
+[[0](#ref-astrocore-finish-stretch_methods)]. The tests check that each curve rises everywhere, keeps black and
 white, puts the sky at its level, and that `arcsinh` keeps the colour ratios; on the synthetic night both
-put the picture's median within 0.03 of natural's [[168](#ref-astrocore-finish-stretch_methods)].
+put the picture's median within 0.03 of natural's [[0](#ref-astrocore-finish-stretch_methods)].
 
 The `hdr` look compresses the bright regions first, in log brightness, so a nebula's core keeps its
-structure while its faint wings stay bright; `enhanced` adds local contrast and colour [[170](#ref-astrocore-finish-hdr_compress)].
-With `finish.hdr_method` on `midtones` they do it another way, after the Night Photons guide [[171](#ref-nightphotons-hdr)]: the picture is stretched
+structure while its faint wings stay bright; `enhanced` adds local contrast and colour [[0](#ref-astrocore-finish-hdr_compress)].
+With `finish.hdr_method` on `midtones` they do it another way, after the Night Photons guide [[0](#ref-nightphotons-hdr)]: the picture is stretched
 as `natural` is, a map of its smooth brightness is made with the stars left out, and the brighter the map is at a place, the more a
 midtones curve darkens the picture there. That curve is steep near white, so small differences inside a bright core become larger
 ones. The colours go on after it, so a core that the stretch had bleached has its colour back. The guide is written for PixInsight and
 says nothing of colour cameras. So the test draws a nebula with a known fine pattern, a core over 100 times brighter than its faint parts, and
 a colour camera's noise: `midtones` must show at least 1.3 times as much of the pattern in the core as `log` does, with the faint parts
-within 0.005 of where they were and no dark ring round the core [[172](#ref-astrocore-finish-hdr_midtones)].
+within 0.005 of where they were and no dark ring round the core [[0](#ref-astrocore-finish-hdr_midtones)].
 
 **Why.** A linear image shows only the brightest few percent of its range. The asinh curve is linear for
 faint values and logarithmic for bright ones, and applied to brightness alone it keeps each pixel's colour
-ratios, so a star's colour doesn't wash out as it brightens [[164](#ref-lupton2004)]. The common alternative is a
-midtones transfer function, which the previews here use [[173](#ref-astrocore-render-mtf)]. Applied to each colour on its own, any
+ratios, so a star's colour doesn't wash out as it brightens [[0](#ref-lupton2004)]. The common alternative is a
+midtones transfer function, which the previews here use [[0](#ref-astrocore-render-mtf)]. Applied to each colour on its own, any
 curve that isn't a straight line changes the colours' ratios, and so the colours.
 
 ### Star colours as the eye sees them
 
 With `finish.star_colour` on `true` (the default), each star's blue-to-red brightness ratio is measured,
 a star that the colour calibration made white is taken to be Sun-like (`finish.eye_reference_k`, 5800 K), and each star's ratio gives
-its temperature by comparison with black bodies [[174](#ref-astrocore-starcolour-recolour_stars)]. The star's own light is then given that
+its temperature by comparison with black bodies [[0](#ref-astrocore-starcolour-recolour_stars)]. The star's own light is then given that
 temperature's colour as a screen shows it: Planck's law through the CIE 1931 colour-matching functions
-[[175](#ref-wyman2013)] into sRGB with daylight white [[176](#ref-iec61966)], at the same brightness, with no saturation boost
-[[174](#ref-astrocore-starcolour-recolour_stars)]. In the test, the temperatures found must correlate with the true star colours above 0.8
-[[177](#ref-deepskyproc-synthetic_check-25)].
+[[0](#ref-wyman2013)] into sRGB with daylight white [[0](#ref-iec61966)], at the same brightness, with no saturation boost
+[[0](#ref-astrocore-starcolour-recolour_stars)]. In the test, the temperatures found must correlate with the true star colours above 0.8
+[[0](#ref-deepskyproc-synthetic_check-25)].
 
 **Why.** A star's colour is set by its temperature, and the eye sees star colours as pale; camera colour
 and a saturation boost make them neon. Painting each star from its temperature keeps the hue right and
@@ -952,21 +962,21 @@ settings.
 
 The colour is measured on the picture before noise reduction, which takes the colour out of faint stars. There
 a faint star's colour is right on average, but noisy. An aperture of 0.75 star widths in radius, instead of 1.5,
-holds about half the noise; a small aperture is the usual choice for faint stars [[178](#ref-howell1989)]. The colours
+holds about half the noise; a small aperture is the usual choice for faint stars [[0](#ref-howell1989)]. The colours
 aren't equally sharp, so the bright stars show what the small aperture gets wrong, and that is taken off. The
 colour's distance from white is then scaled by s² / (s² + n²), where n is the star's own noise and s is how much
 the picture's bright stars differ. That is the best guess for one noisy value out of a group with a known spread
-[[179](#ref-efron1975)], so a star too faint to tell stays near white. In the test, with stars 8 pixels wide on the sky and on
+[[0](#ref-efron1975)], so a star too faint to tell stays near white. In the test, with stars 8 pixels wide on the sky and on
 a red nebula, the colours are closer to the true ones than those measured after noise reduction, at every
-brightness from 6 times the pixel noise [[180](#ref-astrocore-starcolour-_true_colours)]. The alternative, measuring after
+brightness from 6 times the pixel noise [[0](#ref-astrocore-starcolour-_true_colours)]. The alternative, measuring after
 noise reduction, is simpler, but makes most faint stars white.
 
 Up to 20,000 stars are coloured, the brightest first, and the report says when there are more. Two things would
 leave faint stars out, with the coloured edges that demosaicing gives them. The glow under the stars is therefore
 a median over about six star widths, which takes up no starlight; a blur would hide the faint stars around a
 bright one. Stars that touch are divided at their peaks, when these are at least 0.7 star widths apart, so that
-an out-of-focus star, a ring of peaks, stays one [[181](#ref-astrocore-starcolour-measure_stars)]. The usual alternative,
-SExtractor's, searches each patch again at a series of rising brightness levels [[182](#ref-bertin1996)]; for stars, whose
+an out-of-focus star, a ring of peaks, stays one [[0](#ref-astrocore-starcolour-measure_stars)]. The usual alternative,
+SExtractor's, searches each patch again at a series of rising brightness levels [[0](#ref-bertin1996)]; for stars, whose
 peaks are clear, one look at the peaks is enough.
 
 A nebula's bright knots can be as round as a star and hardly wider, and would show as pale spots if they were given a
@@ -974,8 +984,8 @@ star's colour. On bright nebula, a source therefore counts as a star only when i
 the picture's other stars. The measure is how much of the middle's brightness is left half a star width and one width
 out. Anything more than 3 times as bright as the nebula round it is always a star. In the test, on a red nebula, fewer than 5 % of the
 knots 1.5 to 1.9 star widths across are coloured, and more than 95 % of the stars are
-[[183](#ref-astrocore-starcolour-_nebula_knots)]. DAOPHOT sorts out what isn't a star with a similar measure of sharpness
-[[184](#ref-stetson1987)]. A faint star on a bright ridge can fail the test, and then keeps the picture's own colour. The alternative,
+[[0](#ref-astrocore-starcolour-_nebula_knots)]. DAOPHOT sorts out what isn't a star with a similar measure of sharpness
+[[0](#ref-stetson1987)]. A faint star on a bright ridge can fail the test, and then keeps the picture's own colour. The alternative,
 looking each source up in a star catalogue, would need a solved picture and a network connection.
 
 ### Starless and stars-only layers (off by default)
@@ -984,7 +994,7 @@ With `finish.star_layers` on, the natural look (or the first look made) is also 
 16-bit TIFFs, `starless.tif` and `stars.tif`, with JPEGs to look at. Put back together with a screen
 blend, 1 - (1 - starless) x (1 - stars), they give the look exactly, so the
 nebula can be edited elsewhere without its stars and the stars laid back on top
-[[185](#ref-code:astrocore/starlayers.py:stars_only), [186](#ref-test:astrocore/tests/test_starlayers.py:test_classic_removes_stars_and_screens_back)].
+[[0](#ref-code:astrocore/starlayers.py:stars_only), [0](#ref-test:astrocore/tests/test_starlayers.py:test_classic_removes_stars_and_screens_back)].
 
 Two engines make the starless layer. StarNet, a neural network that isn't bundled, is used when its
 command-line program is found (`finish.starnet_path`, else `_tools\StarNet`, Program Files or PATH),
@@ -993,7 +1003,7 @@ classic method covers each star that the star colours measured with a soft disc 
 its halo and fills the disc in from around it, per colour. The starless layer never comes out brighter
 than the picture. `auto` uses StarNet when found and the classic method otherwise; StarNet that fails
 falls back to the classic method, and the report says which engine was used
-[[187](#ref-code:astrocore/starlayers.py:make), [188](#ref-test:astrocore/tests/test_starlayers.py:test_missing_or_failing_starnet_falls_back)].
+[[0](#ref-code:astrocore/starlayers.py:make), [0](#ref-test:astrocore/tests/test_starlayers.py:test_missing_or_failing_starnet_falls_back)].
 
 **Why.** Star removal is the usual first step of editing a nebula by hand, and doing it on the finished
 look saves a round trip through another program. The classic method needs nothing installed and leaves the nebula away from the stars untouched. It fills a star's
@@ -1006,7 +1016,7 @@ why it is used when it is there.
 with its own erosion: every pixel takes the darkest value found within a small radius, so a star shrinks from its edge inwards.
 What lies between the discs stays as it is. `light` has a radius of about a third of a star's width and mixes in half of the
 erosion; `strong` has 0.6 of the width and takes all of it. A number from 0 to 1 gives anything between: up to 0.5, which is `light`,
-only the share grows, and from there to 1, which is `strong`, the radius grows too [[189](#ref-astrocore-starcolour-reduce_stars)]. The test requires every step
+only the share grows, and from there to 1, which is `strong`, the radius grows too [[0](#ref-astrocore-starcolour-reduce_stars)]. The test requires every step
 from 0.1 to 1 to give narrower stars than the one before, and the strongest to leave less than 0.6 of their width.
 
 **Why.** A stretch that shows faint nebulosity makes every star wider, because it lifts the star's faint edge too. Erosion needs no
@@ -1016,7 +1026,7 @@ two separated first (*Starless and stars-only layers*, above).
 ### The copy that a look is redrawn from
 
 A finish keeps `adjust.npz`: the linear picture from just before the star colours and the stretch, at half size, with its stars as
-they were measured [[190](#ref-astrocore-keep)]. The looks can be drawn from it again with other settings of the stretch, the colours, the HDR
+they were measured [[0](#ref-astrocore-keep)]. The looks can be drawn from it again with other settings of the stretch, the colours, the HDR
 compression, the local contrast and the stars, by the same code that the finish uses.
 
 - **The curves are the full picture's.** A stretch starts from the sky's level, its noise and the brightest stars. A half-size copy
@@ -1034,14 +1044,14 @@ and stars measure differently there, so the noise reduction and the clean sky co
 ### Chart and plate solve
 
 With a plate solve, `chart.jpg` draws a grid of right ascension and declination, every NGC, IC and
-Messier object in the field from OpenNGC [[191](#ref-openngc)], north and east, and a scale bar [[192](#ref-astrocore-chart-draw_chart)]. It also labels
-[[193](#ref-astrocore-fieldobjects)]:
+Messier object in the field from OpenNGC [[0](#ref-openngc)], north and east, and a scale bar [[0](#ref-astrocore-chart-draw_chart)]. It also labels
+[[0](#ref-astrocore-fieldobjects)]:
 
-- **named stars,** from the catalogue of names that the International Astronomical Union approved [[194](#ref-iau-csn)];
-- **four nebula lists:** Sharpless's glowing clouds [[195](#ref-sharpless1959)], Barnard's dark clouds [[196](#ref-barnard1927)], Lynds's dark nebulae
-  [[197](#ref-lynds1962)], drawn as circles of their catalogued area, and Abell's planetary nebulae, by their entries in the
-  Strasbourg-ESO catalogue [[198](#ref-acker1992)]. A nebula in two lists keeps its better-known name;
-- **asteroids and comets,** down to `finish.chart_moving_mag` (magnitude 16). NASA/JPL's small-body search [[199](#ref-jpl-sb-ident)] is asked
+- **named stars,** from the catalogue of names that the International Astronomical Union approved [[0](#ref-iau-csn)];
+- **four nebula lists:** Sharpless's glowing clouds [[0](#ref-sharpless1959)], Barnard's dark clouds [[0](#ref-barnard1927)], Lynds's dark nebulae
+  [[0](#ref-lynds1962)], drawn as circles of their catalogued area, and Abell's planetary nebulae, by their entries in the
+  Strasbourg-ESO catalogue [[0](#ref-acker1992)]. A nebula in two lists keeps its better-known name;
+- **asteroids and comets,** down to `finish.chart_moving_mag` (magnitude 16). NASA/JPL's small-body search [[0](#ref-jpl-sb-ident)] is asked
   for the field and for the middle of the captures. It integrates each orbit to that moment, so it also holds for photos
   that are years old, which today's orbital elements alone wouldn't. They move while the frames are taken, so their marks are
   approximate, and a picture made from several nights gets none.
@@ -1053,36 +1063,36 @@ are kept in `_processed/_calibration` after that; without internet the chart is 
 `report.json` lists every labelled object with its place in the picture, type, size and magnitude. The tests put each kind at a known
 place in synthetic pictures, and compare one asteroid's place with JPL Horizons.
 
-The solve is also written into `linear_calibrated.fits` as standard WCS keywords [[102](#ref-greisen2002)], so Siril,
-PixInsight or ASTAP know where it points [[192](#ref-astrocore-chart-draw_chart)]. The stacks get the same keywords from the plate solve that checks their image
+The solve is also written into `linear_calibrated.fits` as standard WCS keywords [[0](#ref-greisen2002)], so Siril,
+PixInsight or ASTAP know where it points [[0](#ref-astrocore-chart-draw_chart)]. The stacks get the same keywords from the plate solve that checks their image
 scale, added to `stack.fits` and its XISF copy after they are written, with their pixels unchanged; the
 integration keeps its reference stack's pixel grid, so `combined.fits` and `combined.xisf` carry the reference's
-solution [[200](#ref-astrocore-chart-add_sky)].
+solution [[0](#ref-astrocore-chart-add_sky)].
 
 ### The lens in the plate solve
 
 A plate solve gives where the picture points, its scale and its angle, as a flat projection of the sky
-[[102](#ref-greisen2002)]. A camera lens, and many a telescope, bends the picture away from that, most at the corners
-[[41](#ref-brown1971)]. With `platesolve.distortion` on `auto`, the picture's stars are found and paired with Gaia's
-[[134](#ref-gaia2023)] from the middle outward, and the bend that is left over the flat solution is fitted by the polynomial
-that lines up frames, with the same three conditions (*Frames framed differently*, above) [[201](#ref-astrocore-skyfit)]. Without
+[[0](#ref-greisen2002)]. A camera lens, and many a telescope, bends the picture away from that, most at the corners
+[[0](#ref-brown1971)]. With `platesolve.distortion` on `auto`, the picture's stars are found and paired with Gaia's
+[[0](#ref-gaia2023)] from the middle outward, and the bend that is left over the flat solution is fitted by the polynomial
+that lines up frames, with the same three conditions (*Frames framed differently*, above) [[0](#ref-astrocore-skyfit)]. Without
 Gaia, with too few stars, when the bend isn't certain or when it moves no star by 0.3 px, the flat solution stays, and `report.json` says why
 (`distortion`).
 
 The chart, the star colours and the files' sky coordinates then use it. FITS and XISF files carry it as SIP keywords
-[[43](#ref-shupe2005)], both ways round, from the sky to the picture and back [[202](#ref-astrocore-platesolve-sip_keys)]. The tests draw star fields through lenses that move the
+[[0](#ref-shupe2005)], both ways round, from the sky to the picture and back [[0](#ref-astrocore-platesolve-sip_keys)]. The tests draw star fields through lenses that move the
 corners by 8 px: every place in the picture must come out within 0.4 px of the truth, astropy must read the written
 keywords to the same places, and a field without distortion must keep its flat solution, also when some of its lights are two stars in one.
 
 **Why.** Without it, a chart's labels drift off their objects toward the corners, and stars there aren't matched to the
-catalogue. SIP is the convention that FITS readers know for this [[43](#ref-shupe2005)]. The alternative of a lens profile, measured once for
+catalogue. SIP is the convention that FITS readers know for this [[0](#ref-shupe2005)]. The alternative of a lens profile, measured once for
 each lens, focal length and focus, needs a library of profiles, and the picture's own stars are there anyway.
 
 ### Why the picture looks like this
 
 After the looks are made, `finished/diagnosis.md` (and `.json`) says what the natural picture shows that a
 `finish` setting could change, how strongly, and to what. It changes nothing in the picture
-[[203](#ref-astrocore-diagnose)]. The rules:
+[[0](#ref-astrocore-diagnose)]. The rules:
 
 - **The sky,** for the gradient and the colour, is the frame's border in eight regions, its corners and the
   middles of its edges, each judged by its darkest quarter of cells. A nebula or galaxy that reaches into a
@@ -1114,13 +1124,13 @@ After the looks are made, `finished/diagnosis.md` (and `.json`) says what the na
 The tests plant each fault in a synthetic picture, passed through the finish's own background fit, banding
 removal, neutral sky and stretch. Each fault is flagged and the clean picture isn't; a nebula that fills the
 frame, white or red, gives neither a gradient nor a cast; and the setting named lessens the fault
-[[203](#ref-astrocore-diagnose)]. The limits come from those synthetic pictures, not yet from many real ones.
+[[0](#ref-astrocore-diagnose)]. The limits come from those synthetic pictures, not yet from many real ones.
 
 **Why.** Many `finish` settings shape a picture, and a cast, a gradient or a crushed sky doesn't say which one
 to change. A false alarm costs more than a missed finding, since it sends someone to change a setting that was
 right, so every rule needs a clear margin, and judges the sky only. The sky's darkest parts are the ones free of
 nebula, as the background fit assumes. Bloated stars come from the stretch: a star's profile has wide, faint
-wings [[204](#ref-moffat1969)], and a curve that lifts the faint parts lifts them too, so the star spreads. Star
+wings [[0](#ref-moffat1969)], and a curve that lifts the faint parts lifts them too, so the star spreads. Star
 reduction shrinks the discs in the picture; nothing in the finish sharpens stars that are already soft, which
 is why that finding names no setting.
 
@@ -1131,60 +1141,60 @@ These reports change no result.
 - **Session health** reads the night as a timeline from each frame's numbers. It reports cloud or haze
   when the star count falls 40 % or more as the sky rises; trailing; soft stars; a brightening sky; focus
   drift; a group whose usual frame is much poorer than its best; gaps of 5 minutes or more; and, from the registration, drift without dithering. Gaps must also be 5 times the usual time between
-  frames [[205](#ref-astrocore-health-night_findings)]. The test
-  finds the synthetic night's drift [[206](#ref-deepskyproc-synthetic_check-26)].
+  frames [[0](#ref-astrocore-health-night_findings)]. The test
+  finds the synthetic night's drift [[0](#ref-deepskyproc-synthetic_check-26)].
   How often to refocus comes from a straight line of star size against time, and against the temperature
   when the files record one. Two things that swell the stars without the focus drifting are kept out of it:
   frames in a stretch of cloud or haze, and one sudden jump. A jump counts when two levels, before and after,
   leave at most 0.6 times the line's squared error.
   A few star sizes that only scatter also fit some jump, because the best of all the places for it is taken
-  [[207](#ref-andrews1993)], and some slope. So a jump must also take off 40 times the error that is left per frame. A
-  slope's correlation must be 2.6 standard errors from none, by Fisher's transformation [[208](#ref-fisher1921)]. Both
+  [[0](#ref-andrews1993)], and some slope. So a jump must also take off 40 times the error that is left per frame. A
+  slope's correlation must be 2.6 standard errors from none, by Fisher's transformation [[0](#ref-fisher1921)]. Both
   ask for a clearer change the fewer the frames.
   The tests make a night whose stars grow by 25 % at once, which must give no interval, and a steady drift with
   a refocus half way, whose rate must come out right. They also make groups of 8 to 30 frames that only scatter,
   by 20 %: at most 2 % of them may give an interval, and at most 2 % a jump
-  [[209](#ref-astrocore-focus-step)].
+  [[0](#ref-astrocore-focus-step)].
   A target that sinks crosses more air, so its stars grow and dim without cloud or a slipping focus. With the
   observing site and the target's place known, each frame gets the target's height, and the height gives the
-  air mass: how much air the light crosses, as a multiple of straight up [[210](#ref-kasten1989)]. Seeing makes a
-  star's width grow as the air mass to the power 3/5 [[211](#ref-neilsen2019)], and the stars lose 0.25 magnitudes for
-  each air mass, a clear night's loss near sea level [[212](#ref-schaefer2013)]. Cloud, soft stars, cooling and focus drift are
+  air mass: how much air the light crosses, as a multiple of straight up [[0](#ref-kasten1989)]. Seeing makes a
+  star's width grow as the air mass to the power 3/5 [[0](#ref-neilsen2019)], and the stars lose 0.25 magnitudes for
+  each air mass, a clear night's loss near sea level [[0](#ref-schaefer2013)]. Cloud, soft stars, cooling and focus drift are
   reported only when they remain after that part is taken out. Only the seeing's part of a star
   can grow, so at most 5 arcseconds of its width counts, which leaves the wide stars of a short lens to the focus;
   the 5 is a judgement, a poor night's seeing. A change that the air is enough to explain is reported as the target's height
-  [[213](#ref-astrocore-health-height)]. The tests make nights with a setting, a rising and a level target, and one where cloud and a drifting
+  [[0](#ref-astrocore-health-height)]. The tests make nights with a setting, a rising and a level target, and one where cloud and a drifting
   focus come on top of the setting.
 - **Capture advice** compares each frame's noise with the camera's read noise from the master bias. It
   suggests longer subs until the sky's noise variance is 10 times the read noise's, where read noise adds
-  under 5 % [[214](#ref-astrocore-advisor-sub_length), [215](#ref-howell2006-ch4)]. It also advises on dithering, and on sampling from the star size: under
-  1.5 px per star width undersampled, over 4 px oversampled [[216](#ref-astrocore-advisor-sampling), [217](#ref-shannon1949)]. Stars that are both oversampled
+  under 5 % [[0](#ref-astrocore-advisor-sub_length), [0](#ref-howell2006-ch4)]. It also advises on dithering, and on sampling from the star size: under
+  1.5 px per star width undersampled, over 4 px oversampled [[0](#ref-astrocore-advisor-sampling), [0](#ref-shannon1949)]. Stars that are both oversampled
   and more than 10 arcseconds across get other advice: check the focus, and the tracking or the tilt when
   their shape shows it. Neither binning nor a focal reducer would sharpen
   them. The 10 is a judgement: about three times the seeing that the planner assumes (3 arcseconds), so it
-  leaves room for a poor night [[218](#ref-astrocore-advisor-soft)]. The test checks
-  the sub-length advice on a read-noise-limited group [[219](#ref-deepskyproc-synthetic_check-27)].
+  leaves room for a poor night [[0](#ref-astrocore-advisor-soft)]. The test checks
+  the sub-length advice on a read-noise-limited group [[0](#ref-deepskyproc-synthetic_check-27)].
   It also says how high the target stood from the first frame to the last, and compares that with the highest it stood in
   the dark that night, with the Sun at least 12° down. When another hour would have given 1.5 times less air, it says to start
   earlier or later; when that night had nothing better but another month has, it names the month. A
   target that never stands high from the site is compared with its own best, not with straight up. The heights
   include the air's refraction and agree with Astropy's within 0.03° at the Royal Observatory, Greenwich
-  [[220](#ref-astrocore-targetheight), [221](#ref-astropy2022)]. They are kept in the night's folder, also as `target_altitude` in
+  [[0](#ref-astrocore-targetheight), [0](#ref-astropy2022)]. They are kept in the night's folder, also as `target_altitude` in
   `session.json`, and stay out of the log, because a log goes into bug reports and heights with times can give a site away.
 - **Field flatness** splits each stack into 5 x 5 zones and keeps the median star size and elongation of
   each. A fit of star size over the field, a slope plus a bowl, tells two patterns apart: stars growing
   toward one side is tilt, and stars growing toward every corner alike is field curvature, as when the
   spacing behind a flattener or reducer is off. Either is named once it reaches 15 %, as a pattern only,
-  since which screw to turn can't be read reliably from one stack [[222](#ref-astrocore-flatness-measure)]. The
+  since which screw to turn can't be read reliably from one stack [[0](#ref-astrocore-flatness-measure)]. The
   zones are drawn in `flatness.png`, and `flatness_corners.jpg` shows the corners, the edges' middles and
-  the centre at full size side by side [[223](#ref-astrocore-flatness-corners)].
+  the centre at full size side by side [[0](#ref-astrocore-flatness-corners)].
 - **Optics history** keeps one row per light group and night in
   `_processed/_calibration/optics_history.csv`, and flags a change in star size, roundness or star count
-  on a setup once it has 4 nights [[224](#ref-astrocore-history-drift)].
+  on a setup once it has 4 nights [[0](#ref-astrocore-history-drift)].
 
 **Why.** The numbers already measured for grading say a lot about a night. Turning them into plain
 findings saves reading tables. The 10-times rule follows from noise adding in quadrature: when the sky's
-variance is 10 times the read noise's, the read noise raises the total by √1.1, about 5 % [[215](#ref-howell2006-ch4)].
+variance is 10 times the read noise's, the read noise raises the total by √1.1, about 5 % [[0](#ref-howell2006-ch4)].
 
 ## References
 
