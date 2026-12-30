@@ -24,7 +24,11 @@ EXPORT_VERSION = 1
 
 # the finish options that set the pictures' look (report.json keeps them under "options")
 LOOK_KEYS = ("sky_colour", "stretch", "noise_reduction", "star_colour", "star_colour_amount", "star_reduction",
-             "saturation", "sky_level", "stretch_level", "shadows_mad", "denoise", "colour_denoise", "looks")
+             "saturation", "sky_level", "stretch_level", "shadows_mad", "denoise", "colour_denoise", "looks",
+             "star_saturation", "stretch_method", "ghs_b", "ghs_hp", "enhance_contrast", "enhance_scale_px", "enhance_saturation",
+             "hdr_method", "hdr_strength", "hdr_scale", "apart", "apart_stretch", "apart_brightness", "apart_colour",
+             "palette", "palette_ha", "palette_oiii", "palette_sii")
+NAME_OR_NUMBER = ("star_reduction",)            # these take a number too, beside their choices
 
 # built-in presets: "<prefix>-<choice>" for each choice of these settings
 BUILTIN_FROM = {"stretch": "stretch", "noise_reduction": "noise", "star_colour": "stars"}
@@ -38,6 +42,12 @@ def default_path() -> Path:
     if env:
         return Path(env)
     return Path(__file__).resolve().parents[2] / FILE_NAME
+
+
+def stands_for() -> dict[str, dict]:
+    """The settings whose value is a name for several others': {setting: {name: {setting: value}}}."""
+    from .finish import NOISE_PRESETS, STRETCH_PRESETS
+    return {"stretch": STRETCH_PRESETS, "noise_reduction": NOISE_PRESETS}
 
 
 def builtins(tool: str, choices: dict) -> dict[str, dict]:
@@ -78,7 +88,8 @@ def _option_problem(k: str, v, defaults: dict, choices: dict) -> str | None:
         return f"finish.{k} is not a look option (a preset holds only {', '.join(LOOK_KEYS)})"
     if k not in defaults:
         return f"finish.{k} is not a setting of this tool"
-    if f"finish.{k}" in choices and v not in choices[f"finish.{k}"]:
+    number = isinstance(v, (int, float)) and not isinstance(v, bool)
+    if f"finish.{k}" in choices and v not in choices[f"finish.{k}"] and not (number and k in NAME_OR_NUMBER):
         return f"finish.{k}: {v!r} is not one of {', '.join(map(str, choices[f'finish.{k}']))}"
     if k == "looks":
         return None if isinstance(v, list) and all(isinstance(x, str) for x in v) else \

@@ -9,12 +9,16 @@ speaks "adjust/1" and paints a picture whose red is finish.level and whose blue 
 * a slow setting waits for Apply;
 * Undo takes back one move of a slider, one choice or one Reset all; undoing everything gives the run's own values;
 * a picture that can't be drawn, and a tool that stops, are said, and Try again keeps the changes;
+* Save picture asks for a run that finishes this picture again with the changes, at full size, and says how it ended;
+* Presets… puts a named look on the picture and keeps one, and asks before it replaces one of the same name;
+* Use on other results… lists the tool's other runs and asks for one run each;
 * leaving the page ends the tool's process, and nothing is written in the run's folder.
 
     python tests/adjust_check.py
 """
 import json
 import os
+import shutil
 import sys
 import tempfile
 import time
@@ -35,7 +39,9 @@ except ImportError:
 
 from astrogui.core import adjusting  # noqa: E402
 from astrogui.core.discovery import Launcher, Tool  # noqa: E402
-from astrogui.ui.common import apply_dark_theme  # noqa: E402
+from astrogui.core.helpparse import OptionSpec  # noqa: E402
+from astrogui.core.jobs import build_args  # noqa: E402
+from astrogui.ui.common import WrapLabel, apply_dark_theme  # noqa: E402
 from astrogui.ui.finish_panel import FinishPanel  # noqa: E402
 from astrogui.ui.results_panel import ResultsPanel  # noqa: E402
 
@@ -65,12 +71,25 @@ def number(key, label, lo, hi, step, **more):
     return {"key": key, "label": label, "help": "What it does", "type": "float", "min": lo, "max": hi, "step": step,
             "value": SETTINGS[key], **more}
 
+PRESETS = [{"name": "bright", "builtin": True, "set": {"finish.level": 0.8}, "unseen": []}]
+
 def answer(req):
+    if req["op"] == "presets":
+        return {"presets": PRESETS}
+    if req["op"] == "save_preset":
+        old = [p for p in PRESETS if p["name"] == req["name"]]
+        if old and not req["replace"]:
+            return {"exists": True}
+        if not req["set"]:
+            raise ValueError("nothing to keep")
+        PRESETS[:] = [p for p in PRESETS if p not in old] + [{"name": req["name"], "builtin": False, "set": req["set"], "unseen": ["finish.noise_reduction"]}]
+        return {"saved": req["name"]}
     if req["op"] == "open":
         way = {"key": "finish.way", "label": "Way", "help": "Which way", "type": "str", "choices": ["a", "b"],
                "words": {"a": "This way", "b": "That way"}, "value": "b"}
         return {"looks": [{"name": "red", "title": "Red", "made": True}, {"name": "blue", "title": "Blue", "made": False}],
-                "size": [800, 400], "scale": 0.5, "object": "M 0", "settings": SETTINGS,
+                "size": [800, 400], "scale": 0.5, "object": "M 0", "presets": True,
+                "settings": {**SETTINGS, "finish.looks": ["red"]},
                 "groups": [{"name": "one", "title": "Brightness", "text": "", "looks": [], "recipe": False,
                             "edits": [number("finish.level", "Level", 0, 1, 0.05), way]},
                            {"name": "two", "title": "Glow", "text": "From a guide", "looks": ["blue"], "recipe": True,
@@ -133,6 +152,8 @@ panel.tools_dir = TOOLS
 panel.tools = {"deepskyproc": Tool("deepskyproc", tmp, None, launcher, info),
                "planetproc": Tool("planetproc", tmp, None, launcher, {"title": "Planets"}),
                "cometproc": Tool("cometproc", tmp, None, None)}
+panel.tools["deepskyproc"].options = {"refinish": [OptionSpec(f, [f], **more) for f, more in (
+    ("--run", {"metavar": "DIR"}), ("--set", {"repeatable": True, "metavar": "S.K=V"}), ("--json", {}))]}
 panel.resize(1100, 700)
 panel.show()
 panel.set_root(proc)
@@ -273,6 +294,90 @@ check(wait(settled) and page.changes() == {"finish.slow": True} and near(colour(
 check(not apply_btn.isEnabled() and len(page.history.states) == steps + 1, "... as one step, with nothing left to apply")
 page.undo_btn.click()
 check(wait(settled) and page.changes() == {} and not slow.tick.isChecked() and not apply_btn.isEnabled(), "Undo takes it back")
+
+# ---- Save picture
+check(not page.save_btn.isEnabled() and "why" not in page.save_btn.toolTip() and "which settings" in page.save_btn.toolTip(),
+      f"a run that doesn't say its settings can't be finished again: {page.save_btn.toolTip()}")
+(nebula / "session.json").write_text(json.dumps({"tool": "deepskyproc", "settings": {"finish": {"level": 0.4}}}))
+page._grey()
+check(page.look() == "blue" and page.save_btn.isEnabled(), "a look that the run didn't make can be saved as it is")
+page.look_box.setCurrentIndex(0)
+check(not page.save_btn.isEnabled() and "Nothing has changed" in page.save_btn.toolTip(), f"greyed: {page.save_btn.toolTip()}")
+page.look_box.setCurrentIndex(1)
+level.number.setValue(0.75)
+wait(settled)
+wanted = []
+finish.runs_wanted.connect(lambda jobs, now: wanted.append((jobs, now)))
+page.save_btn.click()
+(job,), now = wanted.pop()
+check(now and job.command == "refinish" and job.options == {"--run": str(nebula / "300mm" / "finished"),
+                                                            "--set": ["finish.level=0.75", 'finish.looks=["red", "blue"]']},
+      f"this picture alone, with the change and the look on show: {job.options}")
+check(build_args(job, page.tool) == ["refinish", "--run", job.options["--run"], "--set", "finish.level=0.75", "--set",
+                                     'finish.looks=["red", "blue"]', "--json"], "the tool's command")
+check("M 0" in job.describe() and "Saving" in page.saved_lab.text() and not page.save_btn.isEnabled(), f"said: {page.saved_lab.text()}")
+finish.job_done("another", True, "x")
+check("Saving" in page.saved_lab.text(), "another run's end isn't this one's")
+finish.job_done(job.id, True, str(nebula))
+shown = []
+finish.show_run.connect(shown.append)
+page.show_btn.click()
+check("Saved" in page.saved_lab.text() and shown == [str(nebula)] and page.save_btn.isEnabled(), f"said: {page.saved_lab.text()}")
+page.save_btn.click()
+finish.job_done(wanted.pop()[0][0].id, False, "")
+check("wasn't saved" in page.saved_lab.text() and not page.show_btn.isVisible(), f"said: {page.saved_lab.text()}")
+check(page.changes() == {"finish.level": 0.75}, "the changes stay")
+
+# ---- Presets…
+page.presets_btn.click()
+check(wait(lambda: page.dialog is not None and page.dialog.isVisible()), "the presets open")
+dlg = page.dialog
+check([dlg.list.item(i).text() for i in range(dlg.list.count())] == ["bright (built in)\nLevel 0.8"], "the tool's presets, in the page's words")
+check("Level 0.75" in dlg.look_lab.text() and not dlg.use_btn.isEnabled() and not dlg.save_btn.isEnabled(), f"said: {dlg.look_lab.text()}")
+dlg.name.setText("Mine")
+if os.environ.get("SHOTS"):
+    wait(lambda: False, 0.3)
+    dlg.grab().save(os.environ["SHOTS"] + "/presets.png")
+    finish.grab().save(os.environ["SHOTS"] + "/page.png")
+dlg.save_btn.click()
+check(wait(lambda: dlg.list.count() == 2) and dlg.chosen().get("name") == "Mine" and "Mine" in dlg.said.text(), f"said: {dlg.said.text()}")
+check(asked("save_preset")[-1]["set"] == {"finish.level": 0.75}, "the look's changes are kept")
+questions = []
+for answer, sets in ((False, 1), (True, 2)):
+    dlg.ask = lambda _p, _t, text, _y, _n, a=answer: questions.append(text) or a
+    dlg.name.setText("Mine")
+    n, seen = len(asked("save_preset")), len(questions)
+    dlg.save_btn.click()
+    wait(lambda a=n + sets, b=seen: len(questions) > b and len(asked("save_preset")) == a)
+    check(len(asked("save_preset")) == n + sets, "one of that name is replaced only on your word")
+check("Mine" in questions[0], f"asked: {questions[0]}")
+page.reset_btn.click()
+wait(lambda: dlg.chosen().get("name") == "Mine", 5)
+dlg.use_btn.click()
+check(wait(settled) and page.changes() == {"finish.level": 0.75} and page.dialog is None, "a preset moves the sliders")
+check("noise reduction" in page.saved_lab.text(), f"what the page can't show is said: {page.saved_lab.text()}")
+page.undo_btn.click()
+check(page.changes() == {} and not page.others_btn.isEnabled(), "... as one step")
+page.redo_btn.click()
+
+# ---- Use on other results…
+second, silent = run("M81", "deepskyproc", "300mm/finished"), run("M82", "deepskyproc", "300mm/finished")
+(second / "session.json").write_text(json.dumps({"tool": "deepskyproc", "settings": {"finish": {}}}))
+others = finish.choose_others()
+check([others.list.item(i).data(256) for i in range(others.list.count())] == [str(second)], "the tool's other runs that can be finished again")
+check(any(w.text().startswith("1 more run is left out") and w.isVisible() for w in others.findChildren(WrapLabel)), "and how many can't be")
+check(not others.go.isEnabled(), "nothing ticked yet")
+others.list.item(0).setCheckState(Qt.CheckState.Checked)
+if os.environ.get("SHOTS"):
+    others.grab().save(os.environ["SHOTS"] + "/others.png")
+others.go.click()
+(job,), now = wanted.pop()
+check(not now and job.options == {"--run": str(second), "--set": ["finish.level=0.75"]} and "M81" in job.describe(),
+      f"one run each, with the changes, for the queue: {job.describe()}")
+for p in (second, silent):
+    shutil.rmtree(p.parent)
+page.reset_btn.click()
+wait(settled)
 
 # ---- a smaller window, and zoom
 finish.resize(480, 460)

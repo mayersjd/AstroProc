@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 
 from . import runs
+from .jobs import Job
 from .live import interactive
 
 PROTOCOL = "adjust/1"
@@ -71,6 +72,49 @@ def runs_to_adjust(processed: Path, tools: dict) -> tuple[list[runs.Run], int]:
             else:
                 without += 1
     return ready, without
+
+
+AGAIN = "refinish"               # the tool's command that finishes an earlier run again, with changes
+
+
+def why_not_again(run_folder: Path, tool) -> str:
+    """Why the run can't be finished again with other settings, "" when it can."""
+    if not tool.supports(AGAIN, "--set"):
+        return "This tool can't finish an earlier run again: update it."
+    try:
+        info = json.loads((Path(run_folder) / "session.json").read_text(encoding="utf-8"))
+        known = isinstance(info["settings"]["finish"], dict)
+    except (OSError, ValueError, KeyError, TypeError):
+        known = False
+    return "" if known else ("This run doesn't say which settings it was finished with. Run the tool once more from its finish stage.")
+
+
+def again_job(tool, folder: Path, changes: dict, what: str) -> Job:
+    """The run that finishes `folder` again with the changes: a run's folder, or one of its folders of finished pictures for
+    that one alone. what: what it does, for the queue."""
+    return Job(tool=tool.name, command=AGAIN, title=f"{tool.title}: {what}",
+               options={"--run": str(folder), "--set": [f"{k}={json.dumps(v)}" for k, v in changes.items()]})
+
+
+def with_look(changes: dict, look: str, opened: dict) -> dict:
+    """The changes, and the look on show when the run didn't make that one."""
+    made = {lk["name"] for lk in opened.get("looks", []) if lk["made"]}
+    own = opened.get("settings", {}).get("finish.looks")
+    return changes if look in made or not isinstance(own, list) else {**changes, "finish.looks": [*own, look]}
+
+
+def in_words(changes: dict, edits: list[dict]) -> list[str]:
+    """The changed settings as the page names them: "Colour strength 1.5"."""
+    by_key = {e["key"]: e for e in edits}
+
+    def value(e, v) -> str:
+        if isinstance(v, bool):
+            return "on" if v else "off"
+        if isinstance(v, float):
+            return f"{v:.{decimals(v)}f}"
+        return str((e.get("words") or {}).get(str(v), v))
+    return [f"{by_key[k]['label'] if k in by_key else k.partition('.')[2].replace('_', ' ').capitalize()} {value(by_key.get(k, {}), v)}"
+            for k, v in changes.items()]
 
 
 def name_of(folder: Path, run_folder: Path) -> str:
