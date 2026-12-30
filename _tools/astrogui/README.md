@@ -253,17 +253,8 @@ one you used last.
   kept in `starred.txt` in the run's folder, so it goes wherever the folder goes, and Latest runs marks the
   run. **Starred only** above Latest runs lists every starred run, however old; press **Starred** to take a
   star off.
-- **Adjust** beside the note opens the run's finished pictures on a page of their own, with sliders for what makes their
-  look: for deep-sky pictures the brightness, the colour and the local contrast, for a comet also its stars and its bright
-  coma. Under them are recipes, ways of working from processing guides with the few sliders that each needs: for deep-sky
-  pictures *Faint detail*, *Bright cores* and *Smaller stars*. A change shows at once. The picture there is a preview at half size, drawn by the tool from the copy that the
-  finish kept (`adjust.npz`), so its finest detail and its noise can differ a little from the full picture's. The list at
-  the top picks the look, also one that the run didn't make. The wheel zooms, and a drag moves the picture. **Hold to
-  compare** shows the picture as the run made it for as long as you hold it. The round arrow beside a slider puts it back
-  to the run's value, and **Reset all** does that for every one. A slider that does nothing for the look shown, or with
-  the others as they are, is greyed and says why. Nothing on the page changes the pictures you have. **Adjust** is greyed
-  for other tools' runs and for pictures finished without that copy, which AstroProc 2.0 is the first to keep: run the
-  tool's finish stage again for those.
+- **Adjust** beside the note opens the run's finished pictures in the [Finish tab](#the-finish-tab), with sliders for what
+  makes their look. It is greyed, and says why, for pictures that can't be changed there.
 - **Compare…** beside the note opens the run shown beside another run of the same target, in one window.
   On top are a picture of each, over each other with a line between them: drag the line, or the slider
   under it, to see more of one or the other. **Side by side** puts them next to each other instead. Each
@@ -314,6 +305,27 @@ one you used last.
   compared with the earlier ones, and a change is flagged above the chart [[20](#ref-astrocore-history-recent)].
 - **A `Results` link** at the top of the AstroProc folder opens the same `_processed` folder from your
   file manager, wherever the photo library is [[21](#ref-astrogui-resultslink-ensure)].
+
+## The Finish tab
+
+Here you change the look of a finished deep-sky or comet picture with sliders, and see each change at once. Nothing on the
+page changes the pictures you have.
+
+- **The list** holds the runs whose pictures can be changed, newest first. Double-click one, or choose it and press **Adjust
+  this picture**. **Adjust** in the Results tab opens the run shown there, and **Back to results** then returns to it.
+- **Which runs:** the sliders draw from a copy that the finish keeps beside its pictures (`adjust.npz`), and AstroProc 2.0
+  is the first to keep it. The tab says how many runs were left out for want of it: run the tool's finish stage again for
+  those. The other tools' pictures can't be changed here yet.
+- **The sliders:** for deep-sky pictures the brightness, the colour and the local contrast, for a comet also its stars and
+  its bright coma. One that does nothing for the look shown, or with the others as they are, is greyed and says why.
+- **Recipes** stand under them: ways of working from processing guides, each with the few sliders that it needs. For
+  deep-sky pictures there are *Faint detail*, *Bright cores* and *Smaller stars*.
+- **Undo** (Ctrl+Z) and **Redo** (Ctrl+Shift+Z or Ctrl+Y) go through your changes one by one. Moving a slider is one step, and so is
+  **Reset all**, which puts every slider back to the run's value. The round arrow beside a slider does that for one.
+- **Show before** shows the picture as the run made it, until you press it again or change something.
+- **The preview** is drawn by the tool at half the picture's size, so its finest detail and its noise can differ a little
+  from the full picture's. The wheel zooms, and a drag moves the picture. The list at the top picks the look, also one that
+  the run didn't make.
 
 ## The Planner tab
 
@@ -594,7 +606,7 @@ shared code and each tool), the licence, and links to the guides.
 
 **Ctrl+Enter** runs the Run tab's run now, and **Ctrl+Shift+Enter** adds it to the queue, from any tab.
 **F8** continues a paused run, and **Shift+F8** continues it to the end, from any tab, such as Results while
-you look over what it made. **Ctrl+1** to **Ctrl+7** go to the tabs, **Ctrl+,**
+you look over what it made. **Ctrl+1** to **Ctrl+8** go to the tabs, **Ctrl+,**
 opens AstroProc settings, **Ctrl+L** opens or folds the full log during a run, **Ctrl+Shift+F** the focus view during a run, **F1** the help, and **Ctrl+Q** quits. In the file viewer, **Ctrl+W** closes the tab. Moving with **Tab** shows an outline around the control
 that has the keyboard focus; a click doesn't. The full list is in the
 [UI style guide](../docs/UI-STYLE-GUIDE.md#keyboard-and-accessibility).

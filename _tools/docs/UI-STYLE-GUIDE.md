@@ -329,7 +329,8 @@ are made. A changed `.ico` or `.icns` rebuilds the program at the next setup.
 | Ctrl+Shift+N | Night mode: everything in dim red on black (again to turn it off) |
 | F8 / Shift+F8 | Continue a paused run / Continue to the end (from any tab) |
 | Ctrl+L | open or fold the run's full log (while a run is shown) |
-| Ctrl+1 … Ctrl+7 | the main tabs, in order (shown in each tab's tooltip) |
+| Ctrl+1 … Ctrl+8 | the main tabs, in order (shown in each tab's tooltip) |
+| Ctrl+Z / Ctrl+Shift+Z or Ctrl+Y | undo / redo a change to the picture in the Finish tab |
 | Alt+Up / Alt+Down | move the selected gear setup |
 | Left / Right | the previous / next picture in the picture viewer and in Check frames…; the previous / next step of the tour |
 | A / R / T | Check frames…: accept, reject, or the tool's choice |

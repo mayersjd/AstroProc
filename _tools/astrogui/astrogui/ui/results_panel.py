@@ -14,7 +14,6 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QDial
 
 from ..core import adjusting, diagnosis, framebrowser, gallery, gearinfo, overtime, runs
 from . import look
-from .adjust_page import AdjustPage
 from .file_viewer import FileViewer, PictureView
 from .gallery_view import GalleryView
 from .thumbs import THUMB, ThumbJob, ThumbSignals
@@ -103,6 +102,7 @@ def _finished_first(p: str):
 class ResultsPanel(QWidget):
     # Finish again with these… (#1249): {"tool", "root", "changes", "run"}; the window asks, then queues
     rerun_requested = Signal(object)
+    adjust_requested = Signal(str)            # Adjust (#1265): the run's folder; the window opens it in the Finish tab
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -119,13 +119,7 @@ class ResultsPanel(QWidget):
         self.gen = 0
         self._items: dict[str, QListWidgetItem] = {}
 
-        self.main = QStackedWidget()            # the results, or the page that adjusts one run's pictures
-        whole = QVBoxLayout(self)
-        whole.setContentsMargins(0, 0, 0, 0)
-        whole.addWidget(self.main)
-        self.browser = QWidget()
-        self.main.addWidget(self.browser)
-        lay = QVBoxLayout(self.browser)
+        lay = QVBoxLayout(self)
         # Night mode (#1253) shows every picture in red: say so, so no one judges a picture by it
         self.night_lab = muted(NIGHT_NOTE)
         self.night_lab.hide()
@@ -262,7 +256,7 @@ class ResultsPanel(QWidget):
         self.adjust_btn = QPushButton("Adjust")
         self.adjust_btn.setToolTip("Change the look of this run's finished pictures with sliders, and see it at once. "
                                    "The pictures you have stay as they are.")
-        self.adjust_btn.clicked.connect(lambda: self.open_adjust())
+        self.adjust_btn.clicked.connect(lambda: self.request_adjust())
         nbtn = QVBoxLayout()
         nbtn.addWidget(self.adjust_btn)
         nbtn.addWidget(self.star_btn)
@@ -351,9 +345,6 @@ class ResultsPanel(QWidget):
         split.setSizes([280, 900])
         self.pages.addWidget(split)
         self.folders_page = split
-        self.adjust_page = AdjustPage()
-        self.adjust_page.closed.connect(self.close_adjust)
-        self.main.addWidget(self.adjust_page)
         lay.addWidget(self.pages, 1)
         self.images.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.images.customContextMenuRequested.connect(self._picture_menu_at)
@@ -368,12 +359,10 @@ class ResultsPanel(QWidget):
 
     def set_night(self, on: bool) -> None:
         self.night_lab.setVisible(bool(on))
-        self.adjust_page.night_lab.setVisible(bool(on))
 
     def _clear_shown(self) -> None:
         """Forget the run on show: its thumbnails (and those still being made), files, summary, gear and note.
         Changing the library left the old run's pictures under the new library's "No results yet" (#460)."""
-        self.close_adjust()
         self.folder = None
         self.gen += 1
         self.pool.clear()
@@ -423,7 +412,6 @@ class ResultsPanel(QWidget):
     def shutdown(self) -> None:
         """Drop queued thumbnail jobs and let the running ones finish, before the window goes away."""
         self.gen += 1
-        self.adjust_page.stop()
         self.pool.clear()
         self.pool.waitForDone(3000)
         self.gallery.shutdown()
@@ -482,7 +470,6 @@ class ResultsPanel(QWidget):
 
     def set_view(self, name: str) -> None:
         """Gallery or Folders, remembered for the next start."""
-        self.close_adjust()
         name = name if name in self.view_btns else "Folders"
         self.view_btns[name].setChecked(True)
         self.pages.setCurrentWidget(self.gallery if name == "Gallery" else self.folders_page)
@@ -565,7 +552,6 @@ class ResultsPanel(QWidget):
             m.exec(self.images.viewport().mapToGlobal(pos))
 
     def select_folder(self, folder: str | Path) -> None:
-        self.close_adjust()
         p = Path(folder)
         if self.root and not self.model.rootPath():
             self.set_root(self.root)
@@ -782,20 +768,12 @@ class ResultsPanel(QWidget):
         dlg.show()
         return dlg
 
-    def open_adjust(self):
-        """The run shown on the Adjust page (#1265); returns the page, or None when its pictures can't be adjusted."""
+    def request_adjust(self) -> str:
+        """Adjust: the window opens the run shown in the Finish tab (#1265); "" when its pictures can't be adjusted."""
         if self._note_run is None or adjusting.why_not(self._note_run, self.tools):
-            return None
-        run = runs.parse_run(self._note_run, self.root)
-        self.main.setCurrentWidget(self.adjust_page)
-        self.adjust_page.open_run(self._note_run, run.label if run else self._note_run.name,
-                                  self.tools[adjusting.tool_of(self._note_run)], str(self.library() or ""), self.tools_dir)
-        return self.adjust_page
-
-    def close_adjust(self) -> None:
-        """Back from the Adjust page to the results."""
-        self.adjust_page.stop()
-        self.main.setCurrentWidget(self.browser)
+            return ""
+        self.adjust_requested.emit(str(self._note_run))
+        return str(self._note_run)
 
     def open_stages(self):
         """The run shown, stage by stage (#239); returns the dialog, or None when the run has no stage gallery."""

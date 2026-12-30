@@ -117,8 +117,8 @@ check("Target:" in labels and not any(lab[:1].islower() for lab in labels), f"op
 
 # shortcuts and names
 keys = {sc.key().toString() for sc in w.findChildren(QShortcut)}
-check({"Ctrl+Return", "Ctrl+Shift+Return", "Ctrl+1", "Ctrl+7"} <= keys and "Ctrl+8" not in keys,
-      f"keyboard shortcuts for running and the seven tabs ({sorted(keys)[:12]})")
+check({"Ctrl+Return", "Ctrl+Shift+Return", "Ctrl+1", "Ctrl+8"} <= keys and "Ctrl+9" not in keys,
+      f"keyboard shortcuts for running and the eight tabs ({sorted(keys)[:12]})")
 acts = {a.text(): a.shortcut().toString() for a in w.findChildren(type(w.check_action))}
 check("Reload tools" not in acts and acts.get("AstroProc settings…") == QKeySequence("Ctrl+,").toString()
       and acts.get("User guide") == "F1", "menu shortcuts: Ctrl+, and F1; no Reload tools (#137)")
