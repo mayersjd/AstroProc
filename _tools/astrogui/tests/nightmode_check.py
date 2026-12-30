@@ -7,6 +7,8 @@ dialogs, menus and tooltips in red only, and turning it off gives back exactly t
 * text can be read (#1550): in every tab and dialog, each label, button, box and field with text has at least the
   contrast its kind needs (NEED), measured on the screen, and an empty check box and a field can be seen;
 * a combo box's list, a calendar and the suggestions under a field are red only and readable too;
+* Ctrl+Shift+N, pressed: it works in the main window and, once for each press, with another window in front, one that has
+  to be answered first included, with a menu or a list open, and that window looks the same after it (#1551);
 * off again: every tab is the same, pixel for pixel, and the palette and stylesheet are the ones from before;
 * it is off at each start, its shortcut is free, and the Results tab says when it is on.
 
@@ -32,8 +34,8 @@ import realfonts  # noqa: E402,F401  (before the QApplication: it says where the
 
 try:
     import numpy as np
-    from PySide6.QtCore import QPoint, Qt
-    from PySide6.QtGui import QAction, QImage, QPalette, QShortcut
+    from PySide6.QtCore import QEvent, QPoint, Qt
+    from PySide6.QtGui import QAction, QImage, QKeyEvent, QPalette, QShortcut
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import (QAbstractButton, QApplication, QCheckBox, QComboBox, QCompleter, QDateEdit, QDialog,
                                    QDialogButtonBox, QLabel, QLineEdit, QListWidget, QPushButton, QRadioButton, QSlider,
@@ -55,6 +57,7 @@ app = QApplication.instance() or QApplication(sys.argv)
 from astrogui.ui import common  # noqa: E402
 
 common.apply_dark_theme(app)
+app.setCursorFlashTime(0)        # a text cursor that blinks would make two pictures of one window differ
 
 
 def settle(n=4):
@@ -358,6 +361,70 @@ check(points == sorted(points) and common.NIGHT_CURVE[0][0] == 0 and common.NIGH
 check(red_of(QColor(0, 0, 0)).name() == "#000000", "black stays black")
 s = red_style("QToolTip { background-color: #30353e; color: white; }")
 check("#30353e" not in s and "white" not in s and s.count("#") == 2, f"a stylesheet's colours are mapped ({s})")
+
+# -- the keys, pressed as the system sends them, in every window (#1551)
+def press(win, repeat: bool = False) -> int:
+    """Ctrl+Shift+N to the window that is in front; returns how often night mode changed, and leaves it off."""
+    seen = []
+    w.night_action.toggled.connect(seen.append)
+    mods = Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier
+    if repeat:          # a key held down, as Qt gives it to the control in front
+        ev = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_N, mods, "N", True)
+        app.sendEvent(win.focusWidget() or win, ev)
+    else:
+        QTest.keyClick(win.windowHandle(), Qt.Key.Key_N, mods)
+    settle()
+    w.night_action.toggled.disconnect(seen.append)
+    if w.night_action.isChecked():
+        w.night_action.trigger()
+        settle()
+    return len(seen)
+
+
+w.activateWindow()
+settle()
+check(press(w) == 1, "Ctrl+Shift+N, pressed in the main window, turns night mode on once")
+
+
+def in_front(dlg, what: str) -> None:
+    dlg.show()
+    dlg.activateWindow()
+    settle()
+    was = screen(dlg)
+    n = press(dlg)
+    check(n == 1, f"... and with {what} in front ({n} times)")
+    check(press(dlg, repeat=True) == 0, f"... but not again and again while it is held down in {what}")
+    now = screen(dlg)
+    check(was.shape == now.shape and np.array_equal(was, now), f"{what} looks the same after it")
+
+
+w.show_help()
+in_front(w.help_window, "the Help window")
+w.help_window.close()
+w.check_setup()
+in_front(w.doctor_dialog, "Check setup")
+w.doctor_dialog.close()
+sets = AppSettingsDialog(str(lib), str(tools_dir), ["fakeproc"], {}, parent=w)
+sets.setModal(True)
+in_front(sets, "a dialog that has to be answered first (AstroProc settings)")
+sets.close()
+box = QDialog(w)
+box.setModal(True)
+combo = QComboBox()
+combo.addItems(["M42", "NGC 7000"])
+QVBoxLayout(box).addWidget(combo)
+box.show()
+settle()
+combo.showPopup()
+settle(10)
+pops = [t for t in app.topLevelWidgets() if t.isVisible() and t not in (w, box) and t.width() > 20]
+check(len(pops) == 1 and press(pops[0]) == 1, "... and with a combo box's list open")
+combo.hidePopup()
+box.close()
+menu.popup(w.mapToGlobal(QPoint(10, 10)))
+settle()
+check(press(menu) == 1, "... and with a menu open")
+menu.hide()
 
 w.close()
 settle()

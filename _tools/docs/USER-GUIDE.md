@@ -337,23 +337,24 @@ and how to send a bug report.
 
 ## 8. Keyboard shortcuts
 
-Most of the window has a key as well as a button. The button's tooltip shows its key, in brackets.
+Most of the window has a key as well as a button. The button's tooltip shows its key, in brackets. *Any tab* means the
+main window, whichever of its tabs is open. With a dialog or the Help window in front, close it first.
 
 | Keys | What it does | Where |
 |---|---|---|
-| **F1** | Opens the user guide and every tool's README | Anywhere |
-| **Ctrl+,** | Opens AstroProc settings | Anywhere |
-| **Ctrl+Q** | Quits AstroProc | Anywhere |
-| **Ctrl+1** to **Ctrl+8** | Goes to the Run, Settings, Queue, Results, Finish, Planner, Gear or Site tab | Anywhere |
+| **F1** | Opens the user guide and every tool's README | Any tab |
+| **Ctrl+,** | Opens AstroProc settings | Any tab |
+| **Ctrl+Q** | Quits AstroProc | Any tab |
+| **Ctrl+1** to **Ctrl+8** | Goes to the Run, Settings, Queue, Results, Finish, Planner, Gear or Site tab | Any tab |
 | **Ctrl+Z** | Takes back the last change to a picture | In the Finish tab, with a picture open |
 | **Ctrl+Shift+Z** or **Ctrl+Y** | Makes that change again | In the Finish tab, with a picture open |
-| **Ctrl+Enter** | Runs the Run tab's run now | Anywhere |
-| **Ctrl+Shift+Enter** | Adds the Run tab's run to the queue | Anywhere |
-| **F8** | Continues a run paused for review | Anywhere, while a run is paused |
-| **Shift+F8** | Continues a paused run to the end, without stopping at later review points | Anywhere, while a run is paused |
-| **Ctrl+L** | Opens or folds the run's full log | Anywhere, while a run is shown |
-| **Ctrl+Shift+F** | Focus on the run: hides the tool list and gives the log most of the window; again to bring the list back | Anywhere |
-| **Ctrl+Shift+N** | Night mode: the whole window in red on black, for the telescope; again to turn it off | Anywhere |
+| **Ctrl+Enter** | Runs the Run tab's run now | Any tab |
+| **Ctrl+Shift+Enter** | Adds the Run tab's run to the queue | Any tab |
+| **F8** | Continues a run paused for review | Any tab, while a run is paused |
+| **Shift+F8** | Continues a paused run to the end, without stopping at later review points | Any tab, while a run is paused |
+| **Ctrl+L** | Opens or folds the run's full log | Any tab, while a run is shown |
+| **Ctrl+Shift+F** | Focus on the run: hides the tool list and gives the log most of the window; again to bring the list back | Any tab |
+| **Ctrl+Shift+N** | Night mode: the whole window in red on black, for the telescope; again to turn it off | Every AstroProc window |
 | **Alt+Up**, **Alt+Down** | Moves the selected gear setup up or down the list | The Gear tab |
 | **Left**, **Right** | The previous or next picture | The file viewer's picture tab, and **Check frames…** |
 | **A**, **R**, **T** | Accepts the frame, rejects it, or gives it back to the tool's choice | **Check frames…** |
