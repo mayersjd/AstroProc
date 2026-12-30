@@ -491,13 +491,14 @@ keys in older settings files (with a warning).
   session folder (cometproc, deepskyproc and eclipseproc: `gear.json`, and `"gear"` in the night's or
   session's `session.json`; planetproc, solarproc and lunarproc: `"gear"` in each capture's
   `session.json` and `report.json`). Every tool writes it in one layout (`astrocore/gearrecord.py`,
-  #335): `{"format": 1, "tool", "choice", "confirmed", "paused_after", "mismatches", "groups": {name:
+  #335): `{"format": 2, "tool", "choice", "confirmed", "paused_after", "mismatches", "groups": {name:
   entry}}`, with one entry per light group (deepskyproc) or one, `"all frames"`, for a check that covers
   all of a run's or capture's frames. An entry holds the setup (`setup`, `how`, `camera`, `pixel_um`,
   `focal_mm`, `mirrored`, `accessories`, `expected_scale_arcsec_px`, `mismatches`) and what the tool
-  measured beside it. A record with the one `"all frames"` entry also has that entry's keys at its top, where the
-  tools wrote them before format 1; read them under `"groups"`, because the copies go in a later major step.
-  Runs made before format 1 have each family's older shape; AstroProc reads both.
+  measured beside it. A record may also have `"file"` (the gear file read) and `"note"` at its top. So a planet
+  capture's setup is `report["gear"]["groups"]["all frames"]["setup"]`.
+  Runs made before AstroProc 2.0.0 also have the one entry's keys at the top (`"format": 1`), or their family's older
+  shape (no `"format"`); AstroProc reads them all.
 - A processing tool with no gear file, or no setups, runs from EXIF and the built-in camera list,
   and says so; it doesn't pause. astroplan, which compares setups, stops and says so.
 - The built-in list of popular gear is `astrocore/data/gear_db.json` (each entry with its source). Its `setups` are ready-made ones, for smart telescopes (`gear.add_ready_made`).
