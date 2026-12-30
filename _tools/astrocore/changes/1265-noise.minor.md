@@ -1,0 +1,1 @@
+The `adjust` protocol's edits can be `unseen`: they change a new finish and not the drawing ([#1265](https://github.com/mayersjd/AstroProc/issues/1265)). `adjust.NOISE` is noise reduction as such edits. Results are unchanged.

@@ -36,7 +36,7 @@ try:
     from PySide6.QtGui import QAction, QImage, QPalette, QShortcut
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import (QAbstractButton, QApplication, QCheckBox, QComboBox, QCompleter, QDateEdit, QDialog,
-                                   QDialogButtonBox, QLabel, QLineEdit, QListWidget, QPushButton, QRadioButton,
+                                   QDialogButtonBox, QLabel, QLineEdit, QListWidget, QPushButton, QRadioButton, QSlider,
                                    QToolTip, QVBoxLayout, QWidget)
 except ImportError as e:
     print("SKIP: PySide6 or numpy is not installed (%s)" % e)
@@ -276,6 +276,10 @@ off.setEnabled(False)
 main.setObjectName("primary")
 for x in (combo, date, field, empty, off, radio, main):
     lay.addWidget(x)
+slide = QSlider(Qt.Orientation.Horizontal)
+slide.setRange(0, 2)
+slide.setValue(1)
+lay.addWidget(slide)
 lay.addWidget(QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel))
 failed = QLabel("Failed")
 failed.setStyleSheet(f"color: {common.STATUS_COLOUR['failed']}")
@@ -289,6 +293,10 @@ for x, need in ((empty, 1.7), (radio, 1.7), (off, 1.15)):
     r = a[p.y():p.y() + x.height(), p.x():p.x() + 16, 2]
     c = contrast(int(r.max()), int(np.bincount(r.ravel()).argmax()))
     check(c >= need, f"the box or ring of {type(x).__name__} {x.text()!r} can be seen ({c:.1f})")
+p = slide.mapTo(box, QPoint(0, 0))
+r = a[p.y():p.y() + slide.height(), p.x() + slide.width() // 2 - 3:p.x() + slide.width() // 2 + 4, 2]
+c = contrast(int(np.median(r[r.shape[0] // 2])), int(a[p.y() + 1, p.x() + 1, 2]))
+check(c >= 1.7, f"a slider's handle can be seen ({c:.1f})")
 p = field.mapTo(box, QPoint(0, 0))
 inside, around = int(a[p.y() + 5, p.x() + field.width() - 8, 2]), int(a[p.y() + 5, 3, 2])
 check(inside - around >= 12, f"an empty field is lighter than the window round it (red {inside} on {around})")

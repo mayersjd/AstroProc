@@ -41,6 +41,15 @@ def test_resume_continues_and_rerun_gets_a_new_folder(tmp_path):
     assert S.plan_run_folder(base, ["inventory"], "0.12.0", overwrite=True)[0] == out
 
 
+def test_a_folder_with_a_later_stage_s_results_is_not_continued(tmp_path):
+    """A finish-only run's folder has no stack of its own: a new stack beside its pictures would look like theirs (#1543)."""
+    base = tmp_path / "M42" / "combined"
+    first, _ = S.plan_run_folder(base, ["finish"], "0.12.0", now=T1)
+    _mark(first, "finish")
+    out, source = S.plan_run_folder(base, ["integrate"], "0.12.0", now=T2, later=["finish"])
+    assert out != first and source == first
+
+
 def test_plain_folder_from_before_counts_as_oldest(tmp_path):
     base = tmp_path / "M42" / "combined"
     _mark(base, "integrate")

@@ -121,8 +121,10 @@ class NightMode(QObject):
             red, field = red_palette(app.palette()), QPalette(app.palette())
             field.setColor(QPalette.ColorRole.Base, QColor(NIGHT_FIELD))
             field.setColor(QPalette.ColorRole.PlaceholderText, QColor(MUTED))
+            slider = QPalette(app.palette())        # its handle is drawn in the button colour: too faint in red
+            slider.setColor(QPalette.ColorRole.Button, QColor(MUTED))
             self._red = red
-            for names, pal in ((WINDOW_CLASSES, red), (FIELD_CLASSES, field)):
+            for names, pal in ((WINDOW_CLASSES, red), (FIELD_CLASSES, field), (("QSlider",), slider)):
                 for name in names:
                     app.setPalette(pal, name)
             QToolTip.setPalette(red_palette(QToolTip.palette()))

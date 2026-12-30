@@ -1,0 +1,1 @@
+Shared code for `run --no-finish` ([#1543](https://github.com/mayersjd/AstroProc/issues/1543)), and a run of an earlier stage alone no longer continues in a folder that holds only a later stage's results, which were made from another stack. Results are unchanged.

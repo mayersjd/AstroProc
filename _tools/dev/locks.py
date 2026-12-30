@@ -8,7 +8,7 @@
 
 A lock file pins every package a tool's requirements.txt needs, and what those need, to one version. It is
 written by `uv pip compile --universal`, so one file holds the versions for every system and every Python
-from 3.10 up. Setup (`setup_all.py`) and AstroProc's own Set up environment install from it when it is
+from 3.11 up. Setup (`setup_all.py`) and AstroProc's own Set up environment install from it when it is
 there, and from requirements.txt when it isn't. CI's tests still install from requirements.txt, so a new
 release of a package that breaks a tool shows there before anyone's lock file moves to it.
 
@@ -30,7 +30,7 @@ from pathlib import Path
 TOOLS_DIR = Path(__file__).resolve().parent.parent
 LOCK = "requirements.lock"
 SKIP = {"astrocore"}            # no .venv of its own (setup_all.py's SKIP)
-OLDEST_PYTHON = "3.10"          # every tool's requires-python
+OLDEST_PYTHON = "3.11"          # every tool's requires-python
 COMMAND = "python dev/locks.py"
 
 

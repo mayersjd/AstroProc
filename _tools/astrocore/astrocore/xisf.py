@@ -29,6 +29,8 @@ from xml.etree import ElementTree as ET
 
 import numpy as np
 
+from . import zips
+
 SIGNATURE = b"XISF0100"
 NS = "http://www.pixinsight.com/xisf"
 HEADER_MAX = 64 << 20                     # a header longer than this is not a real XISF header
@@ -51,8 +53,8 @@ def _tag(el) -> str:
 
 def _xml(path: Path) -> tuple[ET.Element, int]:
     """The parsed XML header and the file's size."""
-    size = path.stat().st_size
-    with open(path, "rb") as fh:
+    size = zips.stat(path).st_size
+    with zips.open(path) as fh:
         head = fh.read(16)
         if len(head) < 16 or head[:8] != SIGNATURE:
             raise ValueError(f"{path.name}: not an XISF file (no XISF0100 signature)")
@@ -180,7 +182,7 @@ def damage(path) -> str | None:
     except OSError as e:
         return f"can't be opened: {e.strerror or e}"
     except ValueError:
-        return f"cut short or damaged in its header, at {Path(path).stat().st_size:,} bytes"
+        return f"cut short or damaged in its header, at {zips.stat(path).st_size:,} bytes"
     if info["data_end"] and info["size"] < info["data_end"]:
         return f"cut short: {info['size']:,} of {info['data_end']:,} bytes"
     return None
@@ -201,7 +203,7 @@ def _attached_bytes(path: Path, info: dict, loc: list[str]) -> bytes:
     pos, n = int(loc[1]), int(loc[2])
     if pos + n > info["size"]:
         raise ValueError(f"{path.name}: cut short: {info['size']:,} of {pos + n:,} bytes")
-    with open(path, "rb") as fh:
+    with open(zips.local(path), "rb") as fh:
         fh.seek(pos)
         return fh.read(n)
 

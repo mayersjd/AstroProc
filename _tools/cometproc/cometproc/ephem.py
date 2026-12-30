@@ -20,6 +20,7 @@ from pathlib import Path
 from astrocore import frames as _frames
 from astrocore import horizons as _hz
 from astrocore import site as _site
+from astrocore import zips
 
 API = _hz.API
 _COMET_QUANTITIES = _hz.DEFAULT_QUANTITIES + ",24"  # Include the S-T-O angle for the science report.
@@ -45,7 +46,7 @@ def read_gps(path) -> dict | None:
     """The observing site recorded by the camera (phone, GPS unit), from a raw/JPEG file's EXIF."""
     try:
         import exifread
-        with open(path, "rb") as fh:
+        with zips.open(path) as fh:
             return gps_from_tags(exifread.process_file(fh, details=False))
     except Exception:  # noqa: BLE001 - no GPS, unreadable: no site
         return None

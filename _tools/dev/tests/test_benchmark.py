@@ -56,3 +56,13 @@ def test_the_table_and_the_computer():
 
 def test_bad_input_is_exit_2():
     assert B.main(["--a", "HEAD", "--only", "nothing"]) == 2
+
+
+def test_graphics_times_one_version_with_the_setting_off_and_on(monkeypatch, capsys):
+    ran = []
+    monkeypatch.setattr(B, "run_once", lambda co, tool, lib, gear, workers, timeout, more=None: ran.append((co.label, more)) or {"stack": 1.0})
+    a = B._parser().parse_args(["--graphics", "--repeat", "1"])
+    B.time_both([type("C", (), {"label": x})() for x in "ab"], "deep-sky", "deepskyproc", None, None, a)
+    assert {x: m for x, m in ran} == {"a": ["--set", "stack.graphics_card=off"], "b": ["--set", "stack.graphics_card=auto"]}
+    assert B.main(["--graphics", "--a", "v1.9.0"]) == 2 and B.main(["--graphics", "--only", "planet"]) == 2 and B.main([]) == 2
+    assert "--graphics" in capsys.readouterr().out

@@ -111,6 +111,15 @@ field or an orbit is downloaded once.
 - The meteor-shower calendar in astroplan: the International Meteor Organization's calendar of
   showers (<https://www.imo.net>), taken from Wikipedia's *List of meteor showers* (2026 values;
   Wikipedia's text is licensed CC BY-SA 4.0). Only the facts are used: active dates, peak (solar longitude), radiant, speed and rate (ZHR).
+- *HDR*, a guide on the Night Photons website (<https://www.nightphotons.com/guides/hdr>): the method of
+  `finish.hdr_method` `midtones` is the one described there, in code of AstroProc's own. Nothing of the guide's text, pictures or
+  scripts is included.
+- *Independent Starless Processing* by Charles Hagen on Night Photons (<https://www.nightphotons.com/guides/star-addition/>) and
+  *Synthetic Stars* by Adrian Knagg-Baugh on Siril's website (<https://siril.org/tutorials/synthetic-stars/>): the idea behind
+  `finish.apart`, to stretch the stars and the nebula by themselves and join them again. The method and the code are AstroProc's own.
+- *Dynamic Narrowband Combinations with PixelMath* by Ludovic Reymond on The Coldest Nights
+  (<https://thecoldestnights.com/2020/06/pixinsight-dynamic-narrowband-combinations-with-pixelmath/>): `finish.palette` `dynamic` takes the weights of
+  its mix from the expressions given there, whose author asks for credit. The code is AstroProc's own.
 - Fred Espenak's eclipse photography guides (NASA Goddard): the exposure values behind
   `astroplan shoot`.
 - Eclipse contact times are checked against published tables for the 2024-04-08 total eclipse.
@@ -141,13 +150,16 @@ field or an orbit is downloaded once.
 
 The setup scripts install these from PyPI into each tool's own environment. They are not part of
 this repository and each keeps its own licence: NumPy, SciPy, OpenCV (`opencv-python-headless`),
-Pillow, rawpy (LibRaw), ExifRead, imageio-ffmpeg (FFmpeg), PySide6 (Qt for Python, AstroProc's
+Pillow, rawpy (LibRaw), ExifRead, inflate64 (photos in zip files that Windows packed; LGPL 2.1 or later), imageio-ffmpeg (FFmpeg), PySide6 (Qt for Python, AstroProc's
 window), Astropy (FITS files in AstroProc's viewer, with PyERFA, PyYAML and astropy-iers-data),
 ReportLab (the planner's pages to print; BSD licence, with the Bitstream Vera fonts that the pages use),
 psutil (a running tool's processor and memory use), tzdata, truststore and certifi (the system's and
 Mozilla's certificates, for the online services). Python itself is fetched with
 [uv](https://docs.astral.sh/uv) by the one-click
 setup. The tests also use pytest.
+
+`deepskyproc graphics --install` adds [wgpu-py](https://github.com/pygfx/wgpu-py) (BSD 2-Clause licence) for stacking on a graphics
+card, with the wgpu-native library inside it (MIT or Apache 2.0 licence), only when you ask for it.
 
 The AstroProc program, which setup builds and which is in each release's downloads, does have
 libraries inside: Qt and Qt for Python (used under the GNU LGPL, version 3), Python, NumPy, Astropy,

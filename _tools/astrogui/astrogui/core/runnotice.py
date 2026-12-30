@@ -70,7 +70,8 @@ def counts(job: Job, earlier: Job) -> bool:
     """Does an earlier run tell how long `job` will take? The same tool and command, run whole and finished."""
     return (earlier is not job and earlier.tool == job.tool and earlier.command == job.command
             and earlier.status == STATUS_DONE and not earlier.continues and not earlier.parent
-            and not earlier.start_stage and run_seconds(earlier) > 0)
+            and not earlier.start_stage and run_seconds(earlier) > 0
+            and bool(earlier.options.get("--no-finish")) == bool(job.options.get("--no-finish")))
 
 
 def estimate(job: Job, history: list[Job], input_bytes: int | None = None) -> float | None:

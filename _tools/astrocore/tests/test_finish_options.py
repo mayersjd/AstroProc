@@ -83,3 +83,24 @@ def test_star_reduction_shrinks_stars_not_the_glow():
     assert np.abs(small - y)[far].max() < 1e-6                                    # nothing else changes
     same, info = S.reduce_stars(y, m, "off")
     assert same is y and info["level"] == "off"
+
+
+def test_the_larger_the_star_reductions_number_the_smaller_the_stars():
+    img, valid = _field()
+    m = S.measure_stars(img, valid, None)
+    y = np.clip(img / img.max() * 4, 0, 1).astype(np.float32)
+    amounts = [0.1, 0.25, 0.4, 0.5, 0.6, 0.75, 0.9, 1.0]
+    size = [S.measure_stars(y, valid, None)["fwhm"]]
+    size += [S.measure_stars(S.reduce_stars(y, m, a)[0], valid, None)["fwhm"] for a in amounts]
+    assert all(b < a - 0.03 for a, b in zip(size, size[1:], strict=False)) and size[-1] < 0.6 * size[0], size
+    for name, number in (("light", 0.5), ("strong", 1)):                          # the names are two of the numbers
+        assert np.array_equal(S.reduce_stars(y, m, name)[0], S.reduce_stars(y, m, number)[0])
+
+
+def test_star_reduction_takes_a_name_or_a_number_from_0_to_1():
+    said = []
+    got = [F.resolve_options({"star_reduction": v}, said.append)["star_reduction"] for v in ("Light", 0.35, "0.35", 0, 1)]
+    assert got == ["light", 0.35, 0.35, "off", 1.0] and not said
+    for bad in (1.5, -0.1, "huge", None):
+        assert F.resolve_options({"star_reduction": bad}, said.append)["star_reduction"] == "off"
+    assert len(said) == 4 and "0 to 1" in said[0]

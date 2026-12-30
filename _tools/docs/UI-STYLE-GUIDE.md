@@ -40,6 +40,7 @@ come from the app icon.
 | Text | `#DEE2E8` | palette `Text`, `WindowText`, `ButtonText` |
 | Muted text: hints, sub-lines, empty views | `#9AA5B1` | `QLabel#muted`, `#empty` |
 | Disabled text | `#787D85` | palette, `Disabled` group |
+| The filled part of a disabled slider | `#454B55` | palette `Highlight`, `Disabled` group |
 | Placeholder text | `#828892` | palette `PlaceholderText` |
 
 ### Brand
@@ -130,7 +131,7 @@ close to full red, because red on black has little contrast to spare. Each pixel
   beforehand, and no effect.
 
 `NIGHT_STYLE` and `NIGHT_FIELD` hold the few changes that the curve needs: a ring round an empty check box or radio
-button, lighter entry fields, a darker main button. Menus drop their icons meanwhile. Night mode is off at each start,
+button, lighter entry fields, a darker main button. A slider's handle is lighter too. Menus drop their icons meanwhile. Night mode is off at each start,
 and turning it off gives back exactly the same window.
 
 - Nothing to do per widget: a new tab, dialog or picture is covered when it shows.
@@ -289,6 +290,11 @@ plain Qt widget wherever the text or the number of items can grow:
 - **Lists of tools** show the tool's icon at 32 px beside two lines: its title, then its folder name and
   version (or "needs attention").
 
+**Questions in place of a form** (the Run tab's *Guide me*, `ui/guide_page.py`): one scrolling page of numbered questions, each in a group box,
+with radio buttons and a muted line under each that says what comes of it. An answer goes into the form at once, so the form stays the
+one place that describes the run, and its own buttons start it. A choice with no right answer for everyone starts unchosen, and the
+main button waits for it, greyed with the reason. A last box says in words what will happen.
+
 ## Icons and pictures
 
 All pictures are SVG, in the app icon's family: navy, periwinkle and gold on dark. Load them with
@@ -339,7 +345,8 @@ are made. A changed `.ico` or `.icns` rebuilds the program at the next setup.
 | Ctrl+Shift+N | Night mode: everything in red on black (again to turn it off) |
 | F8 / Shift+F8 | Continue a paused run / Continue to the end (from any tab) |
 | Ctrl+L | open or fold the run's full log (while a run is shown) |
-| Ctrl+1 … Ctrl+7 | the main tabs, in order (shown in each tab's tooltip) |
+| Ctrl+1 … Ctrl+8 | the main tabs, in order (shown in each tab's tooltip) |
+| Ctrl+Z / Ctrl+Shift+Z or Ctrl+Y | undo / redo a change to the picture in the Finish tab |
 | Alt+Up / Alt+Down | move the selected gear setup |
 | Left / Right | the previous / next picture in the picture viewer and in Check frames…; the previous / next step of the tour |
 | A / R / T | Check frames…: accept, reject, or the tool's choice |

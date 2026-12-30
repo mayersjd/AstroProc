@@ -14,7 +14,7 @@ a Python 3.13 that uv downloads for you, so nothing needs to be installed before
     setup_all.py --no-exe        don't build the program: leave a launcher script instead (see below)
     setup_all.py --keep-exe      keep the program that is already there (a downloaded release's): don't build
                                  it or set up astrogui's .venv; AstroProc's "Set up all tools" runs this
-    setup_all.py --python 3.12   use another Python (3.10 - 3.13 work)
+    setup_all.py --python 3.12   use another Python (3.11 - 3.13 work)
     setup_all.py --after PID     wait until this program has ended first (AstroProc's update: Windows can't
                                  replace a program that is running)
 
@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -107,6 +108,10 @@ def requirements_file(folder: Path) -> str:
 
 def setup_tool(uv: str, folder: Path, python: str, rebuild: bool, tests: bool = True) -> bool:
     vp = venv_python(folder)
+    if not rebuild and too_old(have := venv_version(folder)):
+        print(f"  its environment has Python {have}, and AstroProc needs 3.11 or newer now: made again with {python}")
+        rebuild = True
+    graphics = has_graphics(folder)
     if rebuild and (folder / ".venv").exists():
         shutil.rmtree(folder / ".venv", ignore_errors=True)
     if not vp.exists():
@@ -116,18 +121,41 @@ def setup_tool(uv: str, folder: Path, python: str, rebuild: bool, tests: bool = 
     # reinstalling is cheap when everything is already there, and picks up a changed lock file
     if run([uv, "pip", "install", "--python", str(vp), "-r", requirements_file(folder)], folder) != 0:
         return False
+    if graphics and run([uv, "pip", "install", "--python", str(vp), "-r", str(GRAPHICS)], folder) != 0:
+        print("  its graphics card package couldn't be added again: stacking uses the processor")
     if tests and folder.name not in NO_TEST_PACKAGES:
         return run([uv, "pip", "install", "--python", str(vp), *TEST_PACKAGES], folder) == 0
     return True
 
 
-def python_note(version: str) -> str:
-    """A note for a Python whose support ends: 3.10 works with every 1.x release, and AstroProc 2.0.0 needs
-    3.11 or newer (#1294). Setup carries on."""
-    if str(version).strip() in ("3.10", "310") or str(version).strip().startswith("3.10."):
-        return ("Note: Python 3.10 works with every 1.x release of AstroProc, but 2.0.0 needs Python 3.11 or "
-                "newer. To use the default, 3.13, leave out --python.")
-    return ""
+GRAPHICS = HERE / "astrocore" / "requirements-gpu.txt"      # what a tool's `graphics --install` adds (#1266)
+
+
+def has_graphics(folder: Path) -> bool:
+    """Whether `graphics --install` added its package to the tool's .venv: then setup keeps it there, at the version
+    that this AstroProc uses, also when the .venv is made again."""
+    return GRAPHICS.is_file() and any(
+        True for where in ("Lib/site-packages/wgpu", "lib/python*/site-packages/wgpu") for _ in (folder / ".venv").glob(where))
+
+
+OLDEST = (3, 11)            # every tool's requires-python (#1267)
+
+
+def too_old(version: str) -> bool:
+    """Whether this is a Python version that the tools no longer run on, such as "3.10" or "3.10.12". Anything else that
+    uv takes (a path, "cpython@3.13") isn't judged."""
+    m = re.match(r"\s*3\.?(\d+)(\.\d+)*\s*$", str(version))
+    return bool(m) and (3, int(m.group(1))) < OLDEST
+
+
+def venv_version(folder: Path) -> str:
+    """The Python version of a tool's .venv, from its pyvenv.cfg (uv's version_info, Python's own version); "" when unknown."""
+    try:
+        text = (folder / ".venv" / "pyvenv.cfg").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    m = re.search(r"^version(?:_info)?\s*=\s*([\d.]+)", text, re.M)
+    return m.group(1) if m else ""
 
 
 # ---- the AstroProc program ------------------------------------------------------------------------
@@ -528,11 +556,12 @@ def main(argv: list[str] | None = None) -> int:
     if folders is None:
         return 2
 
+    if too_old(args.python):
+        print(f"AstroProc needs Python 3.11 or newer, not {args.python}. To use the default, 3.13, leave out --python.")
+        return 2
     if args.after and not wait_for(args.after):
         return 1
     print(f"Setting up {len(folders)} tool(s) with Python {args.python} (uv downloads it if needed).\n")
-    if python_note(args.python):
-        print(python_note(args.python) + "\n")
     failed = _set_up_tools(uv, folders, args)
     print("-" * 60)
     if failed:

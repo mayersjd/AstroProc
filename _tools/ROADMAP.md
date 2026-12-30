@@ -32,8 +32,7 @@ section named.
 the maintainer doesn't have, which makes them the best place to help: a comet night from a colour camera (#309,
 *cometproc*), H-alpha and Ca-K (#36, *solarproc*), and other cameras' raw files (#34, *eclipseproc*).
 
-**2.0.0** comes after 1.9.0 and is led by the **finishing view** (#1265, *AstroProc*) and **GPU stacking** (#1266,
-*astrocore*). The view has recipes from processing guides built in (#1314 to #1317, *AstroProc*). Its
+**2.0.0** comes after 1.9.0 and is led by the finishing view, AstroProc's Finish tab, and by stacking on the graphics card. Its
 [milestone](https://github.com/mayersjd/AstroProc/milestone/2) has the rest.
 
 **After 2.0.0,** each release has a theme:
@@ -54,11 +53,6 @@ No tier 1 idea is waiting to be chosen.
   scripting offers, so people can chain tools and their own steps without parsing output. The reverse of
   *plugins* in the *Ideas pool*: that is outside tools in AstroProc, this is AstroProc inside other
   code.
-- **photos straight from zip files** (#1511), for 2.0.0. Open data sets and archived nights come as zips. A zip in the
-  library counts as a folder: its photos are listed and sorted in place, then one target at a time is unpacked under
-  `_processed`, processed and removed again. Chosen over reading every frame from the zip, because a run reads each
-  frame several times and every photo format would need support of its own. After #1267, because the library that reads
-  Windows' large zips needs Python 3.11.
 - **idea (tier 3, effort S): a macOS download for Intel Macs.** The download is built for Apple silicon; an
   Intel build needs a second runner. Until then an Intel Mac uses the source.
 - **settings in layers** (#1506), for 2.1.0. Each layer overrides the one before: tool defaults, then your own
@@ -91,19 +85,6 @@ No tier 1 idea is waiting to be chosen.
 
 ## astrocore
 
-- **GPU stacking, with WebGPU** (#1266), for 2.0.0; the finish later (next line). The heavy steps run on the graphics
-  card, as Tachyon Stacker does on Windows: calibration, the warps that align frames, pixel rejection and the
-  combine first (the deep-sky, comet and lucky-imaging stacks share this code), then deconvolution and noise
-  reduction in the finish. One module in astrocore with a fixed interface and two engines: numpy (today's code,
-  always there) and WebGPU through `wgpu-py`, whose compute shaders run on NVIDIA, AMD, Intel and Apple cards
-  through Vulkan, DirectX 12 and Metal, with a download of a few MB. A setting (off or auto) picks it; with no
-  usable card the tools fall back to the CPU and say so in the report. Results match the CPU's within a stated
-  tolerance, checked with `dev/compare_runs.py`. First, a timing test on a real card, copying included, to
-  choose the steps to move. Chosen over OpenCL (deprecated by Apple, so Macs would need a second
-  engine) and PyTorch (about 2 GB, and a separate install for each card maker). What it costs: WebGPU has no
-  FFT library, so deconvolution and noise reduction need one written for it or stay on the CPU at first; it
-  works in 32-bit floats only, which the first steps already use in places; and `wgpu-py` is before 1.0, so
-  its interface can still change. A new dependency, so optional: installed only when asked for.
 - **the finish on the graphics card** (#1505), for 2.1.0: noise reduction and star colour, which take most of a finish, so
   that the finishing view might show them live. A timing test comes first. Deconvolution comes last, because it needs an
   FFT.
@@ -137,6 +118,8 @@ No tier 1 idea is waiting to be chosen.
 - **idea (tier 3, effort M): dedicated H-alpha solar scopes** (Lunt, Coronado) with their etalon
   (bandwidth, tuning, blocking filter) as one gear part, once solarproc handles H-alpha.
 - **Later, for finished features:**
+  - Stacking on the graphics card (`astrocore.gpustack`): comets, planets, the Sun and the Moon, the other ways to find
+    outliers and Bayer drizzle; and reports from Macs and from AMD and Intel cards.
   - Trail report and healing: the trails marked on the inventory's contact sheets, the session health
     report listing the frames with trails, curved or dashed trails, and eclipseproc's and the lucky-imaging
     tools' frames searched too.
@@ -335,25 +318,10 @@ captures only so far.
   OpenAI-compatible local server; nothing bundled, nothing sent online) only phrases them, answers "why"
   questions about a run, or turns "warmer stars, darker sky" into `finish.*` settings shown before they
   are applied. Numbers always come from the tools; no step depends on it; tests use a stand-in server.
-- **a finishing view with live edits** (#1265), for 2.0.0. The aim is a basic photo editor made for
-  astrophotography, for every tool's results. The first version is for deep-sky and comets: tone and colour
-  sliders over a half-size preview, made from the picture just before the stretch and not from a reduced stack,
-  whose noise and stars would differ. **Save** writes a full-size finish into a new stamped folder, the original
-  untouched, and the settings can be saved as a finish preset and applied to other results. Every change can be undone,
-  and a switch shows before and after.
-- **recipes in the finishing view**, for 2.0.0, built in with it: methods from processing guides, each with
-  sliders for strength. A stretch for faint detail with smaller stars (#1314), HDR for bright cores (#1315),
-  the nebula and the stars processed apart (#1316) and narrowband palettes (#1317).
-- **a run wizard** (#1543), for 2.0.0: at a tool's first run, and from **Guide me**, it asks where the photos
-  are, whether you finish the picture in AstroProc, in another program or not at all, and whether to check the
-  frames first. It fills in the Run form.
-- **skipping the finish in every tool** (#1542), for 2.1.0: deepskyproc and cometproc can with the wizard;
+- **skipping the finish in every tool** (#1542), for 2.1.0: deepskyproc and cometproc can;
   planetproc, solarproc, lunarproc and eclipseproc follow.
-- **linear files for finishing by hand** (#1539), for 2.0.0: the docs say which linear file is untouched and
-  what was done to each, and the Results tab opens it.
 - **real sample photos** (#1540), for 2.0.0: **Try the sample**, the README and the guides show real, credited
-  data, downloaded when asked for. The synthetic library stays for the tests. A front page that says what is
-  done for you and what stays yours goes with it (#1541).
+  data, downloaded when asked for. The synthetic library stays for the tests.
 - **the finishing view, further**, for 2.1.0: curves, crop, local contrast and masks (#1504); planets, with RegiStax-style
   sliders for layers of detail (#1502); then the Sun, the Moon and eclipses (#1503).
 - **export for print, wallpaper and wide-gamut screens** (#1508), for 2.1.0: 16-bit TIFFs in Display P3 or Adobe RGB with
@@ -368,10 +336,6 @@ What more than one tool needs goes into astrocore, with each tool keeping only w
 item is its own pull request, with outputs checked byte for byte before and after
 (`dev/compare_runs.py`) where the results should not change.
 
-- **Python 3.11 as the oldest supported version** (#1267), for 2.0.0. Python 3.10 no longer gets fixes. Check setup
-  and setup already say that its support ends.
-- **the gear record's older keys taken out** (#1295), for 2.0.0: the copies beside `"groups"` in `gear.json`,
-  `session.json` and `report.json`. Earlier runs still open.
 - **idea (tier 2, effort M): a small test set from real data that everyone can run.** `dev/own_results.py` compares
   results on photos that stay with their owner, so only that person can run it. What is left is a shared set: a few real frames (cropped eclipse raws, a cropped planet SER, a handful of deep-sky subs), each checked
   against saved numbers, so a change that passes the synthetic tests but hurts real results shows. **ask:** which
@@ -420,8 +384,10 @@ a fuller description (and, when it is agreed, its issue). A few may partly exist
 **Code and project**
 
 - **idea (tier 2, effort M): type checking** (pyright or mypy), one tool at a time.
+- **Scripts for the release audit** (#1501): the docs checks in CI, the documented commands run as written, passages lost
+  in a merge, and small faults that the tests should notice. The audit does these by hand today.
 - **idea (tier 2, effort S-M): coverage in CI, and fuzz tests** for the file readers. The release audit
-  measures coverage (`dev/audit_measure.py --coverage`), and damaged and cut-short files have tests; random
+  can measure coverage (`dev/audit_measure.py --coverage`), and damaged and cut-short files have tests; random
   ones don't.
 - **idea (tier 2, effort S): checksums for downloaded and bundled data** (maps, catalogues).
 - **idea (tier 3, effort M): other ways to install** (pip, winget, Flatpak).

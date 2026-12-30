@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QProgressBar, QPushB
 
 from ..core.jobs import (EXIT_TEXT, STATUS_FAILED, STATUS_NOTHING, STATUS_PAUSED, STATUS_RUNNING, WARN_ITEM, EventTracker, Job,
                          review_text)
-from ..core import framebrowser
+from ..core import framebrowser, guide
 from .console_line import ConsoleLine
 from .common import (BUG_REPORT_TIP, DISABLED_TEXT, LOG_COLOUR, MUTED, NAVY, STATUS_COLOUR, SURFACE, STATUS_TEXT, ChipStrip, ElidedLabel,
                      FlowLayout, WrapLabel, open_path, scaled_font, set_applies, show_in_folder, status_html)
@@ -66,6 +66,7 @@ class ProgressPanel(QWidget):
     retry_requested = Signal(object)                 # Job: run it again (the failed run's banner)
     copy_error_requested = Signal(object)            # Job: copy its crash's error and stack trace (#241)
     frames_requested = Signal(list)                  # the run folders with frames to check (#202)
+    finish_requested = Signal(object)                # Job: open its picture for you to finish (#1543)
     idle_changed = Signal(bool)                      # True: no run shown, the panel is one line
     log_shown_changed = Signal(bool)                 # the full log opened or folded away (#842)
     help_requested = Signal(str)                     # a guide to show in the Help tab (docs/LIBRARY.md)
@@ -203,6 +204,20 @@ class ProgressPanel(QWidget):
         lay.addWidget(self.nothing_banner)
         self.nothing_banner.hide()
         self.input_hints: dict[str, tuple[str, str]] = {}      # tool -> (title, what it looks for): the main window
+
+        # a run that you finish yourself (Guide me, #1543) says that its picture is ready
+        self.ready_banner = QFrame()
+        self.ready_banner.setObjectName("banner")
+        rbl = FlowLayout(self.ready_banner)
+        rbl.setContentsMargins(8, 6, 8, 6)
+        self.ready_lab = WrapLabel()
+        rbl.addWidget(self.ready_lab, 1)
+        self.finish_btn = QPushButton()
+        self.finish_btn.setObjectName("primary")
+        self.finish_btn.clicked.connect(lambda: self.job and self.finish_requested.emit(self.job))
+        rbl.addWidget(self.finish_btn)
+        lay.addWidget(self.ready_banner)
+        self.ready_banner.hide()
 
         # At a glance (#842): what runs, how far it has got and whether anything needs you. The tool's own lines
         # are a click away: the latest one shows beside Full log, with how many warnings there were, and every
@@ -420,6 +435,7 @@ class ProgressPanel(QWidget):
         self._show_review(job)
         self._show_failure(job)
         self._show_nothing(job)
+        self._show_ready(job)
         self._refresh_buttons()
 
     def _show_status(self, job) -> None:
@@ -526,6 +542,16 @@ class ProgressPanel(QWidget):
             "files are where the tool's README says, then run it again. How to arrange your photos: "
             f"<a href=\"help:{LIBRARY_DOC}\">Library folders</a>.")
         self.nothing_banner.show()
+
+    def _show_ready(self, job) -> None:
+        """A finished run whose picture is yours to finish: what to press for it."""
+        on = guide.ready(job)
+        self.ready_banner.setVisible(on)
+        if on:
+            here = job.ending == guide.HERE
+            self.ready_lab.setText(f"<b>{guide.READY}.</b> " + ("The picture opens in the Finish tab, with sliders for its look." if here else
+                                                              "The linear file is there for the program you finish it in."))
+            self.finish_btn.setText("Open the Finish tab" if here else "Show the linear file")
 
     def _stage_states(self) -> dict:
         return dict(self.tracker.stage_state) if self.tracker else dict(self._log_states)

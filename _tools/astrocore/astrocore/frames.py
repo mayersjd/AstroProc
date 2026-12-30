@@ -16,6 +16,7 @@ from pathlib import Path
 import numpy as np
 
 from . import stars as _stars
+from . import zips
 from .median import median_filter
 
 RAW_EXTS = {".cr2", ".cr3", ".nef", ".arw", ".dng", ".orf", ".rw2", ".raf", ".pef"}
@@ -200,7 +201,7 @@ def tiff_tags(data: bytes) -> dict:
 def _cr3_blocks(path: Path) -> list[bytes]:
     """The TIFF blocks (CMT1 = camera, CMT2 = exposure) inside a Canon CR3 file's header."""
     import struct
-    with open(path, "rb") as fh:
+    with zips.open(path) as fh:
         head = fh.read(4 << 20)
     blocks = []
     for name in (b"CMT1", b"CMT2"):
@@ -259,7 +260,7 @@ def _metadata_from_tags(t: dict) -> dict:
 def _raf_block(path: Path) -> bytes:
     """The EXIF TIFF block of a Fuji RAF file (inside its embedded JPEG preview)."""
     import struct
-    with open(path, "rb") as fh:
+    with zips.open(path) as fh:
         head = fh.read(100)
         if not head.startswith(b"FUJIFILMCCD-RAW"):
             return b""
@@ -281,7 +282,7 @@ def read_exif_fallback(path: Path) -> dict:
     elif path.suffix.lower() == ".raf":
         tags = tiff_tags(_raf_block(path))
     else:
-        with open(path, "rb") as fh:
+        with zips.open(path) as fh:
             head = fh.read(4 << 20)
         tags = tiff_tags(head)
     return _metadata_from_tags(tags)
@@ -414,7 +415,7 @@ def _add_exif_timestamp(out: dict, tags: dict) -> None:
 def _read_exif_exifread(path: Path, gps: bool = False) -> dict:
     import exifread
 
-    with open(path, "rb") as fh:
+    with zips.open(path) as fh:
         try:            # details: the maker notes too, where a camera keeps its temperature
             tags = exifread.process_file(fh, details=True, extract_thumbnail=False)
         except TypeError:   # an exifread without extract_thumbnail
@@ -542,7 +543,7 @@ def read_raw_mosaic(path: Path) -> tuple[np.ndarray, dict]:
     """
     import rawpy
 
-    with rawpy.imread(str(path)) as raw:
+    with rawpy.imread(str(zips.local(path))) as raw:
         img = raw.raw_image_visible.astype(np.float32)
         colors = np.asarray(raw.raw_colors_visible)
         black = [float(b) for b in raw.black_level_per_channel]

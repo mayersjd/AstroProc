@@ -118,6 +118,8 @@ Changes to tests, docs or `dev` scripts alone need no fragment. A change to astr
 fragment; a tool that needs the new astrocore gets its own fragment too, and its minimum raised in all four
 places: its `astrocore.require(...)` call (in its `__init__.py`; eclipseproc has a second one, in `gearcheck.py`), its
 `pyproject.toml`, the comment in its `requirements.txt`, and the `requires` text in its `info`.
+When that astrocore has no number yet, because its change is a fragment in the same branch or stack, leave the
+minimum as it is: `dev/core_minimums.py --raise` sets it in all four places once `dev/bump.py` has run (below).
 
 Just before merging, the maintainer brings the branch up to date with `main` and runs, in `_tools`:
 
@@ -125,6 +127,7 @@ Just before merging, the maintainer brings the branch up to date with `main` and
 python dev/bump.py --check    # what it would do
 python dev/bump.py            # each tool's version raised by its largest fragment level, the fragments
                               # moved into its CHANGELOG.md under the new version, and deleted
+python dev/core_minimums.py --raise   # tools that use what this astrocore brings now ask for it
 ```
 
 and commits the result to the pull request, whose squash title then starts with the versions it printed
@@ -211,7 +214,9 @@ ready-made downloads for each system. Each release bundles everything merged sin
 - **no release** for documentation, refactors and small fixes alone: they go out with the next one.
 
 **Audit first.** Before every minor or major release, the whole repository is audited and the audit's
-blockers and quick fixes are merged before the tag is pushed. A patch release gets a short audit. What is
+blockers and quick fixes are merged before the tag is pushed. The audit also runs the tools on real photos and the full
+tests on Windows, and a required check that wasn't run holds the tag back unless the maintainer accepts it by name.
+A patch release gets a short audit. What is
 checked, and how findings are sorted and filed, is in [The release audit](_tools/docs/RELEASE-AUDIT.md).
 
 **How** (the maintainer):
@@ -299,7 +304,7 @@ python dev/core_minimums.py          # the oldest astrocore each tool accepts ha
 `pytest` from `_tools` also works in one Python with every tool's requirements
 installed. The one-click setup (`Windows/setup.bat`, `macOS/setup.command`, `Linux/setup.sh`) builds each tool's own
 environment. GitHub runs the quick suite and the lint on every push, and on pull requests from forks (a push to your
-fork doesn't run them here), so you will see the result on your pull request. The tools support Python 3.10 and newer; CI runs 3.13 and 3.10
+fork doesn't run them here), so you will see the result on your pull request. The tools support Python 3.11 and newer; CI runs 3.13 and 3.11
 on every push, and 3.14 on pushes to `main`, on Sundays and by hand, so a fault that only 3.14 has shows up after the merge.
 
 CI runs pytest's tests side by side, one process for each core, so a test can't count on another one having run
@@ -342,7 +347,7 @@ above that, since git keeps every version of a picture: add a page only where it
 
 A tool's packages are listed in two places that must agree: its `requirements.txt` and the `dependencies` of
 its `pyproject.toml` (a test checks this). Each tool except astrocore also has a `requirements.lock`, which pins
-every package it needs, and what those need, to one version for every system and every Python from 3.10 up.
+every package it needs, and what those need, to one version for every system and every Python from 3.11 up.
 Setup installs from the lock file, so every `.venv` is built with the same versions. CI's tests install from
 `requirements.txt`, so a new release of a package that breaks a tool shows up there first.
 
@@ -477,6 +482,7 @@ version numbers), the `--json` events (all but `progress`) and the `--help` / `i
 cd _tools
 python dev/compare_runs.py samples --a main          # main against your working tree, on the sample library
 python dev/compare_runs.py cli --a main              # --help, run --help and info of every tool
+python dev/compare_runs.py zips                      # the sample library in folders against the same one in zip files (#1511)
 python dev/compare_runs.py check --a main cometproc/tests/synthetic_check.py
 python dev/compare_runs.py run --a main --tool deepskyproc --library D:\Astrophotography -- --only "M 42"
 ```
@@ -497,6 +503,10 @@ cd _tools
 python dev/compare_runs.py samples --a main --tolerance          # a tenth of each picture's own noise
 python dev/compare_runs.py samples --a main --tolerance 0.05     # stricter
 ```
+
+`compare_runs.py graphics` runs deepskyproc on the sample library with the processor and then with the graphics card, and judges the
+stacks this way. Without a card, install Mesa's software driver (`mesa-vulkan-drivers` on Ubuntu) and set
+`ASTROPROC_GPU_SOFTWARE=1`. The card's tests use that driver too, as CI does, and are skipped where there is none.
 
 A picture passes when its pixels differ by less than that share of its noise and the difference has no shape: no
 shift, no edge or patch, no gradient, no change of brightness or colour. Decimals in reports may differ by 0.1 % or

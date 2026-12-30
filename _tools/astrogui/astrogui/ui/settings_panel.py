@@ -452,13 +452,15 @@ class SettingsPanel(QWidget):
             cb.toggled.connect(lambda v, k=key, c=cb: (c.setText("Yes" if v else "No"), self._edited(k, v)))
             return cb
         if choices:
-            return self._choice_box(key, choices, value)
+            return self._choice_box(key, choices, value, numbers=bool(s.get("names")))
         return self._text_box(key, typ, s.get("default"), value)
 
-    def _choice_box(self, key: str, choices, value) -> QComboBox:
-        """A setting's list of choices, showing value (added when it isn't one of them)."""
+    def _choice_box(self, key: str, choices, value, numbers: bool = False) -> QComboBox:
+        """A setting's list of choices, showing value (added when it isn't one of them); numbers: a number can be typed
+        in their place."""
         box = QComboBox()
-        box.setEditable(False)
+        box.setEditable(numbers)
+        box.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         for c in choices:
             box.addItem(P.format_value(c), c)
         idx = next((i for i, c in enumerate(choices) if c == value), -1)
@@ -467,7 +469,22 @@ class SettingsPanel(QWidget):
             idx = box.count() - 1
         box.setCurrentIndex(max(idx, 0))
         box.currentIndexChanged.connect(lambda i, k=key, b=box: self._edited(k, b.itemData(i)))
+        if numbers:
+            box.lineEdit().editingFinished.connect(lambda k=key, b=box: self._number_typed(k, b))
         return box
+
+    def _number_typed(self, key: str, box: QComboBox) -> None:
+        """Take what was typed in a list that also takes a number: a choice, a number, or else what was there before."""
+        text = box.currentText().strip()
+        at = box.findText(text, Qt.MatchFlag.MatchFixedString)
+        if at < 0:
+            try:
+                box.addItem(text, P.parse_value(text, "float", 0.0))
+                at = box.count() - 1
+            except ValueError:
+                at = box.currentIndex()
+        box.setCurrentIndex(at)
+        box.setEditText(box.itemText(at))
 
     def _text_box(self, key: str, typ: str, default, value) -> QLineEdit:
         """A setting's text box, showing value; "(none)" in it when the setting may be empty."""

@@ -9,7 +9,7 @@ description = "Automated comet image processing: comet- and star-aligned stacks,
 readme = "README.md"
 authors = [{ name = "Joshua Mayersky" }]
 license = {text = "MIT"}                # the suite's LICENSE, at the root of the repository
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "astrocore>=1.68.0",
     "numpy>=1.24",
@@ -19,6 +19,7 @@ dependencies = [
     "pillow>=10.0",
     "opencv-python-headless>=4.8",
     "tzdata",
+    "inflate64>=1.0",
 ]
 # astrocore (the shared code) is found next to cometproc (..\astrocore), via ASTROCORE_PATH, or
 # installed with: pip install ..\astrocore

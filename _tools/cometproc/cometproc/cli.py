@@ -8,6 +8,10 @@ Commands
   locate --root DIR         stage 3: comet and stars in every frame; star and comet alignment; JPL Horizons
   stack --root DIR          stage 4: star-aligned stack (comet left out) and comet-aligned stack (stars left out)
   finish --root DIR         stage 5: composite, comet without stars, coma structure, chart, animation
+  adjust                    change a finished picture's look, live: JSON requests on stdin, answers on stdout
+                            (astrocore.adjust; for AstroProc's Finish tab)
+  refinish --run DIR        finish an earlier run's pictures again, in a new run folder, with that run's settings and
+                            the changes from --set
   run --root DIR            all stages; --review pauses after the inventory and after locate; --from STAGE resumes
 
 Observing plans (formerly `cometproc plan`) are made by astroplan, next to cometproc in _tools.
@@ -32,14 +36,29 @@ import json
 from pathlib import Path
 
 from . import __version__
-from astrocore import clitools, cover
+from astrocore import clitools, cover, linearfiles, refinish, zips
 from astrocore.folders import walk
-from .config import deepsky_settings, describe_settings, load_config, write_default_config
+from astrocore.settings import apply_sets
+from .config import DEFAULTS, deepsky_settings, describe_settings, load_config, write_default_config
 from .sessions import STAGES, plan_run_folder, resolve_calibration, resolve_stacks, reuse_earlier_stages, \
     run_folders, stage_done
 
 TOOL = "cometproc"
 EXIT_OK, EXIT_NOTHING, EXIT_ARGS, EXIT_PAUSED, EXIT_FAILED = 0, 1, 2, 3, 4
+
+
+LINEAR_FILES = [
+    linearfiles.entry(linearfiles.UNTOUCHED, "The comet", ("stacks/comet/stack.fits", "stacks/comet/stack_float32.tif"),
+                      "Calibrated, lined up on the comet and stacked with the stars left out",
+                      "Cropping, filling the stars' holes, removing the gradient, colour calibration, noise reduction and the stretch", "stacks"),
+    linearfiles.entry(linearfiles.UNTOUCHED, "The stars", ("stacks/stars/stack.fits", "stacks/stars/stack_float32.tif"),
+                      "Calibrated, lined up on the stars and stacked with the comet left out",
+                      "Cropping, removing the gradient, colour calibration, noise reduction and the stretch", "stacks"),
+    linearfiles.entry(linearfiles.PREPARED, "Ready to stretch", ("finished/composite_linear_float32.tif", "finished/comet_linear_float32.tif",
+                                                                 "finished/stars_linear_float32.tif"),
+                      "Cropped, the gradient removed, the colour calibrated and the comet's holes filled and noise reduced. The comet with the "
+                      "stars, the comet and the stars, each in a file", "The stretch"),
+]
 
 
 def tool_info() -> dict:
@@ -56,7 +75,8 @@ def tool_info() -> dict:
         "rerun_out": "every run gets its own folder (the first one too); earlier results are kept; --overwrite reuses the newest",
         "stages": STAGES,
         "review_points": ["inventory", "locate"],
-        "commands": ["info", "init-config"] + STAGES + ["run", "list", "lightcurve"],
+        "commands": ["info", "init-config"] + STAGES + ["run", "list", "lightcurve", "adjust", "refinish"],
+        "interactive": clitools.ADJUST,
         "extra_commands": [{"name": "list", "title": "List comets and nights",
                             "description": "What a run would process: every comet folder and its nights, and "
                                            "which have results already. Pick some with --only.",
@@ -68,7 +88,8 @@ def tool_info() -> dict:
                                            "two or more nights.",
                             "root": "required",
                             "outputs": "<library>/_processed/<comet folder>/lightcurve_processed-<YYYYMMDD-HHMM>"
-                                       "_v<version>/ (lightcurve.png, .csv, .json, .txt)"}],
+                                       "_v<version>/ (lightcurve.png, .csv, .json, .txt)"},
+                           refinish.COMMAND],
         "choose": {"command": "list", "option": "--only", "title": "Choose comets and nights",
                    "help": "Tick whole comet folders, or single nights."},
         "events": ["run_start", "session_start", "stage_start", "progress", "message", "stage_done",
@@ -77,6 +98,7 @@ def tool_info() -> dict:
                        "3": "paused for review", "4": "stage failed"},
         "requires": ["astrocore >= 1.68.0 (next to cometproc in _tools)"],
         "settings": describe_settings(),
+        "linear_files": LINEAR_FILES,
     }
 
 
@@ -112,6 +134,9 @@ def build_parser() -> argparse.ArgumentParser:
     run = common(sub.add_parser("run", help="run all stages"))
     run.add_argument("--review", action="store_true", help="pause after the inventory and after locate")
     run.add_argument("--from", dest="start", choices=STAGES, default=STAGES[0], help="first stage to run")
+    clitools.add_no_finish_arg(run, "the two stacks of each night, one lined up on the comet and one on the stars, linear")
+    clitools.add_adjust_parser(sub)
+    refinish.add_parser(sub)
     clitools.add_list_parser(sub, "list the comet folders and nights a run would process (pick some with --only)",
                              "photo library or one comet folder")
     lc = sub.add_parser("lightcurve", help="each comet's brightness and Afρ across its processed nights")
@@ -144,7 +169,6 @@ def _settings(args, folder_cfg: dict | None = None) -> dict:
         over.setdefault("site", {})["name"] = args.site_name
     if getattr(args, "designation", None):
         over.setdefault("ephemeris", {})["designation"] = args.designation
-    from astrocore.settings import apply_sets
     apply_sets(over, getattr(args, "sets", None))
     base = load_config(args.config)
     if folder_cfg:
@@ -165,9 +189,10 @@ def folder_config(target: Path) -> dict | None:
     Gear (camera, optics) comes only from the shared gear file; such sections here are ignored."""
     from .config import strip_legacy
     p = Path(target) / FOLDER_CONFIG
-    if not p.exists():
+    if not zips.is_file(p):
         return None
-    return strip_legacy(json.loads(p.read_text(encoding="utf-8")), str(p))
+    with zips.open(p) as fh:
+        return strip_legacy(json.loads(fh.read().decode("utf-8")), str(p))
 
 
 PLAN_MOVED = ("cometproc plan has moved to astroplan (in _tools next to cometproc), which plans comets and every "
@@ -212,7 +237,7 @@ def _extract_videos(root: Path, dsk: dict, settings: dict, rep) -> None:
     from astrocore import readers
     from astrocore.sessions import is_target_name
     gen = settings["general"]
-    cands = [root] if is_target_name(root.name, dsk["general"]) else []
+    cands = [root] if is_target_name(zips.name_of(root), dsk["general"]) else []
     for dirpath, dirs, _ in walk(root):
         dirs[:] = [d for d in dirs if not d.startswith(("_", ".")) and d not in gen["calibration_dirs"]]
         cands += [Path(dirpath) / d for d in dirs if is_target_name(d, dsk["general"])]
@@ -246,8 +271,14 @@ def _end_of_run(args, rep, root: Path, ctx: dict, gen: dict, settings: dict, bas
         return clitools.paused(rep, _review_pause_note(root, ctx, stages, pause_at), outputs)
     if "finish" in todo and settings["lightcurve"]["enabled"]:
         _auto_lightcurves(args, rep, base_settings, sessions, outputs)
+    if ctx.get("no_finish") and worst == EXIT_OK:
+        rep.info(clitools.no_finish_note(TOOL, root))
     rep.run_done("ok" if worst == EXIT_OK else ("nothing" if worst == EXIT_NOTHING else "error"), outputs)
     return worst
+
+
+def _left_out(ctx: dict) -> str:
+    return " --no-finish" if ctx.get("no_finish") else ""
 
 
 def _gear_pause_note(root: Path, ctx: dict, gen: dict, gear_pauses: list) -> str:
@@ -257,7 +288,7 @@ def _gear_pause_note(root: Path, ctx: dict, gen: dict, gear_pauses: list) -> str
     cmd = f'{clitools.command(TOOL)} run --root "{root}" --from {nxt}'
     if ctx["gear_setup"] and ctx["gear_setup"] != "auto":
         cmd += f' --gear-setup "{ctx["gear_setup"]}"'
-    cmd += " --gear-confirmed" + (" --review" if gen["review"] else "")
+    cmd += " --gear-confirmed" + (" --review" if gen["review"] else "") + _left_out(ctx)
     what = " | ".join(f"{n} (after {st}): " + "; ".join(m) for n, st, m in gear_pauses)
     return (f"Gear check: {what}. To use this gear anyway, continue with: {cmd}  -- or run "
             "again with another gear setup (or fix the setup in AstroProc's Gear tab)")
@@ -267,7 +298,7 @@ def _review_pause_note(root: Path, ctx: dict, stages: list[str], pause_at: str) 
     """What to look at at the review point (with the calibration check's warnings after inventory),
     and the command that goes on."""
     nxt = stages[stages.index(pause_at) + 1]
-    cmd = f'{clitools.command(TOOL)} run --root "{root}" --from {nxt} --review'
+    cmd = f'{clitools.command(TOOL)} run --root "{root}" --from {nxt} --review{_left_out(ctx)}'
     what = {"inventory": "check contact_sheets, manifest.csv (cls) and calibration_plan.csv",
             "locate": "check track.jpg (the comet's path against the stars) and track.csv"
             }.get(pause_at, f"check the results of the {pause_at} stage")
@@ -322,6 +353,7 @@ def _library_loader(ctx: dict, library: Path, current: dict, cache, rep):
             ctx["library_sets"], warns = scan_library(library, current["dsk"]["general"], cache,
                                                       progress=lambda d, t: rep.progress(d, t, "calibration library"))
             cache.save()
+            zips.say(rep)
             for w in warns:
                 rep.warning(w)
             rep.info(f"calibration library: {len(ctx['library_sets'])} sets")
@@ -363,7 +395,7 @@ def _session_stages(args, sess, todo: list[str], ctx: dict, rep) -> list[str] | 
     return mine
 
 
-def _start_session(args, sess, mine: list[str], rep) -> Path:
+def _start_session(args, sess, mine: list[str], rep, settings: dict) -> Path:
     """The night's run folder (with the earlier stages it reuses), recorded and announced."""
     from astrocore.sessions import write_session_info
     out, source = plan_run_folder(sess.base, mine, __version__, args.overwrite,
@@ -372,7 +404,8 @@ def _start_session(args, sess, mine: list[str], rep) -> Path:
     if source is not None and out != source and mine[0] != "inventory":
         reused = reuse_earlier_stages(out, source, mine[0])
     sess.out = out
-    write_session_info(sess, TOOL, __version__, reused, [])
+    write_session_info(sess, TOOL, __version__, reused, [],
+                       settings=refinish.recorded(settings, DEFAULTS) if "finish" in mine else None)
     rep.session_start(sess.name, sess.target, out, sess.night)
     return out
 
@@ -386,15 +419,21 @@ def _process(args, root: Path, settings: dict, dsk: dict, gen: dict, rep) -> int
     # videos in comet folders become frames (averaged) under _processed\<comet>\_video_frames\
     from astrocore import readers
     readers.VIDEO_ROOT = lib0 / gen["output_dirname"]
+    zips.use(lib0 / gen["output_dirname"], TOOL, root)
     if args.command in ("run", "inventory"):
         _extract_videos(root, dsk, settings, rep)
     found = _comet_sessions(args, root, dsk, cache, rep)
+    zips.say(rep)
     if found is None:
         return EXIT_ARGS
     library, sessions = found
     if args.command == "list":
         return _list(root, sessions, rep)
-    stages = STAGES[STAGES.index(args.start):] if args.command == "run" else [args.command]
+    try:
+        stages = clitools.run_stages(args, STAGES)
+    except ValueError as e:
+        rep.error(str(e))
+        return EXIT_ARGS
     rep.run_start(stages, root, library / gen["output_dirname"], [s.as_dict() for s in sessions])
     if not sessions:
         if getattr(args, "night", None) and find_targets(root, dsk["general"]):
@@ -408,7 +447,8 @@ def _process(args, root: Path, settings: dict, dsk: dict, gen: dict, rep) -> int
     pause_at, todo = _pause_point(args, gen, stages)
 
     ctx = {"library": library, "library_sets": None, "gear_setup": getattr(args, "gear_setup", "auto"),
-           "gear_confirmed": bool(getattr(args, "gear_confirmed", False))}
+           "gear_confirmed": bool(getattr(args, "gear_confirmed", False)),
+           "no_finish": bool(getattr(args, "no_finish", False))}
     gear_pauses: list[tuple[str, str, list[str]]] = []     # (session, stage, what disagrees)
     current = {"dsk": dsk}
     library_sets = _library_loader(ctx, library, current, cache, rep)
@@ -424,13 +464,44 @@ def _process(args, root: Path, settings: dict, dsk: dict, gen: dict, rep) -> int
         mine = _session_stages(args, sess, todo, ctx, rep)
         if mine is None:
             continue
-        out = _start_session(args, sess, mine, rep)
+        if not clitools.room_for(rep, sess.name, sess.files):
+            worst = EXIT_FAILED
+            continue
+        out = _start_session(args, sess, mine, rep, settings)
         status, w = _run_stages(mine, sess, ctx, settings, current["dsk"], rep, library_sets, outputs,
                                 gear_pauses)
         worst = max(worst, w)
         rep.session_done(status, out)
+        if status != "paused" and pause_at is None:
+            zips.clear()
     return _end_of_run(args, rep, root, ctx, gen, settings, base_settings, sessions, stages, todo, pause_at,
                        gear_pauses, worst, outputs)
+
+
+def _refinish(args) -> int:
+    """The refinish command: one night's stacks finished again."""
+    from astrocore.events import Reporter
+    from astrocore.sessions import stamped_folder, write_session_info
+    rep = Reporter(TOOL, json_mode=args.json)
+    try:
+        run = refinish.Earlier(args.run, TOOL)
+        if resolve_stacks(run.folder) is None:
+            raise ValueError(f"{run.folder.name}: the stacks that it was finished from aren't there any more")
+        settings = load_config(None, _merge_into(run.settings, apply_sets({}, args.sets)))
+    except (OSError, ValueError) as e:
+        rep.error(str(e))
+        return EXIT_ARGS
+    sess = run.again(stamped_folder(run.base, __version__))
+    outputs: dict = {}
+    rep.run_start(["finish"], run.folder, run.folder.parent, [sess.as_dict()])
+    rep.session_start(sess.name, sess.source, sess.out, sess.date)
+    rep.info(f"finishing {run.folder.name} again")
+    write_session_info(sess, TOOL, __version__, reuse_earlier_stages(sess.out, run.folder, "finish"), [],
+                       settings=refinish.recorded(settings, DEFAULTS))
+    status, worst = _run_stages(["finish"], sess, {}, settings, {}, rep, None, outputs, [])
+    rep.session_done(status, sess.out)
+    rep.run_done({EXIT_OK: "ok", EXIT_NOTHING: "nothing"}.get(worst, "error"), outputs)
+    return worst
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -443,6 +514,14 @@ def main(argv: list[str] | None = None) -> int:
     code = clitools.info_or_init(args, tool_info, write_default_config)
     if code is not None:
         return code
+
+    if args.command == "refinish":
+        return _refinish(args)
+    if args.command == "adjust":
+        from astrocore.adjust import Server
+
+        from .adjust import tool
+        return Server(tool(), __version__).run()
 
     from astrocore.events import Reporter
     rep = Reporter(TOOL, json_mode=args.json)
@@ -505,7 +584,7 @@ def _lightcurve_dirs(args, root: Path, settings: dict, dsk: dict):
     library = library_root(root, dsk["general"])
     only = list(args.only or [])
     if is_target_root(root, dsk["general"]) and not only:
-        only = [root.name]
+        only = [zips.name_of(root)]
     return library, only, comet_dirs(library, settings, only or None)
 
 

@@ -1,14 +1,15 @@
 """The gear a run used, for the Results tab: read from the tools' own records.
 
 Every processing tool writes what its gear check found in one layout (astrocore.gearrecord, #335):
-{"format": 1, "tool", "choice", "confirmed", "paused_after", "mismatches", "groups": {name: entry}},
+{"format": 2, "tool", "choice", "confirmed", "paused_after", "mismatches", "groups": {name: entry}},
 one entry per light group (deepskyproc) or one for all the frames ("all frames"). It is:
 
 * cometproc, eclipseproc, deepskyproc: `gear.json` in the night's or session's folder;
 * planetproc, solarproc, lunarproc: "gear" in each capture's `session.json` and `report.json`.
 
-Runs made before format 1 have each family's older shape (flat, or with "groups" and no "format");
-`as_record` turns those into the layout, so everything after it reads one layout.
+Earlier runs have an older shape: format 1, which also had a single entry's keys at the top, or each
+family's own from before it (flat, or with "groups" and no "format"). `as_record` turns those into the
+layout, so everything after it reads one layout.
 
 `find(folder, root)` looks in the folder and the folders above it (up to the `_processed` root),
 so a run's subfolders (`finished\\`, `stacks\\`) show their run's gear too. `summary(record)`
@@ -52,9 +53,10 @@ def _read(path: Path):
         return None
 
 
-FORMAT = 1                                 # astrocore.gearrecord's layout
+FORMAT = 2                                 # astrocore.gearrecord's layout
 ALL = "all frames"                         # its one group for a check that covers all the frames
 _TOP = ("choice", "confirmed", "paused_after")
+_NOTES = ("file", "note")                  # the whole run's too, only in a record that has them
 
 
 def as_record(d) -> dict | None:
@@ -62,19 +64,19 @@ def as_record(d) -> dict | None:
     from a run's older shape (flat, or deepskyproc's "groups"). None when `d` isn't a gear check."""
     if not isinstance(d, dict):
         return None
-    if d.get("format") == FORMAT and isinstance(d.get("groups"), dict):
+    written = isinstance(d.get("groups"), dict)
+    if d.get("format") == FORMAT and written:
         return d
-    if not (isinstance(d.get("groups"), dict) or any(k in d for k in ("setup", "how", "choice", "candidates", "capture_camera", "frames"))):
+    if not (written or any(k in d for k in ("setup", "how", "choice", "candidates", "capture_camera", "frames"))):
         return None
-    rest = {k: v for k, v in d.items() if k not in _TOP}
-    top = {k: d.get(k) for k in _TOP}
-    if isinstance(d.get("groups"), dict):
+    if written:
         groups = {str(k): v for k, v in d["groups"].items() if isinstance(v, dict)}
-        mism = d.get("mismatches")
+        if list(groups) == [ALL]:          # format 1 had "file" and "note" in the entry as well
+            groups = {ALL: {k: v for k, v in groups[ALL].items() if k not in _NOTES}}
     else:
-        groups, mism = {ALL: rest}, rest.get("mismatches")
-    rec = {"format": FORMAT, "tool": "", **top, "mismatches": list(mism or []), "groups": groups}
-    return {**rec, **{k: v for k, v in rest.items() if k not in rec}}      # "file", "note": the whole run's
+        groups = {ALL: {k: v for k, v in d.items() if k not in _TOP + _NOTES}}
+    return {"format": FORMAT, "tool": d.get("tool") or "", **{k: d.get(k) for k in _TOP},
+            "mismatches": list(d.get("mismatches") or []), "groups": groups, **{k: d[k] for k in _NOTES if k in d}}
 
 
 def _record_in(folder: Path) -> tuple[dict, Path] | None:

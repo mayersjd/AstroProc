@@ -4,5 +4,7 @@
 # An import that is there on purpose (it sets up the path, installs a stand-in, or re-exports a name
 # under its old home) carries `# noqa: F401` and says why. A function that uses a loop variable and
 # is only called in the same iteration carries `# noqa: B023`.
+target-version = "py311"
+
 [lint]
 select = ["F", "B"]

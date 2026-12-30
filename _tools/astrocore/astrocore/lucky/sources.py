@@ -31,6 +31,7 @@ import numpy as np
 
 from .. import cvfiles as _cvfiles
 from .. import resources as _resources
+from .. import zips
 
 VIDEO_EXTS = {".ser", ".avi", ".mp4", ".mov", ".m4v", ".mkv", ".wmv"}
 STILL_EXTS = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp"}     # read by OpenCV
@@ -53,7 +54,7 @@ def _ticks_to_unix(t):
 def _read_ser_header(path, name):
     """A SER file's 178-byte header: (colour id, width, height, bit depth, frame count,
     (observer, instrument, telescope), UTC date ticks). `name` is the path as given, for the error."""
-    with open(path, "rb") as f:
+    with zips.open(path) as f:
         hdr = f.read(178)
     if len(hdr) < 178 or not hdr[:6].startswith(b"LUCAM-"):
         raise ValueError(f"{name}: not a SER file")
@@ -91,7 +92,7 @@ class SerSource:
         planes = 3 if color in (100, 101) else 1
         bpp = 2 if depth > 8 else 1
         frame_bytes = w * h * planes * bpp
-        size = self.path.stat().st_size
+        size = zips.stat(self.path).st_size
         avail = (size - 178) // frame_bytes
         if avail < 1:
             raise ValueError(f"{path}: no whole frame in the file ({size:,} bytes; one frame of {w} x {h} "
@@ -105,7 +106,8 @@ class SerSource:
         # Most writers (SharpCap, FireCapture) store 16-bit little-endian whatever the flag says.
         dtype = np.dtype("<u2") if bpp == 2 else np.dtype("u1")
         shape = (self.n_frames, h, w, planes) if planes == 3 else (self.n_frames, h, w)
-        self._mm = np.memmap(self.path, dtype=dtype, mode="r", offset=178, shape=shape)
+        self._file = zips.local(self.path)
+        self._mm = np.memmap(self._file, dtype=dtype, mode="r", offset=178, shape=shape)
         self.max_value = 255 if bpp == 1 else 65535
         self.bytes_per_frame = frame_bytes
         self._trailer_off = 178 + frame_bytes * self.n_frames
@@ -116,7 +118,7 @@ class SerSource:
     def timestamps(self):
         need = self.n_frames * 8
         if self._size - self._trailer_off >= need:
-            with open(self.path, "rb") as f:
+            with open(self._file, "rb") as f:
                 f.seek(self._trailer_off)
                 t = np.frombuffer(f.read(need), dtype="<i8")
             if np.all(t > _NET_EPOCH_TICKS) and np.all(np.diff(t) >= 0):
@@ -149,7 +151,7 @@ class RawAviSource:
 
     def __init__(self, path, bayer=None):
         self.path = Path(path)
-        self._f = open(self.path, "rb")
+        self._f = open(zips.local(self.path), "rb")
         self.width = self.height = None
         self.bitcount = None
         self.bottom_up = False
@@ -309,7 +311,8 @@ class VideoSource:
     def __init__(self, path, turned_views=False, threads=None):
         self.path = Path(path)
         self.turned_views, self.threads = turned_views, threads
-        cap = cv2.VideoCapture(str(self.path))
+        self._file = zips.local(self.path)
+        cap = cv2.VideoCapture(str(self._file))
         if not cap.isOpened():
             raise ValueError(f"cannot open video {path}")
         self.fps = cap.get(cv2.CAP_PROP_FPS) or None
@@ -324,7 +327,7 @@ class VideoSource:
         self.bayer = None
         self.max_value = 255 if fr.dtype == np.uint8 else 65535
         self.depth = 8 if fr.dtype == np.uint8 else 16
-        self.start_utc = mp4_creation_time(self.path)
+        self.start_utc = mp4_creation_time(self._file)
 
     def timestamps(self):
         if self.fps and self.start_utc:
@@ -334,7 +337,7 @@ class VideoSource:
     def iter_frames(self, indices=None):
         want = None if indices is None else set(int(i) for i in indices)
         last = None if want is None else (max(want) if want else -1)
-        cap = _open_video(self.path, self.threads or decode_threads())
+        cap = _open_video(self._file, self.threads or decode_threads())
         turn = _leave_unturned(cap) if self.turned_views else 0
         i = 0
         try:
@@ -415,7 +418,7 @@ def imwrite(path, img):
 def mp4_creation_time(path):
     """Read creation_time (UTC) from the 'mvhd' atom of an MP4/MOV, as UNIX seconds."""
     try:
-        with open(path, "rb") as f:
+        with open(zips.local(path), "rb") as f:
             size = os.fstat(f.fileno()).st_size
             pos = 0
             while pos + 8 <= size:
@@ -491,8 +494,7 @@ def _local_offset_seconds(naive):
 def read_sharpcap_settings(capture_path):
     """Find and parse '<stem>.CameraSettings*.txt' (SharpCap) next to a capture."""
     p = Path(capture_path)
-    cands = sorted(p.parent.glob(p.stem + ".CameraSettings*.txt")) + \
-        sorted(p.parent.glob(p.stem + "*.CameraSettings*.txt"))
+    cands = zips.beside(p, p.stem + ".CameraSettings*.txt") + zips.beside(p, p.stem + "*.CameraSettings*.txt")
     for c in cands:
         d = parse_ini_like(c)
         if d:
@@ -500,7 +502,7 @@ def read_sharpcap_settings(capture_path):
             return d
     # FireCapture writes '<stem>.txt'
     fc = p.with_suffix(".txt")
-    if fc.exists():
+    if zips.is_file(fc):
         d = parse_ini_like(fc)
         if d:
             d["_file"] = str(fc)
@@ -520,7 +522,9 @@ def _settings_text(data: bytes) -> str:
 def parse_ini_like(path):
     out = {}
     try:
-        for line in _settings_text(Path(path).read_bytes()).splitlines():
+        with zips.open(path) as f:
+            text = _settings_text(f.read())
+        for line in text.splitlines():
             line = line.strip()
             if line.startswith("[") and line.endswith("]"):
                 out.setdefault("Camera", line[1:-1])
@@ -581,10 +585,8 @@ def settings_summary(d):
 
 
 def _norm_iso(s):
-    """An ISO time with its fraction of a second padded or cut to six digits and no trailing Z, which
-    every Python version reads (3.10 only accepts three or six digits)."""
-    s = str(s).strip().rstrip("Z")
-    return re.sub(r"\.(\d+)", lambda m: "." + (m.group(1) + "000000")[:6], s, count=1)
+    """An ISO time without its Z: the times in capture files are UTC, whether or not they say so."""
+    return str(s).strip().rstrip("Z")
 
 
 def parse_iso_utc(s):
@@ -735,7 +737,7 @@ class RawSource:
         if not camera or self._frames.registered_reader(p).get("mosaic"):
             return None
         import rawpy
-        with rawpy.imread(str(p)) as raw:
+        with rawpy.imread(zips.for_rawpy(p)) as raw:
             s = raw.sizes
         return (p.suffix.lower(), camera, s.raw_height, s.raw_width, s.height, s.width, s.top_margin, s.left_margin)
 
@@ -890,7 +892,7 @@ class FitsSource:
         if k not in self._maps:
             hdr, off, dims, _, path = self._hdrs[k]
             dtype = {8: "u1", 16: ">i2", 32: ">i4", 64: ">i8", -32: ">f4", -64: ">f8"}[int(hdr["BITPIX"])]
-            self._maps[k] = np.memmap(path, dtype=dtype, mode="r", offset=off, shape=tuple(dims[::-1]))
+            self._maps[k] = np.memmap(zips.local(path), dtype=dtype, mode="r", offset=off, shape=tuple(dims[::-1]))
         return self._maps[k]
 
     def _frame(self, i):

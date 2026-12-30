@@ -97,3 +97,17 @@ def test_github_only_text_is_left_out_of_the_site():
     readme = (S.REPO / "README.md").read_text(encoding="utf-8")
     assert "github.io/AstroProc" in readme
     assert "mayersjd.github.io/AstroProc](" not in S.strip_github_only(readme)
+
+
+def test_the_addresses_that_the_tools_print_are_pages_with_that_heading():
+    """A message that sends people to the docs site (deepskyproc's on folder names, #1510): the page and its heading are there."""
+    import re
+    tools = Path(S.__file__).resolve().parents[1]
+    slug = lambda h: re.sub(r"[^\w\- ]", "", h.strip().lower()).replace(" ", "-")            # noqa: E731
+    pages = {S.staged_path(p.relative_to(tools.parent).as_posix()): p for p in tools.glob("docs/*.md")}
+    said = [(f, m) for t in ("astrocore", "deepskyproc", "cometproc", "planetproc", "solarproc", "lunarproc", "eclipseproc", "astroplan")
+            for f in (tools / t / t).rglob("*.py") for m in re.findall(r"github\.io/AstroProc/([\w/-]+)/#([\w-]+)", f.read_text(encoding="utf-8"))]
+    assert said
+    for f, (page, anchor) in said:
+        text = pages[f"{page}.md"].read_text(encoding="utf-8")
+        assert anchor in {slug(h) for h in re.findall(r"^#+ (.+)$", text, re.M)}, f"{f.name}: {page}#{anchor}"

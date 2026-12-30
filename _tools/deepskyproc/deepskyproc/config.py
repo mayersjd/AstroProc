@@ -11,6 +11,7 @@ from pathlib import Path
 
 from astrocore import defaults as _defaults
 from astrocore import settings as _settings
+from astrocore.palettes import CHOICES as PALETTES
 
 DEFAULTS: dict = copy.deepcopy(_defaults.DEFAULTS)     # astrocore/defaults.py: the settings and their defaults
 
@@ -36,6 +37,7 @@ CHOICES = {
     "stack.local_normalization": ["off", "plane", "quadratic", "smooth"],
     "stack.weights": ["auto", "noise", "quality", "equal"],
     "stack.rejection": ["sigma", "winsorized", "esd", "auto"],
+    "stack.graphics_card": ["off", "auto"],
     "stack.trails": ["mask", "report", "off"],
     "stack.drizzle": ["off", 1.5, 2],
     "integrate.gradient_match": ["smooth", "quadratic", "plane", "offset"],
@@ -43,6 +45,7 @@ CHOICES = {
     "integrate.across_optics": ["off", "align", "one_scale", "inset"],
     "integrate.mosaic": ["off", "on"],
     "integrate.inset_scale": ["base", "finest"],
+    "finish.hdr_method": ["log", "midtones"],
     "finish.sky_colour": ["compare", "smooth", "neutral", "keep"],
     "finish.stretch_method": ["natural", "ghs", "arcsinh"],
     "finish.engine": ["auto", "builtin", "graxpert"],
@@ -54,6 +57,7 @@ CHOICES = {
     "finish.star_white_balance": ["auto", "image", "equipment", "none"],
     "finish.star_colour": ["measured", "true", "white"],
     "finish.star_reduction": ["off", "light", "strong"],
+    "finish.palette": list(PALETTES),
     "finish.star_layers": ["off", "auto", "classic", "starnet"],
     "finish.dualband": ["auto", "off"],
     "finish.stretch": ["gentle", "normal", "strong"],

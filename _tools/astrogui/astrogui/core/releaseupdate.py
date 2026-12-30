@@ -41,7 +41,7 @@ from pathlib import Path, PurePosixPath
 
 from . import updating as U
 from .discovery import _child_env
-from .paths import CREATE_NO_WINDOW, is_frozen
+from .paths import CREATE_NO_WINDOW
 
 WORK = "_update"                        # in _tools, where no tool looks for photos
 STATE = "state.json"
@@ -248,10 +248,7 @@ def program_inside(top: Path, system: str) -> Path:
 def fresh_env() -> dict:
     """The environment for another copy of the program: without what PyInstaller set for this one, or it would use this
     one's unpacked files."""
-    env = {**_child_env(), "PYINSTALLER_RESET_ENVIRONMENT": "1"}
-    if is_frozen() and "LD_LIBRARY_PATH" in env:                        # Linux: the one from before this program started
-        env["LD_LIBRARY_PATH"] = env.pop("LD_LIBRARY_PATH_ORIG", "")
-    return env
+    return {**_child_env(), "PYINSTALLER_RESET_ENVIRONMENT": "1"}
 
 
 def starts(new: Path, system: str, timeout: float = SELFTEST_TIMEOUT_S, env: dict | None = None) -> str:

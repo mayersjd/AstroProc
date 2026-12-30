@@ -88,7 +88,7 @@ class LiveClient:
                 self.proc.stdin.write(msg + "\n")
                 self.proc.stdin.flush()
             except (OSError, ValueError, AttributeError) as e:
-                self.on_message({"id": rid, "ok": False, "error": f"the planner process isn't running ({e})"})
+                self.on_message({"id": rid, "ok": False, "error": f"the tool's process isn't running ({e})"})
         return rid
 
     # ------------------------------------------------------------------ readers

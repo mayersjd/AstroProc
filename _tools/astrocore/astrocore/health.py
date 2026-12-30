@@ -94,11 +94,6 @@ def _time(text) -> dt.datetime | None:
     try:
         return dt.datetime.fromisoformat(str(text))
     except ValueError:
-        pass
-    import re        # Python 3.10 reads only 3 or 6 digits of a second's fraction
-    try:
-        return dt.datetime.fromisoformat(re.sub(r"\.(\d+)", lambda m: "." + (m.group(1) + "000000")[:6], str(text), count=1))
-    except ValueError:
         return None
 
 
