@@ -7,6 +7,9 @@ if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "--selftest":
         from astrogui.selftest import run
         sys.exit(run(sys.argv[1:]))
+    if len(sys.argv) > 2 and sys.argv[1] == "--selftest-restart":    # what a change of the UI scale does (#1545)
+        from astrogui.selftest import restart
+        sys.exit(restart(sys.argv[1:]))
     if len(sys.argv) > 2 and sys.argv[1] == "--finish-update":       # a new version putting itself in place (#1280)
         from astrogui.core.releaseupdate import finish
         sys.exit(finish(sys.argv[1:]))

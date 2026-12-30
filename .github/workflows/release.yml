@@ -128,6 +128,21 @@ jobs:
           # it read the suite's version from the download's _tools/VERSION (Windows writes \r\n)
           tr -d '\r' < selftest.txt | grep -qxF "title: AstroProc $VERSION"
 
+      # as after a change of the UI scale: the program starts itself again and closes, and the new copy reports once the
+      # old one has ended. It must have unpacked files of its own (#1545). `timeout`: a warning would wait for a click
+      - name: The program in the download restarts itself
+        run: |
+          case "$RUNNER_OS" in
+            Windows) PROG="dist/$NAME/AstroProc.exe" ;;
+            macOS)   PROG="dist/$NAME/AstroProc.app/Contents/MacOS/AstroProc" ;;
+            *)       PROG="dist/$NAME/AstroProc" ;;
+          esac
+          timeout 180 "$PROG" --selftest-restart restarted.txt || true
+          for i in $(seq 120); do grep -q "^selftest" restarted.txt 2>/dev/null && break; sleep 1; done
+          cat restarted.txt
+          grep -q "selftest ok" restarted.txt
+          grep -q "restart: the copy before this one has ended" restarted.txt
+
       # so that an update can tell the release's files from the person's own, in a folder that may hold both (#1280)
       - name: The list of the download's own files
         run: python _tools/dev/release_files.py "dist/$NAME" --system ${{ matrix.os }}
