@@ -40,7 +40,7 @@ import json
 from pathlib import Path
 
 from . import __version__
-from astrocore import clitools, cover, linearfiles, refinish, zips
+from astrocore import clitools, cover, gpucheck, linearfiles, refinish, zips
 from .config import DEFAULTS, describe_settings, load_config, write_default_config
 from astrocore.events import Reporter
 from astrocore.folders import is_results_link, walk
@@ -88,7 +88,7 @@ def tool_info() -> dict:
         "rerun_out": "every run gets its own folder (the first one too); earlier results are kept; --overwrite reuses the newest",
         "stages": STAGES,
         "review_points": ["inventory", "stack"],
-        "commands": ["info", "init-config", "inventory", "calibrate", "stack", "integrate", "finish", "run", "list", "preset", "adjust", "refinish"],
+        "commands": ["info", "init-config", "inventory", "calibrate", "stack", "integrate", "finish", "run", "list", "preset", "adjust", "refinish", "graphics"],
         "interactive": clitools.ADJUST,
         "extra_commands": [{"name": "list", "title": "List targets and nights",
                             "description": "What a run would process: every target and its nights, and which "
@@ -100,7 +100,7 @@ def tool_info() -> dict:
                                            "delete one. Apply one to a run or the finish stage with --preset.",
                             "root": "none", "outputs": "astro_presets.json in _tools (or ASTRO_PRESETS); "
                                                        "--export writes the file --to names"},
-                           refinish.COMMAND],
+                           refinish.COMMAND, gpucheck.COMMAND],
         "choose": {"command": "list", "option": "--only",
                    "title": "Choose targets and nights",
                    "help": "Tick whole targets, or single nights; a target with only some nights ticked "
@@ -165,6 +165,7 @@ def build_parser() -> argparse.ArgumentParser:
     clitools.add_preset_parser(sub)
     clitools.add_adjust_parser(sub)
     refinish.add_parser(sub, presets=True)
+    gpucheck.add_parser(sub)
     clitools.add_list_parser(sub, "list the targets and nights a run would process (pick some with --only)",
                              "photo library (target folders are found automatically) or one target folder")
     return p
@@ -739,6 +740,8 @@ def _startup(args):
         return _adjust()
     if args.command == "refinish":
         return _refinish(args)
+    if args.command == "graphics":
+        return gpucheck.run(args, TOOL)
     if args.command == "preset":
         from .config import CHOICES, DEFAULTS
         return clitools.preset_command(args, TOOL, DEFAULTS["finish"], CHOICES)

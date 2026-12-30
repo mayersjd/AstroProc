@@ -26,6 +26,10 @@ JPL Horizons. Use --only deepskyproc,planetproc,solarproc,lunarproc,eclipseproc 
 `zips` runs one version of the code (yours, or --a) twice: on the sample library, and on the same library with
 each target in a zip file (#1511).
 
+`graphics` runs one version of the code (yours, or --a) twice on the sample library: stacked by the processor, then
+by the graphics card (#1266), within the tolerance below. Without a card it needs ASTROPROC_GPU_SOFTWARE=1 and a
+software driver (Mesa's), and is slow. It fails when the card made no stack.
+
 `run` uses your library in place: its `_processed` folder is renamed to `_processed.compare-hold`
 for the two runs and put back afterwards (also after an error or Ctrl+C), so the runs start from
 nothing and your results are untouched. Nothing else in the library is written.
@@ -553,8 +557,9 @@ def norm_for(co: Checkout, lib: Path | None, tmp: Path, versions: bool, zipped: 
 
 
 def run_tool_pair(cos, tool, lib_for, extra, gear, site, timeout, keep, versions, tmp, *, samples=False,
-                  limit=None, zipped=()) -> dict:
-    """Run one tool at both versions on a library and compare _processed and the events."""
+                  limit=None, zipped=(), also=None) -> dict:
+    """Run one tool at both versions on a library and compare _processed and the events. also: more options for one
+    label's `run`."""
     results, outs, norms = [], {}, {}
     for co in cos:
         lib = lib_for(co)
@@ -572,7 +577,7 @@ def run_tool_pair(cos, tool, lib_for, extra, gear, site, timeout, keep, versions
             events = {}
             for command in commands:
                 name = tool if command[0] == "run" else f"{tool} {command[0]}"
-                args = [*command, "--json", *extra]
+                args = [*command, "--json", *extra, *((also or {}).get(co.label, []) if command[0] == "run" else [])]
                 if command[0] == "run" and takes_workers(co, tool, gear, site) and "--workers" not in extra:
                     args += ["--workers", "1"]
                 print(f"  {name} at {co.label} ({co.sha}) ...", flush=True)
@@ -704,6 +709,11 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--a", default=".", help="the version of the code; '.' (default) is the working tree")
     p.add_argument("--only", default=",".join(t for t in SAMPLE_TOOLS if t != "astroplan"))
     p.add_argument("--timeout", type=int, default=3600)
+    p = sub.add_parser("graphics", help="the sample library stacked by the processor and by the graphics card")
+    common(p, two=False)
+    p.add_argument("--a", default=".", help="the version of the code; '.' (default) is the working tree")
+    p.add_argument("--timeout", type=int, default=3600)
+    p.set_defaults(tolerance=tolerance.LIMIT)
     p = sub.add_parser("run", help="one tool on any library (its _processed is set aside and put back)")
     common(p)
     p.add_argument("--tool", required=True, choices=ALL_TOOLS)
@@ -791,6 +801,37 @@ def _compare_zips(a, cos, gear, site, keep, tmp) -> dict | None:
     return merge(results)
 
 
+GRAPHICS = {"old": ["--set", "stack.graphics_card=off"], "new": ["--set", "stack.graphics_card=auto"]}
+GRAPHICS_TOOLS = ("deepskyproc",)          # the tools with stack.graphics_card
+# what the card made, and the pictures made from it with nothing but sums. The rest is listed and not judged: the finish
+# decides pixel by pixel (is this a speck, is this a star?), so a last digit can turn one of its decisions, and the report
+# says which engine ran
+STACKS = ("stack.fits", "stack_float32.tif", "combined.fits", "combined_float32.tif", "linear_prepared.fits")
+
+
+def _compare_graphics(a, cos, gear, site, keep, tmp) -> dict | None:
+    """`graphics`: the sample library stacked by the processor, and by the graphics card."""
+    results = []
+    for tool in GRAPHICS_TOOLS:
+        def lib_for(co, tool=tool):
+            src = sample_library(cos[0].tools)
+            make_sample(cos[0].tools, src, tool)
+            return fresh_copy(src, tmp / tool / "library")
+        r = run_tool_pair(cos, tool, lib_for, [], gear, site, a.timeout, keep, a.versions, tmp, samples=True,
+                          limit=a.tolerance, also=GRAPHICS)
+        beyond = [d for d in r["differ"] if Path(d["file"]).name not in STACKS]
+        r["differ"] = [d for d in r["differ"] if d not in beyond]
+        for d in beyond:
+            print(f"  not judged  {d['file']}: {d.get('how') or d}")
+        results.append(r)
+        used = [json.loads(p.read_text(encoding="utf-8")).get("engine", {}).get("used")
+                for p in sorted((keep / "new" / tool).rglob("stacks/*/report.json"))]
+        print(f"  {tool}: {used.count('graphics card')} of {len(used)} stacks made by the graphics card")
+        if "graphics card" not in used:
+            results.append({"failed": [f"{tool}: the graphics card made no stack"]})
+    return merge(results)
+
+
 def sample_library(tools: Path) -> Path:
     """Where a checkout has its sample library, or makes it: in `library` before #336, which kept it in the
     repository, else wherever that is asked for."""
@@ -841,6 +882,8 @@ def _compare(a, cos, gear, site, keep, tmp) -> dict | None:
         return _compare_samples(a, cos, gear, site, keep, tmp)
     if a.cmd == "zips":
         return _compare_zips(a, cos, gear, site, keep, tmp)
+    if a.cmd == "graphics":
+        return _compare_graphics(a, cos, gear, site, keep, tmp)
     if a.cmd == "run":
         return _compare_library(a, cos, gear, site, keep, tmp)
     if a.cmd == "check":
@@ -862,8 +905,9 @@ def main(argv=None) -> int:
     try:
         b = getattr(a, "b", a.a)
         cos = [Checkout(a.a, tmp, "old"), Checkout(b, tmp, "new")]
-        print(f"old: {a.a} ({cos[0].sha})   new: {b} ({cos[1].sha})" if a.cmd != "zips" else
-              f"old: in folders   new: in zip files   (both at {a.a}, {cos[0].sha})", flush=True)
+        same_code = {"zips": "old: in folders   new: in zip files", "graphics": "old: the processor   new: the graphics card"}
+        print(f"old: {a.a} ({cos[0].sha})   new: {b} ({cos[1].sha})" if a.cmd not in same_code else
+              f"{same_code[a.cmd]}   (both at {a.a}, {cos[0].sha})", flush=True)
         # `samples` runs on the old version's library, whose frames match that version's gear and sites (#1145)
         sample = (cos[0].tools if a.cmd == "samples" else TOOLS_DIR) / "sample_data"
         gear = Path(getattr(a, "gear", None) or sample / "sample_gear.json").resolve()

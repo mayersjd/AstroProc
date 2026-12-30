@@ -5,6 +5,7 @@
     python dev/benchmark.py --a v1.5.0 --b main --repeat 5
     python dev/benchmark.py --a main --only planet         # one data set: deep-sky, planet
     python dev/benchmark.py --a main --size quick          # small data, for a first look
+    python dev/benchmark.py --graphics                     # one version: a the processor, b the graphics card (#1266)
 
 It makes its own data once, from fixed seeds, larger than the sample library (kept in --data, made
 again only when it is missing):
@@ -166,7 +167,7 @@ def stage_times(events: str) -> dict[str, float]:
     return out
 
 
-def run_once(co, tool: str, lib: Path, gear: Path, workers: int, timeout: int) -> dict[str, float]:
+def run_once(co, tool: str, lib: Path, gear: Path, workers: int, timeout: int, more: list | None = None) -> dict[str, float]:
     """One run of a tool on a library, at one version: its stages' times and the whole run's. _processed
     is removed first, so every run starts from nothing."""
     import compare_runs as C
@@ -176,7 +177,8 @@ def run_once(co, tool: str, lib: Path, gear: Path, workers: int, timeout: int) -
     env = dict(co.env(gear, TOOLS_DIR / "sample_data" / "sample_site.json"),
                HTTPS_PROXY=DEAD_PROXY, HTTP_PROXY=DEAD_PROXY, https_proxy=DEAD_PROXY, http_proxy=DEAD_PROXY,
                NO_PROXY="", no_proxy="")
-    args = [C.venv_python(tool), "-m", tool, "run", "--root", str(lib), "--json", "--workers", str(workers)]
+    args = [C.venv_python(tool), "-m", tool, "run", "--root", str(lib), "--json", "--workers", str(workers),
+            *(more or [])]
     t = time.monotonic()
     p = subprocess.run(args, cwd=co.tools / tool, env=env, capture_output=True, text=True, encoding="utf-8",
                        errors="replace", timeout=timeout)
@@ -245,7 +247,9 @@ def machine(workers: int) -> dict:
 def _parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter,
                                  epilog="See the top of dev/benchmark.py for what it does and how to read the table.")
-    ap.add_argument("--a", required=True, help="the version to compare against: a branch, tag or commit")
+    ap.add_argument("--a", help="the version to compare against: a branch, tag or commit")
+    ap.add_argument("--graphics", action="store_true", help="time --b's version twice instead, on the deep-sky set: stacking on "
+                                                            "the processor (a) and on the graphics card (b)")
     ap.add_argument("--b", default=".", help='the version to time: as --a, or "." for the working tree (default)')
     ap.add_argument("--only", help="data sets, comma-separated: " + ", ".join(DATASETS))
     ap.add_argument("--repeat", type=int, default=3, help="timed runs of each version (default 3), after one "
@@ -259,6 +263,9 @@ def _parser() -> argparse.ArgumentParser:
     return ap
 
 
+GRAPHICS = {"a": ["--set", "stack.graphics_card=off"], "b": ["--set", "stack.graphics_card=auto"]}
+
+
 def time_both(cos: list, name: str, tool: str, lib, gear, a) -> dict:
     """Each step's times at a and b over a.repeat runs each, after one run of each that isn't counted."""
     times = {"a": {}, "b": {}}
@@ -266,7 +273,7 @@ def time_both(cos: list, name: str, tool: str, lib, gear, a) -> dict:
         for co in (cos if k % 2 == 0 else cos[::-1]):          # take turns, starting with each in turn
             print(f"  {name}: {tool} at {co.label}, run {k + 1} of {a.repeat + 1}"
                   + (" (not counted)" if k == 0 else ""), flush=True)
-            got = run_once(co, tool, lib, gear, a.workers, a.timeout)
+            got = run_once(co, tool, lib, gear, a.workers, a.timeout, GRAPHICS[co.label] if a.graphics else None)
             if k:
                 for step, s in got.items():
                     times[co.label].setdefault(step, []).append(s)
@@ -275,6 +282,11 @@ def time_both(cos: list, name: str, tool: str, lib, gear, a) -> dict:
 
 def main(argv=None) -> int:
     a = _parser().parse_args(argv)
+    if a.graphics:
+        a.a, a.only = a.a or a.b, a.only or "deep-sky"
+    if not a.a or (a.graphics and (a.a != a.b or a.only != "deep-sky")):
+        print("--graphics times one version (--b) on the deep-sky set" if a.a else "say what to compare with: --a, or --graphics")
+        return 2
     import compare_runs as C
     which = [s.strip() for s in a.only.split(",")] if a.only else list(DATASETS)
     bad = [w for w in which if w not in DATASETS]
@@ -283,13 +295,17 @@ def main(argv=None) -> int:
         return 2
     info = machine(a.workers)
     print("this computer: " + ", ".join(f"{k} {v}" for k, v in info.items()), flush=True)
+    if a.graphics and subprocess.run([C.venv_python("deepskyproc"), "-m", "deepskyproc", "graphics"],
+                                     cwd=TOOLS_DIR / "deepskyproc").returncode != 0:
+        return 2                            # it has said why
     data = ensure_data(a.data, a.size, which)
     tmp = Path(tempfile.mkdtemp(prefix="astroproc-bench-"))
     cos = []
     result = {"machine": info, "a": a.a, "b": a.b, "size": a.size, "repeat": a.repeat, "sets": {}}
     try:
         cos = [C.Checkout(a.a, tmp, "a"), C.Checkout(a.b, tmp, "b")]
-        print(f"a = {a.a} ({cos[0].sha}), b = {a.b} ({cos[1].sha})", flush=True)
+        print(f"a = the processor, b = the graphics card, at {a.b} ({cos[1].sha})" if a.graphics else
+              f"a = {a.a} ({cos[0].sha}), b = {a.b} ({cos[1].sha})", flush=True)
         flagged = False
         for name in which:
             lib, gear = data[name]

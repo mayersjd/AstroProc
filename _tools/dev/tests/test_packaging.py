@@ -74,6 +74,24 @@ def test_setup_makes_an_environment_with_too_old_a_python_again(tmp_path, monkey
         assert python.exists() != again, name
 
 
+@pytest.mark.parametrize("site", ["Lib/site-packages", "lib/python3.13/site-packages"])
+def test_setup_keeps_the_graphics_card_package(tmp_path, monkeypatch, site):
+    """What `graphics --install` added stays at a setup, also one that makes the .venv again; nobody else gets it."""
+    monkeypatch.syspath_prepend(str(TOOLS))
+    import setup_all
+    ran = []
+    monkeypatch.setattr(setup_all, "run", lambda argv, cwd: ran.append(argv) or 0)
+    for name, has in (("with", True), ("without", False)):
+        folder = tmp_path / name
+        (folder / ".venv" / site / ("wgpu" if has else "numpy")).mkdir(parents=True)
+        for rebuild in (False, True):
+            ran.clear()
+            assert setup_all.has_graphics(folder) == has
+            assert setup_all.setup_tool("uv", folder, "3.13", rebuild=rebuild)
+            assert any(str(setup_all.GRAPHICS) in argv for argv in ran) == has, (name, rebuild)
+            (folder / ".venv" / site / ("wgpu" if has else "numpy")).mkdir(parents=True, exist_ok=True)
+
+
 def test_sample_data_borrows_a_python_with_both_dng_readers(monkeypatch):
     monkeypatch.syspath_prepend(str(TOOLS))
     from run_all_tests import BORROW
