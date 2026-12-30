@@ -93,7 +93,10 @@ def _index() -> tuple[dict, dict, list]:
 # name tells the plate solver where to look (#1425). It isn't in the catalogue: charts and the planner don't list it
 SAMPLE = SkyObject("NGC 9999", "HII", 105.0, 35.0, common=["Sample Nebula"])
 
-_DESIG = re.compile(r"^\s*(messier|m|ngc|ic|b|c|cl|mel|col|ced|vdb|sh2)\s*[-_ ]?\s*(\d+)\s*([a-z]?)\b", re.I)
+_DESIG = re.compile(r"^\s*(messier|m|ngc|ic|barnard|b|caldwell|c|cl|melotte|mel|collinder|col|ced|vdb|sh2)\s*[-_ ]?\s*(\d+)\s*([a-z]?)\b", re.I)
+
+
+SHORT = {"barnard": "b", "caldwell": "c", "melotte": "mel", "collinder": "col"}      # a catalogue's full name (#1510)
 
 
 def find(name: str) -> SkyObject | None:
@@ -108,7 +111,7 @@ def find(name: str) -> SkyObject | None:
         return whole
     m = _DESIG.match(name)
     if m:
-        cat, num, suffix = m.group(1).lower(), int(m.group(2)), m.group(3).upper()
+        cat, num, suffix = SHORT.get(m.group(1).lower(), m.group(1).lower()), int(m.group(2)), m.group(3).upper()
         if cat in ("m", "messier"):
             o = by_m.get(num)
             if o:

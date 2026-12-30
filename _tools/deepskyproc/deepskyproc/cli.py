@@ -44,7 +44,7 @@ from astrocore import clitools, cover, linearfiles, refinish
 from .config import DEFAULTS, describe_settings, load_config, write_default_config
 from astrocore.events import Reporter
 from astrocore.folders import is_results_link, walk
-from astrocore.sessions import (find_targets, library_root, newest_integrated, night_has, plan_run_folder, resolve_calibration,
+from astrocore.sessions import (find_targets, library_root, newest_integrated, night_has, passed_over, plan_run_folder, resolve_calibration,
                                 resolve_integrated, resolve_sessions, reuse_earlier_stages, reuse_note, run_folders,
                                 stamped_folder, write_session_info)
 
@@ -777,7 +777,22 @@ def _find_sessions(args, settings, rep):
         return EXIT_ARGS
     finally:
         cache.save()
+    if args.command in ("run", "list", "inventory") and not (args.target if hasattr(args, "target") else None) and not args.only:
+        _say_passed_over(root, gen, rep)
     return library, sessions, combined, cache
+
+
+NAMES_PAGE = "https://mayersjd.github.io/AstroProc/docs/library/#deep-sky-objects"
+
+
+def _say_passed_over(root: Path, gen: dict, rep) -> None:
+    """Folders with frames that aren't named as targets, in one line, so that a missing target has a reason (#1510)."""
+    left = passed_over(root, gen, find_targets(root, gen))
+    if left:
+        names = ", ".join(str(p.relative_to(root)) for p in left[:8]) + (f" and {len(left) - 8} more" if len(left) > 8 else "")
+        rep.info(f"passed over {len(left)} folder{'s' if len(left) != 1 else ''} with photos, whose name{'s don' if len(left) != 1 else ' doesn'}'t "
+                 f"start with a catalogue number: {names}. Start a name with one, such as \"B33 - Horsehead\", or add it to general.target_include. "
+                 f"How folders are named: {NAMES_PAGE}")
 
 
 def _scan_calibration_library(ctx, library, gen, cache, rep) -> None:
