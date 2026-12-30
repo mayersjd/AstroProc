@@ -334,8 +334,6 @@ captures only so far.
   frames first. It fills in the Run form.
 - **skipping the finish in every tool** (#1542), for 2.1.0: deepskyproc and cometproc can with the wizard;
   planetproc, solarproc, lunarproc and eclipseproc follow.
-- **linear files for finishing by hand** (#1539), for 2.0.0: the docs say which linear file is untouched and
-  what was done to each, and the Results tab opens it.
 - **real sample photos** (#1540), for 2.0.0: **Try the sample**, the README and the guides show real, credited
   data, downloaded when asked for. The synthetic library stays for the tests. A front page that says what is
   done for you and what stays yours goes with it (#1541).
