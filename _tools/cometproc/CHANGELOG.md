@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.41.1
+
+- **Fix** ([#1494](https://github.com/mayersjd/AstroProc/issues/1494)): where stars were taken out of the comet's picture, and under the stars of the star layer, the filled places got a pattern of up to 1.4 of the camera's units, about as strong as a deep stack's noise, from the way OpenCV fills pictures of decimal numbers. They now look like the sky round them. **Results change:** the comet's pictures where stars were (on the sample night by up to 7 of 255 levels in the composite, and up to 38 in the strongly stretched tail picture), and with less of that pattern the noise reduction differs a little everywhere. Run again from the finish stage.
+
 ## 0.41.0
 
 - A mono camera's frames are calibrated with the flats of their own filter ([#1307](https://github.com/mayersjd/AstroProc/issues/1307)), and a warning says when a night's filters were stacked together into one grey picture. **Results change:** nights of a mono camera: each frame keeps the sensor's full detail, where it was smoothed as if it were a colour camera's. Run again from the first stage. Colour cameras' results are unchanged. Needs astrocore 1.68.
