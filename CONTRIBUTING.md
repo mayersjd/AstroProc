@@ -502,6 +502,10 @@ python dev/compare_runs.py samples --a main --tolerance          # a tenth of ea
 python dev/compare_runs.py samples --a main --tolerance 0.05     # stricter
 ```
 
+`compare_runs.py graphics` runs deepskyproc on the sample library with the processor and then with the graphics card, and judges the
+stacks this way. Without a card, install Mesa's software driver (`mesa-vulkan-drivers` on Ubuntu) and set
+`ASTROPROC_GPU_SOFTWARE=1`. The card's tests use that driver too, as CI does, and are skipped where there is none.
+
 A picture passes when its pixels differ by less than that share of its noise and the difference has no shape: no
 shift, no edge or patch, no gradient, no change of brightness or colour. Decimals in reports may differ by 0.1 % or
 by a rounding; whole numbers and words must be the same. The rules and their limits are in `dev/tolerance.py`. The

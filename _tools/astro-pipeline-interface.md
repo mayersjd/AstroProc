@@ -501,6 +501,10 @@ keys in older settings files (with a warning).
   shape (no `"format"`); AstroProc reads them all.
 - A processing tool with no gear file, or no setups, runs from EXIF and the built-in camera list,
   and says so; it doesn't pause. astroplan, which compares setups, stops and says so.
+- **The graphics card** (deepskyproc, #1266). The setting `stack.graphics_card` is `off` or `auto`. With `auto`, each stack's `report.json` has
+  `engine`: `{"asked": "auto", "used": "graphics card" | "processor", "card", "driver", "why"}`, with `why` when the processor made it.
+  `graphics [--install] [--json]` looks for a card: exit code 0 when one can be used, 1 when none can, 4 when the
+  install or the card failed or its answer is wrong.
 - The built-in list of popular gear is `astrocore/data/gear_db.json` (each entry with its source). Its `setups` are ready-made ones, for smart telescopes (`gear.add_ready_made`).
 
 Which tools check what:
@@ -577,7 +581,7 @@ What each tool reports in `info`, checked against the tools themselves (`python 
 
 | Tool | Category | Stages | Review points | Other commands | Unit of work (`session`) |
 |---|---|---|---|---|---|
-| deepskyproc | `deep-space` | inventory, calibrate, stack, integrate, finish | inventory, stack | `list`, `preset`, `adjust`, `refinish` | `"<object> <YYYY-MM-DD>"`, and `"<object> combined"` for integrate and finish |
+| deepskyproc | `deep-space` | inventory, calibrate, stack, integrate, finish | inventory, stack | `list`, `preset`, `adjust`, `refinish`, `graphics` | `"<object> <YYYY-MM-DD>"`, and `"<object> combined"` for integrate and finish |
 | cometproc | `comet` | inventory, calibrate, locate, stack, finish | inventory, locate | `list`, `lightcurve`, `adjust`, `refinish` | `"<comet folder> <YYYY-MM-DD>"` |
 | planetproc | `planetary` | scan, process | scan | `list`, `file`, `post`, `fit`, `nights` | a capture id, such as `"Jupiter/2025-01-10/<capture>"`; a night's combined results after them |
 | eclipseproc | `eclipse` | inventory, calibrate, hdr, composite, timelapse | inventory | `list` | one eclipse session |
