@@ -60,6 +60,28 @@ def add_site_name_arg(sp) -> None:
                     help="use this saved site (a name from AstroProc's Site tab) for this run, over the locked one")
 
 
+def add_no_finish_arg(run, leaves: str) -> None:
+    """run --no-finish: every stage but the finish. leaves: what the run then ends with, for the help."""
+    run.add_argument("--no-finish", action="store_true",
+                     help=f"leave out the finish stage, to finish the picture yourself: the run ends with {leaves}")
+
+
+def run_stages(args, stages: list[str]) -> list[str]:
+    """The stages that this command runs: one, or the run's from --from on, without the finish on --no-finish. ValueError when none is left."""
+    if args.command != "run":
+        return [args.command]
+    left = [st for st in stages[stages.index(args.start):] if not (args.no_finish and st == "finish")]
+    if not left:
+        raise ValueError("--from finish with --no-finish leaves nothing to run")
+    return left
+
+
+def no_finish_note(tool: str, root) -> str:
+    """What a run that left out its finish says at its end."""
+    return (f"The finish was left out, as asked: the linear pictures are yours to finish. To let {tool} finish them after all, run: "
+            f'{command(tool)} run --root "{root}" --from finish')
+
+
 def add_preset_arg(sp) -> None:
     sp.add_argument("--preset", dest="presets", action="append", default=[], metavar="NAME",
                     help="apply a named finish preset (repeatable; a later one wins; see the preset command)")
