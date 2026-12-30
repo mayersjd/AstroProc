@@ -32,9 +32,6 @@ section named.
 the maintainer doesn't have, which makes them the best place to help: a comet night from a colour camera (#309,
 *cometproc*), H-alpha and Ca-K (#36, *solarproc*), and other cameras' raw files (#34, *eclipseproc*).
 
-**1.9.0** comes after 1.8.0 and is about filters and wide fields: mono narrowband and a mosaic
-mode. Its items are in the [1.9.0 milestone](https://github.com/mayersjd/AstroProc/milestone/5).
-
 **2.0.0** comes after 1.9.0 and is led by the **finishing view** (#1265, *AstroProc*) and **GPU stacking** (#1266,
 *astrocore*). The view has recipes from processing guides built in (#1316 and #1317, *AstroProc*). Its
 [milestone](https://github.com/mayersjd/AstroProc/milestone/2) has the rest.

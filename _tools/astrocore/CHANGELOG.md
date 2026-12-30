@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.69.1
+
+- **Fix** ([#1493](https://github.com/mayersjd/AstroProc/issues/1493)): the sharp edges of a bright nebula were taken for the camera's row banding (`stack.deband_frames`), and each frame lost a little of the nebula along its rows, which the stack kept as faint horizontal streaks. Now only what jumps from row to row counts as banding. **Results change:** deepskyproc's and cometproc's stacks of bright nebulae and comets, most of all a mono camera's through an H-alpha filter: the streaks are gone, by up to a few times one frame's row noise. Frames with real banding still lose it. Run again from the stack stage.
+
 ## 1.69.0
 
 - Mosaics ([#1309](https://github.com/mayersjd/AstroProc/issues/1309)): new module `pointings` reads where a frame points from its header (`RA` and `DEC`, or `OBJCTRA` and `OBJCTDEC`) and tells which frames are one panel of a mosaic, or goes by a folder named `Panel 1`. `manifest.csv` has it in three new columns: `ra_deg`, `dec_deg` and `field_deg` (the field's short side). With the new setting `integrate.mosaic` on, each panel is a light group of its own. Without it, a hint says when a group's frames point at several places. Results are unchanged.
