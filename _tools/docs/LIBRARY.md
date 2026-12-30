@@ -25,8 +25,8 @@ IC 434 Horsehead/
 Sh2-155/
 ```
 
-The catalogues it knows are M, NGC, IC, Sh2, C (Caldwell), B, LDN, LBN, vdB, Mel, Cr, Abell, Arp,
-UGC and PGC [[4](#ref-astrocore-defaults)]. The object's folder can be anywhere in the library. Everything under it belongs to
+The catalogues it knows are M (or Messier), NGC, IC, Sh2 (or Sharpless), C (or Caldwell), B (or Barnard), LDN, LBN, vdB, Mel (or
+Melotte), Cr (or Collinder), Abell, Arp, UGC and PGC [@astrocore-target-names]. The object's folder can be anywhere in the library. Everything under it belongs to
 that object, in any subfolders you like [[5](#ref-astrocore-sessions-find_targets)].
 
 - **Nights** are found from each photo's time, so you don't need a folder per night. A night runs
@@ -57,6 +57,9 @@ that object, in any subfolders you like [[5](#ref-astrocore-sessions-find_target
 **Other folder names:** to use a folder whose name is not a catalogue name, such as `Night Sky`,
 add it to the setting `general.target_include` in the Settings tab. To treat every folder at the
 top of the library as an object, set `general.target_mode` to `any` [[14](#ref-astrocore-defaults-5)].
+
+**When a target is missing:** a folder with photos whose name isn't recognised is left out, and the log names it in one line
+[@astrocore-passed-over]. Folders for calibration frames, and the names in the two lists above, aren't mentioned.
 
 ## Planets, the Sun and the Moon
 
