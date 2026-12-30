@@ -28,7 +28,8 @@ The recipe says which photos, and it stays with the maintainer, because it names
 - crop: left, top, width and height in the original's pixels, the same for a camera's lights, darks, flats and bias
   frames, so that each pixel keeps its own calibration. Even numbers keep the colour pattern (`average` n: multiples of 2 n).
 - average: each n x n block of same-colour pixels becomes one, and the result is a colour mosaic again, 1/n the size.
-  A block with a full pixel in it counts as full.
+  A block with a full pixel in it counts as full. The averages are rounded to the camera's own steps, which keeps the
+  file small; where their noise is under about 2 steps, `times` 2 or 4 keeps finer ones.
 - site: null leaves an empty site in the set. A site is named only where a tool can't do without (an eclipse), and
   only when the person who took the photos has agreed to publish it.
 """
@@ -59,12 +60,11 @@ class SetError(Exception):
 
 
 # ------------------------------------------------------------------------------------ the pixels
-def average_blocks(mosaic: np.ndarray, n: int, white: float) -> tuple[np.ndarray, int]:
-    """(a colour mosaic 1/n the size, what its numbers were multiplied by). Each n x n block of same-colour pixels is
-    averaged; as much of the average's fraction is kept as 16 bits hold. A block with a full pixel becomes full."""
+def average_blocks(mosaic: np.ndarray, n: int, white: float, times: int = 1) -> np.ndarray:
+    """A colour mosaic 1/n the size, its numbers multiplied by `times`. Each n x n block of same-colour pixels is
+    averaged. A block with a full pixel becomes full."""
     h, w = (s // (2 * n) * (2 * n) for s in mosaic.shape)
     m = mosaic[:h, :w].astype(np.float64)
-    times = max(1, min(n * n, int(65535 // white)))
     out = np.empty((h // n, w // n))
     for y in (0, 1):
         for x in (0, 1):
@@ -73,7 +73,7 @@ def average_blocks(mosaic: np.ndarray, n: int, white: float) -> tuple[np.ndarray
             mean = blocks.mean(axis=(1, 3)) * times
             mean[blocks.max(axis=(1, 3)) >= FULL * white] = white * times
             out[y::2, x::2] = mean
-    return np.rint(out), times
+    return np.rint(out)
 
 
 def cut(mosaic: np.ndarray, crop, step: int = 2) -> np.ndarray:
@@ -100,9 +100,13 @@ def photo(src: Path, to: Path, item: dict, rights: str) -> None:
     when = dt.datetime.fromisoformat(exif["timestamp"])
     n = int(item.get("average", 1))
     img = cut(mosaic, item["crop"], 2 * n)
-    white, times = float(meta["white"]), 1
+    white, times = float(meta["white"]), int(item.get("times", 1))
+    if white * times > 65535:
+        raise SetError(f"times {times}: the camera's white level ({white:.0f}) no longer fits in 16 bits")
     if n > 1:
-        img, times = average_blocks(img, n, white)
+        img = average_blocks(img, n, white, times)
+    elif times > 1:
+        raise SetError("times is for averaged photos: a single pixel has no finer steps")
     cfa = "".join("RGBG"[int(c)] for c in np.ravel(meta["cfa"]))
     write_dng(to, img, cfa=cfa, black=[round(b * times) for b in cell_blacks(meta)], white=round(white * times),
               make=item["camera"].split()[0], model=item["camera"], when=when, exposure_s=float(exif["exposure_s"]),
