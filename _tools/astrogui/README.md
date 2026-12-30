@@ -319,7 +319,8 @@ page changes the pictures you have.
 - **The sliders:** for deep-sky pictures the brightness, the colour and the local contrast, for a comet also its stars and
   its bright coma. One that does nothing for the look shown, or with the others as they are, is greyed and says why.
 - **Recipes** stand under them: ways of working from processing guides, each with the few sliders that it needs. For
-  deep-sky pictures there are *Faint detail*, *Bright cores*, *Nebula and stars apart* and *Smaller stars*.
+  deep-sky pictures there are *Faint detail*, *Bright cores*, *Nebula and stars apart* and *Smaller stars*, and *Narrowband colours*
+  for a mono camera's narrowband pictures and a dual-band filter's. That filter's own picture of the two lines is in the list of looks.
   A setting that takes a while to draw, such as taking the stars out with StarNet, waits until you press its **Apply**.
 - **Undo** (Ctrl+Z) and **Redo** (Ctrl+Shift+Z or Ctrl+Y) go through your changes one by one. Moving a slider is one step, and so is
   **Reset all**, which puts every slider back to the run's value. The round arrow beside a slider does that for one.

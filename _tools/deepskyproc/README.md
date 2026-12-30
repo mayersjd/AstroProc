@@ -180,6 +180,7 @@ holds [[2](#ref-deepskyproc-cli)]:
 | `finished/natural.jpg`, `hdr.jpg`, `enhanced.jpg` | The finished pictures, and 16-bit TIFF copies. Each carries its processing history as XMP: deepskyproc's version, the look, the finish options and the night stacks behind it, by name only; and an sRGB colour profile [[24](#ref-iec61966)], so other programs show its colours as meant [[25](#ref-astrocore-colourprofile)] |
 | `finished/linear_calibrated_float32.tif`, `.fits` | Cropped, gradient removed, colour calibrated and noise reduced, still linear: start here to finish by hand |
 | `finished/adjust.npz` | A half-size copy of the picture from before the stretch, so that its look can be changed at once. It can be deleted: the next finish makes it again. `finish.adjustable` on `false` leaves it out |
+| `finished/adjust_lines.npz` | Behind a dual-band filter: the same for the picture of its two lines, `hoo.jpg` |
 | `finished/h_alpha.fits`, `oiii.fits`, `hoo.jpg` | Behind a dual-band filter: its two lines apart, and a picture of them (*Dual-band filters*, below) |
 | `finished/chart.jpg` | With a plate solve: a sky grid and what is in the field: NGC, IC and Messier objects, named stars, the Sharpless, Barnard, Lynds and Abell nebulae, and, for a picture from one night, the asteroids and comets that were passing |
 | `finished/colour_calibration.jpg` | With photometric colour: each matched star's measured against expected colour |
@@ -224,6 +225,7 @@ the command line use `--set`, as in `--set finish.stretch=gentle` [[28](#ref-ast
 | How bright cores are brought down in `hdr` and `enhanced` | `finish.hdr_method` | `log`, or `midtones` (more fine detail inside the core); `finish.hdr_strength` says how far |
 | Smaller stars | `finish.star_reduction` | `off`, `light`, `strong`, or a number from 0 to 1 (0.5 is light, 1 strong) |
 | The nebula and the stars stretched apart | `finish.apart` | `true` or `false`. When it is on, the settings above are about the nebula, and `finish.apart_stretch`, `finish.apart_brightness` and `finish.apart_colour` are about the stars |
+| Which line has which colour in a narrowband picture | `finish.palette` | `own`, `SHO`, `HSO`, `OHS`, `HOO` or `dynamic` (*Narrowband colours*, below); `finish.palette_ha`, `finish.palette_oiii` and `finish.palette_sii` say how strong each line is |
 | Colour blotches in the faint sky | `finish.sky_colour` | `compare` (keep what the nights agree on), `smooth`, `neutral`, `keep` |
 | Which pictures | `finish.looks` | any of `natural`, `hdr`, `enhanced`, `eye` |
 
@@ -304,6 +306,22 @@ their natural colours from Gaia, or are white without a plate solve [[36](#ref-a
 - **A colour camera behind a filter** isn't sorted by filter: its frames have a Bayer pattern.
 
 It has been tried on synthetic nights and on one public set of raw frames.
+
+## Narrowband colours
+
+In a narrowband picture you choose which line has which colour: in a mono camera's SHO and HOO pictures, and in a dual-band filter's
+`hoo.jpg`. The easiest way is AstroProc's **Finish** tab, which shows each change at once under *Narrowband colours*. The settings are:
+
+- **`finish.palette`:** the lines that are red, green and blue, in that order, where S is SII, H is H-alpha and O is OIII: `SHO`, `HSO`, `OHS` or
+  `HOO`. `own` leaves each picture as its name says. A palette that needs a line that a picture doesn't have leaves that picture as it is.
+- **`dynamic`:** the mix differs from place to place, by how bright the lines are there. Green is H-alpha where H-alpha and OIII are both
+  bright, and OIII elsewhere. Red is H-alpha, and with three lines SII where OIII is bright. Blue is OIII. It is after Ludovic Reymond's
+  dynamic narrowband combinations on The Coldest Nights [@coldestnights-dynamic].
+- **`finish.palette_ha`, `finish.palette_oiii`, `finish.palette_sii`:** how strong each line is. 1 is as the finish balanced them, 0 leaves
+  a line out.
+
+The stars keep their own colours, whatever the mix [@astrocore-palettes]. With another palette, the picture's file keeps its name: the HOO colours of an SHO
+stack are in the `+SHO` folder.
 
 ## Mosaics
 
@@ -584,6 +602,10 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `finish.starnet_args` | `["{input}", "{output}", "256"]` | StarNet's arguments ({input}/{output}: 16-bit TIFFs). Only when `finish.star_layers` is `"auto"` or `"starnet"`, or `finish.apart` is `true`. |
 | `finish.dualband` | `"auto"` | Behind a dual-band filter (named in the gear setup), also write H-alpha and OIII as pictures of their own and an HOO picture of the two: "auto" or "off". Choices: `"auto"`, `"off"`. |
 | `finish.dualband_oiii` | `null` | How much OIII is strengthened in the HOO picture (1 = as strong as the stars' light in it says); None = until faint OIII shows beside H-alpha. Usually 0.1 to 10. Only when `finish.dualband` is `"auto"`. |
+| `finish.palette` | `"own"` | The colours of a mono camera's narrowband pictures: "own" (as each is named), "SHO", "HSO", "OHS", "HOO" (the lines that are red, green and blue: S is SII, H is H-alpha, O is OIII) or "dynamic" (the mix goes by how bright the lines are in each place). Choices: `"own"`, `"SHO"`, `"HSO"`, `"OHS"`, `"HOO"`, `"dynamic"`. |
+| `finish.palette_ha` | `1.0` | How strong H-alpha is in them (1 = as balanced, 0 = left out). Usually 0 to 3. |
+| `finish.palette_oiii` | `1.0` | How strong OIII is in them. Usually 0 to 3. |
+| `finish.palette_sii` | `1.0` | How strong SII is in them. Usually 0 to 3. |
 | `finish.eye_reference_k` | `5800` | A star this hot is white: in the eye look (the median star) and in photometric colour (Sun-like); lower = warmer stars. Usually 3000 to 10000 K. Only when `finish.colour` is `"auto"` or `"photometric"`, or `finish.looks` has `"eye"`, or `finish.star_colour` is `"true"`. |
 | `finish.eye_colour_scale` | `1.0` | Eye: spread of temperatures (1 = as measured; <1 calmer, >1 stronger). Usually 0 to 2. Only when `finish.looks` has `"eye"`, or `finish.star_colour` is `"true"`. |
 | `finish.sky_colour` | `"compare"` | Large colour blotches in the faint sky: "compare" (keep the colour the nights agree on, fade the rest), "smooth" (fade colour where the sky has no brightness to carry it), "neutral" (stronger: only bright nebula keeps its colour) or "keep" (leave as stacked). Choices: `"compare"`, `"smooth"`, `"neutral"`, `"keep"`. |

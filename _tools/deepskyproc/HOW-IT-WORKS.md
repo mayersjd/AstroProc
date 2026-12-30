@@ -1046,11 +1046,38 @@ They separate the layers after a stretch or stretch each layer from the start; h
 shows where the two are joined. What a bright star covers stays a guess, as for the layers above. The alternative that needs no
 star removal is `finish.star_reduction`, above; both can be used together.
 
+### Narrowband colours in another mix (off by default)
+
+A narrowband picture reaches the stretch as linear lines: the three of a mono camera's SHO or HOO, or the two of a dual-band filter, cleaned
+and balanced. With `finish.palette` or a line's strength changed, the lines are mixed anew there:
+
+- **A palette named by its lines** puts each line, times its strength, in the colour that the name gives it.
+- **`dynamic`** takes the weights from how bright the lines are in each place. *H* and *O* are the brightness of H-alpha and OIII with
+  the sky at 0 and the brightest nebulosity at 1, under a square root for the stretch. With *f*(*a*) = *a*^(1 − *a*), green is *k* · H-alpha
+  + (1 − *k*) · OIII with *k* = *f*(*O* · *H*). Red is H-alpha, or with SII too *m* · SII + (1 − *m*) · H-alpha with *m* = *f*(*O*). Blue is OIII. The weights are
+  Ludovic Reymond's [@coldestnights-dynamic]. He applies them to stretched pictures; here they only weigh, and what is mixed stays linear,
+  so the stretch, the HDR compression and the noise figures work on it as on any other picture.
+- **The stars** are measured before the mix, and their light and the sky round them are taken through it, so each is given the colour that it had. For the
+  weights, what is narrower than 20 pixels is smoothed away, or a star would change the mix round it.
+
+In the test, drawn nebulae of one line each come out in the colour that the palette's name says, and the bright stars' colours in HOO and in
+the dynamic mix are within 0.03 of what they are in SHO, on a scale from 0 to 1 [@astrocore-palettes]. For the live view, the half-size copy
+holds the lines from before the mix. The curves need the full picture's brightness, so what is kept of that goes through the same mix, and
+its noise changes as much as the copy's does; the picture drawn is then within 1 level of 255 of the full-size finish on average
+[@astrocore-palettes-kept].
+
+**Why.** Which line gets which colour is a convention and a matter of taste. A fixed palette gives every place the same weights, so where two lines overlap,
+one colour hides the other; weights that follow the lines keep the places apart by colour. Mixing before the stretch
+and not after means that a change of colour can't clip or lift the sky. The alternative, stretching each line by itself and mixing
+the stretched pictures, as is usual by hand, makes faint OIII as bright as H-alpha; here the balance does that, by an amount that is
+written down.
+
 ### The copy that a look is redrawn from
 
 A finish keeps `adjust.npz`: the linear picture from just before the star colours and the stretch, at half size, with its stars as
 they were measured [[196](#ref-astrocore-keep)]. The looks can be drawn from it again with other settings of the stretch, the colours, the HDR
-compression, the local contrast and the stars, by the same code that the finish uses.
+compression, the local contrast and the stars, by the same code that the finish uses. Behind a dual-band filter, `adjust_lines.npz` keeps
+the picture of the two lines in the same way.
 
 - **The curves are the full picture's.** A stretch starts from the sky's level, its noise and the brightest stars. A half-size copy
   has less noise and lower star peaks, so the brightness of up to 4 million pixels of the full picture is kept beside it, and
