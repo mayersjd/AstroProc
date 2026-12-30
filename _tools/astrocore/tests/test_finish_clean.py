@@ -578,3 +578,54 @@ def test_round_knots_of_a_nebula_keep_their_colour(width):
     assert np.mean([share[y, x] > 0 for y, x in stars]) > 0.95
     kept = np.array([out[y, x, 0] / out[y, x, 1] for y, x in knots])[~painted]
     assert np.allclose(kept, 3, atol=0.1)
+
+
+# ---- bright, busy places keep their detail (#1377)
+def _busy_night(seed, h=400, w=600, frames=24):
+    """A stack of `frames`: (it, the truth, the pixels within 4 px of a star, how many noises the light has). The noise is the camera's and the light's own,
+    so it is stronger where it is bright. A bright nebula with threads 4 px wide, and 120 stars."""
+    rng = np.random.default_rng(seed)
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+
+    def clouds(size):
+        import cv2
+        a = cv2.GaussianBlur(rng.normal(0, 1, (h, w)).astype(np.float32), (0, 0), size)
+        return a / a.std()
+    glow = np.exp(-((xx - 0.6 * w) ** 2 + (yy - 0.5 * h) ** 2) / 2 / (0.13 * w) ** 2)
+    neb = 0.1 * glow * np.clip(1 + 0.25 * clouds(12) + 0.1 * clouds(3) + 0.05 * clouds(1.5), 0.05, None)
+    neb += sum(0.03 * glow * np.exp(-(yy - c - 20 * np.sin(xx / 60 + c)) ** 2 / 2 / 1.6 ** 2) for c in (120, 200, 290))
+    truth, near = neb[..., None] * np.float32([1.4, 0.7, 0.9]), np.zeros((h, w), bool)
+    for _ in range(120):
+        x, y, peak = rng.uniform(5, w - 5), rng.uniform(5, h - 5), 0.01 * 10 ** rng.uniform(0, 2)
+        off = (xx - x) ** 2 + (yy - y) ** 2
+        truth = truth + (peak * np.exp(-off / 2 / 1.7 ** 2))[..., None] * np.float32([rng.uniform(0.7, 1.3), 1, rng.uniform(0.7, 1.3)])
+        near |= off < 16
+    noise = np.sqrt((0.003 ** 2 + 1.2e-4 * (0.01 + truth)) / frames)
+    stack = (truth + rng.normal(0, 1, truth.shape) * noise).astype(np.float32)
+    return stack, truth.mean(axis=2), near, truth.mean(axis=2) / noise.mean(axis=2) * np.sqrt(3)
+
+
+def test_noise_reduction_makes_no_part_of_the_picture_worse():
+    """Ordinary pixels of bright nebulosity and star flanks were filled as dark specks: the error in the bright parts was
+    twice that of the stack before any noise reduction. The sky's error stays a small part of the stack's."""
+    off = {"before": [], "after": []}
+    for seed in (1, 2, 3):
+        stack, truth, near, times = _busy_night(seed)
+        out = F.denoise_builtin(stack, np.ones(truth.shape, bool), 1.0, 1.5)["rgb"]
+        for name, pic in (("before", stack), ("after", out)):
+            e = (pic.mean(axis=2) - truth) ** 2
+            off[name].append([np.sqrt(e[m].mean()) for m in ((times < 0.5) & ~near, (times > 5) & ~near, near)])
+    sky, bright, stars = np.mean(off["after"], axis=0) / np.mean(off["before"], axis=0)
+    assert sky < 0.1 and bright < 0.85 and stars < 1.02, (sky, bright, stars)
+
+
+def test_specks_in_a_bright_nebula_are_still_filled():
+    """Dead pixels in the bright, busy part, 25 of its noises deep. The few that stay lie on the threads, whose own light changes as much."""
+    stack, truth, near, times = _busy_night(4)
+    ys, xs = np.nonzero((times > 40) & ~near)
+    at = np.random.default_rng(1).permutation(len(ys))[:40]
+    noise = truth[ys[at], xs[at]] / times[ys[at], xs[at]]
+    stack[ys[at], xs[at]] -= (25 * noise)[:, None]
+    out = F.denoise_builtin(stack, np.ones(truth.shape, bool), 1.0, 1.5)["rgb"].mean(axis=2)
+    left = (truth[ys[at], xs[at]] - out[ys[at], xs[at]]) / noise
+    assert np.median(np.abs(left)) < 3 and (left > 12).mean() < 0.15, np.sort(left)[-5:]

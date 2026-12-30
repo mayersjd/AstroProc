@@ -1,5 +1,7 @@
 """Which values make sense for a setting, and which other settings it needs to do anything (#1288).
 
+A setting can take one of its choices or a number: its range then has `names`, the number that each choice stands for.
+
 A tool keeps two tables beside its settings' choices, by "section.key":
 
   RANGES   {"finish.saturation": span(0, 3, 0.05)}

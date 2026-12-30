@@ -13,6 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from . import frames as _frames
+from . import zips
 
 
 _HEADER_EXTS = {".fit", ".fits", ".fts", ".xisf"}
@@ -31,7 +32,7 @@ class ExifCache:
 
     @staticmethod
     def _key(p: Path) -> str:
-        st = p.stat()
+        st = zips.stat(p)
         # what is remembered of a FITS or XISF file says since "|2" whether it is a ready-made master (#1391), and since
         # "|4" its filter (#1307) and where it points (#1309)
         return f"{p}|{st.st_size}|{int(st.st_mtime)}" + ("|4" if p.suffix.lower() in _HEADER_EXTS else "")

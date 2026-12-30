@@ -265,7 +265,7 @@ def test_serve_keeps_only_recent_pictures(tmp_path):
     for r in reqs:
         a = srv.handle(r)
         assert a["ok"] and Path(a["result"]["images"]["sky_map"]).exists()
-    assert len(list(srv.tmp.iterdir())) == serve.KEEP
+    assert len(list(srv.tmp.iterdir())) == serve.Server.KEEP
 
 
 def test_serve_lists_the_highlights_ahead(tmp_path):

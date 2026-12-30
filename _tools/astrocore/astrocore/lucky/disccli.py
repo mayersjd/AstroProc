@@ -17,7 +17,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from .. import clitools
+from .. import clitools, zips
 from . import captures, disctool as D, gearcheck, runs
 
 STAGES = ["scan", "process"]
@@ -138,6 +138,7 @@ def library(T: D.DiscTool, cfg, root: Path):
     cfg["general"]["root"] = str(lib)
     out_root = D.out_root_of(cfg)
     cfg["general"]["output_dir"] = str(out_root)
+    zips.use(out_root, T.tool, root)
     return lib, out_root
 
 
@@ -150,7 +151,7 @@ def nothing_found(T: D.DiscTool, root: Path, cfg) -> str:
 def _list_root(cfg, rep):
     """The library's root folder, or None after reporting why it can't be used."""
     root = cfg["general"].get("root")
-    if not root or not Path(root).is_dir():
+    if not root or not zips.is_dir(root):
         rep.error(f"folder not found: {root}" if root else "--root is required")
         rep.run_done("error", {})
         return None
@@ -233,6 +234,7 @@ def cmd_list(T: D.DiscTool, args, cfg, rep) -> int:
     quiet = type(rep)(T.tool, json_mode=False, quiet=True)
     quiet.progress = lambda d, t, m="": rep.progress(d, t, m)
     cat = D.build_catalog(T, cfg, quiet, root if lib != root else None)
+    zips.say(rep)
     captures.refresh_versions(cat)
     items = _capture_items(T, cat, cfg) + _set_items(T, cat)
     if not items:                                         # say why the list is empty, as scan does (#121)
@@ -253,7 +255,7 @@ def _pipeline_root(cfg, rep) -> Path | None:
         rep.run_done("error", {})
         return None
     root = Path(os.path.abspath(root))
-    if not root.is_dir():
+    if not zips.is_dir(root):
         rep.error(f"folder not found: {root}")
         rep.run_done("error", {})
         return None

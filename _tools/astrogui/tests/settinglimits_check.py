@@ -27,6 +27,7 @@ from astrogui.core import settinglimits as SL  # noqa: E402
 from astrogui.core.discovery import Launcher, Tool  # noqa: E402
 from astrogui.core.state import AppSettings  # noqa: E402
 from astrogui.ui.common import apply_dark_theme  # noqa: E402
+from astrogui.core import profiles as P  # noqa: E402
 from astrogui.ui.settings_panel import SettingsPanel  # noqa: E402
 
 fails = []
@@ -113,6 +114,18 @@ check("Finish: Chart is Yes" in ed["finish.chart_max_labels"].toolTip(), "a tick
 p.reset_defaults()
 check(ed["finish.hdr_strength"].isEnabled() and not ed["finish.ghs_b"].isEnabled(), "All defaults: worked out again")
 check(not odd["finish.iterations"].isVisibleTo(p), "an empty value is not outside a range")
+
+n = panel([{"key": "finish.stars", "default": "off", "type": "str", "choices": ["off", "light"], "min": 0, "max": 1,
+             "step": 0.05, "names": {"off": 0, "light": 0.5}, "help": "smaller stars"}])
+box = n._editors["finish.stars"]
+for typed, want in (("0.35", 0.35), ("Light", "light"), ("huge", "light")):
+    box.setEditText(typed)
+    box.lineEdit().editingFinished.emit()
+    check(n._st().values["finish.stars"] == want and box.currentText() == str(want),
+          f"a choice or a number: {typed} gives {n._st().values['finish.stars']}")
+spec = n.tool.settings[0]
+check([bool(P.check_value(v, spec)) for v in ("light", 0.3, 1, "huge", True)] == [False, False, False, True, True],
+      "a settings file can have either too")
 
 plain = [{k: v for k, v in s.items() if k not in ("min", "max", "step", "unit", "depends_on")} for s in SETTINGS]
 q = panel(plain)

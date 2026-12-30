@@ -8,7 +8,9 @@ runner): with the program as it was downloaded, nothing set up and an empty sett
 3. takes the tour, a screenshot of each step, and ends it with *Try the sample*, as the tour's last step offers;
 4. waits for the sample run, and fails on any warning in its log that isn't known to be expected
    (`dev/first_run_expected.txt`: one regular expression a line, matched against the warning's text);
-5. saves a screenshot of each tab, the set-up and sample runs' logs, and `report.txt`, in OUT_DIR.
+5. answers *Guide me*'s questions on the sample, once for each way of finishing that its tool offers, and checks that each run ends
+   as chosen: the Finish tab, the linear files, or a finished picture;
+6. saves a screenshot of each tab, the runs' logs, and `report.txt`, in OUT_DIR.
 
 The exit code is 0 when everything worked, 1 when not; `report.txt` says what failed. It uses the settings
 folder in ASTROPROC_HOME (the workflow gives it an empty one) and the real screen, so the screenshots are what a
@@ -232,6 +234,65 @@ class _Check:
         for w in bad:
             self.fail(f"a warning not known to be expected: {w}")
 
+    def guided(self) -> None:
+        """Guide me on the sample's frames, once for each way of finishing that the tool offers (#1543): the questions answered, the run
+        started from them, and what opens when it's done."""
+        from .core import guide
+        from .core import tour as tour_core
+        win = self.win
+        tool = tour_core.sample_tool(win.tools)
+        lib = next((j.root for j in reversed(win.queue.jobs) if j.id in win._sample_jobs), "")
+        if tool is None or not lib:
+            self.fail("Guide me: there is no sample run to go on from")
+            return
+        was, gate = dict(os.environ), win.run_panel.library_gate
+        win.run_panel.library_gate = lambda: True                   # a new user's first library question isn't what this is about
+        os.environ.update(tour_core.sample_env(win.tools_dir))      # the sample's gear and site, as its own run has
+        try:
+            for finish in guide.offered(tool):
+                self._one_guided(tool, finish, lib)
+        finally:
+            win.run_panel.library_gate = gate
+            os.environ.clear()
+            os.environ.update(was)
+
+    def _one_guided(self, tool, finish: str, lib: str) -> None:
+        from .core import guide
+        win, rp = self.win, self.win.run_panel
+        win.tabs.setCurrentWidget(rp)
+        win._pick_tool(tool.name)
+        if not rp.start_guide(ask_what=True):
+            self.fail(f"Guide me didn't open for {tool.name}")
+            return
+        page = rp.guide_page
+        page.root.setText(lib)
+        self.wait(lambda: page.items is not None, 2)
+        page.finishes[finish].setChecked(True)
+        page.checks[False].setChecked(True)
+        self.shot(f"guide-{finish}-1-questions")
+        self.say(f"Guide me, {finish}: {page.found_lab.text()} {page.summary_lab.text()}")
+        known = {j.id for j in win.queue.jobs}
+        rp.run_btn.click()
+        job = next((j for j in win.queue.jobs if j.id not in known), None)
+        if job is None:
+            self.fail(f"Guide me, {finish}: Start added no run")
+            return
+        t0 = time.monotonic()
+        self.wait(lambda: job.status not in ("queued", "running"), SAMPLE_MINUTES, what="running the sample")
+        self.pump(1.0)
+        self.keep_log(job, f"guide-{finish}")
+        dialog = win.results_panel.linear_dialog
+        opened = {guide.HERE: win.finish_panel.is_open(), guide.ELSEWHERE: dialog is not None and dialog.isVisible(),
+                  guide.AUTO: not job.ending}[finish]
+        self.wait(lambda: finish != guide.HERE or not win.finish_panel.page.picture.isNull(), 1)
+        self.shot(f"guide-{finish}-2-ending", dialog if finish == guide.ELSEWHERE and opened else None)
+        self.say(f"Guide me, {finish}: {job.status} in {(time.monotonic() - t0) / 60:.1f} min, {'opened' if opened else 'nothing opened'}")
+        if job.status != "done" or not opened:
+            self.fail(f"Guide me, {finish}: the run {job.status}" + ("" if opened else ", and its ending didn't open"))
+        if dialog is not None:
+            dialog.close()
+        win.finish_panel.close_page(tell=False)
+
     def tabs(self) -> None:
         win = self.win
         for i in range(win.tabs.count()):
@@ -272,6 +333,7 @@ def run(argv: list[str] | None = None) -> int:
         check.say(f"expected warnings: {len(expected)} patterns from {EXPECTED_FILE.as_posix()}")
         if check.setup():
             check.tour_and_sample(expected)
+            check.guided()
         check.tabs()
         win.close()
     except Exception:       # noqa: BLE001 (whatever went wrong is the report)

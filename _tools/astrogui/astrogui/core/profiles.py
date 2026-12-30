@@ -180,6 +180,8 @@ def check_value(value, spec: dict) -> str:
     if value is None:
         return "" if ("null" in typ or spec.get("default") is None) else "expected a value, not null"
     kinds = {k for k in re.split(r"[|, ]+", typ) if k and k not in ("null", "none", "nonetype")}
+    if spec.get("names") and _FITS["float"](value):        # one of its choices, or a number in their place
+        return ""
     return _choice_problem(value, spec.get("choices")) or _kind_problem(value, kinds)
 
 

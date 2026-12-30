@@ -43,7 +43,7 @@ import tempfile as _tempfile  # noqa: E402
 _os.environ["ASTRO_GEAR"] = _os.path.join(_tempfile.mkdtemp(prefix="dsp_gear_"), "no_astro_gear.json")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from deepskyproc import frames as F  # noqa: E402  (first: importing deepskyproc finds astrocore beside it)
-from astrocore import untouched  # noqa: E402
+from astrocore import render, untouched  # noqa: E402
 
 H, W = 800, 1200                      # sensor (Bayer) size
 BLACK, CLIP = 128.0, 4095.0
@@ -668,6 +668,28 @@ def main() -> int:
                   and not (nd / "integrate.json").exists() and (newest_int / "300mm" / "finished" / "hdr.jpg").exists(),
                   f"it finishes the newest integration ({Path(info['reused'].get('integrate', '')).name}) "
                   "and keeps the earlier finish")
+
+        # an earlier run finished again with its own settings (refinish, #1265): the same pictures, in a new folder
+        code = run_cli(["refinish", "--run", str(cdir.parent)])
+        again = cdir.parent.parent / [p.name for p in runs_of(cbase)][-1] / "300mm" / "finished"
+        looks = sorted(p.name for p in (cdir / "finished").glob("*.tif") if "linear" not in p.name)
+        check(code == 0 and again.parent.parent.name not in combs2 and len(looks) > 2
+              and all(np.array_equal(render.read_float(again / x), render.read_float(cdir / "finished" / x)) for x in looks),
+              f"refinish makes the run's own pictures again: {', '.join(looks)}")
+
+        # run --no-finish (#1543): it ends with the stack, and a later --from finish finishes it, in the same folder
+        before = {p.name for p in runs_of(cbase)}
+        code = run_cli(["run", *base, "--from", "integrate", "--no-finish"])
+        (left,) = [p for p in runs_of(cbase) if p.name not in before]
+        check(code == 0 and (left / "300mm" / "combined_float32.tif").is_file() and not list(left.rglob("finished"))
+              and "finish" not in json.loads((left / "session.json").read_text())["stages_run"],
+              f"--no-finish: the stack and no finished pictures (exit {code})")
+        code = run_cli(["run", *base, "--from", "finish"])
+        check(code == 0 and len(runs_of(cbase)) == len(before) + 1
+              and all(np.array_equal(render.read_float(left / "300mm" / "finished" / x),
+                                     render.read_float(newest_int / "300mm" / "finished" / x)) for x in looks),
+              "--from finish then finishes it, with the pictures of a run in one go")
+        check(run_cli(["run", *base, "--from", "finish", "--no-finish"]) == 2, "--from finish --no-finish: nothing to run, exit 2")
 
         # the other stretches (finish.stretch_method, #206): the sky about as bright as natural's, the parameters
         # in the report

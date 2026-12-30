@@ -1,0 +1,3 @@
+# The graphics card (stack.graphics_card, #1266): installed only when asked for, by a tool's `graphics --install`.
+# One version for everyone, because wgpu's Python interface still changes between versions.
+wgpu==0.33.0

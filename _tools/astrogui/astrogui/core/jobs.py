@@ -88,6 +88,8 @@ class Job:
     warnings: int = 0
     parent: str | None = None              # the paused job this one continues
     title_of_command: str = ""             # e.g. "Plan a night" for an extra command
+    ending: str = ""                       # how you want to finish its picture (core/guide.py): "here", "elsewhere" or ""
+    ending_shown: bool = False             # AstroProc has opened it for you to finish
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -135,7 +137,7 @@ class Job:
     RESULT_FIELDS = ("id", "status", "exit_code", "created", "started", "finished", "log_path", "config_path",
                      "argv", "review_message", "continues", "resume_from", "resume_review", "resume_gear_confirmed",
                      "error", "traceback", "crash_file", "input_bytes", "output_bytes", "stage_seconds", "long_stage",
-                     "run_key", "fingerprint", "sessions", "outputs", "images", "warnings", "parent")
+                     "run_key", "fingerprint", "sessions", "outputs", "images", "warnings", "parent", "ending_shown")
 
     def again(self) -> "Job":
         """The same run again, as a new queued job: every choice it was made with, nothing of how it went."""
@@ -148,7 +150,7 @@ class Job:
                   review=self.resume_review, overwrite=self.overwrite, workers=self.workers,
                   gear_setup=self.gear_setup, site_name=self.site_name, gear_confirmed=self.gear_confirmed or self.resume_gear_confirmed,
                   options=dict(self.options), extra=self.extra, profile=self.profile,
-                  config=self.config, parent=self.id, env=dict(self.env))
+                  config=self.config, parent=self.id, env=dict(self.env), ending=self.ending)
         return nxt
 
 
@@ -443,6 +445,7 @@ class EventTracker:
         self.review = False
         self.stage_t0: float | None = None   # when the running stage started (time.monotonic), for the stage watch
         self.held_in_stage = 0.0             # seconds the running stage spent paused by the user (#235)
+        self.out = ""                        # the folder that the run said it writes to (run_start)
         self.flag = ""                       # the running stage has run far longer than usual (#229)
         if job.command == "run" and job.start_stage in self.stages:
             for s in self.stages[:self.stages.index(job.start_stage)]:
@@ -473,6 +476,7 @@ class EventTracker:
         return getattr(self, name)(ev) if name else None
 
     def _on_run_start(self, ev: dict) -> str:
+        self.out = str(ev.get("out") or "")
         if ev.get("stages"):
             for s in ev["stages"]:
                 if s not in self.stage_state:

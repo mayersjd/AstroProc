@@ -130,7 +130,7 @@ if "astroplan" in names:
     app.processEvents()
 target = w._tour_target("menu:Help")
 check(target is not None and target[0] is w.menuBar() and target[1].width() > 0, "the tour's Help step finds the Help menu")
-check(w.tabs.count() == 7 and all(w.tabs.tabText(i) != "Help" for i in range(w.tabs.count())), "no Help tab")
+check(w.tabs.count() == 8 and all(w.tabs.tabText(i) != "Help" for i in range(w.tabs.count())), "no Help tab")
 
 # a folder dropped from the file manager (#27): it becomes the Run tab's folder; a file or two folders are refused
 from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl  # noqa: E402
@@ -212,6 +212,8 @@ check(not w.run_panel.root.acceptDrops(), "the folder box leaves a drop to the w
 w.tool_list.setCurrentRow(names.index("fakeproc"))
 app.processEvents()
 rp = w.run_panel
+rp.end_guide()                      # a tool that never ran starts with Guide me's questions (#1543: guide_check.py)
+rp.review_cb.setChecked(True)
 check(rp.choose_btn.isVisible(), "Choose... button shown for a tool that offers it")
 dlg = rp.open_choose()
 check(dlg is not None and wait(lambda: bool(dlg.items), 60), f"the tool's list arrives ({dlg and dlg.error})")
@@ -326,6 +328,18 @@ rp.show_folder(rp.folder)
 app.processEvents()
 check(not rp.gear_box.isHidden() and "setup 'Mak'" in rp.gear_lab.text()
       and "not confirmed" in rp.gear_lab.text(), "gear box shows the run's setup and mismatches")
+# Adjust (#1265) opens the run in the Finish tab, and its Back comes back here
+fp = w.finish_panel
+opened = []
+fp.open_run = lambda run, from_results: opened.append((run, from_results)) or fp.page
+shown = str(rp.folder)
+rp.adjust_requested.emit(shown)
+del fp.open_run
+check(opened == [(shown, True)] and w.tabs.currentWidget() is fp,
+      "Adjust opens the run in the Finish tab")
+fp.back_to_results.emit(shown)
+app.processEvents()
+check(w.tabs.currentWidget() is rp and str(rp.folder) == shown, "and its Back goes back to that run in the Results tab")
 sub = Path(rp.folder) / "finished"
 sub.mkdir(exist_ok=True)
 rp.show_folder(sub)

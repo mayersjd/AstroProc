@@ -113,7 +113,7 @@ else:
     shots = sorted(p.name for p in (out / "screenshots").glob("*.png"))
     check(len([s for s in shots if s.startswith("tour-")]) == len(tour_core.STEPS), f"a screenshot of each tour step ({shots})")
     check({"01-first-start.png", "02-after-setup.png", "03-after-sample.png"} <= set(shots)
-          and len([s for s in shots if s.startswith("tab-")]) == 7, "and of the start, the set-up, the sample and each tab")
+          and len([s for s in shots if s.startswith("tab-")]) == 8, "and of the start, the set-up, the sample and each tab")
     check((out / "logs" / "setup-all.txt").read_text(encoding="utf-8").count("setting up fakeproc") == 1
           and "no flats" in (out / "logs" / "sample.txt").read_text(encoding="utf-8"), "both runs' logs are kept")
 

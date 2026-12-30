@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import pytest  # noqa: E402
 from astrocore import clitools  # noqa: E402
 
 
@@ -126,3 +127,20 @@ def test_command_on_another_drive(monkeypatch):
 def test_command_without_sys_executable(monkeypatch):
     monkeypatch.setattr(clitools.sys, "executable", "")
     assert clitools.command("x") == "python -m x"
+
+
+def test_no_finish_leaves_out_the_finish_and_nothing_else():
+    import argparse
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="command")
+    stages = ["inventory", "stack", "finish"]
+    run = sub.add_parser("run")
+    run.add_argument("--from", dest="start", default="inventory")
+    clitools.add_no_finish_arg(run, "the stack")
+    sub.add_parser("finish")
+    assert clitools.run_stages(ap.parse_args(["run"]), stages) == stages
+    assert clitools.run_stages(ap.parse_args(["run", "--no-finish"]), stages) == ["inventory", "stack"]
+    assert clitools.run_stages(ap.parse_args(["run", "--from", "stack", "--no-finish"]), stages) == ["stack"]
+    assert clitools.run_stages(ap.parse_args(["finish"]), stages) == ["finish"]
+    with pytest.raises(ValueError):
+        clitools.run_stages(ap.parse_args(["run", "--from", "finish", "--no-finish"]), stages)

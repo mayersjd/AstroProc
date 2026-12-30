@@ -324,7 +324,7 @@ app.setFont(_font)
 app.processEvents()
 mw.close()
 # destroy the window (and the Results tab's thumbnail thread pool) before the interpreter exits;
-# left alive, Python 3.10 aborts at exit with a heap error after "PASSED"
+# left alive, an older Python aborted at exit with a heap error after "PASSED"
 mw.deleteLater()
 app.processEvents()
 

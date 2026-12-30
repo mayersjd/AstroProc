@@ -32,7 +32,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import monofilter, pointings
+from . import monofilter, pointings, zips
 from .folders import walk
 
 FITS_EXTS = {".fit", ".fits", ".fts"}
@@ -51,7 +51,7 @@ _CFA = {"RGGB": [[0, 1], [3, 2]], "BGGR": [[2, 1], [3, 0]], "GRBG": [[1, 0], [2,
 def read_fits_header(path: Path) -> tuple[dict, int]:
     """Primary header (keyword -> value) and the byte offset of the data."""
     hdr: dict = {}
-    with open(path, "rb") as fh:
+    with zips.open(path) as fh:
         off = 0
         while True:
             block = fh.read(2880)
@@ -116,10 +116,10 @@ def read_fits_data(path: Path) -> tuple[np.ndarray, dict]:
         raise ValueError(f"{path}: unsupported FITS BITPIX {bitpix}") from exc
     n = math.prod(dims)
     need = n * np.dtype(dtype).itemsize
-    have = max(0, os.path.getsize(path) - off)
+    have = max(0, zips.stat(path).st_size - off)
     if have < need:
         raise OSError(f"{path}: truncated FITS data (need {need} bytes, found {have})")
-    data = np.fromfile(path, dtype=dtype, count=n, offset=off).astype(np.float32)
+    data = np.fromfile(zips.local(path), dtype=dtype, count=n, offset=off).astype(np.float32)
     if data.size != n:  # the file may have changed between the size check and the read
         raise OSError(f"{path}: truncated FITS data (need {n} values, found {data.size})")
     data = data.reshape(dims[::-1])                       # (planes,) rows, cols
@@ -220,7 +220,7 @@ def master_info(path: Path, hdr: dict | None = None) -> dict | None:
             size, said = [info["width"], info["height"]], " ".join(info["history"])
         else:
             size = [int(hdr.get("NAXIS1", 0)), int(hdr.get("NAXIS2", 0))]
-            with open(path, "rb") as fh:
+            with zips.open(path) as fh:
                 said = fh.read(read_fits_header(path)[1]).decode("ascii", "replace")
     except (OSError, ValueError, KeyError, TypeError):
         return None
@@ -375,7 +375,7 @@ def _image_mosaic(path: Path) -> tuple[np.ndarray, dict]:
 # --------------------------------------------------------------------------- SER video
 
 def read_ser_header(path: Path) -> dict:
-    with open(path, "rb") as fh:
+    with zips.open(path) as fh:
         h = fh.read(178)
     if h[:14] != b"LUCAM-RECORDER":
         raise ValueError(f"{path}: not a SER file")
@@ -406,6 +406,7 @@ def _ticks(t: int) -> dt.datetime | None:
 
 def ser_frames(path: Path):
     """Yields (frame index, image (H, W) or (H, W, 3) float32, utc time or None)."""
+    name, path = path, zips.local(path)
     hd = read_ser_header(path)
     bpp = 1 if hd["depth"] <= 8 else 2
     planes = 3 if hd["color"] in (100, 101) else 1
@@ -414,7 +415,7 @@ def ser_frames(path: Path):
     tail = 178 + size * hd["frames"]
     file_size = os.path.getsize(path)
     if file_size < tail:
-        raise OSError(f"{path}: truncated SER data (need {tail} bytes, found {file_size})")
+        raise OSError(f"{name}: truncated SER data (need {tail} bytes, found {file_size})")
     if file_size >= tail + 8 * hd["frames"]:
         with open(path, "rb") as fh:
             fh.seek(tail)
@@ -426,7 +427,7 @@ def ser_frames(path: Path):
             fh.seek(178 + i * size)
             raw = fh.read(size)
             if len(raw) != size:
-                raise OSError(f"{path}: truncated SER frame {i} (need {size} bytes, found {len(raw)})")
+                raise OSError(f"{name}: truncated SER frame {i} (need {size} bytes, found {len(raw)})")
             a = np.frombuffer(raw, dtype=dtype).astype(np.float32)
             a = a.reshape(hd["height"], hd["width"], planes) if planes == 3 else a.reshape(hd["height"], hd["width"])
             if hd["color"] == 101:
@@ -446,10 +447,10 @@ def _video_source(path: Path):
         hd = read_ser_header(path)
         return ser_frames(path), SER_CFA.get(hd["color"]), None, hd["instrument"] or "SER camera", hd["date_utc"]
     import cv2
-    cap = cv2.VideoCapture(str(path))
+    cap = cv2.VideoCapture(str(zips.local(path)))
     fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
     n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
-    start = dt.datetime.utcfromtimestamp(os.path.getmtime(path)) - dt.timedelta(seconds=n / fps)
+    start = dt.datetime.utcfromtimestamp(zips.stat(path).st_mtime) - dt.timedelta(seconds=n / fps)
 
     def gen():
         i = 0
@@ -528,7 +529,7 @@ def extract_video(path: Path, out_dir: Path, seconds_per_frame: float, reporter=
     (re-uses them if the video hasn't changed since)."""
     out_dir.mkdir(parents=True, exist_ok=True)
     stamp = out_dir / "source.txt"
-    key = f"{path}|{os.path.getsize(path)}|{int(os.path.getmtime(path))}|{seconds_per_frame}"
+    key = f"{path}|{zips.stat(path).st_size}|{int(zips.stat(path).st_mtime)}|{seconds_per_frame}"
     done = _reuse_frames(out_dir, stamp, key)
     if done:
         return done
@@ -556,7 +557,7 @@ def extract_videos(target: Path, out_base: Path, settings: dict, reporter=None) 
             if Path(f).suffix.lower() in VIDEO_EXTS:
                 p = Path(dirpath) / f
                 try:
-                    fr = extract_video(p, out_base / target.name / VIDEO_DIR / p.stem,
+                    fr = extract_video(p, out_base / zips.name_of(target) / VIDEO_DIR / p.stem,
                                        settings["video"]["seconds_per_frame"], reporter)
                     n += len(fr)
                     if reporter:
@@ -580,7 +581,7 @@ def _image_exif(path: Path, gps: bool = False) -> dict:
         # the day the file was written, often when it was copied: "timestamp_from" says so, for whoever has
         # a better source (lucky.captures takes the time in the file's name first)
         out["timestamp_from"] = "file date"
-        out["timestamp"] = dt.datetime.fromtimestamp(os.path.getmtime(path)).isoformat(timespec="milliseconds")
+        out["timestamp"] = dt.datetime.fromtimestamp(zips.stat(path).st_mtime).isoformat(timespec="milliseconds")
     return out
 
 
@@ -588,7 +589,7 @@ def video_frames(folder: Path, found: list, limit: int | None, exclude: Path | N
     """File source: the frames averaged from this folder's videos."""
     root = Path(exclude) if exclude is not None else VIDEO_ROOT
     if root is not None:
-        vid = root / Path(folder).name / VIDEO_DIR
+        vid = root / zips.name_of(folder) / VIDEO_DIR
         if vid.is_dir():
             found = found + sorted(vid.rglob("*.fits"))
     return found

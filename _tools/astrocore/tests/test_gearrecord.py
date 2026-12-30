@@ -28,6 +28,7 @@ def test_flat_check_round_trips():
     assert list(rec["groups"]) == [R.ALL] and rec["choice"] == "auto" and rec["confirmed"] is False
     assert "choice" not in rec["groups"][R.ALL] and rec["groups"][R.ALL]["setup"] == "Mak"
     assert rec["mismatches"] == FLAT["mismatches"] and R.first(rec)["focal_mm"] == 1250.0
+    assert rec["file"] == FLAT["file"] and "file" not in rec["groups"][R.ALL]      # the whole run's, once
     assert R.to_check(rec) == FLAT
 
 
@@ -77,41 +78,46 @@ RECORDS = Path(__file__).resolve().parents[2] / "astrogui" / "tests" / "gear_rec
 OLDER = sorted(p.name for p in RECORDS.glob("*.json"))
 
 
-def _keeps(old, new, where=""):
-    """Every key of `old` is in `new`, at the same place and with the same value."""
-    if isinstance(old, dict):
-        assert isinstance(new, dict), where
-        for k, v in old.items():
-            assert k in new, f"{where}/{k} is gone"
-            _keeps(v, new[k], f"{where}/{k}")
-    else:
-        assert new == old, where
+LAYOUT = {"format", "tool", "choice", "confirmed", "paused_after", "mismatches", "groups"}
+
+
+def _no_copies(rec):
+    """Nothing beside the layout's own keys at the top but "file" and "note", and those nowhere else."""
+    assert LAYOUT <= set(rec) <= LAYOUT | set(R.NOTES)
+    for name, e in rec["groups"].items():
+        assert not set(e) & (set(R.TOP) | set(R.NOTES)), name
+
+
+def _record_in(path):
+    d = json.loads(path.read_text(encoding="utf-8"))
+    return d["gear"] if path.name.endswith("session.json") else d
 
 
 @pytest.mark.parametrize("name", OLDER)
-def test_every_tools_older_keys_are_still_written(name):
-    """The records the tools wrote before #335: what is written now has all their keys, where they were, so a
-    script that reads a run's files goes on working. format1/ holds what is written now."""
+def test_every_older_shape_reads_as_the_layout_without_copies(name):
+    """What each tool wrote before #335, and what it wrote in format 1 (with a single entry's keys at the top
+    too): both read as what is written now, which format2/ holds, with every value and none of them twice."""
     tool = name.split("_")[0]
-    old = json.loads((RECORDS / name).read_text(encoding="utf-8"))
-    if name.endswith("session.json"):
-        old = old["gear"]
-    new = json.loads(json.dumps(R.from_check(tool, old)))
-    assert R.is_record(new) and new["tool"] == tool
-    _keeps(old, new)
-    now = json.loads((RECORDS / "format1" / name).read_text(encoding="utf-8"))
-    assert (now["gear"] if name.endswith("session.json") else now) == new
+    old, one, now = _record_in(RECORDS / name), _record_in(RECORDS / "format1" / name), _record_in(RECORDS / "format2" / name)
+    assert one["format"] == 1 and now["format"] == R.FORMAT and now["tool"] == tool
+    _no_copies(now)
+    assert R.from_check(tool, old) == R.from_check(tool, one) == R.from_check(tool, now) == now
+    assert R.read(old, tool) == R.read(one) == R.read(now) == now
+    for k, v in old.items():                                   # nothing lost, and each in its place
+        at = now["groups"][R.ALL] if "groups" not in old and k not in R.TOP + R.NOTES else now
+        assert at[k] == v, k
+    assert R.to_check(now) == R.to_check(one) == {**R.to_check(old), **{k: v for k, v in R.to_check(now).items() if k in R.TOP}}
     assert {n.split("_")[0] for n in OLDER} == {"cometproc", "deepskyproc", "eclipseproc", "lunarproc", "planetproc", "solarproc"}
 
 
-def test_older_keys_in_gear_json_and_report_json(tmp_path):
-    GF.write(tmp_path, FLAT, "cometproc")
-    _keeps(FLAT, json.loads((tmp_path / GF.GEAR_JSON).read_text(encoding="utf-8")))
-    GF.write(tmp_path, GROUPS, "deepskyproc")
-    _keeps(GROUPS, json.loads((tmp_path / GF.GEAR_JSON).read_text(encoding="utf-8")))
-    _keeps(FLAT, R.on_disk({"id": "c1", "gear": FLAT}, "planetproc")["gear"])
-    rec = R.from_check("planetproc", FLAT)
-    assert R.from_check("planetproc", rec) == rec and R.to_check(rec) == FLAT      # not twice, and read from "groups"
+def test_no_copies_in_gear_json_and_report_json(tmp_path):
+    for check, tool in ((FLAT, "cometproc"), (GROUPS, "deepskyproc")):
+        GF.write(tmp_path, check, tool)
+        _no_copies(json.loads((tmp_path / GF.GEAR_JSON).read_text(encoding="utf-8")))
+    _no_copies(R.on_disk({"id": "c1", "gear": FLAT}, "planetproc")["gear"])
+    one = {**R.from_check("planetproc", FLAT), "format": 1, **FLAT}                # a capture's from AstroProc 1.x
+    one["groups"] = {R.ALL: {k: v for k, v in FLAT.items() if k not in R.TOP}}
+    assert R.capture(one) == FLAT and R.on_disk({"gear": one}, "")["gear"] == R.from_check("planetproc", FLAT)
 
 
 def test_standard_library_only():

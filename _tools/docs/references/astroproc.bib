@@ -221,6 +221,11 @@
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
 }
 
+@misc{astrocore-deband-kept,
+  text = {Code: [`astrocore/stack.py, keep_deband`](pin:astrocore/stack.py#keep_deband).},
+  commit = {19413d241355978803ca9ad2285af6bedcadcbb9},
+}
+
 @misc{astrocore-deconv-_even_colours,
   text = {Code: [`astrocore/deconv.py, _even_colours`](pin:astrocore/deconv.py#_even_colours). Tests: [`astrocore/tests/test_deconv.py, test_white_stars_stay_white_when_red_and_blue_stars_are_wider`](pin:astrocore/tests/test_deconv.py#test_white_stars_stay_white_when_red_and_blue_stars_are_wider) and [`test_the_white_balance_is_the_same_with_deconvolution`](pin:astrocore/tests/test_deconv.py#test_the_white_balance_is_the_same_with_deconvolution).},
   commit = {789f36f7ce77247cbd52ad2ae4200a0d2a56d143},
@@ -371,6 +376,11 @@
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
 }
 
+@misc{astrocore-finish-_unrest,
+  text = {Code: [`astrocore/finish.py, _unrest`](pin:astrocore/finish.py#_unrest). Tests: [`astrocore/tests/test_finish_clean.py, test_noise_reduction_makes_no_part_of_the_picture_worse`](pin:astrocore/tests/test_finish_clean.py#test_noise_reduction_makes_no_part_of_the_picture_worse) and [`test_specks_in_a_bright_nebula_are_still_filled`](pin:astrocore/tests/test_finish_clean.py#test_specks_in_a_bright_nebula_are_still_filled).},
+  commit = {b2ca146ec9ec9678cfe2337f0f3ffe761af38671},
+}
+
 @misc{astrocore-finish-align_colours,
   text = {Code: [`astrocore/finish.py, align_colours`](pin:astrocore/finish.py#align_colours).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
@@ -424,6 +434,11 @@
 @misc{astrocore-finish-hdr_compress,
   text = {Code: [`astrocore/finish.py, hdr_compress`](pin:astrocore/finish.py#hdr_compress).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+}
+
+@misc{astrocore-finish-hdr_midtones,
+  text = {Code: [`astrocore/finish.py, hdr_midtones`](pin:astrocore/finish.py#hdr_midtones). Test: [`astrocore/tests/test_hdr.py`](pin:astrocore/tests/test_hdr.py).},
+  commit = {740d75d04975014dcb1143bae5b6668bae3e9ea0},
 }
 
 @misc{astrocore-finish-star_balance_ex,
@@ -556,6 +571,21 @@
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
 }
 
+@misc{astrocore-gpustack,
+  text = {Code: [`astrocore/gpustack.py`](pin:astrocore/gpustack.py#two_pass) and [`astrocore/gpu.py`](pin:astrocore/gpu.py#Card).},
+  commit = {19413d241355978803ca9ad2285af6bedcadcbb9},
+}
+
+@misc{astrocore-gpustack-lanczos,
+  text = {Code: [`astrocore/gpustack.py, lanczos_table`](pin:astrocore/gpustack.py#lanczos_table). Test: [`astrocore/tests/test_gpustack.py, test_lanczos_weights_are_opencvs`](pin:astrocore/tests/test_gpustack.py#test_lanczos_weights_are_opencvs).},
+  commit = {19413d241355978803ca9ad2285af6bedcadcbb9},
+}
+
+@misc{astrocore-gpustack-tests,
+  text = {Tests: [`astrocore/tests/test_gpustack.py`](pin:astrocore/tests/test_gpustack.py#_agree): the card's stack against the processor's, in bands, and a card that fails.},
+  commit = {19413d241355978803ca9ad2285af6bedcadcbb9},
+}
+
 @misc{astrocore-health,
   text = {Code: [`astrocore/health.py`](pin:astrocore/health.py), [`astrocore/advisor.py`](pin:astrocore/advisor.py) and [`astrocore/history.py`](pin:astrocore/history.py). Test: [`synthetic_check.py, the reports`](<pin:deepskyproc/tests/synthetic_check.py#'check(sh.get("stage") == "stack" and bool(drift) and 35'+2>).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
@@ -671,6 +701,16 @@
   commit = {1a8cdb575764e0d230fba3f50331c3831cf62eaf},
 }
 
+@misc{astrocore-keep,
+  text = {Code: [`astrocore/keep.py`](pin:astrocore/keep.py) and [`astrocore/looks.py, draw`](pin:astrocore/looks.py#draw). Tests: [`astrocore/tests/test_keep.py, test_the_same_settings_give_the_finished_picture`](pin:astrocore/tests/test_keep.py#test_the_same_settings_give_the_finished_picture) and [`test_other_settings_give_the_picture_that_a_new_finish_makes`](pin:astrocore/tests/test_keep.py#test_other_settings_give_the_picture_that_a_new_finish_makes).},
+  commit = {713080f6cea09273813c354d8defdb9d13b7d43f},
+}
+
+@misc{astrocore-keep-apart,
+  text = {Test: [`astrocore/tests/test_keep.py, test_the_stars_apart_are_the_same_on_the_smaller_copy`](pin:astrocore/tests/test_keep.py#test_the_stars_apart_are_the_same_on_the_smaller_copy).},
+  commit = {058bc71b59476f5bf2e21f6ab2daf4db1d9420cd},
+}
+
 @misc{astrocore-lensmap-fit,
   text = {Code: [`astrocore/lensmap.py, fit`](pin:astrocore/lensmap.py#fit) and [`_judged`](pin:astrocore/lensmap.py#_judged). Tests: [`astrocore/tests/test_lensmap.py, test_two_framings_line_up_to_the_corners`](pin:astrocore/tests/test_lensmap.py#test_two_framings_line_up_to_the_corners) and [`test_a_similarity_that_is_enough_is_left_alone`](pin:astrocore/tests/test_lensmap.py#test_a_similarity_that_is_enough_is_left_alone).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
@@ -686,9 +726,19 @@
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
 }
 
+@misc{astrocore-linearfiles,
+  text = {Code: [`astrocore/linearfiles.py, entry`](pin:astrocore/linearfiles.py#entry) and each tool's `info`, such as [`deepskyproc/cli.py, tool_info`](pin:deepskyproc/cli.py#tool_info). Tests: [`deepskyproc/tests/test_linear.py, test_info_names_what_a_finish_writes`](pin:deepskyproc/tests/test_linear.py#test_info_names_what_a_finish_writes) and, for the other tools, their `tests/synthetic_check.py` (eclipseproc: [`eclipseproc/tests/hdr_check.py`](pin:eclipseproc/tests/hdr_check.py)).},
+  commit = {610587ec8fdfe8246a222fe733ce4989e3594a05},
+}
+
 @misc{astrocore-localnorm-correction,
   text = {Code: [`astrocore/localnorm.py, correction`](pin:astrocore/localnorm.py#correction), [`sky_map`](pin:astrocore/localnorm.py#sky_map) and [`apply`](pin:astrocore/localnorm.py#apply); [`astrocore/stack.py, normalise_frame`](pin:astrocore/stack.py#normalise_frame). Tests: [`astrocore/tests/test_localnorm.py`](pin:astrocore/tests/test_localnorm.py).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+}
+
+@misc{astrocore-looks-apart,
+  text = {Code: [`astrocore/looks.py, _apart`](pin:astrocore/looks.py#_apart). Tests: [`astrocore/tests/test_apart.py, test_with_the_same_settings_for_both_the_picture_is_the_one_of_a_single_stretch`](pin:astrocore/tests/test_apart.py#test_with_the_same_settings_for_both_the_picture_is_the_one_of_a_single_stretch), [`test_the_stars_get_smaller_and_the_nebula_stays`](pin:astrocore/tests/test_apart.py#test_the_stars_get_smaller_and_the_nebula_stays) and [`test_the_stars_have_a_brightness_and_a_colour_of_their_own`](pin:astrocore/tests/test_apart.py#test_the_stars_have_a_brightness_and_a_colour_of_their_own).},
+  commit = {058bc71b59476f5bf2e21f6ab2daf4db1d9420cd},
 }
 
 @misc{astrocore-lrgb,
@@ -756,6 +806,11 @@
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
 }
 
+@misc{astrocore-no-finish,
+  text = {Code: [`astrocore/clitools.py, run_stages`](pin:astrocore/clitools.py#run_stages). Tests: [`astrocore/tests/test_clitools.py, test_no_finish_leaves_out_the_finish_and_nothing_else`](pin:astrocore/tests/test_clitools.py#test_no_finish_leaves_out_the_finish_and_nothing_else), [`deepskyproc/tests/synthetic_check.py`](pin:deepskyproc/tests/synthetic_check.py) and [`cometproc/tests/synthetic_check.py`](pin:cometproc/tests/synthetic_check.py).},
+  commit = {858b7ce042b8ab91409aba3d04c0fad879b4d3d6},
+}
+
 @misc{astrocore-orient,
   text = {Code: [`astrocore/lucky/orient.py`](pin:astrocore/lucky/orient.py) and [`astrocore/lucky/disctool.py, north`](pin:astrocore/lucky/disctool.py#north).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
@@ -769,6 +824,21 @@
 @misc{astrocore-orient-north_from_bright_limb,
   text = {Code: [`astrocore/lucky/orient.py, north_from_bright_limb`](pin:astrocore/lucky/orient.py#north_from_bright_limb).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+}
+
+@misc{astrocore-palettes,
+  text = {Code: [`astrocore/palettes.py, mixed`](pin:astrocore/palettes.py#mixed) and [`mixed_stars`](pin:astrocore/palettes.py#mixed_stars). Tests: [`astrocore/tests/test_palettes.py, test_each_palette_puts_the_lines_where_its_name_says`](pin:astrocore/tests/test_palettes.py#test_each_palette_puts_the_lines_where_its_name_says), [`test_the_dynamic_mix_goes_by_how_bright_the_lines_are`](pin:astrocore/tests/test_palettes.py#test_the_dynamic_mix_goes_by_how_bright_the_lines_are), [`test_a_finish_gives_the_stated_colours`](pin:astrocore/tests/test_palettes.py#test_a_finish_gives_the_stated_colours) and [`test_the_stars_keep_their_colour_whatever_the_palette`](pin:astrocore/tests/test_palettes.py#test_the_stars_keep_their_colour_whatever_the_palette).},
+  commit = {ad611f091203a359e74ed1053fd5cb5398b402b4},
+}
+
+@misc{astrocore-palettes-kept,
+  text = {Code: [`astrocore/keep.py, remixed`](pin:astrocore/keep.py#remixed). Tests: [`astrocore/tests/test_palettes.py, test_the_smaller_copy_draws_what_a_new_finish_makes`](pin:astrocore/tests/test_palettes.py#test_the_smaller_copy_draws_what_a_new_finish_makes) and [`test_the_smaller_copy_knows_the_new_noise`](pin:astrocore/tests/test_palettes.py#test_the_smaller_copy_knows_the_new_noise).},
+  commit = {ad611f091203a359e74ed1053fd5cb5398b402b4},
+}
+
+@misc{astrocore-passed-over,
+  text = {Code: [`astrocore/sessions.py, passed_over`](pin:astrocore/sessions.py#passed_over). Test: [`astrocore/tests/test_folders.py, test_folders_with_photos_that_are_passed_over_are_named`](pin:astrocore/tests/test_folders.py#test_folders_with_photos_that_are_passed_over_are_named).},
+  commit = {ff6244d78873bf9ced98c226e0a4f7d5a5b31a39},
 }
 
 @misc{astrocore-photocolour,
@@ -854,6 +924,11 @@
 @misc{astrocore-reference-frame,
   text = {Code: [`astrocore/stack.py, _reference_frame`](pin:astrocore/stack.py#_reference_frame), [`_match_frame`](pin:astrocore/stack.py#_match_frame) and [`_warn_left_out`](pin:astrocore/stack.py#_warn_left_out). Tests: [`astrocore/tests/test_reference_frame.py, test_the_sharpest_framed_elsewhere_is_not_the_reference`](pin:astrocore/tests/test_reference_frame.py#test_the_sharpest_framed_elsewhere_is_not_the_reference), [`test_refocusing_loses_no_frame`](pin:astrocore/tests/test_reference_frame.py#test_refocusing_loses_no_frame) and [`test_a_warning_names_the_commonest_reason`](pin:astrocore/tests/test_reference_frame.py#test_a_warning_names_the_commonest_reason).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+}
+
+@misc{astrocore-refinish,
+  text = {Code: [`astrocore/refinish.py, Earlier`](pin:astrocore/refinish.py#Earlier). Tests: [`deepskyproc/tests/test_refinish.py, test_with_nothing_changed_the_pictures_are_the_same`](pin:deepskyproc/tests/test_refinish.py#test_with_nothing_changed_the_pictures_are_the_same) and [`test_changes_come_on_top_and_one_picture_can_be_made_alone`](pin:deepskyproc/tests/test_refinish.py#test_changes_come_on_top_and_one_picture_can_be_made_alone).},
+  commit = {7c5f6b4bf87bf457d18516c9cbd485842094dc61},
 }
 
 @misc{astrocore-render-mtf,
@@ -1106,9 +1181,19 @@
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
 }
 
+@misc{astrocore-starcolour-reduce_stars,
+  text = {Code: [`astrocore/starcolour.py, reduce_stars`](pin:astrocore/starcolour.py#reduce_stars). Tests: [`astrocore/tests/test_finish_options.py, test_the_larger_the_star_reductions_number_the_smaller_the_stars`](pin:astrocore/tests/test_finish_options.py#test_the_larger_the_star_reductions_number_the_smaller_the_stars).},
+  commit = {95de86116d23cf57b9b7589c5b7cc1aed486e51c},
+}
+
 @misc{astrocore-stardb,
   text = {Code: [`astrocore/stardb.py, why_not`](pin:astrocore/stardb.py#why_not) and [`astrocore/data/star_databases.json`](pin:astrocore/data/star_databases.json). Tests: [`astrocore/tests/test_stardb.py`](pin:astrocore/tests/test_stardb.py).},
   commit = {5d47e5a2d07390e4cdb49780b24d560e7701127d},
+}
+
+@misc{astrocore-starlayers-without_stars,
+  text = {Code: [`astrocore/starlayers.py, without_stars`](pin:astrocore/starlayers.py#without_stars). Tests: [`astrocore/tests/test_apart.py, test_the_stars_are_taken_out_of_the_linear_picture`](pin:astrocore/tests/test_apart.py#test_the_stars_are_taken_out_of_the_linear_picture) and [`test_starnet_gets_a_stretched_picture_and_its_answer_is_linear_again`](pin:astrocore/tests/test_apart.py#test_starnet_gets_a_stretched_picture_and_its_answer_is_linear_again).},
+  commit = {058bc71b59476f5bf2e21f6ab2daf4db1d9420cd},
 }
 
 @misc{astrocore-stars-match,
@@ -1159,6 +1244,11 @@
 @misc{astrocore-synthflat-build,
   text = {Code: [`astrocore/synthflat.py, build`](pin:astrocore/synthflat.py#build), [`fit`](pin:astrocore/synthflat.py#fit) and [`verdict`](pin:astrocore/synthflat.py#verdict); [`astrocore/calibrate.py, _synthetic_flat`](pin:astrocore/calibrate.py#_synthetic_flat). Tests: [`astrocore/tests/test_synthflat.py`](pin:astrocore/tests/test_synthflat.py).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+}
+
+@misc{astrocore-target-names,
+  text = {Code: [`astrocore/sessions.py, is_target_name`](pin:astrocore/sessions.py#is_target_name) with `target_match` in [`astrocore/defaults.py`](pin:astrocore/defaults.py). Test: [`astrocore/tests/test_folders.py, test_a_catalogue_s_short_and_full_names_are_targets`](pin:astrocore/tests/test_folders.py#test_a_catalogue_s_short_and_full_names_are_targets).},
+  commit = {ff6244d78873bf9ced98c226e0a4f7d5a5b31a39},
 }
 
 @misc{astrocore-targetheight,
@@ -1316,6 +1406,16 @@
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
 }
 
+@misc{astrocore-zips,
+  text = {Code: [`astrocore/zips.py`](pin:astrocore/zips.py). Test: [`astrocore/tests/test_zips.py`](pin:astrocore/tests/test_zips.py).},
+  commit = {f1e81f9b23bf96f31817709189ec3bfb47b6024a},
+}
+
+@misc{astrocore-zips-same,
+  text = {Test: [`dev/compare_runs.py zips`](pin:dev/compare_runs.py#_compare_zips) runs every processing tool on the sample library in folders and in zip files, and compares the results. Also [`astrocore/tests/test_zips.py`, `test_the_same_night_from_a_zip_as_from_a_folder`](pin:astrocore/tests/test_zips.py#test_the_same_night_from_a_zip_as_from_a_folder).},
+  commit = {f1e81f9b23bf96f31817709189ec3bfb47b6024a},
+}
+
 @misc{astrogui-app-pyside_missing,
   text = {Code: [`astrogui/ui/app.py`, `pyside_missing`](pin:astrogui/ui/app.py#pyside_missing+15). Test: [`astrogui/tests/core_check.py`](pin:astrogui/tests/core_check.py#L266).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
@@ -1381,6 +1481,11 @@
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
 }
 
+@misc{astrogui-ending,
+  text = {Code: [`astrogui/ui/main_window.py, open_ending`](pin:astrogui/ui/main_window.py#open_ending). Test: [`astrogui/tests/ending_check.py`](pin:astrogui/tests/ending_check.py).},
+  commit = {dcb9fa6754249e9ac4775fe72a54329b6e5b285b},
+}
+
 @misc{astrogui-file_viewer,
   text = {Code: [`astrogui/ui/file_viewer.py, FileViewer`](pin:astrogui/ui/file_viewer.py#FileViewer), [`make_tab`](pin:astrogui/ui/file_viewer.py#make_tab) and [`astrogui/core/fileview.py`](pin:astrogui/core/fileview.py). Test: [`astrogui/tests/fileview_check.py`](pin:astrogui/tests/fileview_check.py).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
@@ -1389,6 +1494,11 @@
 @misc{astrogui-fileview-save_csv,
   text = {Code: [`astrogui/core/fileview.py, save_csv`](pin:astrogui/core/fileview.py#save_csv) and [`csv_bytes`](pin:astrogui/core/fileview.py#csv_bytes); [`astrogui/ui/main_window.py, _being_written`](pin:astrogui/ui/main_window.py#_being_written). Test: [`astrogui/tests/fileview_check.py`](pin:astrogui/tests/fileview_check.py).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+}
+
+@misc{astrogui-finish-tab,
+  text = {Code: [`astrogui/ui/finish_panel.py`](pin:astrogui/ui/finish_panel.py) and [`astrogui/ui/adjust_page.py`](pin:astrogui/ui/adjust_page.py). Test: [`astrogui/tests/adjust_check.py`](pin:astrogui/tests/adjust_check.py).},
+  commit = {cbe6327533ad0a28661f5bf9e15b0e5bb3bf19b0},
 }
 
 @misc{astrogui-firstrun,
@@ -1409,6 +1519,11 @@
 @misc{astrogui-grey_check,
   text = {Test: [`astrogui/tests/grey_check.py`](pin:astrogui/tests/grey_check.py).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+}
+
+@misc{astrogui-guide,
+  text = {Code: [`astrogui/core/guide.py, sets`](pin:astrogui/core/guide.py#sets) and [`astrogui/ui/guide_page.py, GuidePage`](pin:astrogui/ui/guide_page.py#GuidePage). Test: [`astrogui/tests/guide_check.py`](pin:astrogui/tests/guide_check.py), for every tool and every answer.},
+  commit = {dcb9fa6754249e9ac4775fe72a54329b6e5b285b},
 }
 
 @misc{astrogui-helpdocs,
@@ -1441,6 +1556,11 @@
   commit = {825e40ac7260c0d3963013be14d0eb01625ee1fb},
 }
 
+@misc{astrogui-linear,
+  text = {Code: [`astrogui/core/linear.py, pictures`](pin:astrogui/core/linear.py#pictures). Test: [`astrogui/tests/linear_check.py`](pin:astrogui/tests/linear_check.py).},
+  commit = {610587ec8fdfe8246a222fe733ce4989e3594a05},
+}
+
 @misc{astrogui-live-liveclient,
   text = {Code: [`astrogui/core/live.py, LiveClient`](pin:astrogui/core/live.py#LiveClient). Test: [`astrogui/tests/planner_check.py`](pin:astrogui/tests/planner_check.py).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
@@ -1457,8 +1577,8 @@
 }
 
 @misc{astrogui-pyproject,
-  text = {[`astrogui/pyproject.toml`, `requires-python`](<pin:astrogui/pyproject.toml#'requires-python = "'>); each tool's `pyproject.toml` says the same.},
-  commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+  text = {[`astrogui/pyproject.toml`, `requires-python`](<pin:astrogui/pyproject.toml#'requires-python = "'>); each tool's `pyproject.toml` says the same. Test: [`dev/tests/test_packaging.py`, `test_the_oldest_python_is_the_same_everywhere`](pin:dev/tests/test_packaging.py#test_the_oldest_python_is_the_same_everywhere).},
+  commit = {75061b43244131c7aec9aaf7404a1809bdda4885},
 }
 
 @misc{astrogui-queue-continue_job,
@@ -1533,7 +1653,7 @@
 
 @misc{astrogui-selftest,
   text = {Code: [`astrogui/selftest.py`](pin:astrogui/selftest.py). Test: [`astrogui/tests/exe_check.py`](pin:astrogui/tests/exe_check.py).},
-  commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+  commit = {6200d6f7ceaff6870733d9a3783f447007ba5072},
 }
 
 @misc{astrogui-settinglimits,
@@ -1549,6 +1669,11 @@
 @misc{astrogui-sitelib,
   text = {Code: [`astrogui/core/sitelib.py`](pin:astrogui/core/sitelib.py) and [`astrocore/site.py, validate_all`](pin:astrocore/site.py#validate_all). Test: [`astrogui/tests/site_check.py`](pin:astrogui/tests/site_check.py).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+}
+
+@misc{astrogui-start-detached,
+  text = {Code: [`astrogui/ui/app.py, start_detached`](pin:astrogui/ui/app.py#start_detached) and [`astrogui/core/releaseupdate.py, fresh_env`](pin:astrogui/core/releaseupdate.py#fresh_env). Test: [`astrogui/tests/polish_check.py`](pin:astrogui/tests/polish_check.py).},
+  commit = {6200d6f7ceaff6870733d9a3783f447007ba5072},
 }
 
 @misc{astrogui-synthetic-sample,
@@ -1569,6 +1694,11 @@
 @misc{astrogui-tour-window,
   text = {Code: [`astrogui/core/tour.py, WINDOW`](pin:astrogui/core/tour.py#WINDOW). Test: [`astrogui/tests/tour_check.py`](pin:astrogui/tests/tour_check.py).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+}
+
+@misc{astrogui-unpacked,
+  text = {Code: [`astrogui/core/unpacked.py`](pin:astrogui/astrogui/core/unpacked.py) and [`astrogui/core/diskspace.py`](pin:astrogui/astrogui/core/diskspace.py). Test: [`astrogui/tests/unpacked_check.py`](pin:astrogui/tests/unpacked_check.py).},
+  commit = {f1e81f9b23bf96f31817709189ec3bfb47b6024a},
 }
 
 @misc{astrogui-updatecheck,
@@ -1849,6 +1979,11 @@
 @misc{astroplan-whatsup-run_sky,
   text = {Code: [`astroplan/whatsup.py, run_sky`](pin:astroplan/whatsup.py#run_sky) and [`astroplan/catalogs.py`](pin:astroplan/catalogs.py). Tests: [`astroplan/tests/test_sky.py, test_sky_night`](pin:astroplan/tests/test_sky.py#test_sky_night); [`astroplan/tests/test_sky.py, test_orbit_lists_update_cache_and_parse`](pin:astroplan/tests/test_sky.py#test_orbit_lists_update_cache_and_parse).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+}
+
+@misc{cometproc-adjust,
+  text = {Code: [`cometproc/adjust.py`](pin:cometproc/adjust.py). Test: [`cometproc/tests/test_adjust.py, test_the_looks_drawn_from_the_kept_copy_are_the_finished_ones`](pin:cometproc/tests/test_adjust.py#test_the_looks_drawn_from_the_kept_copy_are_the_finished_ones).},
+  commit = {713080f6cea09273813c354d8defdb9d13b7d43f},
 }
 
 @misc{cometproc-cli,
@@ -2304,6 +2439,11 @@
 @misc{deepskyproc-integrate-w,
   text = {Code: [`deepskyproc/integrate.py, the weights`](pin:deepskyproc/integrate.py#w+15).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+}
+
+@misc{deepskyproc-linear,
+  text = {Code: [`astrocore/finish.py, _write_prepared`](pin:astrocore/finish.py#_write_prepared). Tests: [`deepskyproc/tests/test_linear.py, test_the_prepared_picture_has_the_gradient_removed_and_the_stack_s_own_noise`](pin:deepskyproc/tests/test_linear.py#test_the_prepared_picture_has_the_gradient_removed_and_the_stack_s_own_noise) and [`deepskyproc/tests/test_linear.py, test_with_no_noise_reduction_the_two_differ_only_in_the_middles_of_overexposed_stars`](pin:deepskyproc/tests/test_linear.py#test_with_no_noise_reduction_the_two_differ_only_in_the_middles_of_overexposed_stars).},
+  commit = {610587ec8fdfe8246a222fe733ce4989e3594a05},
 }
 
 @misc{deepskyproc-mono-night,
@@ -3906,6 +4046,11 @@
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
 }
 
+@misc{repo-bump-labels,
+  text = {Code: [`dev/bump.py`](pin:dev/bump.py#L77).},
+  commit = {cbe6327533ad0a28661f5bf9e15b0e5bb3bf19b0},
+}
+
 @misc{repo-cancel-at-start,
   text = {A Cancel while the tool is starting: code, [`astrogui/core/runner.py`](<pin:astrogui/astrogui/core/runner.py#"Cancel came after the check before this step">); test, [`astrogui/tests/core_check.py`](<pin:astrogui/tests/core_check.py#"a Cancel while the tool is starting stops it">).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
@@ -3924,6 +4069,11 @@
 @misc{repo-doctor-mirrors,
   text = {Services with the same addresses asked one after the other, and a host that answered ruling out firewall advice: code, [`_tools/doctor.py`, `check_online`](pin:doctor.py#check_online) and [`service_check`](pin:doctor.py#service_check); test, [`astrogui/tests/doctor_check.py`](<pin:astrogui/tests/doctor_check.py#"a host that answered at all: no firewall advice">).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+}
+
+@misc{repo-known-answers,
+  text = {Tests: [`deepskyproc/tests/synthetic_check.py`](pin:deepskyproc/tests/synthetic_check.py), and the other tools' files of that name. A made-up night with its answers: [`dev/synthetic_night.py`](pin:dev/synthetic_night.py).},
+  commit = {cbe6327533ad0a28661f5bf9e15b0e5bb3bf19b0},
 }
 
 @misc{repo-run_all_tests,
@@ -3969,6 +4119,16 @@
 @misc{repo-setup_all-main,
   text = {Code: [`setup_all.py, main`](pin:setup_all.py#main) and [`astrogui/build_exe.py`](pin:astrogui/build_exe.py). Test: [`astrogui/tests/exe_check.py`](pin:astrogui/tests/exe_check.py).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+}
+
+@misc{repo-setup_all-old_python,
+  text = {Code: [`_tools/setup_all.py`, `setup_tool`](pin:setup_all.py#setup_tool). Test: [`dev/tests/test_packaging.py`, `test_setup_makes_an_environment_with_too_old_a_python_again`](pin:dev/tests/test_packaging.py#test_setup_makes_an_environment_with_too_old_a_python_again).},
+  commit = {75061b43244131c7aec9aaf7404a1809bdda4885},
+}
+
+@misc{repo-tests-workflow,
+  text = {The workflow: [`.github/workflows/tests.yml`](<pin:/.github/workflows/tests.yml#"tests:">).},
+  commit = {cbe6327533ad0a28661f5bf9e15b0e5bb3bf19b0},
 }
 
 @misc{repo-uninstall-places,

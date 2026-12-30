@@ -50,6 +50,7 @@ from scipy import ndimage
 
 from . import frames as _frames
 from . import workers as _workers
+from . import zips
 from .events import write_json
 from .median import median_filter
 from . import program as _program, SHARED_CALIBRATION_DIR
@@ -183,7 +184,7 @@ def master_key(kind: str, paths: list[str], cs: dict, under: str = "") -> str:
     h.update(f"{FLAT_VERSION if kind == 'flat' else MASTER_VERSION}|{kind}|{cs['clip_sigma']}|{under}".encode())
     for p in sorted(paths):
         try:
-            st = os.stat(p)
+            st = zips.stat(p)
             h.update(f"{p}|{st.st_size}|{int(st.st_mtime)}".encode())
         except OSError:
             h.update(p.encode())
@@ -758,6 +759,7 @@ def _build_masters(jobs: dict[str, tuple], label: str, where, workers, entries: 
         todo.append((sid, kind, paths, str(dest), under))
     if not todo:
         return
+    zips.check_room(p for t in todo for p in t[2])
     rep.info(f"building {len(todo)} {label} master(s) from {sum(len(t[2]) for t in todo)} frames")
     with _workers.pool(max_workers=min(workers, len(todo)), threads=_workers.THREADS) as pool:
         futs = {pool.submit(_build, kind, paths, dest, cs["clip_sigma"], under, cs["flat_min_level"]): sid

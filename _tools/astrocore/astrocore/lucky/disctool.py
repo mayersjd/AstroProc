@@ -40,7 +40,7 @@ from typing import Callable
 
 import numpy as np
 
-from .. import cover, disks, gearrecord, sunmoon
+from .. import cover, disks, gearrecord, sunmoon, zips
 from ..events import began_at
 from .. import mosaic as M
 from . import calib, captures, flats, gearcheck, lrgb, orient, runs, sidebyside, sources, stack
@@ -326,6 +326,7 @@ def stage_scan(T: DiscTool, cfg, rep, only=None) -> dict:
     folder = catalog_dir(T, cfg)
     rep.stage_start("scan", total=None, text=f"cataloguing {T.target} captures under {only or gen['root']}")
     cat = build_catalog(T, cfg, rep, only)
+    zips.say(rep)
     path = captures.save_catalog(cat, folder, cols=_catalog_cols(T), log=rep.warning)
     caps = cat["captures"]
     done = sum(1 for c in caps if c.get("results"))
@@ -672,6 +673,7 @@ def process_capture(T: DiscTool, rec, cfg, calibration, prog, out, prev=None, ge
         result.update(status="failed", reason=f"{type(e).__name__}: {e}", traceback=traceback.format_exc())
     finally:
         _tidy_capture(src, fs, work, keep_work)
+        zips.drop(rec["files"])
     return finish_result(T, result, out, t0, rec, cfg)
 
 
@@ -709,6 +711,7 @@ def _open_capture(rec, result, prog):
     """The capture's frames, opened (its Bayer pattern from the scan when the file has none); a file
     cut short is a warning."""
     files = rec["files"]
+    zips.check_room(files)
     src = sources.open_source(files if len(files) > 1 else files[0], bayer_hint=rec.get("bayer"))
     if src.bayer is None and src.channels == 1 and rec.get("bayer"):
         src.bayer = rec["bayer"]

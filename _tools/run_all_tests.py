@@ -38,6 +38,9 @@ SUITES = [
     ("deepskyproc", "deepskyproc", [("unit checks", ["tests/unit_check.py"], False, False),
                                     ("flat's edges", ["tests/flat_edges_check.py"], False, False),
                                     ("a mono camera's filters", ["-m", "pytest", "-q", "tests/test_channels.py"], True, False),
+                                    ("changing the look", ["-m", "pytest", "-q", "tests/test_adjust.py"], True, False),
+                                    ("finishing a run again", ["-m", "pytest", "-q", "tests/test_refinish.py"], True, False),
+                                    ("the unstretched pictures", ["-m", "pytest", "-q", "tests/test_linear.py"], True, False),
                                     ("a mosaic's panels", ["-m", "pytest", "-q", "tests/test_panels.py"], True, False),
                                     ("end-to-end (synthetic)", ["tests/synthetic_check.py"], False, True),
                                     ("FITS/JPEG/video inputs", ["tests/inputs_check.py"], False, True),
@@ -136,17 +139,23 @@ SUITES = [
                               ("a target over time (real Qt)", ["tests/overtime_check.py"], False, False),
                               ("pause, reorder and start time (real Qt)", ["tests/hold_check.py"], False, False),
                               ("setup launcher", ["tests/launcher_check.py"], False, False),
+                              ("programs outside get the system's libraries (real Qt)", ["tests/outsideenv_check.py"], False, False),
                               ("setup builds the program", ["tests/exe_check.py"], False, False),
                               ("the licences of what is packed", ["tests/licences_check.py"], False, False),
                               ("a downloaded release sets up its tools", ["tests/release_check.py"], False, False),
                               ("outputs easy to find", ["tests/results_check.py"], False, False),
                               ("the results gallery (real Qt)", ["tests/gallery_check.py"], False, False),
+                              ("adjust a finished picture (real Qt)", ["tests/adjust_check.py"], False, False),
+                              ("linear pictures to finish by hand (real Qt)", ["tests/linear_check.py"], False, False),
+                              ("Guide me's questions (real Qt)", ["tests/guide_check.py"], False, False),
+                              ("what opens when a run ends (real Qt)", ["tests/ending_check.py"], False, False),
                               ("compare two runs (real Qt)", ["tests/compare_check.py"], False, False),
                               ("optics history (real Qt)", ["tests/history_check.py"], False, False),
                               ("one photo library (real Qt)", ["tests/library_check.py"], False, False),
                               ("setup check (doctor)", ["tests/doctor_check.py"], False, False),
                               ("bug-report bundle", ["tests/bundle_check.py"], False, False),
                               ("free-space check before a run", ["tests/diskspace_check.py"], False, False),
+                              ("photos in zip files", ["tests/unpacked_check.py"], False, False),
                               ("a stage far longer than usual", ["tests/stagewatch_check.py"], False, False),
                               ("a notice when a run ends, and time estimates", ["tests/runnotice_check.py"], False, False),
                               ("export for posting", ["tests/postexport_check.py"], False, False),
@@ -231,7 +240,7 @@ def system_python() -> list[str]:
     if WINDOWS:
         py = shutil.which("py")
         if py:
-            for ver in ("-3.13", "-3.12", "-3.11", "-3.10", "-3"):
+            for ver in ("-3.13", "-3.12", "-3.11", "-3"):
                 if _runs([py, ver]):
                     return [py, ver]
         for name in ("python", "python3"):

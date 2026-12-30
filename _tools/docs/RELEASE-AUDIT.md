@@ -93,6 +93,7 @@ The commands run from `_tools` unless they say otherwise. `v<previous>` is the l
 - `python dev/release_notes.py --check`: the lowest version the release may have, and the tools with breaking
   changes, which its notes must name. `python dev/release_notes.py
   --changes changes.md`: the notes and the file of every change read well.
+- `python dev/compare_runs.py zips`: the same results from photos in zip files as from folders.
 - `python dev/compare_runs.py samples --a v<previous>` and `python dev/compare_runs.py cli --a v<previous>`:
   every result or command that changed is explained in a CHANGELOG, with the
   [label](../../CONTRIBUTING.md#labels) it needs. A change nobody wrote down is a finding, and so is a
@@ -160,7 +161,7 @@ Most development and CI happens on Linux; most users are on Windows. Check what 
   - a computer set to another zone than the site.
 
   Use public places ([AGENTS.md](../../AGENTS.md#privacy-nothing-personal-in-the-repository)).
-- **Python 3.10:** the quick suite on 3.10.
+- **The oldest Python:** the quick suite on 3.11.
 - **Windows itself:** the *Tests* workflow with the suite *full* and the system *both*, on the commit that will be tagged
   or its branch, and the release workflow (area 8), so that the Windows download is built and started. Start the tests
   from the Actions tab (*Tests* → Run workflow), or with GitHub's command line:
@@ -174,8 +175,8 @@ Most development and CI happens on Linux; most users are on Windows. Check what 
 - **A first run of the Windows download:** every *Release downloads* run (the dry run of area 8, and a tag's)
   is followed by *First run on Windows* on its Windows download. On a fresh runner, from a folder whose path has
   a space and a letter outside ASCII, with empty AstroProc settings and no Python or uv, the program itself presses
-  **Set up all tools**, checks that all seven tools are ready, takes the tour and runs the sample from its last
-  step. It fails on a tool that isn't ready, a failed run, or a warning in the sample run that
+  **Set up all tools**, checks that all seven tools are ready, takes the tour, runs the sample from its last
+  step and answers the questions of **Guide me**. It fails on a tool that isn't ready, a failed run, or a warning in the sample run that
   `_tools/dev/first_run_expected.txt` doesn't list. Read its result, and look through the screenshots of the
   tour and of each tab in its artifact `first-run-windows`. To check another download, run it by hand
   (Actions → *First run on Windows* → Run workflow) with a *Release downloads* run's number or a published
@@ -418,7 +419,7 @@ Each line: Passed, Finding, Part, Not run or Doesn't apply, with the command and
 - [ ] 4. Windows and other systems
   - [ ] worker processes, paths, text
   - [ ] time zones, times and places
-  - [ ] Python 3.10
+  - [ ] the oldest Python
   - [ ] full suite on Windows and Linux (run number and commit)
   - [ ] first run of the Windows download (run number)
   - [ ] by hand on a Windows PC

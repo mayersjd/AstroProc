@@ -28,6 +28,7 @@ object and date:
              Moon\2026-05-26\<capture>_processed-...\                        (lunarproc, one capture)
   <Object>\combined_processed-<stamp>_v<version>\<optics>\   all nights of a target together (deepskyproc)
   <Object>\combined_processed-<stamp>_v<version>\<optics>\finished\   finished pictures (deepskyproc)
+                                                             (adjust.npz in finished\: what the `adjust` command draws from)
                                                              (a mono camera: <optics> is 550mm+Ha for one filter, 550mm+LRGB, +RGB, +HOO, +SHO for several)
   <Object>\combined_processed-<stamp>_v<version>\<optics>\panels\panelN\   each panel's own integration, for a mosaic (deepskyproc, integrate.mosaic)
   _plans\<target>\plan-<date>_<stamp>_v<version>\   observing plans (astroplan; first night, made when)
@@ -39,6 +40,7 @@ object and date:
                                  _calibration\deepskyproc\ (library masters, what each flat leaves along the edges, EXIF cache, Gaia cache; astrocore keeps this name, used by both tools)
                                  _calibration\cometproc\ (EXIF cache, JPL Horizons and Gaia answers)
                                  _calibration\astroplan\ (Horizons answers; orbits\ = JPL comet and asteroid lists)
+  _unpacked\<tool>-<YYYYMMDD-HHMMSS>-<process>\   photos unpacked from zip files, during a run (see *Photos in zip files*)
   catalog.csv/json, index.html   planetproc's catalogue and gallery
 ```
 
@@ -70,14 +72,17 @@ Solar Eclipse\
 - `--out DIR` names the folder: the first run writes to `DIR` itself, later
   runs make stamped folders next to it.
 - The newest folder (by stamp) is the session's current one. A run that only
-  adds missing stages (e.g. resuming after `--review`) continues in it.
+  adds missing stages (e.g. resuming after `--review`) continues in it, unless it
+  already has results of a later stage: those were made from something else.
 - A re-run starting at a later stage (`--from X`) reuses earlier stages from
   the newest folder: small records (manifest, summary) are copied; large data
   (calibration masters) is referenced by path in `session.json` under
   `reused` (e.g. `"reused": {"inventory": "<folder>", "calibration": "<folder>\\calibration"}`).
 - `--overwrite` writes into the newest folder instead.
 - Each run folder's `session.json` names the tool, its version and, in newer runs, astrocore's
-  (`"astrocore"`), so AstroProc's library overview can tell results made before a change in astrocore.
+  (`"astrocore"`), so AstroProc's library overview can tell results made before a change in astrocore. A run of deepskyproc or cometproc that
+  finished pictures also keeps `settings` there: the finish's own in full and the others that differ from their defaults, without the
+  observing site.
 - Each run folder keeps `stage_times.json`: how long each stage took, in order
   (`stage`, `started`, `seconds`; `total_seconds`), written after each stage by
   `astrocore.events.Reporter`. A run that carries on in the folder keeps the
@@ -117,6 +122,25 @@ Solar Eclipse\
 - A gallery or catalogue should treat the `<base>_processed-*` folders (and an
   older plain `<base>`) as versions of one session.
 
+### Photos in zip files
+
+A zip file in the library counts as a folder with the same files in it (`astrocore.zips`, #1511). A search with
+`astrocore.folders.walk` goes into it.
+
+- **Paths.** A photo in a zip has the zip's path, then its own path in it: `M 42\night 1.zip\lights\L_001.fit`. Every record
+  and event uses this path. Where a folder's name becomes an id or a results folder, a zip's name loses its `.zip`.
+- **Reading.** A reader opens a header with `zips.open(path)`, which doesn't unpack anything, and takes `zips.local(path)`
+  for the pixels: an ordinary file, unpacked the first time. Both do nothing to an ordinary path, so a reader calls them for
+  every file. For a photo's size, time and neighbours: `zips.stat`, `zips.is_file`, `zips.listdir`, `zips.beside`.
+- **A tool's part.** `zips.use(results, tool, root)` before it looks for photos, `zips.say(rep)` after, which reports what was left
+  out; `clitools.room_for` before each target, `zips.clear()` after it; `clitools.paused` keeps the copies.
+- **The copies** are in `_processed\_unpacked\<tool>-<YYYYMMDD-HHMMSS>-<process>\`. Their names are 24 hexadecimal digits and the photo's
+  ending. Beside them, `lock` is locked by the run as long as it lives, and `owner.json` holds `tool`, `root`, `state`
+  (`running` or `paused`) and `since`.
+- **Clearing up.** A folder whose lock is free and whose `state` isn't `paused` is left over from a run that was stopped: the next
+  run of any tool deletes its copies, and so does AstroProc after **Cancel**. Copies of a paused run are used by the run
+  that goes on, and deleted after 14 days. Nothing else in the folder is ever deleted.
+
 ## Commands
 
 | command | required | purpose |
@@ -146,6 +170,9 @@ Common options on `run` and stage commands:
   resume. A tool with several review points (deepskyproc: after `inventory`
   and after `stack`) pauses at the first one after the starting stage; the
   `review_needed` message gives the exact resume command.
+- `run --no-finish` (optional): every stage but the finish, for someone who finishes the picture themselves. The run ends with the
+  linear pictures that `linear_files` in `info` lists, `run_start` names only the stages that run, the resume commands keep the
+  switch, and a later `run --from finish` finishes the run in the same folder. deepskyproc and cometproc have it.
 - Tool-specific filters and options are allowed (planetproc `--planet`;
   eclipseproc `--session`, `hdr --resolution`; deepskyproc `--target`, `--night`;
   cometproc `--target`, `--night`, `--site LAT,LON`, `--designation`; solarproc and lunarproc
@@ -178,7 +205,7 @@ errors, and keys starting with `_` are ignored (comments).
   "requires": ["astrocore >= 1.1.8 (next to the tool in _tools)"],   // the astrocore it needs
   "gear": {"options": ["--gear-setup", "--gear-confirmed"],        // optional: the tool checks the gear
            "checks": ["inventory"], "file": "astro_gear.json in _tools, or ASTRO_GEAR"},
-  "interactive": {"command": "serve", "protocol": "astroplan/1",   // optional: a live view (AstroProc's Planner)
+  "interactive": {"command": "serve", "protocol": "astroplan/1",   // optional: a live view (the Planner, Finish)
                   "title": "Planner"},
   "choose": {"command": "list", "option": "--only",                 // optional: AstroProc's Choose... button
              "title": "Choose eclipses", "help": "Tick the eclipses to process."},
@@ -187,6 +214,8 @@ errors, and keys starting with `_` are ignored (comments).
   "setting_flags": {"--no-folder-hints": "inventory.folder_hints"},  // optional: options that only set one setting for a run
   "presets": {"option": "--preset", "command": "preset",           // optional: named finish looks (deepskyproc)
               "file": "astro_presets.json in _tools, or ASTRO_PRESETS"},
+  "linear_files": [{"kind": "untouched",                          // optional: pictures left for finishing by hand
+                    "of": "The stack", "files": ["stack_linear.tif"], "done": "...", "left": "..."}],
   "settings": [{"key": "section.name", "default": 3.0, "type": "float",
                 "help": "one line on what it does",           // optional
                 "choices": ["auto", "all", "off"],            // optional: the allowed values
@@ -200,11 +229,19 @@ A GUI can list tools by `category`, build a settings form from `settings`
 show stage progress from `stages`. It can leave the options in `setting_flags` out of its option form, because
 each has a setting that does the same: AstroProc shows them on its Settings tab only.
 
+**`linear_files`** lists the pictures that a run leaves unstretched, for finishing by hand. `kind` is `untouched` for the stack itself and
+`prepared` when some of the finish's steps have been done to it; `of` says what it shows, and `done` and `left` which steps have
+been done and which haven't. `files` are paths inside the run's folder, one for each file format, the best first, with `*` for a
+name that differs from run to run. `stage`, where given, is the key in `session.json`'s `reused` that names the earlier run
+holding the file, for a run that did only its later stages. AstroProc's **Finish it yourself…** and the READMEs' tables are made from it.
+
 ### Ranges and needs of the settings
 
 - **`min`, `max`, `step` and `unit`** give the values that usually make sense, for a slider or a hint. They are a guide:
   a tool takes a value outside them unless it says otherwise, and a setting's own words (`"auto"`, null) are always
   fine. A number without them has no usual range worth giving.
+- **`names`** is for a setting that takes one of its `choices` or a number in its range: the number that each choice stands for,
+  as in `{"off": 0, "light": 0.5, "strong": 1}`.
 - **`depends_on`** lists what a setting needs from other settings to do anything. Every condition in it must hold:
   - `{"key": K, "values": [...]}`: setting K has one of these values. When K is a list, it holds one of them, and `[]`
     among the values stands for an empty list.
@@ -454,15 +491,20 @@ keys in older settings files (with a warning).
   session folder (cometproc, deepskyproc and eclipseproc: `gear.json`, and `"gear"` in the night's or
   session's `session.json`; planetproc, solarproc and lunarproc: `"gear"` in each capture's
   `session.json` and `report.json`). Every tool writes it in one layout (`astrocore/gearrecord.py`,
-  #335): `{"format": 1, "tool", "choice", "confirmed", "paused_after", "mismatches", "groups": {name:
+  #335): `{"format": 2, "tool", "choice", "confirmed", "paused_after", "mismatches", "groups": {name:
   entry}}`, with one entry per light group (deepskyproc) or one, `"all frames"`, for a check that covers
   all of a run's or capture's frames. An entry holds the setup (`setup`, `how`, `camera`, `pixel_um`,
   `focal_mm`, `mirrored`, `accessories`, `expected_scale_arcsec_px`, `mismatches`) and what the tool
-  measured beside it. A record with the one `"all frames"` entry also has that entry's keys at its top, where the
-  tools wrote them before format 1; read them under `"groups"`, because the copies go in a later major step.
-  Runs made before format 1 have each family's older shape; AstroProc reads both.
+  measured beside it. A record may also have `"file"` (the gear file read) and `"note"` at its top. So a planet
+  capture's setup is `report["gear"]["groups"]["all frames"]["setup"]`.
+  Runs made before AstroProc 2.0.0 also have the one entry's keys at the top (`"format": 1`), or their family's older
+  shape (no `"format"`); AstroProc reads them all.
 - A processing tool with no gear file, or no setups, runs from EXIF and the built-in camera list,
   and says so; it doesn't pause. astroplan, which compares setups, stops and says so.
+- **The graphics card** (deepskyproc, #1266). The setting `stack.graphics_card` is `off` or `auto`. With `auto`, each stack's `report.json` has
+  `engine`: `{"asked": "auto", "used": "graphics card" | "processor", "card", "driver", "why"}`, with `why` when the processor made it.
+  `graphics [--install] [--json]` looks for a card: exit code 0 when one can be used, 1 when none can, 4 when the
+  install or the card failed or its answer is wrong.
 - The built-in list of popular gear is `astrocore/data/gear_db.json` (each entry with its source). Its `setups` are ready-made ones, for smart telescopes (`gear.add_ready_made`).
 
 Which tools check what:
@@ -501,7 +543,7 @@ in it when:
   column and as drop-down lists in the Settings tab. A setting whose `depends_on` isn't fulfilled is greyed with the
   reason and keeps its value, and a number outside `min` to `max` is marked.
 - **Resume command.** The `review_needed` message ends with the exact resume
-  command (`... --from X` [`--review`]). The command starts with the Python
+  command (`... --from X` [`--review`] [`--no-finish`]). The command starts with the Python
   that is running the tool, then `-m <tool>` (`astrocore.clitools.command`),
   because a tool's `.venv` has no command named after the tool. The path is
   relative to the current folder when it is inside it, and quoted when it has a
@@ -515,8 +557,8 @@ in it when:
   `session_start.out` is the folder written (used by the GUI's "Show results").
 - **Live view.** `info.interactive` (`command`, `protocol`, `title`) names a long-running command
   that reads one JSON request per line on stdin and answers one JSON object per line on stdout
-  (first `{"event": "ready", "protocol": ...}`). It is started with `--root <library>` and
-  `--config <the profile's settings>`. AstroProc's Planner tab speaks `astroplan/1`; requests are
+  (first `{"event": "ready", "protocol": ...}`; `astrocore.live` has the part that every such command shares). It is started with `--root <library>` and
+  `--config <the profile's settings>`. AstroProc's Planner tab speaks `astroplan/1`, and its Finish tab `adjust/1` (*The tools*, below). Requests are
   `{"id", "op", ...}`, and answers are `{"id", "ok", "result", "messages"}` or `{"id", "ok": false, "error"}`.
 - **Choose….** `info.choose` adds the Run tab's *Choose…* button (see
   *Choosing what to process*). The list command's own options don't have to be
@@ -539,8 +581,8 @@ What each tool reports in `info`, checked against the tools themselves (`python 
 
 | Tool | Category | Stages | Review points | Other commands | Unit of work (`session`) |
 |---|---|---|---|---|---|
-| deepskyproc | `deep-space` | inventory, calibrate, stack, integrate, finish | inventory, stack | `list`, `preset` | `"<object> <YYYY-MM-DD>"`, and `"<object> combined"` for integrate and finish |
-| cometproc | `comet` | inventory, calibrate, locate, stack, finish | inventory, locate | `list`, `lightcurve` | `"<comet folder> <YYYY-MM-DD>"` |
+| deepskyproc | `deep-space` | inventory, calibrate, stack, integrate, finish | inventory, stack | `list`, `preset`, `adjust`, `refinish`, `graphics` | `"<object> <YYYY-MM-DD>"`, and `"<object> combined"` for integrate and finish |
+| cometproc | `comet` | inventory, calibrate, locate, stack, finish | inventory, locate | `list`, `lightcurve`, `adjust`, `refinish` | `"<comet folder> <YYYY-MM-DD>"` |
 | planetproc | `planetary` | scan, process | scan | `list`, `file`, `post`, `fit`, `nights` | a capture id, such as `"Jupiter/2025-01-10/<capture>"`; a night's combined results after them |
 | eclipseproc | `eclipse` | inventory, calibrate, hdr, composite, timelapse | inventory | `list` | one eclipse session |
 | solarproc | `solar` | scan, process | scan | `list`, `file`, `fit` | a capture id, then each mosaic (`"Sun/<date>/mosaic_HHMM-HHMM"`) |
@@ -549,6 +591,25 @@ What each tool reports in `info`, checked against the tools themselves (`python 
 
 - **`list` and `--only`:** every processing tool offers them, with `info.choose`; the ids are described
   under *Choosing what to process*.
+- **Changing a finished look:** deepskyproc's and cometproc's `adjust` (`info.interactive`, protocol `adjust/1`) draws the looks of
+  one finished picture again with other finish settings. It writes nothing to the library (`save_preset` writes `astro_presets.json`), and reads only the `adjust.npz` that
+  the finish keeps beside the pictures (`finish.adjustable`), and `adjust_lines.npz` behind a dual-band filter. The looks and the groups can differ from picture to
+  picture.
+  - `open` takes `folder`, a run's folder of finished pictures. It answers `looks` (`name`, `title`, and `made` for the
+    run's own, which come first), `size` (the full picture's width and height), `scale` (how much smaller it draws, 0.5 at most),
+    `object`, `settings` (the finish settings that the run used), and `groups`: `name`, `title`, `text`, `looks` (the only looks it changes; none: all), `recipe`, and its `edits`. An edit has a
+    finish setting's `key`, a `label`, a `help` line, its `value` in this run, the setting's `type`, `min`, `max`, `step`, `unit`,
+    `choices` and `depends_on`, as in `info.settings`, and `words` (what each choice is called). One with `slow` takes more than a moment to
+    draw: a view waits until the user asks for it. One with `unseen` changes a new finish and not the drawing.
+  - `draw` takes `look`, `set` (the changed settings, `{"finish.saturation": 1.5}`) and `width` (how wide the view is). It answers
+    `image`, a PNG in a temporary folder, its `width`, `height` and `scale`, and the `seconds` it took. It is half the full size, or
+    a half, a quarter and so on of that when the view is smaller. The files of the last 6 answers are kept.
+  - `presets` answers `presets`, the tool's finish presets: `name`, `builtin`, `set` (what each sets among the picture's edits) and `unseen` (its
+    settings that aren't edits). `save_preset` takes `name`, `set` and `replace`, and keeps what in that look differs from the tool's defaults:
+    `saved`, or `exists` when the name is taken and `replace` isn't true. `open`'s `presets` says whether the tool has them.
+- **Finishing an earlier run again:** deepskyproc's and cometproc's `refinish --run FOLDER --set finish.KEY=VALUE` makes that run's pictures
+  again with its own settings and the changes, in a new run folder beside it. FOLDER is a run's folder, or for deepskyproc also one of its
+  folders of finished pictures for that one alone. It needs `settings` in the run's `session.json`, and exits with 2 without them.
 - **Live view:** astroplan's `serve` (`info.interactive`, protocol `astroplan/1`). Its `hello` lists the `filters` to
   preview (`name`, and `mine` for the gear file's), and its `frame` takes one as `filter`, as the command takes
   `--filter NAME`. `frame.json` then has `filter`: what it passes at the lines (`lines`, `lamps`), the shares the

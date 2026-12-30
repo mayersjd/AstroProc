@@ -61,6 +61,9 @@ row = list(w.tools).index("fakeproc")
 w.tool_list.setCurrentRow(row)
 rp = w.run_panel
 check(rp.tool is w.tools["fakeproc"], "run panel shows fakeproc")
+check(rp.guiding, "a tool that never ran starts with Guide me's questions (tests/guide_check.py has those)")
+rp.end_guide()
+rp.review_cb.setChecked(True)
 check(rp.root.text() == str(lib), "root defaults to the library")
 check([f.spec.flag for f in rp._fields] == ["--target", "--night", "--only", "--mode", "--fail"], f"tool options form: "
       f"{[f.spec.flag for f in rp._fields]}")

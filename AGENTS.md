@@ -9,7 +9,7 @@ has to follow and the traps that are easy to fall into. The full rules are in
 AstroProc is a suite of hands-off processing tools for astrophotography, plus one window (AstroProc)
 that drives them. Each tool finds its own frames in a photo library, grades, calibrates, stacks and
 finishes them, and writes the results into a `_processed` folder inside that library. MIT licence;
-Python 3.10 and newer; Windows, macOS and Linux.
+Python 3.11 and newer; Windows, macOS and Linux.
 
 Everything is under `_tools/`, one folder per tool, each a Python package with its own `.venv`,
 `requirements.txt`, `pyproject.toml`, `README.md`, `CHANGELOG.md` and `tests/`:
@@ -20,7 +20,7 @@ Everything is under `_tools/`, one folder per tool, each a Python package with i
 | `astrogui` | The AstroProc window (PySide6). It runs the tools as separate processes and knows them only through the interface. |
 | `deepskyproc`, `cometproc`, `planetproc`, `eclipseproc`, `solarproc`, `lunarproc` | The processing tools |
 | `astroplan` | The planner (what to shoot, when, with which gear) |
-| `dev` | Maintainer scripts: `refs.py` (numbers each page's citations from the reference library), `compare_runs.py` (byte-for-byte comparisons, or within a tolerance), `own_results.py` (numbers from your own photos' results, before and after a change; they stay on your computer), `idle_settings.py` (settings that need another one do nothing without it, on the sample library), `benchmark.py` (each step's time at two versions, on this computer), `check_links.py` (the docs' links to other websites: gone, moved or unchecked; weekly in CI), `release_notes.py`, `release_files.py` (the list of a download's own files, for its update), `try_update.py` (a release's file tried as an update, with the real programs), `roadmap_guard.py` (CI: no closed issue left on the roadmap), `bump.py` (versions from changelog fragments, and the suite's at a release), `synthetic_night.py` (deep-sky test nights for any gear, with known answers), `docs_audit.py` (the docs checks), `core_minimums.py` (CI: each tool's oldest accepted astrocore has what the tool uses), `audit_measure.py` (the release audit's measurements), `settings_tables.py` (each README's settings and options tables, from the code), `locks.py` (each tool's lock file), `licence_texts.py` (licence texts for the program's list of what is inside it), `make_moon_limb.py` (the Moon data), `read_filter_charts.py` and `camera_curves.py` (the light curves astrocore ships) and `star_spectra.py` (its typical star spectra), `sample_stars.py` (the real stars in the sample nebula and comet) |
+| `dev` | Maintainer scripts: `refs.py` (numbers each page's citations from the reference library), `compare_runs.py` (byte-for-byte comparisons, or within a tolerance), `own_results.py` (numbers from your own photos' results, before and after a change; they stay on your computer), `idle_settings.py` (settings that need another one do nothing without it, on the sample library), `benchmark.py` (each step's time at two versions, or on the processor and the graphics card, on this computer), `check_links.py` (the docs' links to other websites: gone, moved or unchecked; weekly in CI), `release_notes.py`, `release_files.py` (the list of a download's own files, for its update), `try_update.py` (a release's file tried as an update, with the real programs), `roadmap_guard.py` (CI: no closed issue left on the roadmap), `bump.py` (versions from changelog fragments, and the suite's at a release), `synthetic_night.py` (deep-sky test nights for any gear, with known answers), `docs_audit.py` (the docs checks), `core_minimums.py` (CI: each tool's oldest accepted astrocore has what the tool uses), `audit_measure.py` (the release audit's measurements), `settings_tables.py` (each README's settings and options tables, from the code), `locks.py` (each tool's lock file), `licence_texts.py` (licence texts for the program's list of what is inside it), `make_moon_limb.py` (the Moon data), `read_filter_charts.py` and `camera_curves.py` (the light curves astrocore ships) and `star_spectra.py` (its typical star spectra), `sample_stars.py` (the real stars in the sample nebula and comet) |
 | `docs` | `INSTALL.md`, `USER-GUIDE.md`, `LIBRARY.md`, `TROUBLESHOOTING.md`, `GLOSSARY.md`, `UI-STYLE-GUIDE.md`, `SYNTHETIC-NIGHT.md`, `RELEASE-AUDIT.md` and `DOCS-AUDIT.md`; `build_site.py`, which builds the docs site |
 | `sample_data` | A small synthetic photo library and the scripts that rebuild it |
 
@@ -36,7 +36,7 @@ Other key files:
 
 1. **Read the interface before changing a tool's commands, events or outputs.** AstroProc and scripts depend on them. Exit codes: 0 ok, 1 nothing to process, 2 bad arguments or config, 3 paused for review, 4 stage failed.
 2. **Input files are never modified.** A run writes only under `_processed` (or `--out`). Earlier results are never overwritten: every run writes a new folder stamped with its time and version.
-3. **Code that more than one tool needs goes in `astrocore`.** A tool keeps only what is its own. When a tool starts to need a newer astrocore, raise its minimum in four places: its `astrocore.require(...)` call (in its `__init__.py`; eclipseproc has a second one, in `gearcheck.py`), the comment in its `requirements.txt`, its `pyproject.toml`, and the `requires` text in its `info` (`tool_info()`). `python _tools/dev/core_minimums.py`, which CI runs, finds a missing module, function or argument; a setting's new choice or a changed result you have to think of yourself.
+3. **Code that more than one tool needs goes in `astrocore`.** A tool keeps only what is its own. When a tool starts to need a newer astrocore, raise its minimum in four places: its `astrocore.require(...)` call (in its `__init__.py`; eclipseproc has a second one, in `gearcheck.py`), the comment in its `requirements.txt`, its `pyproject.toml`, and the `requires` text in its `info` (`tool_info()`). An astrocore change of the same branch or stack has no number yet: then leave the minimum, and after `dev/bump.py` set it with `python _tools/dev/core_minimums.py --raise`. That script, which CI runs, finds a missing module, function or argument; a setting's new choice or a changed result you have to think of yourself.
 4. **Add a changelog fragment for every tool whose code you change; don't edit its version or `CHANGELOG.md`.**
    - The fragment is `_tools/<tool>/changes/<issue>.<level>.md`, with `<level>` `patch`, `minor` or `major` (CONTRIBUTING, *Version numbers*), and the changelog entry as its text: what a user will notice.
    - `major` is for a break in what people and scripts rely on: commands, settings files, `--json` events, the JSON and CSV files a run writes, the output layout, the gear and site files, or opening earlier runs. Additions, and settings retired with a warning, aren't breaks (CONTRIBUTING, *What counts as a break*).
@@ -109,7 +109,7 @@ ruff check .                              # lint (rules in ruff.toml)
 ```
 
 - **Each tool runs from its own `.venv`.** `pytest` from `_tools/` also works in one Python that has every tool's requirements installed (that is how CI runs).
-- **CI on every push, and on pull requests from forks:** `lint`, and the quick suite on Python 3.13 and 3.10. A pull request merges only when these pass. Python 3.14 runs on pushes to `main`, on Sundays and by hand; Windows runs on Sundays and by hand. pytest's tests run side by side there (`pytest-xdist`), so a test can't depend on another test or on a fixed path they share.
+- **CI on every push, and on pull requests from forks:** `lint`, and the quick suite on Python 3.13 and 3.11. A pull request merges only when these pass. Python 3.14 runs on pushes to `main`, on Sundays and by hand; Windows runs on Sundays and by hand. pytest's tests run side by side there (`pytest-xdist`), so a test can't depend on another test or on a fixed path they share.
 - **The docs site:** `python _tools/docs/build_site.py` (after `pip install -r _tools/docs/requirements-docs.txt`) runs the strict build that the *Docs* workflow runs when Markdown changes; it fails on a link to a missing file or heading.
 - **The AstroProc window's checks** use real Qt. Without a display, set `QT_QPA_PLATFORM=offscreen`.
 - **The tools run with no network,** but some steps use online services and degrade gracefully:
@@ -125,6 +125,7 @@ ruff check .                              # lint (rules in ruff.toml)
 cd _tools
 python dev/compare_runs.py samples --a main          # main against your working tree, on the sample library
 python dev/compare_runs.py cli --a main              # every tool's --help and info
+python dev/compare_runs.py zips                      # the sample library in folders against the same one in zip files
 python dev/compare_runs.py check --a main <tool>/tests/<check>.py   # a check script that takes --keep DIR
 ```
 
@@ -145,11 +146,8 @@ python dev/compare_runs.py check --a main <tool>/tests/<check>.py   # a check sc
 
 ## Traps
 
-- **Python 3.10 compatibility:**
-  - an f-string can't contain quotes of the same kind as its own;
-  - `datetime.fromisoformat` reads only 3 or 6 fractional-second digits.
-
-  CI's 3.10 job catches both. Check locally with a 3.10 interpreter if you have one.
+- **Python 3.11 compatibility:** an f-string can't contain quotes of the same kind as its own, or a backslash
+  between its braces, before Python 3.12. CI's 3.11 job catches both, and so does `ruff check`.
 - **Rebuilding the sample library:** `sample_data/make_sample_data.py` rebuilds it with fixed seeds.
   - It isn't committed (#336): `run_samples.py`, `compare_runs.py samples` and the window's sample run make
     what they use on first use. Raise `RECIPE` in it whenever a generator changes what it draws.
@@ -158,6 +156,7 @@ python dev/compare_runs.py check --a main <tool>/tests/<check>.py   # a check sc
 - **A missing requirement can pass CI.** CI installs every tool's requirements into one environment, so a requirement missing from one tool's `requirements.txt` only fails in that tool's own `.venv`. Add new imports to the right tool's requirements, then run `python dev/locks.py` in `_tools` and commit the tool's `requirements.lock` with them (CI checks it; see CONTRIBUTING.md, *Dependencies and lock files*).
 - **New top-level files are ignored by default.** The top of a clone is also where users keep their photo folders, so `.gitignore` ignores everything there except what it lists. A new top-level file needs its own `!/name` line in `.gitignore`.
 - **Search the photo library with `astrocore.folders.walk()`,** not `os.walk`: on Windows `os.walk` goes through AstroProc's `Results` link into earlier results (#1189). `dev/tests/test_sources.py` checks.
+- **Open a photo through `astrocore.zips`:** its path may lead into a zip file, which counts as a folder (#1511). `zips.open()` for a header, `zips.local()` for the pixels, and `zips.stat()`, `zips.is_file()` and `zips.listdir()` instead of `Path`'s; an ordinary path is left alone. After a change to how photos are read, run `dev/compare_runs.py zips`.
 - **Start worker processes with `astrocore.workers.pool()`,** never a plain `ProcessPoolExecutor`. It starts fresh workers on every system, as Windows always does, and runs the main process's reader set-up in each. A plain pool leaves that set-up out, and on Linux before Python 3.14 it forks the running process, which can hang. `dev/tests/test_sources.py` checks. So on Linux too, a worker sees nothing that the main process changed after import.
 - **Keep the `--json` event schema stable.** Every tool can emit events with `--json`, and AstroProc parses them. Extra keys are fine; renamed or removed keys break the window.
 - **Memory:** the end-to-end checks of eclipseproc are memory-hungry, so run them one at a time on small machines.
