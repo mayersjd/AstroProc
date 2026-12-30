@@ -78,3 +78,49 @@ def test_a_number_main_has_is_judged_by_mains_commit(monkeypatch):
     finally:
         M.releases.cache_clear()
 
+
+
+@pytest.fixture
+def suite(monkeypatch, tmp_path):
+    """A small suite: astrocore 1.4.0 with a new function, and a tool that asks for 1.3.0 and calls it."""
+    core = tmp_path / "_tools" / "astrocore" / "astrocore"
+    tool = tmp_path / "_tools" / "ourproc" / "ourproc"
+    for d in (core, tool, tmp_path / "_tools" / "astrocore" / "changes"):
+        d.mkdir(parents=True)
+    (core / "__init__.py").write_text('__version__ = "1.4.0"\n', encoding="utf-8")
+    (core / "stars.py").write_text("def track(): ...\n", encoding="utf-8")
+    (tool / "__init__.py").write_text('"""Needs astrocore 1.3.0 or newer."""\nimport astrocore\nfrom astrocore import stars\n'
+                                      'astrocore.require("ourproc", "1.3.0")\nstars.track()\n', encoding="utf-8")
+    (tool / "cli.py").write_text('INFO = {"requires": ["astrocore >= 1.3.0 (next to it)"]}\nOTHER = "1.3.0"\n', encoding="utf-8")
+    (tool.parent / "pyproject.toml").write_text('dependencies = ["astrocore>=1.3.0", "numpy>=1.3.0"]\n', encoding="utf-8")
+    (tool.parent / "requirements.txt").write_text("numpy>=1.3.0\n# astrocore >= 1.3.0 isn't installed from here\n", encoding="utf-8")
+    monkeypatch.setattr(M, "TOOLS_DIR", tmp_path / "_tools")
+    monkeypatch.setattr(M, "WAITS", tmp_path / "_tools" / "astrocore" / "changes")
+    monkeypatch.setattr(M, "commit_of", lambda version: version)
+    monkeypatch.setattr(M, "_git", lambda *args: "false" if args[0] == "rev-parse" else "" if args[-1].endswith("/stars.py") else None)
+    M.module_at.cache_clear()
+    yield tmp_path / "_tools"
+    M.module_at.cache_clear()
+
+
+def test_a_use_of_code_without_a_number_waits_for_it(suite, capsys):
+    fragment = suite / "astrocore" / "changes" / "12.minor.md"
+    fragment.write_text("New `stars.track`.", encoding="utf-8")
+    assert M.main([]) == 0 and "waiting for astrocore's next version" in capsys.readouterr().out
+    assert M.main(["--raise"]) == 1                                     # bump.py comes first
+    (suite / "ourproc" / "ourproc" / "more.py").write_text("from astrocore import stars\nstars.gone()\n", encoding="utf-8")
+    assert M.main([]) == 1 and "astrocore.stars.gone" in capsys.readouterr().out   # this astrocore hasn't got it either
+    (suite / "ourproc" / "ourproc" / "more.py").unlink()
+    fragment.unlink()                                                   # bump.py has run
+    assert M.main([]) == 1 and "ourproc asks for astrocore 1.3.0, which has no astrocore.stars.track" in capsys.readouterr().out
+
+
+def test_raise_sets_the_minimum_in_all_its_places(suite, capsys):
+    assert M.main(["--raise"]) == 0
+    tool = suite / "ourproc"
+    assert 'require("ourproc", "1.4.0")' in (text := (tool / "ourproc" / "__init__.py").read_text(encoding="utf-8")) and "astrocore 1.4.0 or" in text
+    assert (tool / "ourproc" / "cli.py").read_text(encoding="utf-8").count("1.4.0") == 1          # not every 1.3.0
+    assert (tool / "pyproject.toml").read_text(encoding="utf-8") == 'dependencies = ["astrocore>=1.4.0", "numpy>=1.3.0"]\n'
+    assert (tool / "requirements.txt").read_text(encoding="utf-8") == "numpy>=1.3.0\n# astrocore >= 1.4.0 isn't installed from here\n"
+    assert M.minimum("ourproc") == "1.4.0" and "cli.py" in capsys.readouterr().out
+    assert M.main(["--raise"]) == 0 and capsys.readouterr().out == ""
