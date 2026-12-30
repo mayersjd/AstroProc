@@ -1731,6 +1731,10 @@ def resolve_options(fs: dict, warn=None) -> dict:
     out["stretch_method"] = _pick(out, "stretch_method", "natural", tuple(STRETCH_METHODS), warn, "using natural")
     from .starlayers import mode_of as _layers_mode
     out["star_layers"] = _layers_mode(out.get("star_layers", "off"), warn)
+    if "palette" in out:
+        from .palettes import CHOICES as PALETTES
+        names = {c.lower(): c for c in PALETTES}
+        out["palette"] = names[_pick(out, "palette", "own", names, warn, "using own", shown=PALETTES)]
     if "apart" in out and out.get("apart_stretch") is None:
         out["apart_stretch"] = out["stretch_level"]
     from .skycolour import MODES
@@ -1940,6 +1944,21 @@ def _palette_colour(palette, focal_hint, library, object_name, out_dir, rep, sat
             solve_info, wcs, x)
 
 
+def _palette_mix(palette: str | None, fs: dict, x: np.ndarray, valid: np.ndarray, rep) -> tuple[dict, object]:
+    """finish.palette and the lines' strengths for a narrowband palette's picture: what a later change of them needs to
+    know, and the function that mixes the lines (None: they stay as they are)."""
+    if not palette:
+        return {}, None
+    from . import palettes as _palettes
+    span = _palettes.ranges(x, valid, palette)
+    kept = {"palette": palette, "ranges": span}
+    if not _palettes.changed(fs):
+        return kept, None
+    if fs["palette"] not in _palettes.choices_for(palette) and fs["palette"] != palette:
+        rep.warning(f"finish.palette '{fs['palette']}' needs a line that this {palette} picture doesn't have: left as it is")
+    return kept, _palettes.Mix(palette, fs, span)
+
+
 def _palette_stars(strengthened, wcs, fs: dict, cache: Path, rep):
     """What gives a palette's stars their natural colours (dualband.catalogue_stars): Gaia's, or white without them."""
     from . import dualband
@@ -2127,9 +2146,10 @@ def _star_noise(before: np.ndarray, valid: np.ndarray) -> float:
     return _stars.robust_noise(np.where(v2, half, np.nan)) / 4
 
 
-def _star_colour(fs, out_dir, rep, sat, valid, x, star_noise, half, recolour=None):
+def _star_colour(fs, out_dir, rep, sat, valid, x, star_noise, half, recolour=None, mix=None):
     """Step 4b: the stars measured once for their colour, and the variants to repaint. recolour: takes the measured
-    stars and gives them their colours from elsewhere (_palette_stars)."""
+    stars and gives them their colours from elsewhere (_palette_stars). mix: gives a narrowband palette's lines other
+    colours (palettes.mixed). Returns the picture before that too."""
     # 4b. star colour. Every look but "eye" uses finish.star_colour: "measured" (the camera's colours,
     # boosted with the rest by the saturation), "true" (each star's black-body colour, pale, as the
     # eye sees stars) or "white"; finish.star_colour_amount scales it (0 = white). The "eye" look
@@ -2146,6 +2166,9 @@ def _star_colour(fs, out_dir, rep, sat, valid, x, star_noise, half, recolour=Non
         stars_m = measure_stars(x, valid, sat, noise=star_noise or None, before=half)
         if recolour:
             x, stars_m = recolour(x, valid, stars_m)
+    own, own_stars = x, stars_m
+    if mix is not None:
+        x, stars_m = mix(x), mix.stars(stars_m)
     eye_info = None
     for key in sorted(wanted):
         table = out_dir / "star_colours.csv" if key == ("true", 1.0) else None
@@ -2155,7 +2178,7 @@ def _star_colour(fs, out_dir, rep, sat, valid, x, star_noise, half, recolour=Non
         _report_star_colours(rep, fs, key, vinfo)
         if key == ("true", 1.0) or eye_info is None:
             eye_info = vinfo
-    return amount, eye_info, mode, stars_m, variants, x
+    return amount, eye_info, mode, own_stars, variants, x, own
 
 
 def _report_star_colours(rep, fs, key, vinfo) -> None:
@@ -2240,19 +2263,24 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
     del before
 
     in_palette = palette and _palette_stars(balance["strengthened"], wcs, fs, catalog_cache(library, settings, out_dir), rep)
-    amount, eye_info, mode, stars_m, variants, x = _star_colour(fs, out_dir, rep, sat, valid, x, star_noise, half,
-                                                                in_palette)
+    kept_meta, mix = _palette_mix(palette, fs, x, valid, rep)
+    amount, eye_info, mode, stars_m, variants, x, own = _star_colour(fs, out_dir, rep, sat, valid, x, star_noise, half,
+                                                                     in_palette, mix)
     del half
     if fs["adjustable"]:
         from . import keep as _keep
-        _keep.write(out_dir, {"clean": x}, valid, nz_after, stars_m, {"finish": settings["finish"], "object": object_name})
+        _keep.write(out_dir, {"clean": own}, valid, nz_after, stars_m,
+                    {"finish": settings["finish"], "object": object_name, **kept_meta})
 
-    starless, apart = _without_stars(fs, x, valid, stars_m, library, rep)
+    starless, apart = _without_stars(fs, own, valid, stars_m, library, rep)
+    if starless is not None and mix is not None:
+        starless = mix(starless)
+    del own
     eye_share, looks, params, reduction = _looks(amount, fs, images, mode, nz_after, out_dir, rep, stars_m, valid,
                                                  variants, x, starless)
     del starless
     layers = _star_layers(fs, looks, valid, stars_m, library, out_dir, rep, images)
-    dual = _dual_channels(raw, valid, sat, light, stars_m, wcs, fs, out_dir, rep, images)
+    dual = _dual_channels(raw, valid, sat, light, stars_m, wcs, fs, out_dir, rep, images, library)
     del raw
 
     chart = _diagnostics(img, valid, model, bg, looks, wcs, photo, eye_share, fs, settings, object_name, out_dir,
@@ -2305,13 +2333,13 @@ def _dual_band(fs: dict, light: dict | None) -> bool:
 
 
 def _dual_channels(raw: np.ndarray | None, valid: np.ndarray, sat, light: dict | None, stars_m, wcs, fs: dict,
-                   out_dir: Path, rep, images: list) -> dict | None:
+                   out_dir: Path, rep, images: list, library: Path | None = None) -> dict | None:
     """The two lines of a dual-band filter as files and a picture (dualband.make), when there is one."""
     if raw is None:
         return None
     from . import dualband
     try:
-        made = dualband.make(raw, valid, sat, light, stars_m, wcs, fs, out_dir, rep)
+        made = dualband.make(raw, valid, sat, light, stars_m, wcs, fs, out_dir, rep, library)
     except Exception as e:  # noqa: BLE001 - the normal pictures are made: never lose them over this one
         rep.warning(f"the dual-band filter's lines weren't taken apart ({type(e).__name__}: {e})")
         return {"error": f"{type(e).__name__}: {e}"}

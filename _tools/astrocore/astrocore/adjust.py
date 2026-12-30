@@ -19,6 +19,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from . import keep, live
+from .looks import LINE_LOOKS
 
 PROTOCOL = "adjust/1"
 
@@ -38,21 +39,24 @@ class Adjustable:
 
     def __init__(self, looks: dict[str, str], groups: list[dict], settings: list[dict], redraw: Callable,
                  resolve: Callable[[dict], dict] = dict, defaults: dict | None = None,
-                 slow: Callable[[dict], set[str]] = lambda fs: set()):
+                 slow: Callable[[dict], set[str]] = lambda fs: set(),
+                 fits: Callable[[keep.Kept], tuple[dict, list[dict]]] | None = None):
         """looks: each look's name and its title. settings: the tool's describe_settings(). redraw(kept): an object whose draw(look, finish settings) gives the
         picture, or (picture, values). resolve: the finish settings with their presets filled in. defaults: the finish
         settings of today, for what an older run didn't have yet. slow(finish settings): the edits whose change takes
-        more than a moment, for which a view waits until it is told to go on."""
+        more than a moment, for which a view waits until it is told to go on. fits(kept): the looks and
+        the groups that a picture has, when that depends on the picture."""
+        self.fits = fits or (lambda kept: (self.looks, self.groups))
         self.slow = slow
         self.looks, self.groups, self.redraw, self.resolve = looks, groups, redraw, resolve
         self.settings = {d["key"]: d for d in settings}
         self.defaults = defaults or {}
 
-    def described(self, fs: dict) -> list[dict]:
-        """The groups, each edit with its setting's type, range, choices and needs, and its value in fs."""
+    def described(self, fs: dict, groups: list[dict] | None = None) -> list[dict]:
+        """The groups (all of them, or these), each edit with its setting's type, range, choices and needs, and its value in fs."""
         slow = self.slow(fs)
         out = []
-        for g in self.groups:
+        for g in self.groups if groups is None else groups:
             edits = []
             for e in g["edits"]:
                 d, now = self.settings[e["key"]], fs[e["key"].partition(".")[2]]
@@ -74,11 +78,12 @@ class Server(live.Server):
         super().__init__(version, out, "astroproc-adjust-")
         self.tool = tool
         self.kept: keep.Kept | None = None
+        self.looks, self.groups = tool.looks, tool.groups       # those of the picture that is open
         self.sizes: dict[int, object] = {}              # how many times smaller than half size -> what draws it
 
     def finish_settings(self, changes: dict | None = None) -> dict:
         """The run's finish settings with changes ({"finish.saturation": 1.5}) on top, presets filled in."""
-        unknown = sorted(set(changes or {}) - {e["key"] for g in self.tool.groups for e in g["edits"]})
+        unknown = sorted(set(changes or {}) - {e["key"] for g in self.groups for e in g["edits"]})
         if unknown:
             raise ValueError(f"not an edit: {', '.join(unknown)}")
         # (resolved before the changes too: a setting left to follow another is then at the value that open gave for it,
@@ -93,11 +98,13 @@ class Server(live.Server):
             return {"_error": f"{keep.FILE} isn't there. Pictures finished before AstroProc 2.0, or with finish.adjustable "
                               "off, need a new finish first"}
         self.kept = keep.Kept(path)
+        self.looks, self.groups = self.tool.fits(self.kept)
         self.sizes = {1: self.tool.redraw(self.kept)}
         fs = self.finish_settings()
-        looks = [{"name": k, "title": title, "made": k in fs["looks"]} for k, title in self.tool.looks.items()]
+        looks = [{"name": k, "title": title, "made": k in fs["looks"] or k in LINE_LOOKS}
+                 for k, title in self.looks.items()]
         return {"looks": sorted(looks, key=lambda d: not d["made"]), "size": self.kept.size, "scale": self.kept.px,
-                "object": self.kept.meta.get("object", ""), "groups": self.tool.described(fs),
+                "object": self.kept.meta.get("object", ""), "groups": self.tool.described(fs, self.groups),
                 "settings": {f"finish.{k}": v for k, v in fs.items()}}
 
     def _at(self, width) -> tuple[int, object]:
@@ -115,8 +122,8 @@ class Server(live.Server):
         if self.kept is None:
             return {"_error": "open a picture first"}
         look = req.get("look")
-        if look not in self.tool.looks:
-            return {"_error": f"no look '{look}': {', '.join(self.tool.looks)}"}
+        if look not in self.looks:
+            return {"_error": f"no look '{look}': {', '.join(self.looks)}"}
         start = time.perf_counter()
         fs = self.finish_settings(req.get("set"))
         f, redraw = self._at(req.get("width"))
