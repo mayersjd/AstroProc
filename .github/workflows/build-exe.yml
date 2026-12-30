@@ -76,7 +76,7 @@ jobs:
           grep -q "frozen: True" selftest.txt
 
       # as after a change of the UI scale: the program starts itself again and closes, and the new copy reports once the
-      # old one has ended. It must have unpacked files of its own (#1545). `timeout`: a warning would wait for a click
+      # old one has ended. It must have unpacked files of its own (#1545). In the background: a warning would wait for a click
       - name: It restarts itself
         run: |
           case "$RUNNER_OS" in
@@ -84,8 +84,8 @@ jobs:
             macOS)   PROG=./AstroProc.app/Contents/MacOS/AstroProc ;;
             *)       PROG=./AstroProc ;;
           esac
-          timeout 180 "$PROG" --selftest-restart restarted.txt || true
-          for i in $(seq 120); do grep -q "^selftest" restarted.txt 2>/dev/null && break; sleep 1; done
+          "$PROG" --selftest-restart restarted.txt > /dev/null 2>&1 &
+          for i in $(seq 240); do grep -q "^selftest" restarted.txt 2>/dev/null && break; sleep 1; done
           cat restarted.txt
           grep -q "selftest ok" restarted.txt
           grep -q "restart: the copy before this one has ended" restarted.txt

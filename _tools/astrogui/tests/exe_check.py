@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 GUI = Path(__file__).resolve().parents[1]
@@ -384,6 +385,18 @@ if have_qt:
         suite_version = (build_exe.TOOLS / "VERSION").read_text(encoding="utf-8").strip()
         check(f"title: AstroProc {suite_version}\n" in text, "... and its title has the suite's version")
         if p.returncode != 0:
+            print(text)
+        # the restart after a change of the UI scale (#1545); the build workflows run it on the real program
+        again = Path(tmp) / "again.txt"
+        subprocess.run([sys.executable, str(GUI / "astrogui_main.py"), "--selftest-restart", str(again)], cwd=tmp,
+                       env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=180)
+        text, end = "", time.monotonic() + 180
+        while "\nselftest " not in text and time.monotonic() < end:
+            time.sleep(0.5)
+            text = again.read_text(encoding="utf-8") if again.exists() else ""
+        check("restart: the copy before this one has ended\n" in text and "selftest ok" in text,
+              "--selftest-restart starts a new copy and closes the old one")
+        if "selftest ok" not in text:
             print(text)
 else:
     print("SKIP: --selftest (PySide6 is not installed)")

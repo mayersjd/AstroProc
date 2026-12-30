@@ -1094,15 +1094,8 @@ class MainWindow(QMainWindow):
                                  f"\n\nRestart AstroProc now?")
         if r != QMessageBox.StandardButton.Yes:
             return
-        if not self.close():            # the Gear or Site tab has unsaved changes, and the user kept them open
-            return
-        from PySide6.QtCore import QProcess
         prog, args, cwd = restart_command()
-        if os.environ.get("ASTROGUI_NO_OPEN"):         # tests: record, don't start anything
-            OPENED.append(" ".join([prog, *args]))
-        else:
-            QProcess.startDetached(prog, args, cwd)
-        QApplication.quit()
+        self._quit_and_start([prog, *args], cwd=cwd)     # the window stays when a tab has unsaved changes and they are kept
 
     # ---------------------------------------------------------------- runs
     def _run_requested(self, job: Job, now: bool) -> bool:
