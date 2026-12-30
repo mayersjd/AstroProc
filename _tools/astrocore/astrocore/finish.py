@@ -65,6 +65,7 @@ from . import stars as _stars
 from .events import clean, write_json
 from . import program as _program, SHARED_CALIBRATION_DIR
 from . import xmp as _xmp
+from . import zips
 from .fieldobjects import middle_of
 
 
@@ -490,7 +491,7 @@ def run_graxpert(exe: str, rgb: np.ndarray, cmd: str, args: list[str], timeout_s
 def camera_colour(raw_path: str | None) -> dict:
     """Daylight white balance and camera-RGB -> linear sRGB matrix of the camera that took raw_path."""
     out = {"source": None, "daylight_wb": [1.0, 1.0, 1.0], "matrix": np.eye(3).tolist()}
-    if not raw_path or not Path(raw_path).exists():
+    if not raw_path or not zips.is_file(raw_path):
         out["note"] = "no raw frame found: camera colour matrix not applied"
         return out
     if _frames.registered_reader(raw_path):
@@ -500,7 +501,7 @@ def camera_colour(raw_path: str | None) -> dict:
         return out
     try:
         import rawpy
-        with rawpy.imread(str(raw_path)) as raw:
+        with rawpy.imread(zips.for_rawpy(raw_path)) as raw:
             wb = [float(v) for v in raw.daylight_whitebalance[:3]]
             cam_xyz = np.asarray(raw.rgb_xyz_matrix, dtype=np.float64)[:3, :3]
             cmat = np.asarray(raw.color_matrix, dtype=np.float64)[:3, :3]

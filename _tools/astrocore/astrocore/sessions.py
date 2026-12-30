@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import frames as _frames
+from . import zips
 from .folders import is_results_link, walk
 
 MONTHS = {m: i for i, m in enumerate(
@@ -148,7 +149,7 @@ def _frame_files(folder: Path, limit: int | None, exclude: Path | None) -> list[
 
 def _has_raw_here(folder: Path) -> bool:
     try:
-        return any(e.is_file() and Path(e.name).suffix.lower() in _frames.FRAME_EXTS for e in os.scandir(folder))
+        return any(Path(n).suffix.lower() in _frames.FRAME_EXTS and zips.is_file(Path(folder) / n) for n in zips.listdir(folder))
     except OSError:
         return False
 
@@ -165,7 +166,7 @@ def _excluded(name: str, gen: dict) -> bool:
 
 def is_target_root(root: Path, gen: dict) -> bool:
     """Whether --root is one target folder (rather than the library)."""
-    if is_target_name(root.name, gen):
+    if is_target_name(zips.name_of(root), gen):
         return True
     if gen.get("target_mode", "catalogue") != "any":
         return False
@@ -191,7 +192,7 @@ def _any_targets(root: Path, gen: dict) -> list[Path]:
     found = []
     for d in sorted(os.listdir(root)):
         p = root / d
-        if not p.is_dir() or _skip_dir(d, gen) or _excluded(d, gen) or is_results_link(p):
+        if not zips.is_dir(p) or _skip_dir(d, gen) or _excluded(d, gen) or is_results_link(p):
             continue
         if is_calibration_name(d) and gen.get("calibration_auto_dirs", True) and not is_target_name(d, gen):
             continue
@@ -245,7 +246,7 @@ def passed_over(root: Path, gen: dict, targets: list[Path]) -> list[Path]:
 def library_root(root: Path, gen: dict) -> Path:
     """The photo library: --root itself, unless --root is a target folder inside it."""
     if not is_target_root(root, gen):
-        return root
+        return root if zips.split(root) is None else Path(zips.split(root)[0]).parent
     for parent in [root.parent, *root.parent.parents]:
         if (parent / gen["output_dirname"]).is_dir() or any((parent / c).is_dir() for c in gen["calibration_dirs"]):
             return parent
@@ -285,11 +286,11 @@ def _pick_targets(root: Path, gen: dict, only_targets, picked) -> list[Path]:
     targets = [Path(p) for p in only_targets] if only_targets else find_targets(root, gen)
     if picked is None:
         return targets
-    missing = sorted(set(picked) - {t.name.lower() for t in targets})
+    missing = sorted(set(picked) - {zips.name_of(t).lower() for t in targets})
     if missing:
         raise ValueError("--only: no target folder called " + ", ".join(f"'{m}'" for m in missing)
                          + " in " + str(root))
-    return [t for t in targets if t.name.lower() in picked]
+    return [t for t in targets if zips.name_of(t).lower() in picked]
 
 
 def _unique_targets(targets: list[Path], warn) -> list[Path]:
@@ -297,13 +298,14 @@ def _unique_targets(targets: list[Path], warn) -> list[Path]:
     folders, so keep the one nearest the top of the library and say so."""
     by_name: dict[str, Path] = {}
     for t in sorted(targets, key=lambda p: (len(p.parts), str(p))):
-        if t.name.lower() in by_name:
+        name = zips.name_of(t).lower()
+        if name in by_name:
             if warn:
-                warn(f"two target folders named '{t.name}': using {by_name[t.name.lower()]}, leaving out {t} "
+                warn(f"two target folders named '{zips.name_of(t)}': using {by_name[name]}, leaving out {t} "
                      "(rename one, or add its folder to general.skip_folders)")
             continue
-        by_name[t.name.lower()] = t
-    return [t for t in targets if by_name.get(t.name.lower()) == t]
+        by_name[name] = t
+    return [t for t in targets if by_name.get(zips.name_of(t).lower()) == t]
 
 
 def _target_sessions(t: Path, gen: dict, out_base: Path, cache, progress) -> list[Session]:
@@ -315,12 +317,12 @@ def _target_sessions(t: Path, gen: dict, out_base: Path, cache, progress) -> lis
     # processed when general.small_sets is on: every night it has, with relaxed minimums
     small = (bool(nights) and gen.get("small_sets", True)
              and all(len(fs) < gen["min_session_files"] for fs in nights.values()))
-    every = []
+    every, name = [], zips.name_of(t)
     for night, fs in sorted(nights.items()):
         if len(fs) < gen["min_session_files"] and not small:
             continue
-        s = Session(target=t, object=t.name, night=night, files=sorted(fs), small=small)
-        s.out = s.base = out_base / t.name / night
+        s = Session(target=t, object=name, night=night, files=sorted(fs), small=small)
+        s.out = s.base = out_base / name / night
         every.append(s)
     return every
 
@@ -331,7 +333,7 @@ def _chosen_sessions(t: Path, every: list[Session], mine: list[Session], chosen)
         return mine
     gone = sorted(chosen - {s.night for s in every})
     if gone:
-        raise ValueError(f"--only: {t.name} has no night " + ", ".join(gone)
+        raise ValueError(f"--only: {zips.name_of(t)} has no night " + ", ".join(gone)
                          + (f" (its nights: {', '.join(s.night for s in every)})" if every else ""))
     return [s for s in mine if s.night in chosen]
 
@@ -394,15 +396,16 @@ def resolve_sessions(root: Path, settings: dict, cache, out_override: Path | Non
     sessions, combined, found = [], [], []
     for t in targets:
         every = _target_sessions(t, gen, out_base, cache, progress)
-        found.append((t.name, [s.night for s in every]))
-        chosen = picked.get(t.name.lower()) if picked is not None else None
+        name = zips.name_of(t)
+        found.append((name, [s.night for s in every]))
+        chosen = picked.get(name.lower()) if picked is not None else None
         mine = _chosen_sessions(t, every, [s for s in every if not only_nights or s.night in only_nights], chosen)
         sessions += mine
         if mine:
             # the combined image uses every night of the target that has stacks (--night only limits
             # which nights are (re)processed); with some nights picked by --only, those nights alone
-            cb = out_base / t.name / gen["combined_dirname"]
-            combined.append(Combined(target=t, object=t.name, sessions=mine if chosen is not None else every,
+            cb = out_base / name / gen["combined_dirname"]
+            combined.append(Combined(target=t, object=name, sessions=mine if chosen is not None else every,
                                      out=cb, base=cb, chosen=chosen is not None))
     if only_nights and warn and (said := _missing_nights(only_nights, found)):
         warn(said)

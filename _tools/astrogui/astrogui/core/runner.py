@@ -12,7 +12,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import awake, bundle, diskspace, fingerprint, stagewatch
+from . import awake, bundle, diskspace, fingerprint, stagewatch, unpacked
 from .discovery import Tool, child_env
 from .jobs import (SETUP_ALL, STATUS_FAILED, STATUS_NOTHING, STATUS_RUNNING, EventTracker, Job, build_args, now_iso,
                    quote_cmd, setup_all_steps, setup_steps, status_for_exit, write_config)
@@ -266,6 +266,9 @@ class JobProcess:
         if job.status == "failed" and not job.error and code not in (None, -1):
             job.error = f"exit code {code}"
         job.finished = now_iso()
+        if self.cancelled and job.root:
+            for folder in unpacked.places(job.root, self.tracker.out):
+                unpacked.tidy(folder)
         if job.status in ("done", "paused") and job.input_bytes:
             job.output_bytes = diskspace.output_bytes(job.sessions) or 0
 
@@ -382,7 +385,8 @@ class JobProcess:
         try:
             job.input_bytes = stats["bytes"] if stats else 0
             text = diskspace.warning(job.tool, job.input_bytes, self.history,
-                                     diskspace.free_bytes(diskspace.output_place(job.root, job.options)))
+                                     diskspace.free_bytes(diskspace.output_place(job.root, job.options)),
+                                     stats.get("in_zips", 0) if stats else 0)
         except Exception:   # noqa: BLE001 - a check that can't be made never holds up a run
             return
         if text:

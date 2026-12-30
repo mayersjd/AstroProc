@@ -11,6 +11,7 @@ the `--json` event stream and the `--help` / `info` text. Anything else must be 
     python dev/compare_runs.py run --a main --tool deepskyproc --library D:\\Astrophotography -- --only "M 42"
     python dev/compare_runs.py check --a main cometproc/tests/synthetic_check.py
     python dev/compare_runs.py cli --a main                            # --help and info of every tool
+    python dev/compare_runs.py zips                                    # the sample library in folders, then in zips
     python dev/compare_runs.py trees OLD_FOLDER NEW_FOLDER             # two folders you made yourself
 
 --a and --b are anything git understands (a branch, a tag, a commit); leave --b out, or give "." for
@@ -21,6 +22,9 @@ gear and site files (or --gear / --site), so only the code differs.
 `samples` runs the same commands as sample_data/run_samples.py, at both versions on the old version's sample
 library with that version's sample gear and site files. cometproc and astroplan may need
 JPL Horizons. Use --only deepskyproc,planetproc,solarproc,lunarproc,eclipseproc for an offline subset.
+
+`zips` runs one version of the code (yours, or --a) twice: on the sample library, and on the same library with
+each target in a zip file (#1511).
 
 `run` uses your library in place: its `_processed` folder is renamed to `_processed.compare-hold`
 for the two runs and put back afterwards (also after an error or Ctrl+C), so the runs start from
@@ -53,6 +57,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -102,7 +107,8 @@ CACHE_DIRS = {"horizons", "gaia", "skyimage", "skyview", "hips2fits", "sbdb", "h
 class Norm:
     """What to take out of strings: the run's own folders, the current time, versions."""
 
-    def __init__(self, roots: dict[str, str], versions: bool, now: dt.datetime | None = None):
+    def __init__(self, roots: dict[str, str], versions: bool, now: dt.datetime | None = None, zipped: bool = False):
+        self.zipped = zipped                    # photos in `M 42.zip` count as the ones in `M 42`
         # longest first, so a library inside a worktree is replaced as the library
         self.roots = sorted(((str(Path(p)), tag) for p, tag in roots.items() if p), key=lambda x: -len(x[0]))
         self.versions = versions
@@ -112,6 +118,8 @@ class Norm:
         for p, tag in self.roots:
             for form in {p, p.replace("\\", "/"), p.replace("/", "\\"), p.replace("\\", "\\\\")}:
                 s = s.replace(form, tag)
+        if self.zipped:
+            s = re.sub(r"_[0-9a-f]{12}\b", "_<key>", re.sub(r"\.zip\b", "", s))       # keys are made from the paths
         s = TMPDIR.sub("<tmpdir>", s)
         s = STAMP.sub(lambda m: (m.group(1) or "") + "-<stamp>", s)
         s = CACHE_KEY.sub("_<key>", s)
@@ -537,15 +545,15 @@ def takes_workers(co: Checkout, tool: str, gear: Path, site: Path) -> bool:
 GEAR_SITE: dict[str, str] = {}
 
 
-def norm_for(co: Checkout, lib: Path | None, tmp: Path, versions: bool) -> Norm:
+def norm_for(co: Checkout, lib: Path | None, tmp: Path, versions: bool, zipped: bool = False) -> Norm:
     roots = {str(co.root): "<repo>", str(co.tools): "<tools>", str(tmp): "<tmp>", **GEAR_SITE}
     if lib:
         roots[str(lib)] = "<library>"
-    return Norm(roots, versions)
+    return Norm(roots, versions, zipped=zipped)
 
 
 def run_tool_pair(cos, tool, lib_for, extra, gear, site, timeout, keep, versions, tmp, *, samples=False,
-                  limit=None) -> dict:
+                  limit=None, zipped=()) -> dict:
     """Run one tool at both versions on a library and compare _processed and the events."""
     results, outs, norms = [], {}, {}
     for co in cos:
@@ -580,7 +588,7 @@ def run_tool_pair(cos, tool, lib_for, extra, gear, site, timeout, keep, versions
             else:
                 dest.mkdir(parents=True, exist_ok=True)
             outs[co.label] = (dest, events)
-            norms[co.label] = norm_for(co, lib, tmp, versions)
+            norms[co.label] = norm_for(co, lib, tmp, versions, co.label in zipped)
         finally:
             if hold.exists():
                 if processed.exists():
@@ -691,6 +699,11 @@ def _parser() -> argparse.ArgumentParser:
     common(p)
     p.add_argument("--only", default=",".join(SAMPLE_TOOLS))
     p.add_argument("--timeout", type=int, default=3600)
+    p = sub.add_parser("zips", help="the sample library in folders against the same one in zip files")
+    common(p, two=False)
+    p.add_argument("--a", default=".", help="the version of the code; '.' (default) is the working tree")
+    p.add_argument("--only", default=",".join(t for t in SAMPLE_TOOLS if t != "astroplan"))
+    p.add_argument("--timeout", type=int, default=3600)
     p = sub.add_parser("run", help="one tool on any library (its _processed is set aside and put back)")
     common(p)
     p.add_argument("--tool", required=True, choices=ALL_TOOLS)
@@ -749,6 +762,35 @@ def _compare_samples(a, cos, gear, site, keep, tmp) -> dict | None:
     return merge(results)
 
 
+def zip_targets(lib: Path) -> Path:
+    """The library with each target's folder packed into a zip of its name, beside its other files; and the calibration
+    folder's own folders, since it is found by its exact name."""
+    for d in sorted(p for p in lib.iterdir() if p.is_dir() and not p.name.startswith("_")):
+        for folder in (sorted(p for p in d.iterdir() if p.is_dir()) if d.name == "Cameras" else [d]):
+            with zipfile.ZipFile(folder.with_name(folder.name + ".zip"), "w", zipfile.ZIP_DEFLATED, compresslevel=1) as z:
+                for p in sorted(p for p in folder.rglob("*") if p.is_file()):
+                    z.write(p, p.relative_to(folder).as_posix())
+            shutil.rmtree(folder)
+    return lib
+
+
+def _compare_zips(a, cos, gear, site, keep, tmp) -> dict | None:
+    """`zips`: each tool on the sample library, and on the same one with its targets in zip files."""
+    results = []
+    for tool in [t.strip() for t in a.only.split(",") if t.strip()]:
+        def lib_for(co, tool=tool):
+            src = sample_library(cos[0].tools)
+            make_sample(cos[0].tools, src, tool)
+            lib = fresh_copy(src, tmp / tool / "library")
+            for f in (p for p in lib.rglob("*") if p.is_file()):
+                even = int(f.stat().st_mtime) // 2 * 2                # a zip keeps times to two seconds
+                os.utime(f, (even, even))
+            return zip_targets(lib) if co.label == "new" else lib
+        results.append(run_tool_pair(cos, tool, lib_for, [], gear, site, a.timeout, keep, a.versions, tmp, samples=True,
+                                     limit=a.tolerance, zipped=("old", "new")))
+    return merge(results)
+
+
 def sample_library(tools: Path) -> Path:
     """Where a checkout has its sample library, or makes it: in `library` before #336, which kept it in the
     repository, else wherever that is asked for."""
@@ -797,6 +839,8 @@ def _compare(a, cos, gear, site, keep, tmp) -> dict | None:
     """The comparison the command asks for, between the two checkouts; None when it can't be run."""
     if a.cmd == "samples":
         return _compare_samples(a, cos, gear, site, keep, tmp)
+    if a.cmd == "zips":
+        return _compare_zips(a, cos, gear, site, keep, tmp)
     if a.cmd == "run":
         return _compare_library(a, cos, gear, site, keep, tmp)
     if a.cmd == "check":
@@ -816,8 +860,10 @@ def main(argv=None) -> int:
     keep = Path(a.keep).resolve() if a.keep else tmp / "outputs"
     cos = []
     try:
-        cos = [Checkout(a.a, tmp, "old"), Checkout(a.b, tmp, "new")]
-        print(f"old: {a.a} ({cos[0].sha})   new: {a.b} ({cos[1].sha})", flush=True)
+        b = getattr(a, "b", a.a)
+        cos = [Checkout(a.a, tmp, "old"), Checkout(b, tmp, "new")]
+        print(f"old: {a.a} ({cos[0].sha})   new: {b} ({cos[1].sha})" if a.cmd != "zips" else
+              f"old: in folders   new: in zip files   (both at {a.a}, {cos[0].sha})", flush=True)
         # `samples` runs on the old version's library, whose frames match that version's gear and sites (#1145)
         sample = (cos[0].tools if a.cmd == "samples" else TOOLS_DIR) / "sample_data"
         gear = Path(getattr(a, "gear", None) or sample / "sample_gear.json").resolve()

@@ -20,6 +20,7 @@ dependencies = [
     "opencv-python-headless>=4.8",
     "imageio-ffmpeg>=0.4",
     "tzdata>=2023.3",
+    "inflate64>=1.0",
 ]
 # astrocore (the shared code) is found next to eclipseproc (..\astrocore), via ASTROCORE_PATH, or
 # installed with: pip install ..\astrocore

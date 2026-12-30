@@ -13,6 +13,7 @@ import statistics
 import time
 from pathlib import Path
 
+from . import unpacked
 from .resultslink import leads_to_results
 from .runs import RUN_RE, human_size
 
@@ -41,18 +42,19 @@ def _skipped_dir(name: str, skip_outputs: bool) -> bool:
 def tree_stats(path, time_limit: float = TIME_LIMIT, skip_outputs: bool = True) -> dict | None:
     """The files under `path`, not following symbolic links: {"files", "bytes", "newest"} (the newest
     modification time, whole seconds). Skips hidden folders and, with skip_outputs, the tools' `_processed`
-    output folders, links to them and old run folders. A Windows junction counts as a folder here, as it does
+    output folders, links to them and old run folders. A zip counts with the size its files have unpacked, since the
+    tools take it for a folder; "in_zips", when there are any, is how much of the bytes that is (#1511). A Windows junction counts as a folder here, as it does
     for the tools, so AstroProc's `Results` needs leaving out (#1208). None when it can't be read or takes
     longer than time_limit seconds."""
     t_end = time.monotonic() + time_limit
-    files = total = newest = 0
+    files = total = newest = in_zips = 0
     stack = [Path(path)]
     try:
         if not stack[0].is_dir():
             if not stack[0].is_file():
                 return None
-            st = stack[0].stat()
-            return {"files": 1, "bytes": st.st_size, "newest": int(st.st_mtime)}
+            st, inside = stack[0].stat(), _inside(stack[0], skip_outputs)
+            return {"files": 1, "bytes": inside or st.st_size, "newest": int(st.st_mtime), **({"in_zips": inside} if inside else {})}
     except OSError:
         return None
     while stack:
@@ -66,8 +68,10 @@ def tree_stats(path, time_limit: float = TIME_LIMIT, skip_outputs: bool = True) 
                                 stack.append(Path(e.path))
                         elif e.is_file(follow_symlinks=False):
                             st = e.stat(follow_symlinks=False)
+                            inside = _inside(e.path, skip_outputs)
+                            in_zips += inside
                             files += 1
-                            total += st.st_size
+                            total += inside or st.st_size
                             newest = max(newest, int(st.st_mtime))
                     except OSError:
                         continue
@@ -76,7 +80,12 @@ def tree_stats(path, time_limit: float = TIME_LIMIT, skip_outputs: bool = True) 
                 return None
         if time.monotonic() > t_end:
             return None
-    return {"files": files, "bytes": total, "newest": newest}
+    return {"files": files, "bytes": total, "newest": newest, **({"in_zips": in_zips} if in_zips else {})}
+
+
+def _inside(path, photos: bool) -> int:
+    """The unpacked size of a zip among the photos, 0 for any other file and among the results."""
+    return unpacked.size(path) if photos and str(path).lower().endswith(".zip") else 0
 
 
 def tree_size(path, time_limit: float = TIME_LIMIT, skip_outputs: bool = True) -> int | None:
@@ -129,16 +138,18 @@ def output_place(root: str, options: dict) -> str:
     return str(out) if isinstance(out, str) and out.strip() else root
 
 
-def warning(tool: str, input_size: int | None, history, free: int | None) -> str | None:
-    """The warning to start the run with, or None when there is room (or nothing to go by)."""
+def warning(tool: str, input_size: int | None, history, free: int | None, in_zips: int = 0) -> str | None:
+    """The warning to start the run with, or None when there is room (or nothing to go by). in_zips: the bytes of the input
+    that are in zip files, and are unpacked beside the results while the run needs them."""
     if not input_size or free is None:
         return None
     r, n = ratio(tool, history)
-    needed = int(input_size * r)
+    needed = int(input_size * r) + in_zips
     if needed <= 0 or free >= needed:
         return None
     basis = (f"from {n} earlier run{'s' if n != 1 else ''} of {tool}" if n
              else f"a rough guess for {tool}, before it has earlier runs to go by")
-    return (f"This run may need about {human_size(needed)} of disk space ({basis}), but only "
+    zipped = f", with {human_size(in_zips)} of photos to unpack from zip files" if in_zips else ""
+    return (f"This run may need about {human_size(needed)} of disk space ({basis}{zipped}), but only "
             f"{human_size(free)} is free where it writes. It is going ahead: free some space if it stops "
             f"on a full disk.")

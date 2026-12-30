@@ -19,6 +19,7 @@ dependencies = [
     "pillow>=10.0",
     "opencv-python-headless>=4.8",
     "tzdata",
+    "inflate64>=1.0",
 ]
 # astrocore (the shared code) is found next to cometproc (..\astrocore), via ASTROCORE_PATH, or
 # installed with: pip install ..\astrocore

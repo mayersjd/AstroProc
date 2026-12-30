@@ -18,6 +18,7 @@ dependencies = [
     "scipy>=1.10",
     "rawpy>=0.19",
     "exifread>=3.0",
+    "inflate64>=1.0",
 ]
 # astrocore (the shared gear file, JPL Horizons) is found next to planetproc (..\astrocore), via
 # ASTROCORE_PATH, or installed with: pip install ..\astrocore

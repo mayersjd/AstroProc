@@ -18,7 +18,8 @@ from pathlib import Path
 from . import gallery, runs
 from .resultslink import leads_to_results
 
-OTHER = {"_plans": "Plans (astroplan)", "_calibration": "Calibration library and downloads"}
+OTHER = {"_plans": "Plans (astroplan)", "_calibration": "Calibration library and downloads",
+         "_unpacked": "Photos unpacked from zip files, for a run"}
 TIME_LIMIT = 300.0           # seconds before the measuring stops, with what it has so far
 
 

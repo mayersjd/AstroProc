@@ -445,6 +445,7 @@ class EventTracker:
         self.review = False
         self.stage_t0: float | None = None   # when the running stage started (time.monotonic), for the stage watch
         self.held_in_stage = 0.0             # seconds the running stage spent paused by the user (#235)
+        self.out = ""                        # the folder that the run said it writes to (run_start)
         self.flag = ""                       # the running stage has run far longer than usual (#229)
         if job.command == "run" and job.start_stage in self.stages:
             for s in self.stages[:self.stages.index(job.start_stage)]:
@@ -475,6 +476,7 @@ class EventTracker:
         return getattr(self, name)(ev) if name else None
 
     def _on_run_start(self, ev: dict) -> str:
+        self.out = str(ev.get("out") or "")
         if ev.get("stages"):
             for s in ev["stages"]:
                 if s not in self.stage_state:

@@ -213,3 +213,21 @@ def test_a_tool_without_sample_frames_gets_an_empty_library(tmp_path):
     src = tmp_path / "library"
     (src / "M 31").mkdir(parents=True)
     assert [p.name for p in C.fresh_copy(src, dst).iterdir()] == ["M 31"], "an earlier run's results are gone"
+
+
+def test_a_library_in_zips_compares_with_the_same_one_in_folders(tmp_path):
+    """Each target becomes a zip of its name, and a record that names a photo in it matches the folder's (#1511)."""
+    import zipfile
+    lib = tmp_path / "library"
+    (lib / "M 42" / "lights").mkdir(parents=True)
+    (lib / "M 42" / "lights" / "a.fits").write_bytes(b"photo")
+    (lib / "Cameras" / "Darks").mkdir(parents=True)
+    (lib / "Cameras" / "Darks" / "d.fits").write_bytes(b"dark")
+    (lib / "README.txt").write_text("sample")
+    C.zip_targets(lib)
+    assert sorted(p.relative_to(lib).as_posix() for p in lib.rglob("*") if p.is_file()) == ["Cameras/Darks.zip", "M 42.zip", "README.txt"]
+    with zipfile.ZipFile(lib / "M 42.zip") as z:
+        assert z.read("lights/a.fits") == b"photo"
+    n = C.Norm({str(lib): "<library>"}, False, zipped=True)
+    assert n.text(str(lib / "M 42.zip" / "lights" / "a.fits")) == n.text(str(lib / "M 42" / "lights" / "a.fits"))
+    assert n.text("flat_ISO100_93b74c65d68a") == n.text("flat_ISO100_69deda00734c")
