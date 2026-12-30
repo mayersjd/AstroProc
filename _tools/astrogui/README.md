@@ -308,8 +308,8 @@ one you used last.
 
 ## The Finish tab
 
-Here you change the look of a finished deep-sky or comet picture with sliders, and see each change at once. Nothing on the
-page changes the pictures you have.
+Here you change the look of a finished deep-sky or comet picture with sliders, and see each change at once. What you save is a
+new picture; the ones you have stay as they are.
 
 - **The list** holds the runs whose pictures can be changed, newest first. Double-click one, or choose it and press **Adjust
   this picture**. **Adjust** in the Results tab opens the run shown there, and **Back to results** then returns to it.
@@ -328,6 +328,14 @@ page changes the pictures you have.
 - **The preview** is drawn by the tool at half the picture's size, so its finest detail and its noise can differ a little
   from the full picture's. The wheel zooms, and a drag moves the picture. The list at the top picks the look, also one that
   the run didn't make.
+- **Save picture** makes the picture on show at full size with your changes, in a run folder of its own. The tool finishes it again from
+  the stack that this run was finished from, so it takes about as long as the finish stage; the **Queue** tab shows how far it is,
+  and **Show in results** opens it. With a look that the run didn't make on show, it makes that look too.
+- **Presets…** (deep-sky pictures) lists the tool's looks that have a name. **Use this preset** moves the sliders to one, as a single
+  step for **Undo**, and **Save as a preset** keeps the look on show under a name. A run takes a preset too, with the tool's *Preset* option on the
+  Run tab.
+- **Use on other results…** gives your changes to other runs of the same tool: tick them, and **Add to the queue** adds a run for
+  each that finishes it again. Each keeps the rest of its own settings.
 
 ## The Planner tab
 

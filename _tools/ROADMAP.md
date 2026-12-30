@@ -282,11 +282,9 @@ captures only so far.
   questions about a run, or turns "warmer stars, darker sky" into `finish.*` settings shown before they
   are applied. Numbers always come from the tools; no step depends on it; tests use a stand-in server.
 - **a finishing view with live edits** (#1265), for 2.0.0. The aim is a basic photo editor made for
-  astrophotography, for every tool's results. The first version is for deep-sky and comets: tone and colour
-  sliders over a half-size preview, made from the picture just before the stretch and not from a reduced stack,
-  whose noise and stars would differ. **Save** writes a full-size finish into a new stamped folder, the original
-  untouched, and the settings can be saved as a finish preset and applied to other results.
-- **ask (effort L): the finishing view, further.** After the first version: noise controls, more edits
+  astrophotography, for every tool's results. The Finish tab does that for deep-sky and comet pictures. Left is noise reduction,
+  behind **Apply**, once it no longer makes bright parts worse (#1377).
+- **ask (effort L): the finishing view, further.** After the first version: more edits
   (curves, masks, crop, local contrast), and the other tools, with RegiStax-style wavelet layer sliders for
   planets. **ask:** the order.
 - **Later, for finished features:** a **Warnings only** filter (or a count-and-jump link) for the log, the

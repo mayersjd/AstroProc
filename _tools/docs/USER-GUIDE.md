@@ -262,7 +262,8 @@ finishing in another program (deep-sky processing writes an XISF copy for PixIns
 To try another look for a finished deep-sky or comet picture, open the **Finish** tab and double-click the run, or
 press **Adjust** beside it in the **Results** tab. Sliders change its brightness, its colours and its contrast, and a preview
 at half size shows each change at once. **Undo** takes a change back, and **Show before** shows the picture as the run made
-it. The pictures you have stay as they are.
+it. **Save picture** then makes it at full size, in a run folder of its own. **Presets…** keeps the look under a name for other pictures, and
+**Use on other results…** finishes other runs again with your changes. The pictures you have stay as they are.
 
 To see what you changed between two runs of one target, choose one of them in the **Results** tab and
 press **Compare…**. Their pictures lie over each other with a line you drag to see one or the other, or
