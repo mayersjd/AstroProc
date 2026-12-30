@@ -6,7 +6,7 @@ own folder with, in order of preference:
 
   1. a Python set by hand in AstroProc's settings,
   2. the folder's own `.venv` (`.venv\\Scripts\\python.exe`),
-  3. the Windows `py` launcher (`py -3.13`, else 3.12, 3.11, 3.10, else `py -3`), or python3 elsewhere,
+  3. the Windows `py` launcher (`py -3.13`, else 3.12, 3.11, else `py -3`), or python3 elsewhere,
   4. a frozen `dist\\<name>.exe` (works, but doesn't pick up script changes).
 
 What the tool can do comes from the tool itself, every time AstroProc starts:
@@ -73,7 +73,7 @@ def system_python() -> list[str] | None:
     if IS_WINDOWS:
         py = shutil.which("py")
         if py:
-            for ver in ("-3.13", "-3.12", "-3.11", "-3.10", "-3"):
+            for ver in ("-3.13", "-3.12", "-3.11", "-3"):
                 if _runs([py, ver]):
                     return [py, ver]
         for name in ("python", "python3"):

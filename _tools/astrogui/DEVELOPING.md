@@ -29,7 +29,7 @@ rebuilt after every tool change, with one tool's crash taking the window down.
 - **Which Python runs it**, first match wins [[4](#ref-astrogui-discovery-resolve_launcher)]:
   1. the Python set in AstroProc settings;
   2. the tool's `.venv` (`.venv\Scripts\python.exe` on Windows, `.venv/bin/python` elsewhere);
-  3. on Windows, the `py` launcher (`py -3.13`, else 3.12, 3.11, 3.10, else `py -3`); elsewhere `python3`, else `python`;
+  3. on Windows, the `py` launcher (`py -3.13`, else 3.12, 3.11, else `py -3`); elsewhere `python3`, else `python`;
   4. a frozen `<name>.exe` in the tool's `dist` folder, which works but doesn't pick up script changes.
 - **How it runs:** `python -m <tool> <command> --root … --json`, with the tool's folder as the working
   folder. AstroProc reads the JSON events (`run_start`, `stage_start`, `progress`, `message`, `stage_done`,
