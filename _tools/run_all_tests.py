@@ -139,6 +139,7 @@ SUITES = [
                               ("a target over time (real Qt)", ["tests/overtime_check.py"], False, False),
                               ("pause, reorder and start time (real Qt)", ["tests/hold_check.py"], False, False),
                               ("setup launcher", ["tests/launcher_check.py"], False, False),
+                              ("programs outside get the system's libraries (real Qt)", ["tests/outsideenv_check.py"], False, False),
                               ("setup builds the program", ["tests/exe_check.py"], False, False),
                               ("the licences of what is packed", ["tests/licences_check.py"], False, False),
                               ("a downloaded release sets up its tools", ["tests/release_check.py"], False, False),

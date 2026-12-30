@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QAbstractScrollArea, QAbstractSpinBox, QApplicati
                                QHeaderView, QLabel, QLayout, QMessageBox, QScrollArea, QSizePolicy, QSlider,
                                QTabWidget, QVBoxLayout, QWidget, QWidgetItem)
 
-from ..core.paths import CREATE_NO_WINDOW, IS_WINDOWS
+from ..core.paths import CREATE_NO_WINDOW, IS_WINDOWS, is_frozen, outside_env
 
 CATEGORY_ICON = {"planetary": "\U0001FA90", "eclipse": "\U0001F311", "comet": "☄",
                  "deep-space": "\U0001F30C", "deep-sky": "\U0001F30C", "planning": "\U0001F52D",
@@ -754,13 +754,13 @@ def _system_open(argv_or_path) -> None:
         OPENED.append(str(argv_or_path))
         return
     if isinstance(argv_or_path, list):
-        subprocess.Popen(argv_or_path, creationflags=CREATE_NO_WINDOW if IS_WINDOWS else 0)
+        subprocess.Popen(argv_or_path, env=outside_env(), creationflags=CREATE_NO_WINDOW if IS_WINDOWS else 0)
     elif IS_WINDOWS:
         os.startfile(str(argv_or_path))  # type: ignore[attr-defined]
     elif sys.platform == "darwin":
-        subprocess.Popen(["open", str(argv_or_path)])
+        subprocess.Popen(["open", str(argv_or_path)], env=outside_env())
     else:
-        subprocess.Popen(["xdg-open", str(argv_or_path)])
+        subprocess.Popen(["xdg-open", str(argv_or_path)], env=outside_env())
 
 
 def open_url(url: str) -> None:
@@ -768,6 +768,12 @@ def open_url(url: str) -> None:
     if os.environ.get("ASTROGUI_NO_OPEN"):
         OPENED.append(url)
         return
+    if is_frozen() and sys.platform.startswith("linux"):        # Qt would hand the browser the built program's libraries
+        try:
+            subprocess.Popen(["xdg-open", url], env=outside_env())
+            return
+        except OSError:                                         # no xdg-open: Qt knows other ways
+            pass
     QDesktopServices.openUrl(QUrl(url))
 
 

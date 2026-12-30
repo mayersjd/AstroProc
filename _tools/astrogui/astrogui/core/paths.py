@@ -15,6 +15,23 @@ def is_frozen() -> bool:
     return bool(getattr(sys, "frozen", False))
 
 
+# What PyInstaller's start of the built program sets for itself.
+_PYI_VARIABLES = ("_MEIPASS2", "_PYI_APPLICATION_HOME_DIR", "_PYI_ARCHIVE_FILE", "_PYI_PARENT_PROCESS_LEVEL")
+
+
+def outside_env() -> dict:
+    """The environment for a program that isn't part of AstroProc (a tool's Python, git, a picture viewer): as it was before
+    the built program started. On Linux that program points LD_LIBRARY_PATH at its own unpacked libraries and keeps the
+    value from before in LD_LIBRARY_PATH_ORIG; without one the variable goes, since an empty entry means the current folder."""
+    env = {k: v for k, v in os.environ.items() if k not in _PYI_VARIABLES}
+    if is_frozen():
+        env.pop("LD_LIBRARY_PATH", None)
+        before = env.pop("LD_LIBRARY_PATH_ORIG", "")
+        if before:
+            env["LD_LIBRARY_PATH"] = before
+    return env
+
+
 def translocated(executable: str | None = None) -> bool:
     """True when macOS runs the app from a random read-only copy (App Translocation): a downloaded app that still
     carries the quarantine mark. It then can't see the _tools folder beside it."""
