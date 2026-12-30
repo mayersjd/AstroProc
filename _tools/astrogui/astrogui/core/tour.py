@@ -105,11 +105,11 @@ STEPS: tuple[Step, ...] = (
          "makes without a click: GitHub sees the address it comes from, and nothing about this computer or your photos is sent. **AstroProc settings…** in the "
          "**File** menu turns it off.",
          (WINDOW, "New versions"), "New versions", added=2),
-    Step("finish", None, "Try it on the sample library",
-         "AstroProc comes with a small synthetic photo library to practise on. **Try the sample** makes its "
-         "frames in AstroProc's own folder and runs {tool} on them, with the sample's own gear and site, so your "
-         "photo library, gear and site are not touched. It takes a minute or two, and the Results tab opens "
-         "when it's done.\n\nFor your own photos, close the tour and answer the questions in the **Run** tab. **Take the tour** in the **Help** menu shows this tour again.",
+    Step("finish", None, "Try it on sample photos",
+         "**Try the sample** offers real photos to practise on, such as the Orion Nebula. It says how much each set "
+         "downloads and starts nothing before you choose. Without a connection there is a synthetic sample, made on "
+         "this computer. Your photo library, gear and site are not touched, and the Results tab opens when the run is "
+         "done.\n\nFor your own photos, close the tour and answer the questions in the **Run** tab. **Take the tour** in the **Help** menu shows this tour again.",
          (GUIDE, "1. Try the sample library"), "Try the sample library"),
 )
 
@@ -118,7 +118,7 @@ WELCOME_UPDATE = Step("welcome", None, "New in AstroProc",
                       "the **Help** menu shows the whole tour.\n\nUse **Next** or the arrow keys, or **Skip tour** (Esc).",
                       (GUIDE, ""), "The user guide")
 
-# the tools the sample run may use, best first: quick, and with a picture worth looking at
+# the tools the synthetic sample's run may use, best first: quick, and with a picture worth looking at
 SAMPLE_TOOLS = ("deepskyproc", "planetproc", "lunarproc", "solarproc")
 
 
@@ -178,7 +178,7 @@ def docs_url(step: Step) -> str:
     return DOCS_SITE + site_page(src) + (f"#{slug(heading)}" if heading else "")
 
 
-# ----------------------------------------------------------------------------- the sample run
+# ----------------------------------------------------------------------------- the synthetic sample's run (real photos: core/realsample.py)
 def sample_dir(tools_dir: Path) -> Path:
     """The folder that holds the sample library and its gear and site files."""
     return Path(tools_dir) / "sample_data"
@@ -217,7 +217,7 @@ def sample_make_argv(tools_dir: Path, tool, dest: Path) -> list[str] | None:
 
 
 def sample_tool(tools: dict):
-    """The tool the sample run uses: the first of SAMPLE_TOOLS that is ready, else None."""
+    """The tool the synthetic sample's run uses: the first of SAMPLE_TOOLS that is ready, else None."""
     for name in SAMPLE_TOOLS:
         t = tools.get(name)
         if t is not None and getattr(t, "ok", False):

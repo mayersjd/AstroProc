@@ -64,7 +64,7 @@ class Summary:
     note: str = ""                 # the run's note (note.txt), "" when it has none
     synthetic_flats: list[str] = field(default_factory=list)   # light groups calibrated with a synthetic flat
     detail: str = ""                                            # planetproc: how fine a detail can be trusted (#1292)
-    sample: bool = False           # a run on the sample library: its photos are made up
+    sample: Sample | None = None   # a run on the sample library, or on a set of real sample photos
 
     @property
     def other_files(self) -> int:
@@ -74,16 +74,42 @@ class Summary:
 SAMPLE_STAMP = ".sample.json"          # in the sample library's folder (sample_data/make_sample_data.py)
 SAMPLE_MARK = "Synthetic sample"       # the mark on its runs, and what it means:
 SAMPLE_NOTE = "Synthetic sample: made by a script, not real photos"
+REAL_STAMP = ".real-sample.json"       # in a set of real sample photos (dev/real_samples.py): whose they are
+
+
+@dataclass(frozen=True)
+class Sample:
+    """What to say of a run on sample photos: its mark in the lists, and the line that explains it. Real ones (#1540)
+    are somebody's work under a licence, so the line names both."""
+    mark: str
+    note: str
+    real: bool = False
+
+
+SYNTHETIC = Sample(SAMPLE_MARK, SAMPLE_NOTE)
+
+
+def sample_of(folder: Path) -> Sample | None:
+    """The sample that this folder (a library, its _processed, or anything in it) belongs to, or None."""
+    if is_sample(folder):
+        return SYNTHETIC
+    try:
+        d = json.loads((_library_of(folder) / REAL_STAMP).read_text(encoding="utf-8"))
+        return Sample("Sample photos", f"Sample photos by {d['credit']}, {d['licence']}; cropped", real=True)
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
 
 
 def is_sample(folder: Path) -> bool:
     """Is this folder in the sample library, whose photos a script makes (#1282)? Told by the file that script
     leaves beside `_processed`, never by a folder's name: a real folder can be called Jupiter too."""
+    return (_library_of(folder) / SAMPLE_STAMP).is_file()
+
+
+def _library_of(folder: Path) -> Path:
+    """The library whose _processed this folder is or is in, else the folder itself."""
     folder = Path(folder)
-    for p in (folder, *folder.parents):
-        if p.name == "_processed":
-            return (p.parent / SAMPLE_STAMP).is_file()
-    return (folder / SAMPLE_STAMP).is_file()
+    return next((p.parent for p in (folder, *folder.parents) if p.name == "_processed"), folder)
 
 
 def parse_run(path: Path, processed: Path | None = None) -> Run | None:
@@ -241,7 +267,7 @@ def reliable_detail(run: Path) -> str:
 
 def summarize(folder: Path, processed: Path | None = None) -> Summary:
     """What is in `folder` (a run, or any folder inside one): counts, size, newest file."""
-    s = Summary(run=run_of(folder, processed), sample=is_sample(folder))
+    s = Summary(run=run_of(folder, processed), sample=sample_of(folder))
     tally = [0, 0.0]
     if folder.is_dir():
         _walk(s, folder, 0, folder.name.lower() == "finished", tally)
@@ -412,7 +438,7 @@ def summary_lines(s: Summary) -> list[str]:
     """The summary as plain lines for the Results tab."""
     out: list[str] = []
     if s.sample:
-        out.append(SAMPLE_NOTE)
+        out.append(s.sample.note)
     if s.run:
         out.append(f"Run {s.run.when:%Y-%m-%d %H:%M}, version {s.run.version}")
     out.append(_pictures_line(s))

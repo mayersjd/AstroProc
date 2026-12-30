@@ -36,6 +36,7 @@ The recipe says which photos, and it stays with the maintainer, because it names
 from __future__ import annotations
 
 import argparse
+import concurrent.futures as cf
 import datetime as dt
 import json
 import re
@@ -48,6 +49,7 @@ from pathlib import Path, PurePosixPath
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "astrocore"), str(ROOT / "sample_data")]      # frames, which reads a raw, and dng
 STAMP, README = ".real-sample.json", "README.txt"
 GEAR, SITE = "sample_gear.json", "sample_site.json"
 EMPTY_SITE = {"version": 1, "name": "", "latitude": None, "longitude": None, "elevation_m": 0.0, "timezone": "local"}
@@ -88,8 +90,6 @@ def cut(mosaic: np.ndarray, crop, step: int = 2) -> np.ndarray:
 def photo(src: Path, to: Path, item: dict, rights: str) -> None:
     """One camera raw, cropped and written anew."""
     import rawpy
-
-    sys.path[:0] = [str(ROOT / "astrocore"), str(ROOT / "sample_data")]
     from astrocore import frames
     from dng import write_dng
     mosaic, meta = frames.read_raw_mosaic(src)
@@ -178,15 +178,17 @@ def readme(recipe: dict) -> str:
             f"{'' if recipe.get('site') else ' (the site is left empty)'}.\n")
 
 
-def make(recipe: dict, photos: Path, out: Path) -> Path:
-    """The set's zip in `out`, made from the originals under `photos` and checked."""
+def make(recipe: dict, photos: Path, out: Path, workers: int = 2) -> Path:
+    """The set's zip in `out`, made from the originals under `photos` (`workers` at a time) and checked."""
     out.mkdir(parents=True, exist_ok=True)
     rights = f"{recipe['credit']}, {recipe['licence']}"
     with tempfile.TemporaryDirectory(dir=out) as tmp:
         top = Path(tmp)
-        for item in recipe.get("photos", []):
-            for n, name in enumerate(item["files"], start=1):
-                photo(photos / name, top / item["to"].format(n=n), item, rights)
+        with cf.ThreadPoolExecutor(max(1, workers)) as pool:        # (reading and packing leave Python's lock)
+            jobs = [pool.submit(photo, photos / name, top / item["to"].format(n=n), item, rights)
+                    for item in recipe.get("photos", []) for n, name in enumerate(item["files"], start=1)]
+            for j in jobs:
+                j.result()
         for item in recipe.get("videos", []):
             video(photos / item["file"], top / item["to"], item)
         for name, data in ((GEAR, recipe["gear"]), (SITE, recipe.get("site") or EMPTY_SITE),
@@ -329,6 +331,7 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("recipe", type=Path)
     m.add_argument("--photos", type=Path, required=True, help="the folder that the recipe's file names start from (only read)")
     m.add_argument("--out", type=Path, required=True, help="where the zip goes")
+    m.add_argument("--workers", type=int, default=2, help="photos at a time (each needs about 1 GB of memory for 20 megapixels)")
     c = sub.add_parser("check", help="read every file of a set back, and say what is personal in it")
     c.add_argument("zips", type=Path, nargs="+")
     c.add_argument("--site", action="store_true", help="the set may name the place that its photos were taken from (an eclipse)")
@@ -338,7 +341,7 @@ def main(argv: list[str] | None = None) -> int:
         print("\n".join(bad) if bad else "nothing personal found")
         return 1 if bad else 0
     try:
-        done = make(json.loads(a.recipe.read_text(encoding="utf-8")), a.photos, a.out)
+        done = make(json.loads(a.recipe.read_text(encoding="utf-8")), a.photos, a.out, a.workers)
     except SetError as e:
         print(e)
         return 1

@@ -203,11 +203,11 @@ def _dates_line(session: dict, run: runs.Run | None) -> str:
 
 def facts(picture) -> dict:
     """What a caption can say about a picture, from its run's records: target, gear, exposure, dates, tool,
-    version, each "" when the records don't say; and whether it is of the sample library."""
+    version, each "" when the records don't say; and the sample it is of, if any."""
     picture = Path(picture)
     run = run_folder(picture)
     out = {"target": "", "gear": "", "exposure": "", "dates": "", "tool": "", "version": "",
-           "sample": run is not None and runs.is_sample(run)}
+           "sample": runs.sample_of(run) if run is not None else None}
     if run is None:
         return out
     session = _read(run / "session.json")
@@ -240,12 +240,12 @@ def caption(f: dict) -> str:
     """The caption, one line a fact, the lines with no value left out."""
     lines = [f.get("target", "")]
     if f.get("sample"):
-        lines.append(f"{runs.SAMPLE_NOTE}.")
+        lines.append(f"{f['sample'].note}.")
     if f.get("gear"):
         lines.append(f"Gear: {f['gear']}")
     if f.get("exposure"):
         lines.append(f"Exposure: {f['exposure']}")
-    if f.get("dates") and not f.get("sample"):
+    if f.get("dates") and f.get("sample") != runs.SYNTHETIC:
         lines.append(f"Taken: {f['dates']}")
     if f.get("tool"):
         lines.append(f"Processed with AstroProc ({f['tool']}" + (f" {f['version']})" if f.get("version") else ")"))
@@ -290,7 +290,7 @@ def xmp_packet(f: dict) -> bytes:
     """The only metadata the exported picture carries: the tool, its version and the target."""
     from xml.sax.saxutils import escape
     tool = f"{f.get('tool') or 'AstroProc'} {f.get('version') or ''}".strip()
-    target = " - ".join(t for t in (f.get("target") or "", "synthetic sample" if f.get("sample") else "") if t)
+    target = " - ".join(t for t in (f.get("target") or "", "synthetic sample" if f.get("sample") == runs.SYNTHETIC else "") if t)
     target = escape(target)
     body = (f'<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">'
             f'<rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/" '
