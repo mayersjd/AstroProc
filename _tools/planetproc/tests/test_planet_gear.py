@@ -407,6 +407,24 @@ def test_session_focal_lengths(tmp_path):
     assert gearcheck.session_focal([other[1]], tmp_path / "none") == ([], {})
 
 
+def test_focal_lengths_from_the_runs_own_records(tmp_path):
+    """The table is made from the report.json of every capture, so it reads the gear as the runs wrote it: once, under
+    "groups", and in earlier runs' records with copies beside that."""
+    from astrocore import gearrecord
+    from planetproc import pipeline
+    for i, older in enumerate((False, True)):
+        res = gearrecord.on_disk(_focal_result(f"J/2026-01-10/{i}", "2026-01-10", 0.3094, tool="planetproc"), "planetproc")
+        assert "measured_scale_arcsec_px" not in res["gear"]
+        if older:
+            res["gear"] = {**res["gear"], **gearrecord.first(res["gear"]), "format": 1}
+        out = tmp_path / "Jupiter" / "2026-01-10" / f"cap{i}_processed-20260111-0900_v1.0.0"
+        out.mkdir(parents=True)
+        (out / "report.json").write_text(json.dumps(res), encoding="utf-8")
+    pipeline.write_focal(tmp_path, [], None)
+    lines = (tmp_path / "focal_lengths.csv").read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 3 and all(line.endswith(",Mak + Barlow,120.0,disc diameter (fitted),0.3094,2500.0") for line in lines[1:]), lines
+
+
 def test_resume_command_keeps_every_option():
     """The command to continue after a pause repeats the run's options, --set too."""
     import argparse
