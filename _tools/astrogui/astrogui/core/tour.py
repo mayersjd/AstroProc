@@ -16,7 +16,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-TOUR_VERSION = 2
+TOUR_VERSION = 3
 SEEN_KEY = "tour_seen"                       # in AstroProc's settings
 DOCS_SITE = "https://mayersjd.github.io/AstroProc/"
 
@@ -72,6 +72,10 @@ STEPS: tuple[Step, ...] = (
          "Everything your runs made, by object and date: the finished pictures and each run's report. Every run "
          "gets a folder of its own, so earlier results are never overwritten.",
          (GUIDE, "6. Find and read the results"), "Find and read the results"),
+    Step("by-hand", "tab:Finish", "Finish it yourself",
+         "Change the look of a finished deep-sky or comet picture with sliders: its brightness, its colours, its "
+         "contrast. Each change shows at once, **Undo** takes it back, and the pictures you have stay as they are.",
+         (WINDOW, "The Finish tab"), "The AstroProc window", added=3),
     Step("planner", "tab:Planner", "Plan a night",
          "What to shoot and when: which targets are up tonight, how they fit your camera's frame, and the "
          "eclipses and comets to come. Pick the planner in the tool list to use this tab.",

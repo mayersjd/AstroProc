@@ -1,10 +1,12 @@
-"""The Results tab's Adjust page (#1265), with real Qt (offscreen) and a small made-up tool in place of deepskyproc: it
+"""The Finish tab and its page of sliders (#1265), with real Qt (offscreen) and a small made-up tool in place of deepskyproc: it
 speaks "adjust/1" and paints a picture whose red is finish.level and whose blue is finish.glow.
 
-* the button is greyed, and says why, for a run whose pictures can't be adjusted;
+* the Finish tab lists the runs whose pictures can be adjusted, and says how many were left out;
+* the Results tab's button is greyed, and says why, for a run whose pictures can't be adjusted;
 * the page shows the looks and the sliders that the tool names, with the run's own values, and a moved slider's picture;
 * many quick moves are few drawings, and the last one is what shows;
-* Hold to compare shows the run's own picture, Reset all goes back to it, and what does nothing for a look is greyed;
+* Show before shows the run's own picture, Reset all goes back to it, and what does nothing for a look is greyed;
+* Undo takes back one move of a slider, one choice or one Reset all; undoing everything gives the run's own values;
 * a picture that can't be drawn, and a tool that stops, are said, and Try again keeps the changes;
 * leaving the page ends the tool's process, and nothing is written in the run's folder.
 
@@ -22,8 +24,9 @@ os.environ["ASTROGUI_HOME"] = tempfile.mkdtemp(prefix="astrogui_home_")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 try:
-    from PySide6.QtCore import QPointF
+    from PySide6.QtCore import QPointF, Qt
     from PySide6.QtGui import QColor
+    from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication
 except ImportError:
     print("SKIP: PySide6 is not installed")
@@ -32,6 +35,7 @@ except ImportError:
 from astrogui.core import adjusting  # noqa: E402
 from astrogui.core.discovery import Launcher, Tool  # noqa: E402
 from astrogui.ui.common import apply_dark_theme  # noqa: E402
+from astrogui.ui.finish_panel import FinishPanel  # noqa: E402
 from astrogui.ui.results_panel import ResultsPanel  # noqa: E402
 
 fails = []
@@ -126,7 +130,12 @@ panel.tools = {"deepskyproc": Tool("deepskyproc", tmp, None, launcher, info),
 panel.resize(1100, 700)
 panel.show()
 panel.set_root(proc)
-page = panel.adjust_page
+finish = FinishPanel()                      # (as the main window joins them)
+finish.tools, finish.tools_dir = panel.tools, TOOLS
+panel.adjust_requested.connect(lambda run: finish.open_run(run, from_results=True))
+finish.resize(1100, 700)
+finish.show()
+page = finish.page
 
 
 def wait(cond, seconds=30) -> bool:
@@ -161,14 +170,27 @@ for folder, why in ((planet, "deep-sky and comet"), (old, "finish stage"), (brok
     panel.select_folder(folder)
     b = panel.adjust_btn
     check(not b.isEnabled() and why in b.toolTip(), f"greyed, and says why: {b.toolTip()}")
-    check(panel.open_adjust() is None, "... and it opens nothing")
+    check(panel.request_adjust() == "" and finish.open_run(folder) is None, "... and it opens nothing")
+
+# ---- the tab's own list
+check(not finish.open_btn.isEnabled() and finish.list.count() == 0 and "photo library" in finish.empty.lab.text(), "no library yet")
+finish.set_root(proc)
+finish.refresh()
+check([finish.list.item(i).data(256) for i in range(finish.list.count())] == [str(nebula)], "only the run with its copy is listed")
+check(finish.without_lab.isVisible() and finish.without_lab.text().startswith("1 run of"), f"said: {finish.without_lab.text()}")
+check(not finish.open_btn.isEnabled() and "Choose a run" in finish.open_btn.toolTip(), "nothing chosen yet")
+finish.list.setCurrentRow(0)
+finish.open_btn.click()
+check(finish.is_open() and page.back.text() == "Back to the list" and wait(settled), "a listed run opens")
+page.back.click()
+check(not finish.is_open() and page.client is None and finish.chosen() == str(nebula), "Back to the list, with the run still chosen")
 
 # ---- opening
 before = sorted(p for p in proc.rglob("*"))
 panel.select_folder(nebula)
 check(panel.adjust_btn.isEnabled() and "sliders" in panel.adjust_btn.toolTip(), "a run with its copy can be adjusted")
 panel.adjust_btn.click()
-check(panel.main.currentWidget() is page and not page.look_box.isEnabled(), "the page shows at once, greyed until it is open")
+check(finish.is_open() and page.back.text() == "Back to results" and not page.look_box.isEnabled(), "the page shows at once, greyed until it is open")
 check(wait(settled), "the tool opens the run and draws it")
 level, way, glow = page.rows
 check([page.folder_box.itemText(i) for i in range(page.folder_box.count())] == ["300mm", "50mm"], "each of its picture folders")
@@ -191,13 +213,11 @@ check(wait(settled) and page.changes() == {"finish.level": 0.8}, f"a slider move
 check(near(colour(), (204, 0, 0)), f"... and the picture {colour()}")
 check(len(asked("draw")) - n <= 4, f"8 quick moves are {len(asked('draw')) - n} drawings")
 check(level.name.font().bold() and level.reset.isEnabled() and page.reset_btn.isEnabled(), "what changed stands out")
-page.before.pressed.emit()
-page.before.setDown(True)
+page.before.click()
 wait(lambda: page.waiting is None)
-check(near(colour(), (102, 0, 0)), f"Hold to compare shows the run's own {colour()}")
-page.before.setDown(False)
-page.before.released.emit()
-check(wait(settled) and near(colour(), (204, 0, 0)), f"... and letting go shows yours again {colour()}")
+check(near(colour(), (102, 0, 0)), f"Show before shows the run's own {colour()}")
+page.before.click()
+check(wait(settled) and near(colour(), (204, 0, 0)), f"... and pressed again, yours {colour()}")
 page.look_box.setCurrentIndex(1)
 check(wait(settled) and near(colour(), (204, 0, 32)) and glow.isEnabled(), f"another look keeps the changes {colour()}")
 way.choice.setCurrentIndex(0)
@@ -205,11 +225,37 @@ check(page.changes() == {"finish.level": 0.8, "finish.way": "a"}, "a choice is t
 page.reset_btn.click()
 check(wait(settled) and page.changes() == {} and near(colour(), (102, 0, 32)), f"Reset all {colour()}")
 
+# ---- Undo and Redo
+check(page.history.states == [{}, {"finish.level": 0.8}, {"finish.level": 0.8, "finish.way": "a"}, {}],
+      f"8 quick moves are one step, as are a choice and Reset all: {page.history.states}")
+page.before.click()
+page.undo_btn.click()
+check(page.changes() == {"finish.level": 0.8, "finish.way": "a"} and not page.before.isChecked(), "Undo takes back Reset all, and shows it")
+check(wait(settled) and near(colour(), (204, 0, 32)), f"... in the picture too {colour()}")
+finish.activateWindow()
+level.number.setFocus()
+wait(lambda: level.number.hasFocus(), 5)
+QTest.keyClick(level.number.lineEdit(), Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
+check(page.changes() == {"finish.level": 0.8}, f"Ctrl+Z in a number box is the page's Undo {page.changes()}")
+page.undo_btn.click()
+check(page.changes() == {} and not page.undo_btn.isEnabled() and page.redo_btn.isEnabled(), "undoing everything gives the run's own")
+page.redo_btn.click()
+check(page.changes() == {"finish.level": 0.8}, "Redo")
+level.slider.setValue(3)
+check(not page.redo_btn.isEnabled() and page.history.now == {"finish.level": 0.15}, "a new change ends what could be made again")
+page.step_timer.timeout.emit()
+level.slider.setValue(5)
+check(len(page.history.states) == 4, "a move after a pause is a step of its own")
+level.slider.setValue(3)
+check(len(page.history.states) == 3, "a slider moved back to where it began is no step")
+page.reset_btn.click()
+wait(settled)
+
 # ---- a smaller window, and zoom
-panel.resize(480, 460)
+finish.resize(480, 460)
 check(wait(lambda: settled() and page.shown[2] < 400), f"a small view gets a smaller drawing ({page.shown[2]} px)")
-check(page.minimumSizeHint().width() <= 700, f"it fits the smallest window ({page.minimumSizeHint().width()} px)")
-panel.resize(1100, 700)
+check(finish.minimumSizeHint().width() <= 700, f"it fits the smallest window ({page.minimumSizeHint().width()} px)")
+finish.resize(1100, 700)
 wait(settled)
 page.view.scale(3, 3)
 page.view.zoomed.emit()
@@ -226,19 +272,26 @@ check(wait(lambda: page.client is None) and "out of memory" in page.failed_lab.t
       f"a tool that stops: {page.failed_lab.text()}")
 check(not page.scroll.isEnabled() and page.again.isEnabled(), "... greys the sliders")
 level.number.setValue(0.7)
+states = list(page.history.states)
 page.again.click()
-check(wait(settled) and page.changes() == {"finish.level": 0.7} and not page.failed.isVisible(), "Try again keeps the changes")
+check(wait(settled) and page.history.states == states and page.changes() == {"finish.level": 0.7} and not page.failed.isVisible(), "Try again keeps the changes")
 check(near(colour(), (178, 0, 32)) or page.look() == "blue", f"... and draws them {colour()}")
 
 # ---- leaving
 p = page.client.proc
+told = []
+finish.back_to_results.connect(told.append)
+check(finish.open_run(nebula, from_results=True) is page and page.changes() == {"finish.level": 0.7},
+      "the run that is open already keeps its changes")
 page.back.click()
-check(panel.main.currentWidget() is panel.browser and p.poll() is not None, "Back to results ends the tool's process")
+check(not finish.is_open() and p.poll() is not None, "leaving the page ends the tool's process")
+check(told == [str(nebula)], "... and goes back to the Results tab, where it was opened")
 check(sorted(proc.rglob("*")) == before, "nothing was written in the results")
-panel.open_adjust()
-panel.set_view("Gallery")
-check(panel.main.currentWidget() is panel.browser and page.client is None, "another view leaves the page too")
+finish.open_run(nebula)
+finish.set_root(tmp / "other" / "_processed")
+check(not finish.is_open() and page.client is None and page.history.states == [{}], "another library closes it")
 panel.shutdown()
+finish.shutdown()
 check(not page.timer.isActive(), "closed")
 
 print("\nALL PASSED" if not fails else f"\n{len(fails)} FAILED: " + "; ".join(fails))

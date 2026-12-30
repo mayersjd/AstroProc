@@ -10,7 +10,7 @@ Commands
   finish --root DIR         stage 5: crop, gradient removal, colour, noise reduction, stretched pictures
                             (needs stage 4)
   adjust                    change a finished picture's look, live: JSON requests on stdin, answers on stdout
-                            (astrocore.adjust; for AstroProc's Adjust page)
+                            (astrocore.adjust; for AstroProc's Finish tab)
   run --root DIR            all stages in order; --review pauses at the review points; --from STAGE resumes
                             (a night missing an earlier stage's results runs that stage too)
 

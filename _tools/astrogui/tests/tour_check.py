@@ -75,8 +75,10 @@ check(len(T.due_steps(0)) == len(real_steps) + 1, "a first start still gets ever
 T.TOUR_VERSION, T.STEPS = real_version + 1, real_steps      # raised, with no step added at it
 check(T.due_steps(real_version) == [], "an update that adds nothing shows nothing")
 T.TOUR_VERSION, T.STEPS = real_version, real_steps
-check([s.key for s in T.due_steps(1)] == ["welcome", "updates", "finish"],
-      "after the update that added it, the step on the update check is shown by itself (#1231)")
+check([s.key for s in T.due_steps(2)] == ["welcome", "by-hand", "finish"],
+      "after the update that added it, the step on the Finish tab is shown by itself (#1265)")
+check([s.key for s in T.due_steps(1)] == ["welcome", "by-hand", "updates", "finish"],
+      "... with the one on the update check, for who skipped that update (#1231)")
 
 check(T.slug("4. Reading a run") == "4-reading-a-run" and T.slug("Using it") == "using-it", "heading anchors")
 check(T.site_page("README.md") == "" and T.site_page("_tools/docs/USER-GUIDE.md") == "docs/user-guide/"
