@@ -29,7 +29,7 @@ from .common import (ATTENTION, DEFAULT_UI_SCALE, NIGHT_SHORTCUT, OPENED, Elided
 from .addphotos_dialog import AddPhotosDialog
 from .dialogs import AboutDialog, AppSettingsDialog, ask_for_library, pictures_dir
 from .doctor_dialog import DoctorDialog
-from .nightmode import NightMode
+from .nightmode import NightKey, NightMode
 from .finish_panel import FinishPanel
 from .gear_panel import GearPanel
 from .help_panel import HelpPanel, HelpWindow
@@ -263,6 +263,7 @@ class MainWindow(QMainWindow):
         self.night_action.setToolTip(tip)
         self.night_action.setStatusTip(tip)
         self.night_action.toggled.connect(self.set_night)
+        self._night_key = NightKey(self, self.night_action.toggle)      # its keys in every other window
         tools_menu = bar.addMenu("&Tools")
         tools_menu.setToolTipsVisible(True)
         self.check_action = item(tools_menu, "Check setup", "doctor", self.check_setup,
