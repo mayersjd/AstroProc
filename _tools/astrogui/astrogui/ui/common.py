@@ -33,10 +33,25 @@ MUTED, DISABLED_TEXT, ATTENTION = "#9aa5b1", "#787d85", "#ef9a9a"
 SURFACE = {"window": "#262a32", "button": "#30353e", "border": "#454b55", "hover": "#3a4150"}
 # the first-run tour: the window dimmed around what a step points at (black, alpha 0-255)
 TOUR_DIM_ALPHA = 165
-# Night mode (#1253): everything drawn in red only, its brightness the grey of the normal colour (Qt's qGray) times
-# NIGHT_RED / 255. The check (tests/nightmode_check.py) lets green and blue reach NIGHT_LEAK at most.
-NIGHT_RED = 200
+# Night mode (#1253): everything drawn in red only. NIGHT_CURVE gives the red for each grey (Qt's qGray) of the normal
+# colours, straight between its points (#1550). A pure red has about a fifth of white's luminance, so a plain scale leaves
+# text unreadable: the curve takes the surfaces close to black and the text close to full red. The points are the
+# theme's greys: base, window, button, a tab page inside a tab, border, selection, disabled text, the red of Failed,
+# muted text, text.
+# The check (tests/nightmode_check.py) measures the contrast and lets green and blue reach NIGHT_LEAK at most.
+NIGHT_CURVE = ((0, 0), (33, 5), (42, 10), (53, 20), (70, 36), (75, 66), (97, 78), (125, 155), (136, 209), (163, 215),
+               (226, 245), (255, 255))
 NIGHT_LEAK = 2
+# What the curve alone leaves unclear in night mode, in normal colours (RedFilter maps them): entry fields a step lighter
+# than the window round them (lists stay near black: they are large), a ring round an empty check box or radio button, and a main button darker than its white text.
+NIGHT_FIELD = "#383d47"
+NIGHT_STYLE = """
+        QPushButton#primary { background: #2a2f58; }
+        QPushButton#primary:hover { background: #343a6b; }
+        QCheckBox::indicator:unchecked, QAbstractItemView::indicator:unchecked { border: 1px solid #787d85; }
+        QRadioButton::indicator:unchecked { border: 1px solid #787d85; border-radius: 6px; }
+        QCheckBox::indicator:unchecked:disabled, QRadioButton::indicator:unchecked:disabled { border-color: #454b55; }
+"""
 NIGHT_SHORTCUT = "Ctrl+Shift+N"
 STATUS_TEXT = {"queued": "Queued", "running": "Running", "done": "Done", "paused": "Paused for review",
                "resumed": "Continued", "nothing": "Nothing to process", "failed": "Failed",

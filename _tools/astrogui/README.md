@@ -359,12 +359,14 @@ How the planner works is in [the planner's guide](../astroplan/README.md).
 
 ## Night mode
 
-**View ▸ Night mode** (Ctrl+Shift+N) turns the whole window dim red on black, for using AstroProc at the telescope,
+**View ▸ Night mode** (Ctrl+Shift+N) turns the whole window red on black, for using AstroProc at the telescope,
 the Planner most of all. Everything AstroProc draws is red only: text, icons, charts, sky charts and pictures,
-dialogs, menus and tooltips. Each colour keeps its brightness as a shade of red, so statuses are told apart by
-their icon and word, as always. Ctrl+Shift+N again turns it off and gives back the window as it was. It is off
-each time AstroProc starts.
+dialogs, menus and tooltips. A lighter colour becomes a brighter red, and backgrounds stay close to black so that
+text can be read. Statuses are told apart by their icon and word, as always. Ctrl+Shift+N again turns it off and
+gives back the window as it was. It is off each time AstroProc starts.
 
+- **Still too bright?** Turn the screen's own brightness down. AstroProc keeps its text close to full red, because red on
+  black is hard to read when it is darker.
 - **Judge finished pictures with it off:** in night mode they are red too, and the Results tab says so.
 - **Not covered:** the window's title bar and the system's own file pickers belong to your system, not to
   AstroProc, so they keep their colours. Menus show no icons while it is on.
