@@ -3,19 +3,21 @@
 [![Tests](https://github.com/mayersjd/AstroProc/actions/workflows/tests.yml/badge.svg)](https://github.com/mayersjd/AstroProc/actions/workflows/tests.yml)
 [![Docs](https://github.com/mayersjd/AstroProc/actions/workflows/docs.yml/badge.svg)](https://mayersjd.github.io/AstroProc/)
 
-AstroProc processes astrophotography for you. You point it at the folder that holds your astro photos
-and videos. It finds them, keeps the sharpest frames, corrects for your camera and optics, adds the
-frames together into one cleaner picture, and finishes it. The results go into a `_processed` folder
-beside your photos. It never changes your original files, and
-it never overwrites an earlier result [[1](#ref-repo-astro-pipeline-interface)].
+AstroProc does the long work on your astro photos, and leaves the picture to you. You point it at the folder that holds your photos
+and videos. It sorts them, leaves out the poor frames, corrects for your camera and optics, and adds the rest together into one
+cleaner picture.
 
-It is for anyone who takes pictures of the night sky with a camera or a telescope and would rather
-not process every night by hand. You don't need to know Python or use a terminal: AstroProc is one
+Then you make it yours. For deep-sky photos and comets, AstroProc's **Finish** tab has sliders for brightness, colour and detail, and
+shows each change as you make it [[1](#ref-astrogui-finish-tab)]. Or open the unstretched picture in the program you already use, such as
+PixInsight or Siril. If you would rather not do that part, AstroProc finishes the picture by itself.
+
+The results go into a `_processed` folder beside your photos. AstroProc never changes your original files, and
+it never overwrites an earlier result [[2](#ref-repo-astro-pipeline-interface)]. You don't need to know Python or use a terminal: it is one
 window, and it sets up everything it needs on its first start.
 
 ![Synthetic samples, results from AstroProc's sample library: a star field with a nebula, Jupiter, the Moon and the Sun](_tools/docs/images/sample-results.jpg)
 
-*Synthetic samples: what AstroProc makes from its own small sample library, whose photos are made up [[2](#ref-sample_data-make_sample_data)]. You can try it yourself.*
+*Synthetic samples: what AstroProc makes from its own small sample library, whose photos are made up [[3](#ref-sample_data-make_sample_data)]. You can try it yourself.*
 
 <!-- github-only: start -->
 The docs are also a website, with search: [mayersjd.github.io/AstroProc](https://mayersjd.github.io/AstroProc/).
@@ -41,20 +43,36 @@ Each tool finds its own photos by the names of the folders they are in, such as 
 
 If you already process in DeepSkyStacker, Siril or PixInsight, this is how AstroProc differs:
 
-- **It decides the steps itself.** For deep-sky photos, one run sorts the frames into lights, darks,
+- **The routine steps run by themselves.** For deep-sky photos, one run sorts the frames into lights, darks,
   flats and bias, grades them and rejects the poor ones, calibrates, stacks each night, combines the
-  nights and finishes the picture [[3](#ref-deepskyproc-cli-2)]. Comets, planets, the Sun, the Moon and eclipses have a
+  nights and makes a first finished picture [[4](#ref-deepskyproc-cli-2)]. Comets, planets, the Sun, the Moon and eclipses have a
   tool each.
 - **You can still steer it.** Every setting is listed with its default. A run can pause twice, and at
   the first pause you can correct a frame's class or a calibration choice in a CSV file; your edits
-  survive later runs [[4](#ref-astrocore-inventory-load_overrides)].
+  survive later runs [[5](#ref-astrocore-inventory-load_overrides)].
 - **You can finish elsewhere.** Each target is also kept linear, which means not stretched, as 32-bit TIFF and FITS, for Siril,
   PixInsight or GraXpert: the untouched stack (`combined.fits`), and one that is cropped, with the gradient removed and the colour
-  calibrated (`linear_prepared.fits`) [[5](#ref-deepskyproc-linear)] [[6](#ref-deepskyproc-cli)]. XISF can be written too [[7](#ref-repo-xisf-output)].
+  calibrated (`linear_prepared.fits`) [[6](#ref-deepskyproc-linear)] [[7](#ref-deepskyproc-cli)]. XISF can be written too [[8](#ref-repo-xisf-output)].
 - **It takes more than one frame's worth of sky.** Several pointings of a deep-sky target can be joined
-  into one mosaic, when you switch it on [[8](#ref-deepskyproc-mosaic-night)]. A mono camera's filters are
-  stacked one by one, then put together in natural colour or as narrowband pictures [[9](#ref-deepskyproc-channels)].
+  into one mosaic, when you switch it on [[9](#ref-deepskyproc-mosaic-night)]. A mono camera's filters are
+  stacked one by one, then put together in natural colour or as narrowband pictures [[10](#ref-deepskyproc-channels)].
   Both have been tried on synthetic nights and on one public set of real frames.
+
+## How the results are checked
+
+- **Against known answers.** The tests make photos whose sky is known, process them, and compare: where the stars are, how bright, which
+  frames should be left out [[11](#ref-repo-known-answers)]. They run on GitHub for every change [[12](#ref-repo-tests-workflow)], and a change that
+  alters pictures has to say so in the [changelogs](_tools/CHANGELOG.md) [[13](#ref-repo-bump-labels)].
+- **Against its sources.** The guides cite the paper, the data or the test behind each claim, and each tool's *How it works* page gives
+  the reason for each method, such as [deep-sky processing's](_tools/deepskyproc/HOW-IT-WORKS.md).
+- **What isn't checked yet is listed.** Each tool's guide ends with its limits. The largest gaps are real frames that the project doesn't
+  have: a comet night from a colour camera, the Sun in H-alpha and Ca-K, and raw files from more makes of camera.
+  You can [help with those](_tools/ROADMAP.md).
+
+## How it is made
+
+AI assistants write much of AstroProc's code and guides. The maintainer decides what is built, tests it and is responsible for it. All of
+it is open: each change, its reason and its checks are on [GitHub](https://github.com/mayersjd/AstroProc/pulls?q=is%3Apr+is%3Amerged).
 
 ## Get AstroProc
 
@@ -65,8 +83,8 @@ your AstroProc folder:
 | System | File | Start it with |
 |---|---|---|
 | Windows | `AstroProc-<version>-windows.zip` | `AstroProc.exe` |
-| macOS (Apple silicon) [[10](#ref-github-release)] | `AstroProc-<version>-macos.zip` | `AstroProc.app`, after one step: see [Install](_tools/docs/INSTALL.md#macos) |
-| Linux (Ubuntu 22.04, Debian 12, Fedora 36 or later) [[11](#ref-github-release-2)] | `AstroProc-<version>-linux.tar.gz` | `./AstroProc` |
+| macOS (Apple silicon) [[14](#ref-github-release)] | `AstroProc-<version>-macos.zip` | `AstroProc.app`, after one step: see [Install](_tools/docs/INSTALL.md#macos) |
+| Linux (Ubuntu 22.04, Debian 12, Fedora 36 or later) [[15](#ref-github-release-2)] | `AstroProc-<version>-linux.tar.gz` | `./AstroProc` |
 
 The programs are not signed, so Windows and macOS warn you the first time.
 [Install](_tools/docs/INSTALL.md) says what to click, what Linux needs first, and how to set up
@@ -119,14 +137,18 @@ under its own terms: [`DATA-CREDITS.md`](DATA-CREDITS.md) lists them all.
 
 ## References
 
-1. <a id="ref-repo-astro-pipeline-interface"></a>The rule: [the pipeline interface, *Rules*](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astro-pipeline-interface.md#L266-L267). New run folders: code, [`astrocore/sessions.py`, `plan_run_folder`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/sessions.py#L423-L426); test, [`astrocore/tests/test_run_folders.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_run_folders.py#L20). Input files left unchanged: [`astrocore/untouched.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/untouched.py), which every processing tool's end-to-end test runs, such as [`deepskyproc/tests/synthetic_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/deepskyproc/tests/synthetic_check.py#L808).
-2. <a id="ref-sample_data-make_sample_data"></a>The sample library: code, [`sample_data/make_sample_data.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/sample_data/make_sample_data.py#L15-L27) and [`make_guide_images.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/sample_data/make_guide_images.py#L2); test, [`sample_data/test_sample_data.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/sample_data/test_sample_data.py#L40).
-3. <a id="ref-deepskyproc-cli-2"></a>Code: [`deepskyproc/cli.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/deepskyproc/deepskyproc/cli.py#L1-L31). Test: [`synthetic_check.py, the stages`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/deepskyproc/tests/synthetic_check.py#L910).
-4. <a id="ref-astrocore-inventory-load_overrides"></a>Code: [`astrocore/inventory.py, load_overrides`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/inventory.py#L202) and [`load_plan_overrides`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/inventory.py#L449). Test: [`synthetic_check.py, a hand edit kept`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/deepskyproc/tests/synthetic_check.py#L760-L761).
-5. <a id="ref-deepskyproc-linear"></a>Code: [`astrocore/finish.py, _write_prepared`](https://github.com/mayersjd/AstroProc/blob/610587ec8fdfe8246a222fe733ce4989e3594a05/_tools/astrocore/astrocore/finish.py#L2087). Tests: [`deepskyproc/tests/test_linear.py, test_the_prepared_picture_has_the_gradient_removed_and_the_stack_s_own_noise`](https://github.com/mayersjd/AstroProc/blob/610587ec8fdfe8246a222fe733ce4989e3594a05/_tools/deepskyproc/tests/test_linear.py#L44) and [`deepskyproc/tests/test_linear.py, test_with_no_noise_reduction_the_two_differ_only_in_the_middles_of_overexposed_stars`](https://github.com/mayersjd/AstroProc/blob/610587ec8fdfe8246a222fe733ce4989e3594a05/_tools/deepskyproc/tests/test_linear.py#L56).
-6. <a id="ref-deepskyproc-cli"></a>Code: [`deepskyproc/cli.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/deepskyproc/deepskyproc/cli.py#L1-L31) and [`astrocore/stack.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/stack.py#L46-L54). Test: [`deepskyproc/tests/synthetic_check.py, the combined folder`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/deepskyproc/tests/synthetic_check.py#L488).
-7. <a id="ref-repo-xisf-output"></a>The linear stack and integration written as XISF too, when asked: [`astrocore/defaults.py`, `stack.outputs` and `integrate.outputs`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/defaults.py#L136).
-8. <a id="ref-deepskyproc-mosaic-night"></a>Test: [`dev/tests/test_synthetic_night_deepsky.py, test_a_mosaic_s_panels_become_one_even_picture`](https://github.com/mayersjd/AstroProc/blob/1e89e65f6b8a4b1fb93f8c071449bd1979114e35/_tools/dev/tests/test_synthetic_night_deepsky.py#L136).
-9. <a id="ref-deepskyproc-channels"></a>Code: [`deepskyproc/channels.py, run`](https://github.com/mayersjd/AstroProc/blob/85fe5b50600fe7c0b9740545b0a9275f8f2e6f18/_tools/deepskyproc/deepskyproc/channels.py#L37). Tests: [`deepskyproc/tests/test_channels.py, test_every_picture_that_the_filters_allow`](https://github.com/mayersjd/AstroProc/blob/85fe5b50600fe7c0b9740545b0a9275f8f2e6f18/_tools/deepskyproc/tests/test_channels.py#L20) and [`test_filters_lined_up_and_put_together`](https://github.com/mayersjd/AstroProc/blob/85fe5b50600fe7c0b9740545b0a9275f8f2e6f18/_tools/deepskyproc/tests/test_channels.py#L102).
-10. <a id="ref-github-release"></a>The macOS download is built on GitHub's `macos-latest` runner: [`.github/workflows/release.yml`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/.github/workflows/release.yml#L38). That runner is arm64 (Apple M1): GitHub, [*Supported runners and hardware resources*](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
-11. <a id="ref-github-release-2"></a>The Linux download is built on Ubuntu 22.04 [`.github/workflows/release.yml`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/.github/workflows/release.yml#L42), so it needs that system's glibc, 2.35, or newer: Ubuntu, [libc6 in jammy (22.04)](https://packages.ubuntu.com/jammy/libc6). Debian 12 has glibc 2.36 and Fedora 36 has 2.35: the GNU C Library, [*Release process*, distribution branch mapping](https://sourceware.org/glibc/wiki/Release).
+1. <a id="ref-astrogui-finish-tab"></a>Code: [`astrogui/ui/finish_panel.py`](https://github.com/mayersjd/AstroProc/blob/cbe6327533ad0a28661f5bf9e15b0e5bb3bf19b0/_tools/astrogui/astrogui/ui/finish_panel.py) and [`astrogui/ui/adjust_page.py`](https://github.com/mayersjd/AstroProc/blob/cbe6327533ad0a28661f5bf9e15b0e5bb3bf19b0/_tools/astrogui/astrogui/ui/adjust_page.py). Test: [`astrogui/tests/adjust_check.py`](https://github.com/mayersjd/AstroProc/blob/cbe6327533ad0a28661f5bf9e15b0e5bb3bf19b0/_tools/astrogui/tests/adjust_check.py).
+2. <a id="ref-repo-astro-pipeline-interface"></a>The rule: [the pipeline interface, *Rules*](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astro-pipeline-interface.md#L266-L267). New run folders: code, [`astrocore/sessions.py`, `plan_run_folder`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/sessions.py#L423-L426); test, [`astrocore/tests/test_run_folders.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_run_folders.py#L20). Input files left unchanged: [`astrocore/untouched.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/untouched.py), which every processing tool's end-to-end test runs, such as [`deepskyproc/tests/synthetic_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/deepskyproc/tests/synthetic_check.py#L808).
+3. <a id="ref-sample_data-make_sample_data"></a>The sample library: code, [`sample_data/make_sample_data.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/sample_data/make_sample_data.py#L15-L27) and [`make_guide_images.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/sample_data/make_guide_images.py#L2); test, [`sample_data/test_sample_data.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/sample_data/test_sample_data.py#L40).
+4. <a id="ref-deepskyproc-cli-2"></a>Code: [`deepskyproc/cli.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/deepskyproc/deepskyproc/cli.py#L1-L31). Test: [`synthetic_check.py, the stages`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/deepskyproc/tests/synthetic_check.py#L910).
+5. <a id="ref-astrocore-inventory-load_overrides"></a>Code: [`astrocore/inventory.py, load_overrides`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/inventory.py#L202) and [`load_plan_overrides`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/inventory.py#L449). Test: [`synthetic_check.py, a hand edit kept`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/deepskyproc/tests/synthetic_check.py#L760-L761).
+6. <a id="ref-deepskyproc-linear"></a>Code: [`astrocore/finish.py, _write_prepared`](https://github.com/mayersjd/AstroProc/blob/610587ec8fdfe8246a222fe733ce4989e3594a05/_tools/astrocore/astrocore/finish.py#L2087). Tests: [`deepskyproc/tests/test_linear.py, test_the_prepared_picture_has_the_gradient_removed_and_the_stack_s_own_noise`](https://github.com/mayersjd/AstroProc/blob/610587ec8fdfe8246a222fe733ce4989e3594a05/_tools/deepskyproc/tests/test_linear.py#L44) and [`deepskyproc/tests/test_linear.py, test_with_no_noise_reduction_the_two_differ_only_in_the_middles_of_overexposed_stars`](https://github.com/mayersjd/AstroProc/blob/610587ec8fdfe8246a222fe733ce4989e3594a05/_tools/deepskyproc/tests/test_linear.py#L56).
+7. <a id="ref-deepskyproc-cli"></a>Code: [`deepskyproc/cli.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/deepskyproc/deepskyproc/cli.py#L1-L31) and [`astrocore/stack.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/stack.py#L46-L54). Test: [`deepskyproc/tests/synthetic_check.py, the combined folder`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/deepskyproc/tests/synthetic_check.py#L488).
+8. <a id="ref-repo-xisf-output"></a>The linear stack and integration written as XISF too, when asked: [`astrocore/defaults.py`, `stack.outputs` and `integrate.outputs`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/defaults.py#L136).
+9. <a id="ref-deepskyproc-mosaic-night"></a>Test: [`dev/tests/test_synthetic_night_deepsky.py, test_a_mosaic_s_panels_become_one_even_picture`](https://github.com/mayersjd/AstroProc/blob/1e89e65f6b8a4b1fb93f8c071449bd1979114e35/_tools/dev/tests/test_synthetic_night_deepsky.py#L136).
+10. <a id="ref-deepskyproc-channels"></a>Code: [`deepskyproc/channels.py, run`](https://github.com/mayersjd/AstroProc/blob/85fe5b50600fe7c0b9740545b0a9275f8f2e6f18/_tools/deepskyproc/deepskyproc/channels.py#L37). Tests: [`deepskyproc/tests/test_channels.py, test_every_picture_that_the_filters_allow`](https://github.com/mayersjd/AstroProc/blob/85fe5b50600fe7c0b9740545b0a9275f8f2e6f18/_tools/deepskyproc/tests/test_channels.py#L20) and [`test_filters_lined_up_and_put_together`](https://github.com/mayersjd/AstroProc/blob/85fe5b50600fe7c0b9740545b0a9275f8f2e6f18/_tools/deepskyproc/tests/test_channels.py#L102).
+11. <a id="ref-repo-known-answers"></a>Tests: [`deepskyproc/tests/synthetic_check.py`](https://github.com/mayersjd/AstroProc/blob/cbe6327533ad0a28661f5bf9e15b0e5bb3bf19b0/_tools/deepskyproc/tests/synthetic_check.py), and the other tools' files of that name. A made-up night with its answers: [`dev/synthetic_night.py`](https://github.com/mayersjd/AstroProc/blob/cbe6327533ad0a28661f5bf9e15b0e5bb3bf19b0/_tools/dev/synthetic_night.py).
+12. <a id="ref-repo-tests-workflow"></a>The workflow: [`.github/workflows/tests.yml`](https://github.com/mayersjd/AstroProc/blob/cbe6327533ad0a28661f5bf9e15b0e5bb3bf19b0/.github/workflows/tests.yml#L87).
+13. <a id="ref-repo-bump-labels"></a>Code: [`dev/bump.py`](https://github.com/mayersjd/AstroProc/blob/cbe6327533ad0a28661f5bf9e15b0e5bb3bf19b0/_tools/dev/bump.py#L77).
+14. <a id="ref-github-release"></a>The macOS download is built on GitHub's `macos-latest` runner: [`.github/workflows/release.yml`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/.github/workflows/release.yml#L38). That runner is arm64 (Apple M1): GitHub, [*Supported runners and hardware resources*](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
+15. <a id="ref-github-release-2"></a>The Linux download is built on Ubuntu 22.04 [`.github/workflows/release.yml`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/.github/workflows/release.yml#L42), so it needs that system's glibc, 2.35, or newer: Ubuntu, [libc6 in jammy (22.04)](https://packages.ubuntu.com/jammy/libc6). Debian 12 has glibc 2.36 and Fedora 36 has 2.35: the GNU C Library, [*Release process*, distribution branch mapping](https://sourceware.org/glibc/wiki/Release).

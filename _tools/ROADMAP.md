@@ -321,8 +321,7 @@ captures only so far.
 - **skipping the finish in every tool** (#1542), for 2.1.0: deepskyproc and cometproc can;
   planetproc, solarproc, lunarproc and eclipseproc follow.
 - **real sample photos** (#1540), for 2.0.0: **Try the sample**, the README and the guides show real, credited
-  data, downloaded when asked for. The synthetic library stays for the tests. A front page that says what is
-  done for you and what stays yours goes with it (#1541).
+  data, downloaded when asked for. The synthetic library stays for the tests.
 - **the finishing view, further**, for 2.1.0: curves, crop, local contrast and masks (#1504); planets, with RegiStax-style
   sliders for layers of detail (#1502); then the Sun, the Moon and eclipses (#1503).
 - **export for print, wallpaper and wide-gamut screens** (#1508), for 2.1.0: 16-bit TIFFs in Display P3 or Adobe RGB with
