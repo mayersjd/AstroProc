@@ -6,9 +6,10 @@ runner): with the program as it was downloaded, nothing set up and an empty sett
 1. presses *Set up all tools*, as a new user answers the question at the first start, and waits for it;
 2. checks that every tool is then ready (`EXPECTED_TOOLS`, all seven);
 3. takes the tour, a screenshot of each step, and ends it with *Try the sample*, as the tour's last step offers;
-4. waits for the sample run, and fails on any warning in its log that isn't known to be expected
+4. downloads the first set of real photos that it offers and runs it, then the synthetic sample, and fails on any warning in a
+   run's log that isn't known to be expected
    (`dev/first_run_expected.txt`: one regular expression a line, matched against the warning's text);
-5. answers *Guide me*'s questions on the sample, once for each way of finishing that its tool offers, and checks that each run ends
+5. answers *Guide me*'s questions on the synthetic sample, once for each way of finishing that its tool offers, and checks that each run ends
    as chosen: the Finish tab, the linear files, or a finished picture;
 6. saves a screenshot of each tab, the runs' logs, and `report.txt`, in OUT_DIR.
 
@@ -33,6 +34,7 @@ from pathlib import Path
 EXPECTED_TOOLS = ("astroplan", "cometproc", "deepskyproc", "eclipseproc", "lunarproc", "planetproc", "solarproc")
 SETUP_MINUTES = 60          # the set-up downloads Python and every tool's packages
 SAMPLE_MINUTES = 30
+DOWNLOAD_MINUTES = 15
 READY_MINUTES = 2           # for the tools to be read again after the set-up
 SETTLE_S = 0.3              # for the window to draw before a screenshot
 EXPECTED_FILE = Path("dev") / "first_run_expected.txt"
@@ -209,8 +211,26 @@ class _Check:
         if not ok:
             self.fail(f"Try the sample can't be pressed: {why}")
             return
-        known = {j.id for j in win.queue.jobs}
         tour.finish("sample")           # the last step's Try the sample
+        self.pump(SETTLE_S)
+        dialog = win.sample_dialog
+        real = next((s for b, s in dialog.choices if s is not None and b.isEnabled()), None)
+        if real is not None:
+            self._one_sample(dialog, real.id, "real", expected)
+            dialog = win.try_sample()
+        self._one_sample(dialog, None, "sample", expected)
+
+    def _one_sample(self, dialog, set_id: str | None, name: str, expected: list[re.Pattern]) -> None:
+        """Try the sample with this choice (None: the synthetic one): the dialog, the download, the run and its warnings."""
+        win = self.win
+        if not dialog.pick(set_id):
+            self.fail(f"Try the sample doesn't offer {set_id or 'the synthetic sample'}")
+            dialog.reject()
+            return
+        self.shot(f"try-{name}", dialog)
+        known = {j.id for j in win.queue.jobs}
+        dialog.go()
+        self.wait(lambda: not dialog.isVisible() or not dialog._working, DOWNLOAD_MINUTES, what="downloading the photos")
         job = None
         for _ in range(50):
             self.pump(0.1)
@@ -218,19 +238,20 @@ class _Check:
             if job is not None:
                 break
         if job is None:
-            self.fail("Try the sample started no run")
+            self.fail(f"Try the sample started no run: {dialog.step.text()}")
+            dialog.reject()
             return
-        self.say(f"sample: {job.describe()}")
+        self.say(f"{name}: {job.describe()}")
         t0 = time.monotonic()
         done = self.wait(lambda: job.status not in ("queued", "running"), SAMPLE_MINUTES, what="running the sample")
-        self.say(f"sample: {job.status} in {(time.monotonic() - t0) / 60:.1f} min (exit code {job.exit_code})")
-        text = self.keep_log(job, "sample")
-        self.shot("03-after-sample")
+        self.say(f"{name}: {job.status} in {(time.monotonic() - t0) / 60:.1f} min (exit code {job.exit_code})")
+        text = self.keep_log(job, name)
+        self.shot(f"03-after-{name}")
         if not done or job.status != "done":
             self.fail("the sample run didn't finish" if not done else f"the sample run {job.status}")
         warns = log_warnings(text)
         bad = unexpected(warns, expected)
-        self.say(f"sample warnings: {len(warns)}, not expected: {len(bad)}")
+        self.say(f"{name} warnings: {len(warns)}, not expected: {len(bad)}")
         for w in bad:
             self.fail(f"a warning not known to be expected: {w}")
 
@@ -241,7 +262,7 @@ class _Check:
         from .core import tour as tour_core
         win = self.win
         tool = tour_core.sample_tool(win.tools)
-        lib = next((j.root for j in reversed(win.queue.jobs) if j.id in win._sample_jobs), "")
+        lib = next((j.root for j in reversed(win.queue.jobs) if j.id in win._sample_jobs and j.before), "")     # (the synthetic one)
         if tool is None or not lib:
             self.fail("Guide me: there is no sample run to go on from")
             return

@@ -8,6 +8,12 @@ sample_site.json from this folder, so it behaves the same on every computer.
     python sample_data/run_samples.py --library D:\\Sample\\synthetic-sample
     python sample_data/run_samples.py --compare          # after an update: run, then show what moved
     python sample_data/run_samples.py --compare-only     # what moved between the last two runs
+    python sample_data/run_samples.py --real             # the sets of real photos instead (#1540)
+    python sample_data/run_samples.py --real jupiter-1   # one of them
+    python sample_data/run_samples.py --real --from D:\\sets   # from zip files here, such as dev/real_samples.py made
+
+--real runs each set's tool on the real sample photos that AstroProc's Try the sample offers (real_samples.json). A set is
+downloaded the first time, checked, and kept in <this folder>\\real, with its results.
 
 --compare runs the samples and compares each new run with the last run of the same data from before
 it (astrocore.runcompare): the pictures whose pixels moved, the numbers in the reports and tables
@@ -136,6 +142,43 @@ def report_changes(lib: Path, before=None) -> int:
     return rc.moved(results)
 
 
+class _Here:
+    """Stands in for the download: the zip files of a folder on this computer, checked like downloaded ones."""
+    def __init__(self, folder: Path):
+        self.folder = folder
+
+    def open(self, req, timeout=None):
+        return open(self.folder / req.full_url.rsplit("/", 1)[1], "rb")
+
+
+def run_real(which: str, folder: str | None) -> int:
+    """--real: each set (or the one named) downloaded if it isn't here, and its tool run on it. The exit code."""
+    sys.path.insert(0, str(ROOT / "astrogui"))
+    from astrogui.core import realsample
+    from astrogui.core.releaseupdate import UpdateError
+    sets = [s for s in realsample.read_sets(ROOT) if which in ("all", s.id)]
+    if not sets:
+        print(f"no set {which!r} (there are {', '.join(s.id for s in realsample.read_sets(ROOT))})")
+        return 2
+    failed = []
+    for s in sets:
+        print(f"\n=== {s.title} ({s.tool}), photos by {s.credit}, {s.licence} ===", flush=True)
+        try:
+            lib = realsample.get(s, HERE / "real", opener=_Here(Path(folder)) if folder else None)
+        except UpdateError as e:
+            print(e)
+            failed.append(s.id)
+            continue
+        env = dict(os.environ, **realsample.env(lib), PYTHONUTF8="1")
+        code = subprocess.call([python_for(s.tool), "-m", s.tool, "run", "--root", str(lib)], cwd=ROOT / s.tool, env=env)
+        print(f"Results: {lib / '_processed'}")
+        if code != 0:
+            failed.append(f"{s.id} (exit {code})")
+    if failed:
+        print("Did not finish: " + ", ".join(failed))
+    return 1 if failed else 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--library", help="where the sample library is (default: synthetic-sample in this folder)")
@@ -145,7 +188,12 @@ def main() -> int:
     ap.add_argument("--compare-only", action="store_true",
                     help="run nothing: show what moved between each sample's last two runs")
     ap.add_argument("--before", help=argparse.SUPPRESS)      # --compare's runs from before, for a second Python
+    ap.add_argument("--real", nargs="?", const="all", metavar="SET",
+                    help="run on the sets of real sample photos instead (or on this one), downloaded the first time")
+    ap.add_argument("--from", dest="folder", metavar="DIR", help="with --real: take the sets' zip files from this folder, not from GitHub")
     a = ap.parse_args()
+    if a.real:
+        return run_real(a.real, a.folder)
     lib = Path(a.library).resolve() if a.library else library_folder()
     tools = [t.strip() for t in a.only.split(",") if t.strip()]
     unknown = [t for t in tools if t not in TOOLS]

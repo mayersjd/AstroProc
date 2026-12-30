@@ -84,4 +84,6 @@ Thumbs.db
 
 # the sample library: made on first use (sample_data/make_sample_data.py, #336), not kept in the repository
 /_tools/sample_data/synthetic-sample/
+# and the real sample photos (sample_data/real_samples.json, #1540), downloaded when asked for
+/_tools/sample_data/real/
 /_tools/sample_data/library/

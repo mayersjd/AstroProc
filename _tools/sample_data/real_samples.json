@@ -1,0 +1,49 @@
+{
+ "sets": [
+  {
+   "id": "orion-nebula-1",
+   "title": "The Orion Nebula",
+   "tool": "deepskyproc",
+   "about": "M42 and its neighbour M43: 15 photos of 20 seconds with darks, flats and bias frames, from a DSLR on a 90 mm telescope.",
+   "url": "https://github.com/mayersjd/AstroProc/releases/download/sample-photos-1/orion-nebula-1.zip",
+   "size": 24000002,
+   "sha256": "d584ca9e57a3ef90b89a4137e6f9c75bebb2e607eb6405f13a5ae70b7c6cdd7f",
+   "unpacked": 23994440,
+   "results": 120000000,
+   "minutes": 1,
+   "credit": "Joshua Mayersky",
+   "licence": "CC BY 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  {
+   "id": "jupiter-1",
+   "title": "Jupiter",
+   "tool": "planetproc",
+   "about": "The planet with its Great Red Spot: 26 seconds of video from a colour planetary camera on a 90 mm telescope.",
+   "url": "https://github.com/mayersjd/AstroProc/releases/download/sample-photos-1/jupiter-1.zip",
+   "size": 23289632,
+   "sha256": "f498dd35580419b787aa727b7f1b2534a5cb33c6ffcde0e0404be7b946ffdd73",
+   "unpacked": 39326824,
+   "results": 5000000,
+   "minutes": 0.5,
+   "credit": "Joshua Mayersky",
+   "licence": "CC BY 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  {
+   "id": "solar-eclipse-1",
+   "title": "The total solar eclipse of 8 April 2024",
+   "tool": "eclipseproc",
+   "about": "From the first partial phases to the last: 74 photos with darks, flats and bias frames, from a DSLR on a 90 mm telescope.",
+   "url": "https://github.com/mayersjd/AstroProc/releases/download/sample-photos-1/solar-eclipse-1.zip",
+   "size": 58793026,
+   "sha256": "4f4a1b39313f8c580a15f12d2c065fc5c14f3884a2ccf85629b1ee312333b3a3",
+   "unpacked": 58774851,
+   "results": 200000000,
+   "minutes": 5,
+   "credit": "Joshua Mayersky",
+   "licence": "CC BY 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by/4.0/"
+  }
+ ]
+}

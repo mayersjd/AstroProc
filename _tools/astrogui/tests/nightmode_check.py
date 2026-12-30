@@ -148,7 +148,9 @@ if (SUITE / "astrocore").is_dir() and (SUITE / "sample_data" / "sample_gear.json
 (Path(os.environ["ASTROGUI_HOME"]) / "settings.json").write_text(
     json.dumps({"tools_dir": str(tools_dir), "library": str(lib)}))
 
+from astrogui.core import realsample  # noqa: E402
 from astrogui.ui.dialogs import AboutDialog, AppSettingsDialog  # noqa: E402
+from astrogui.ui.sample_dialog import SampleDialog  # noqa: E402
 from astrogui.ui.main_window import MainWindow  # noqa: E402
 
 w = MainWindow()
@@ -210,6 +212,12 @@ sets.show()
 red_only(screen(sets), "AstroProc settings")
 readable(sets, "AstroProc settings")
 sets.close()
+pick = SampleDialog([(s, "" if i else "Its tool isn't set up yet.") for i, s in enumerate(realsample.read_sets(SUITE))], ("Deep-sky processing", ""),
+                    tools_dir.parent / "samples", w)
+pick.show()
+red_only(screen(pick), "Try the sample")
+readable(pick, "Try the sample")
+pick.close()
 for fn, what in ((w.show_overview, "Library overview…"), (w.show_disk_use, "Disk use…")):
     dlg = fn()
     if dlg is not None:

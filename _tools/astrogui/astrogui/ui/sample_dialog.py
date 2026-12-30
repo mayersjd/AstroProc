@@ -8,8 +8,8 @@ from __future__ import annotations
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import Signal
-from PySide6.QtWidgets import (QButtonGroup, QDialog, QHBoxLayout, QProgressBar, QPushButton, QRadioButton, QScrollArea, QVBoxLayout,
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (QButtonGroup, QDialog, QFrame, QHBoxLayout, QProgressBar, QPushButton, QRadioButton, QScrollArea, QVBoxLayout,
                                QWidget)
 
 from ..core import realsample as S
@@ -29,10 +29,10 @@ class SampleDialog(QDialog):
     progressed = Signal(int, int)
     ended = Signal(object, str)
 
-    def __init__(self, sets: list[tuple[S.RealSet, str]], synthetic: tuple[str, str], base: Path, parent=None, get=S.get):
+    def __init__(self, sets: list[tuple[S.RealSet, str]], synthetic: tuple[str, str], base: Path, parent=None, get=None):
         super().__init__(parent)
         self.setWindowTitle("Try the sample")
-        self.base, self._get = Path(base), get
+        self.base, self._get = Path(base), get or S.get
         self._stop, self._working = threading.Event(), False
         lay = QVBoxLayout(self)
         lay.addWidget(WrapLabel("Pick some photos to practise on. They are kept in AstroProc's own folder and processed with their own gear and "
@@ -50,6 +50,8 @@ class SampleDialog(QDialog):
         col.addStretch(1)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setWidget(self.box)
         lay.addWidget(scroll, 1)
         self.bar = QProgressBar()
@@ -76,6 +78,7 @@ class SampleDialog(QDialog):
         if first is not None:
             first.setChecked(True)
         self._say_go()
+        self.resize(640, 560)
         fit_to_screen(self, 640, 560)
 
     def _add(self, col: QVBoxLayout, title: str, text: str, s: S.RealSet | None, why: str) -> None:
