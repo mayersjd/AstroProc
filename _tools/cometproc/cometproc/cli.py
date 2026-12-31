@@ -134,6 +134,7 @@ def build_parser() -> argparse.ArgumentParser:
     run = common(sub.add_parser("run", help="run all stages"))
     run.add_argument("--review", action="store_true", help="pause after the inventory and after locate")
     run.add_argument("--from", dest="start", choices=STAGES, default=STAGES[0], help="first stage to run")
+    clitools.add_no_finish_arg(run, "the two stacks of each night, one lined up on the comet and one on the stars, linear")
     clitools.add_adjust_parser(sub)
     refinish.add_parser(sub)
     clitools.add_list_parser(sub, "list the comet folders and nights a run would process (pick some with --only)",
@@ -269,8 +270,14 @@ def _end_of_run(args, rep, root: Path, ctx: dict, gen: dict, settings: dict, bas
         return clitools.paused(rep, _review_pause_note(root, ctx, stages, pause_at), outputs)
     if "finish" in todo and settings["lightcurve"]["enabled"]:
         _auto_lightcurves(args, rep, base_settings, sessions, outputs)
+    if ctx.get("no_finish") and worst == EXIT_OK:
+        rep.info(clitools.no_finish_note(TOOL, root))
     rep.run_done("ok" if worst == EXIT_OK else ("nothing" if worst == EXIT_NOTHING else "error"), outputs)
     return worst
+
+
+def _left_out(ctx: dict) -> str:
+    return " --no-finish" if ctx.get("no_finish") else ""
 
 
 def _gear_pause_note(root: Path, ctx: dict, gen: dict, gear_pauses: list) -> str:
@@ -280,7 +287,7 @@ def _gear_pause_note(root: Path, ctx: dict, gen: dict, gear_pauses: list) -> str
     cmd = f'{clitools.command(TOOL)} run --root "{root}" --from {nxt}'
     if ctx["gear_setup"] and ctx["gear_setup"] != "auto":
         cmd += f' --gear-setup "{ctx["gear_setup"]}"'
-    cmd += " --gear-confirmed" + (" --review" if gen["review"] else "")
+    cmd += " --gear-confirmed" + (" --review" if gen["review"] else "") + _left_out(ctx)
     what = " | ".join(f"{n} (after {st}): " + "; ".join(m) for n, st, m in gear_pauses)
     return (f"Gear check: {what}. To use this gear anyway, continue with: {cmd}  -- or run "
             "again with another gear setup (or fix the setup in AstroProc's Gear tab)")
@@ -290,7 +297,7 @@ def _review_pause_note(root: Path, ctx: dict, stages: list[str], pause_at: str) 
     """What to look at at the review point (with the calibration check's warnings after inventory),
     and the command that goes on."""
     nxt = stages[stages.index(pause_at) + 1]
-    cmd = f'{clitools.command(TOOL)} run --root "{root}" --from {nxt} --review'
+    cmd = f'{clitools.command(TOOL)} run --root "{root}" --from {nxt} --review{_left_out(ctx)}'
     what = {"inventory": "check contact_sheets, manifest.csv (cls) and calibration_plan.csv",
             "locate": "check track.jpg (the comet's path against the stars) and track.csv"
             }.get(pause_at, f"check the results of the {pause_at} stage")
@@ -418,7 +425,11 @@ def _process(args, root: Path, settings: dict, dsk: dict, gen: dict, rep) -> int
     library, sessions = found
     if args.command == "list":
         return _list(root, sessions, rep)
-    stages = STAGES[STAGES.index(args.start):] if args.command == "run" else [args.command]
+    try:
+        stages = clitools.run_stages(args, STAGES)
+    except ValueError as e:
+        rep.error(str(e))
+        return EXIT_ARGS
     rep.run_start(stages, root, library / gen["output_dirname"], [s.as_dict() for s in sessions])
     if not sessions:
         if getattr(args, "night", None) and find_targets(root, dsk["general"]):
@@ -432,7 +443,8 @@ def _process(args, root: Path, settings: dict, dsk: dict, gen: dict, rep) -> int
     pause_at, todo = _pause_point(args, gen, stages)
 
     ctx = {"library": library, "library_sets": None, "gear_setup": getattr(args, "gear_setup", "auto"),
-           "gear_confirmed": bool(getattr(args, "gear_confirmed", False))}
+           "gear_confirmed": bool(getattr(args, "gear_confirmed", False)),
+           "no_finish": bool(getattr(args, "no_finish", False))}
     gear_pauses: list[tuple[str, str, list[str]]] = []     # (session, stage, what disagrees)
     current = {"dsk": dsk}
     library_sets = _library_loader(ctx, library, current, cache, rep)

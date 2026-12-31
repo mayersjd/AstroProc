@@ -161,6 +161,7 @@ def build_parser() -> argparse.ArgumentParser:
                      help="pause at the review points (after the inventory, after stacking)")
     run.add_argument("--from", dest="start", choices=STAGES, default=STAGES[0],
                      help="first stage to run (e.g. resume after a review)")
+    clitools.add_no_finish_arg(run, "each target's nights stacked together, linear")
     clitools.add_preset_parser(sub)
     clitools.add_adjust_parser(sub)
     refinish.add_parser(sub, presets=True)
@@ -522,7 +523,7 @@ def _start_night(sess, these: list[str], missing: str | None, overwrite: bool, r
     """The night's run folder (earlier stages reused, hand edits brought along), announced and recorded."""
     # never overwrite earlier results: a new, stamped folder when needed
     out_dir, source = plan_run_folder(sess.base, these, __version__, overwrite,
-                                      stamp_first=not sess.fixed_out)
+                                      stamp_first=not sess.fixed_out, later=_later(these, NIGHT_STAGES))
     reused = {}
     if source is not None and these[0] != STAGES[0]:
         reused = reuse_earlier_stages(out_dir, source, these, STAGES)
@@ -580,6 +581,12 @@ def _skip_combined(comb, comb_stages, rep, ran_nights, paused_names, resuming_co
     return False
 
 
+def _later(these: list[str], stages: list[str]) -> list[str]:
+    """The stages after the last of `these`: a run folder with their results isn't continued, since they were made from
+    another stack (#1543)."""
+    return stages[stages.index(these[-1]) + 1:]
+
+
 def _start_combined(comb, comb_stages, rep, overwrite, settings):
     """The combined target's stages (integrate first when it never was), its run folder and session
     started: (the stages, the integration to finish or None)."""
@@ -589,7 +596,8 @@ def _start_combined(comb, comb_stages, rep, overwrite, settings):
         integrated = newest_integrated(comb.base, [s.night for s in comb.sessions])
         if integrated is None:
             these = ["integrate", "finish"]          # never integrated yet: do that first
-    out_dir, _ = plan_run_folder(comb.base, these, __version__, overwrite, stamp_first=not comb.fixed_out)
+    out_dir, _ = plan_run_folder(comb.base, these, __version__, overwrite, stamp_first=not comb.fixed_out,
+                                 later=_later(these, COMBINED_STAGES))
     if not overwrite and out_dir.is_dir() and _folder_nights(out_dir) not in (None, [s.night for s in comb.sessions]):
         # a combined run only continues in a folder made from the same nights (--only can pick some)
         out_dir = stamped_folder(comb.base, __version__)
@@ -637,6 +645,10 @@ def _run_combined(combined, comb_stages: list[str], ctx: dict, settings: dict, r
     return worst
 
 
+def _left_out(ctx: dict) -> str:
+    return " --no-finish" if ctx.get("no_finish") else ""
+
+
 def _end_of_run(rep: Reporter, root: Path, ctx: dict, gen: dict, stages: list[str], pause_at: str | None,
                 gear_pauses: list, worst: int, outputs: dict, done_ok: list) -> int:
     """The run's last word: a gear check or a review to pause for (and how to go on), else done."""
@@ -650,7 +662,7 @@ def _end_of_run(rep: Reporter, root: Path, ctx: dict, gen: dict, stages: list[st
         cmd = f'{clitools.command(TOOL)} run --root "{root}" --from {nxt}'
         if ctx["gear_setup"].lower() != "auto":
             cmd += f' --gear-setup "{ctx["gear_setup"]}"'
-        cmd += " --gear-confirmed" + (" --review" if gen["review"] else "")
+        cmd += " --gear-confirmed" + (" --review" if gen["review"] else "") + _left_out(ctx)
         what = " | ".join(f"{n} (after {st}): " + "; ".join(m) for n, st, m in gear_pauses)
         also = ""
         if pause_at and STAGES.index(pause_at) <= first:
@@ -665,9 +677,11 @@ def _end_of_run(rep: Reporter, root: Path, ctx: dict, gen: dict, stages: list[st
         what = review_what.get(pause_at, "check the results")
         gs = f' --gear-setup "{ctx["gear_setup"]}"' if ctx["gear_setup"].lower() != "auto" else ""
         return clitools.paused(rep, f"{what}, then resume with: {clitools.command(TOOL)} run --root \"{root}\" --from {nxt}{gs}"
-                                    + (" --review" if review_left(stages, nxt, gen["review_points"]) else "")
+                                    + (" --review" if review_left(stages, nxt, gen["review_points"]) else "") + _left_out(ctx)
                                     + calcheck_note(ctx, pause_at),
                                outputs, {name: o for name, o in outputs.items()})
+    if ctx.get("no_finish") and worst == EXIT_OK:
+        rep.info(clitools.no_finish_note(TOOL, root))
     rep.run_done({EXIT_OK: "ok", EXIT_NOTHING: "nothing"}.get(worst, "error"), outputs)
     rep.say("\nDone." + "".join(f"\n  {s.name}: {s.out}" for s in done_ok))
     return worst
@@ -815,7 +829,7 @@ def review_left(stages: list[str], nxt: str, review_points) -> bool:
 
 def _stages(args, gen):
     """The run's stages, the review point it pauses at (None for none) and the stages up to it."""
-    stages = STAGES[STAGES.index(args.start):] if args.command == "run" else [args.command]
+    stages = clitools.run_stages(args, STAGES)
     pause_at = None
     if args.command == "run" and gen["review"]:
         pause_at = next((st for st in stages[:-1] if st in gen["review_points"]), None)
@@ -860,14 +874,18 @@ def main(argv: list[str] | None = None) -> int:
     library, sessions, combined, cache = found
     if args.command == "list":
         return _cmd_list(root, sessions, rep)
-    stages, pause_at, first_pass = _stages(args, gen)
+    try:
+        stages, pause_at, first_pass = _stages(args, gen)
+    except ValueError as e:
+        rep.error(str(e))
+        return EXIT_ARGS
     out_base = library / gen["output_dirname"]
     rep.run_start(stages, root, out_base, [s.as_dict() for s in sessions] + [c.as_dict() for c in combined])
     if not sessions:
         return _nothing_to_do(args, root, gen, rep)
     night_stages = [s for s in first_pass if s in NIGHT_STAGES]
     ctx = {"library": library, "library_sets": [], "gear_setup": (args.gear_setup or "auto").strip() or "auto",
-           "gear_confirmed": bool(args.gear_confirmed)}
+           "gear_confirmed": bool(args.gear_confirmed), "no_finish": bool(getattr(args, "no_finish", False))}
     resuming_confirmed = ctx["gear_confirmed"] and args.command == "run" and args.start != STAGES[0]
     gear_pauses: list = []                     # (night, last stage done, what disagrees)
     outputs: dict = {}

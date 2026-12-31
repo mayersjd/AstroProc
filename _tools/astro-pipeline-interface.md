@@ -71,7 +71,8 @@ Solar Eclipse\
 - `--out DIR` names the folder: the first run writes to `DIR` itself, later
   runs make stamped folders next to it.
 - The newest folder (by stamp) is the session's current one. A run that only
-  adds missing stages (e.g. resuming after `--review`) continues in it.
+  adds missing stages (e.g. resuming after `--review`) continues in it, unless it
+  already has results of a later stage: those were made from something else.
 - A re-run starting at a later stage (`--from X`) reuses earlier stages from
   the newest folder: small records (manifest, summary) are copied; large data
   (calibration masters) is referenced by path in `session.json` under
@@ -149,6 +150,9 @@ Common options on `run` and stage commands:
   resume. A tool with several review points (deepskyproc: after `inventory`
   and after `stack`) pauses at the first one after the starting stage; the
   `review_needed` message gives the exact resume command.
+- `run --no-finish` (optional): every stage but the finish, for someone who finishes the picture themselves. The run ends with the
+  linear pictures that `linear_files` in `info` lists, `run_start` names only the stages that run, the resume commands keep the
+  switch, and a later `run --from finish` finishes the run in the same folder. deepskyproc and cometproc have it.
 - Tool-specific filters and options are allowed (planetproc `--planet`;
   eclipseproc `--session`, `hdr --resolution`; deepskyproc `--target`, `--night`;
   cometproc `--target`, `--night`, `--site LAT,LON`, `--designation`; solarproc and lunarproc
@@ -514,7 +518,7 @@ in it when:
   column and as drop-down lists in the Settings tab. A setting whose `depends_on` isn't fulfilled is greyed with the
   reason and keeps its value, and a number outside `min` to `max` is marked.
 - **Resume command.** The `review_needed` message ends with the exact resume
-  command (`... --from X` [`--review`]). The command starts with the Python
+  command (`... --from X` [`--review`] [`--no-finish`]). The command starts with the Python
   that is running the tool, then `-m <tool>` (`astrocore.clitools.command`),
   because a tool's `.venv` has no command named after the tool. The path is
   relative to the current folder when it is inside it, and quoted when it has a

@@ -460,13 +460,14 @@ def stamped_folder(base: Path, version: str, now: dt.datetime | None = None) -> 
 
 def plan_run_folder(base: Path, stages: list[str], version: str, overwrite: bool = False,
                     now: dt.datetime | None = None, stamp_first: bool = True,
-                    outputs=None) -> tuple[Path, Path | None]:
+                    outputs=None, later: list[str] | tuple = ()) -> tuple[Path, Path | None]:
     """Where this run writes, and which earlier run folder supplies earlier stages.
 
     Every run writes to its own folder stamped with the processing date and time and the tool
     version, <base>_processed-YYYYMMDD-HHMM_v<version>, the first one too, so earlier results are
     never overwritten and each folder says when and with what it was made. A run that only adds
-    missing stages (e.g. resuming after --review) continues in the newest folder. `overwrite`
+    missing stages (e.g. resuming after --review) continues in the newest folder, unless that one has
+    results of a `later` stage, which were made from something else. `overwrite`
     writes into the newest folder instead. `stamp_first=False` (a folder named with --out): the
     first run writes to `base` itself. `outputs(folder, stage)` says whether a folder has a stage's
     results (default: this module's stage markers).
@@ -478,7 +479,7 @@ def plan_run_folder(base: Path, stages: list[str], version: str, overwrite: bool
         return (stamped_folder(base, version, now) if stamp_first else base), None
     if overwrite:
         return latest, (latest if latest != base else None)
-    if not any(has(latest, st) for st in stages):
+    if not any(has(latest, st) for st in (*stages, *later)):
         return latest, None
     return stamped_folder(base, version, now), latest
 
