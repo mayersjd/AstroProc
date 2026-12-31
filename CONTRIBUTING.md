@@ -317,8 +317,13 @@ picked up). `run_all_tests.py` fails with a "runner" line when a test file is in
 cannot sit unrun by mistake. A check that can't do part of its work here (no PySide6, no astroplan
 environment) prints a line starting `SKIP:` with the reason and exits 0; the runner shows that step as
 INCOMPLETE and doesn't end with ALL PASSED (`--allow-skips` makes it exit 0 anyway). The same holds for a
-skipped pytest test. A test that only makes sense on another system says so with a skip reason that starts
-`platform:`, such as `platform: the macOS and Linux scripts`; the runner doesn't count that one.
+skipped pytest test. What only makes sense on another system says so with a reason that starts `platform:`, such as
+`platform: the macOS and Linux scripts` in pytest or `SKIP: platform: ...` in a check script; the runner doesn't count
+that one.
+
+astrocore's and dev's tests run with a processing tool's `.venv`. A test that needs PySide6 or astropy, which no
+processing tool has, asks for it with `borrowed.need(...)` (`_tools/dev/borrowed.py`). That loads it from the AstroProc
+window's `.venv`, so setup doesn't have to install it twice.
 
 A step that doesn't end is stopped after a time limit, with everything that it started. The runner counts it as
 failed, says what was running, and goes on with the next step. A step that needs longer on your computer gets more time

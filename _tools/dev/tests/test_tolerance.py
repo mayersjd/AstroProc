@@ -8,6 +8,7 @@ import pytest
 from scipy import ndimage
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import borrowed  # noqa: E402
 import compare_runs as C  # noqa: E402
 import tolerance as T  # noqa: E402
 
@@ -166,8 +167,8 @@ def test_a_shift_fails_the_command_with_a_tolerance(tmp_path, capsys):
     assert "moved by" in capsys.readouterr().out
 
 
-def test_fits_pictures_are_judged_by_their_pixels(tmp_path):
-    fits = pytest.importorskip("astropy.io.fits")
+def test_fits_pictures_are_judged_by_their_pixels(tmp_path, monkeypatch):
+    fits = borrowed.need("astropy.io.fits", monkeypatch)
     a = np.moveaxis(stack(), 2, 0)
     n = C.Norm({}, False)
     for name, img in (("a", a), ("near", a * np.float32(1 + 1e-6)), ("far", a * np.float32(1.01))):

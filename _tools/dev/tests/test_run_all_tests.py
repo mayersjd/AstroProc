@@ -60,6 +60,8 @@ def test_a_test_for_another_system_is_not_a_missing_part(runner):
     platform = ("SKIPPED [6] tests\\test_handback.py:23: platform: Windows hands results back through the pipe\n"
                 "SKIPPED [1] tests/test_uninstall.py:115: platform: a symbolic link\n")
     assert runner.skips_in(platform + "120 passed, 7 skipped in 3.0s\n") == []
+    assert runner.skips_in("ok   a\nSKIP: platform: only different on Linux\nALL OK\n") == []          # a check script's (#1600)
+    assert runner.skips_in("SKIP: PySide6 is not installed\nSKIP: platform: Linux\n") == ["PySide6 is not installed"]
     other = "SKIPPED [2] tests/test_x.py:9: could not import 'rawpy': No module named 'rawpy'\n"
     assert runner.skips_in(platform + other + "120 passed, 9 skipped in 3.0s\n") == [
         "2 pytest tests skipped (pytest -rs says why)"]
