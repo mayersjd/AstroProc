@@ -37,12 +37,13 @@ def check_dynamic_range() -> None:
 
 def check_radial_profile() -> None:
     """A corona that falls as r^-4, without noise: no rings are left once its radial profile is taken out. The profile
-    was a staircase, a bin's value over 4 to 7 px, and left 0.6 % in rings (#1192). The profile's wide smoothing also
-    leaves an offset of up to 2 %, which changes slowly with distance and draws no ring, so the check takes it off."""
+    was a staircase, a bin's value over 4 to 7 px, and left 0.6 % in rings (#1192). What changes slowly with distance
+    draws no ring, so the check takes it off."""
     h, w, r_moon = 1300, 1800, 330.0
-    r = render.radius_map((h, w), (w / 2 + 20.3, h / 2 - 11.7)).astype(np.float32)
+    c = (w / 2 + 20.3, h / 2 - 11.7)
+    r = render.radius_map((h, w), c).astype(np.float32)
     e = np.log(1000 * (r_moon / np.maximum(r, 1.0)) ** 4).astype(np.float32)
-    mean, spread = render.nrgf_profile(e, r > r_moon, r, r_moon)
+    mean, spread = render.nrgf_profile(e, r > r_moon, r, r_moon, c)
     k = np.floor(2 * r).astype(int)                                  # half a pixel at a time
     n = np.maximum(np.bincount(k.ravel()), 1)
     line = (np.bincount(k.ravel(), (e - mean).ravel()) / n)[int(2.2 * r_moon):int(3.6 * r_moon)]      # 1.1 to 1.8 Moon radii
@@ -51,6 +52,26 @@ def check_radial_profile() -> None:
     print(f"radial profile: rings of {100 * left.std():.3f} % rms left, {100 * np.abs(left).max():.3f} % at most")
     assert left.std() < 0.0005, left.std()
     assert mean.dtype == spread.dtype == np.float32 and mean.shape == e.shape
+
+
+def check_profile_frame_edge() -> None:
+    """The frame's edge cuts the circles round a Sun off its middle: the radial profile stays as smooth as the corona.
+    The directions that are left change with distance, and so did their median: 3 %, 1.8 % after smoothing, in the first
+    corona here. Weighting the smoothing by pixels bent the second one by 0.6 % (#1624)."""
+    h, w, r_moon = 1155, 1734, 340.0
+    c = (963.0, 671.0)
+    yy, xx = np.indices((h, w), np.float32)
+    r, a = np.hypot(xx - c[0], yy - c[1]), np.arctan2(yy - c[1], xx - c[0])
+    seen = (r > r_moon) & (np.hypot(xx - w / 2, yy - h / 2) < 0.51 * w)
+    u = np.log(np.linspace(1.25, 2.2, 60))
+    for what, fall in (("steeper in some directions", -5 + 0.5 * np.cos(2 * a) + 0.4 * np.sin(a)), ("the same all round", -5.0)):
+        e = (fall * np.log(np.maximum(r, 0.9 * r_moon) / r_moon)).astype(np.float32)
+        mean, _ = render.nrgf_profile(e, seen, r, r_moon, c)
+        row = np.sort(np.stack([r[seen], mean[seen]]), axis=1)                 # both change only one way with distance
+        line = np.interp(np.exp(u) * r_moon, row[0], row[1][::-1])
+        bend = 100 * np.abs(line - np.polyval(np.polyfit(u, line, 4), u)).max()
+        print(f"radial profile where the frame cuts the circles, a corona that falls {what}: bent by {bend:.3f} %")
+        assert bend < 0.15, bend
 
 
 def check_enhanced_limb() -> None:

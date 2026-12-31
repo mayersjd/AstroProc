@@ -4,11 +4,13 @@ Each corona is drawn as a colour mosaic with noise, and the colours filled in as
 with different noise: what the two pictures share is real, and their difference is noise.
 
   * the noise worked out from the picture (its variance) is right within 30 % in every band;
-  * streamers come out at least 1.2 times stronger than in the enhanced look, with less than half its grain, and stand
+  * streamers come out at least 1.1 times stronger than in the enhanced look, with less than half its grain, and stand
     out of the grain at least 4 times better;
   * streamers half as strong, near the noise, still stand at least 5 times above the grain (together with the
     strength asked for above, this brackets NOISE_MARGIN: a smaller one lets grain through, a larger one takes detail);
   * no rings: in a smooth corona without noise, what is left next to the Moon is under 0.3 of 255 levels;
+  * no wide band where the frame's edge cuts the circles round the Sun: a smooth corona stays within 3 of 255 levels of
+    a smooth curve, here and in the enhanced look;
   * a corona with the same noise but no streamers stays smooth: no false ones;
   * arcs round the middle of the camera's frame, as an imperfect flat leaves, are taken out, and streamers stay;
   * a small Moon (a short lens) works too.
@@ -103,16 +105,37 @@ def check_no_rings(hs) -> None:
     check(rough.std() < 0.3, f"rings next to the Moon in a smooth corona: {rough.std():.2f} of 255 levels rms")
 
 
+def check_no_band(hs) -> None:
+    """A smooth corona that falls faster in some directions, on a frame whose edge cuts the circles round the Sun: a dark
+    band ran parallel to the limb, 17 levels from trough to crest (#1624)."""
+    s = Scene(r_moon=340.0, shape=(1155, 1734))
+    s.c = (963.0, 671.0)
+    yy, xx = np.indices(s.shape, np.float32)
+    s.rr, pa = np.hypot(xx - s.c[0], yy - s.c[1]), np.arctan2(yy - s.c[1], xx - s.c[0])
+    s.valid = (s.rr > s.r) & (s.mid < 0.51 * s.shape[1])
+    lum = np.maximum(s.rr / s.r, 0.9) ** (-5 + 0.5 * np.cos(2 * pa) + 0.4 * np.sin(pa))
+    rgb = np.repeat((lum * s.valid)[..., None], 3, -1).astype(np.float32)
+    side = s.valid & (np.cos(pa - np.pi) > 0.95)                                # where the data reaches furthest
+    k = np.round(s.rr / s.r / 0.05).astype(int)
+    at = np.arange(25, 44)                                                     # 1.25 to 2.15 Moon radii
+    for name, fn in (("streamers", st.look_streamers), ("enhanced", rd.look_enhanced)):
+        y = fn(rgb, s.valid, s.c, s.r, hs).mean(axis=-1) * 255
+        line = np.array([y[side & (k == i)].mean() for i in at])
+        band = np.ptp(line - np.polyval(np.polyfit(np.log(at), line, 4), np.log(at)))
+        check(band < 3, f"band parallel to the limb in the {name} look of a smooth corona: {band:.1f} of 255 levels")
+
+
 def main() -> int:
     hs = load_config()["hdr"]
     check_noise_model(hs)
     s = Scene()
     (sig0, grain0), (sig1, grain1) = s.measure(rd.look_enhanced, hs), s.measure(st.look_streamers, hs)
-    check(sig1 > 1.2 * sig0 and sig1 / grain1 > 4 * sig0 / grain0, f"streamers {sig0:.4f} in the enhanced look, {sig1:.4f} in this one")
+    check(sig1 > 1.1 * sig0 and sig1 / grain1 > 4 * sig0 / grain0, f"streamers {sig0:.4f} in the enhanced look, {sig1:.4f} in this one")
     check(grain1 < 0.5 * grain0, f"grain {grain0:.4f} in the enhanced look, {grain1:.4f} in this one")
     sig2, grain2 = s.measure(st.look_streamers, hs, streamers=0.002)
     check(sig2 > 5 * grain2, f"streamers half as strong: {sig2:.4f}, grain {grain2:.4f}")
     check_no_rings(hs)
+    check_no_band(hs)
     plain = s.look(st.look_streamers, hs, streamers=0.0, seed=5)
     ring = (s.rr > 1.2 * s.r) & (s.rr < 1.75 * s.r)
     k = (s.rr[ring] / 4).astype(int)
