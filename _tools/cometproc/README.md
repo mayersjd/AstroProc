@@ -361,7 +361,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `calibrate.flat_dust` | `true` | A flat from another session: fill in the dust shadows that the lights don't have |
 | `calibrate.flat_min_level` | `0.1` | Flat below this fraction of its peak = outside the image circle. Usually 0 to 1. |
 | `calibrate.hot_sigma` | `8.0` | Hot pixels: this many robust sigmas above the master dark's median |
-| `calibrate.hot_from_lights` | `true` | No dark at all: find hot pixels from the median of the lights |
+| `calibrate.hot_from_lights` | `true` | Find hot pixels in the median of the lights: with a dark, the ones it doesn't have |
 | `calibrate.cold_sigma` | `10.0` | Cold pixels: this many robust sigmas below the master dark's median |
 | `calibrate.cold_flat_level` | `0.5` | Cold pixels: below this fraction of their neighbours in the flat (0 = off). Usually 0 to 1. |
 | `calibrate.synthetic_flat` | `false` | No flat: fit the vignetting to the lights' own sky and divide by it (approximate; corrects the fall-off toward the corners, not dust) |

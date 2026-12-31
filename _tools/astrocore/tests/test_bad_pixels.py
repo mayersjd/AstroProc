@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from astrocore import calibrate as C
 from astrocore import readers as R
@@ -208,3 +209,81 @@ def test_no_stored_map_when_switched_off(tmp_path):
     assert not Path(s1["outputs"]["bad_pixel_maps"]).exists()
     g1 = json.loads((n1 / "calibration" / "calibration.json").read_text())["groups"]["g1"]
     assert g1["bad_pixels"]["map"] is None and g1["bad_pixels"]["cols"] == [DEAD_COL]
+
+
+# ---------------------------------------------------------------- hot pixels that the dark doesn't have (#1594)
+
+def star_night(cfa, fwhm, shift=0.0, sensitivity=(1.0, 1.0, 1.0, 1.0), frames=9, stars=60, hot=40):
+    """Lights of one field: stars from faint to full, hot pixels that stay put, and how far the frames were moved apart.
+    (the frames, where the hot pixels are, where a star's light is)"""
+    h, w = 400, 600
+    rng, s = np.random.default_rng(1), fwhm / 2.355
+    yy, xx = np.mgrid[:h, :w]
+    sx, sy, flux = rng.uniform(8, w - 8, stars), rng.uniform(8, h - 8, stars), 10 ** rng.uniform(2.2, 4.3, stars)
+    hy, hx, hv = rng.integers(6, h - 6, hot), rng.integers(6, w - 6, hot), rng.uniform(1500, 60000, hot)
+    sens = np.asarray(sensitivity)[np.tile(np.asarray(cfa), (h // 2, w // 2))]
+    out = []
+    for _ in range(frames):
+        dx, dy = rng.uniform(-shift, shift, 2) + rng.normal(0, 0.15, 2)
+        img = np.zeros((h, w))
+        for x, y, f in zip(sx + dx, sy + dy, flux, strict=True):
+            box = slice(max(0, int(y) - 15), int(y) + 16), slice(max(0, int(x) - 15), int(x) + 16)
+            img[box] += f * np.exp(-0.5 * ((yy[box] - y) ** 2 + (xx[box] - x) ** 2) / s ** 2)
+        img = img * sens + 300 + rng.normal(0, 20, img.shape)
+        img[hy, hx] += hv
+        out.append(img.clip(0, 65535).astype(np.float32))
+    mark, near = np.zeros((h, w), bool), np.zeros((h, w), bool)
+    mark[hy, hx] = True
+    for x, y in zip(sx, sy, strict=True):
+        near |= np.hypot(xx - x, yy - y) < 3 * fwhm
+    return out, mark, near
+
+
+MONO = [[1, 1], [1, 1]]
+
+
+@pytest.mark.parametrize("cfa, sensitivity", [(MONO, (1, 1, 1, 1)), (CFA, (0.6, 1, 0.7, 1)), (CFA, (0.3, 1, 0.35, 1)), (CFA, (1, 0.03, 0.02, 0.03))],
+                         ids=["mono", "colour", "colour, mostly green", "colour with an H-alpha filter"])
+@pytest.mark.parametrize("fwhm", [1.2, 2.0, 3.0, 4.5])
+@pytest.mark.parametrize("shift", [0.0, 4.0])
+def test_lone_pixels_are_hot_and_stars_are_not(cfa, sensitivity, fwhm, shift):
+    lights, hot, near = star_night(cfa, fwhm, shift, sensitivity)
+    known = np.zeros(hot.shape, bool)
+    med, low = np.median(lights, axis=0), np.sort(lights, axis=0)[1]
+    lone = C.lone_pixels(med, low, cfa, known, 8.0)
+    assert not (lone & ~hot).any(), "no star is taken for a hot pixel"
+    if shift == 0 and sensitivity[1] == 1:                          # not dithered, and the stars show their width
+        assert lone[hot & ~near].mean() > 0.9
+        known[hot] = True
+        assert not C.lone_pixels(med, low, cfa, known, 8.0).any(), "what the dark has isn't found again"
+
+
+def test_a_night_gets_the_hot_pixels_its_dark_lacks(tmp_path):
+    """The dark is older than some of the camera's hot pixels: at the same place in every photo of a night that wasn't
+    dithered, they aren't outliers to the stacking either."""
+    R.install()
+    out = _night(tmp_path, "night", True, np.random.default_rng(3))
+    lights, hot, near = star_night(CFA, 2.5)
+    paths = [r["path"] for r in csv.DictReader(open(out / "manifest.csv", encoding="utf-8"))]
+    raw = Path(paths[0]).parent
+    dark = [raw / f"dark_{i}.fits" for i in range(5)]
+    rng = np.random.default_rng(4)
+    for p in dark:
+        _write(p, 200 + rng.normal(0, 5, hot.shape).astype(np.float32), "Dark Frame")
+    with open(out / "manifest.csv", "w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=["path", "group", "cls"])
+        w.writeheader()
+        for i, img in enumerate(lights):
+            _write(raw / f"light_{i}.fits", img, "Light Frame")
+            w.writerow({"path": str(raw / f"light_{i}.fits"), "group": "g1", "cls": "light"})
+    found = {}
+    for on in (True, False):
+        s = copy.deepcopy(DEFAULTS)
+        s["calibrate"].update(workers=1, hot_from_lights=on)
+        rep = Rep()
+        C.run_calibrate(out, tmp_path / f"lib{on}", s, reporter=rep)
+        g = json.loads((out / "calibration" / "calibration.json").read_text())["groups"]["g1"]
+        found[on] = np.load(g["hot"]).astype(bool)
+        assert ("from_lights" in g["bad_pixels"]) is on and any("that the dark doesn't have" in n for n in g["notes"]) is on
+    assert not found[False].any()
+    assert found[True][hot & ~near].mean() > 0.9 and not (found[True] & ~hot).any()
