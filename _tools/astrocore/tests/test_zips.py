@@ -1,5 +1,6 @@
 """Photos in zip files (astrocore.zips): the same files, names and bytes as from a folder, and nothing outside it (#1511)."""
 import datetime as dt
+import errno
 import io
 import os
 import struct
@@ -34,7 +35,7 @@ def make_zip(path: Path, files: dict, method=zipfile.ZIP_DEFLATED) -> Path:
         for name, data in files.items():
             info = zipfile.ZipInfo(name, (2024, 3, 9, 21, 30, 10))
             info.compress_type = method
-            info.external_attr = 0o644 << 16
+            info.external_attr = 0o100644 << 16             # an ordinary file, as zip programs on Unix and macOS write it
             z.writestr(info, data)
     return path
 
@@ -284,6 +285,26 @@ def test_copies_of_a_run_paused_long_ago_go(tmp_path, monkeypatch):
     copy = zips.local(z / "a.fit")
     zips.keep()
     zips.end()
+    late = time.time() + (zips.KEEP_DAYS + 1) * 86400
+    monkeypatch.setattr(zips.time, "time", lambda: late)
+    zips.use(tmp_path / "_processed", "other", tmp_path)
+    assert not copy.exists()
+
+
+def test_on_a_disk_without_locks_only_old_copies_go(tmp_path, monkeypatch):
+    """Some network drives have no locks: whether the run is still going can't be told there, so recent copies stay."""
+    z = make_zip(tmp_path / "x.zip", {"a.fit": b"a"})
+    zips.use(tmp_path / "_processed", "tool", tmp_path)
+    copy = zips.local(z / "a.fit")
+    zips.keep()
+    zips.end()
+
+    def no_locks(fh):
+        raise OSError(errno.ENOLCK, "no locks here")
+    monkeypatch.setattr(zips, "_lock", no_locks)
+    zips.use(tmp_path / "_processed", "other", tmp_path)
+    zips.end()
+    assert copy.exists()
     late = time.time() + (zips.KEEP_DAYS + 1) * 86400
     monkeypatch.setattr(zips.time, "time", lambda: late)
     zips.use(tmp_path / "_processed", "other", tmp_path)
