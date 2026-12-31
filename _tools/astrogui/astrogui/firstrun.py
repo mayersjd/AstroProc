@@ -287,11 +287,13 @@ class _Check:
             return
         page = rp.guide_page
         page.root.setText(lib)
-        self.wait(lambda: page.items is not None, 2)
+        self.wait(lambda: page.items is not None or "couldn't be listed" in page.found_lab.text(), 2)
         page.finishes[finish].setChecked(True)
         page.checks[False].setChecked(True)
         self.shot(f"guide-{finish}-1-questions")
         self.say(f"Guide me, {finish}: {page.found_lab.text()} {page.summary_lab.text()}")
+        if not page.items:
+            self.fail(f"Guide me, {finish}: it didn't say what is in the sample's folder")
         known = {j.id for j in win.queue.jobs}
         rp.run_btn.click()
         job = next((j for j in win.queue.jobs if j.id not in known), None)

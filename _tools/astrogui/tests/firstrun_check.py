@@ -141,6 +141,16 @@ else:
     check(rc == 0 and "first-run check ok" in report and "every tool was set up already" in report,
           f"with the warning on the list it passes (exit code {rc})")
 
+    # a tool that can't list the folder fails it: Guide me goes on without the list, so nothing else would show it (#1585)
+    main = tools / "fakeproc" / "fakeproc" / "__main__.py"
+    code = main.read_text(encoding="utf-8")
+    main.write_text(code.replace('if a.command == "list":', 'if a.command == "list":\n        raise SystemExit("no list today")', 1), encoding="utf-8")
+    out5 = out.with_name("out5")
+    rc = firstrun.run(["--first-run-check", str(out5)])
+    report = (out5 / "report.txt").read_text(encoding="utf-8")
+    main.write_text(code, encoding="utf-8")
+    check(rc == 1 and "it didn't say what is in the sample's folder" in report, "a list that fails, in Guide me, fails it")
+
     # a tool that isn't ready fails it
     firstrun.EXPECTED_TOOLS = ("fakeproc", "ghostproc")
     out3 = out.with_name("out3")
