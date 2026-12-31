@@ -206,8 +206,12 @@ def drop_sensor_artifacts(st: dict, paths: list[str], tol: float = 1.0, frac: fl
     shifts, sure = _field_shifts(xy, own, peaks, tol)
     if shifts is not None and _range(shifts[sure]) > 2 * tol:
         return _remove_detections(st, paths, _on_the_sensor(bad, xy, own, neighbours, shifts, sure, tol))
-    if shifts is not None and not _others_move(~bad, xy, own, peaks, tol, min_matches):
-        return _remove_detections(st, paths, _steadier_on_the_sensor(bad, xy, own, neighbours, shifts, sure))
+    if shifts is not None and not _others_move(~bad, xy, own, peaks, tol, min_matches, 2 * tol):
+        # Most of the bright detections hold still, or nearly. They are the sensor's when a smaller group creeps past them.
+        still = _range(shifts[sure]) <= 0.5 * tol
+        creeping = _creeping(xy, own, neighbours, need, len(pts), min_matches) if still else np.zeros(len(xy), bool)
+        if not _others_move(creeping, xy, own, peaks, tol, min_matches, 0.75 * tol):
+            return _remove_detections(st, paths, _steadier_on_the_sensor(bad, xy, own, neighbours, shifts, sure))
     if not _spare_drifting(bad, xy, own, neighbours, need, len(pts), min_matches):
         return 0
     return _remove_detections(st, paths, bad)
@@ -247,16 +251,17 @@ def _range(shifts: np.ndarray) -> float:
     return float(np.hypot(*np.ptp(shifts, axis=0)))
 
 
-def _others_move(rest: np.ndarray, xy: np.ndarray, own: np.ndarray, peaks: list[np.ndarray], tol: float, min_matches: int) -> bool:
-    """Whether the detections that don't repeat (rest) move together across the sensor in most frames. Then they are the
-    stars, and the many that stay put aren't: a few stars among many warm pixels."""
+def _others_move(rest: np.ndarray, xy: np.ndarray, own: np.ndarray, peaks: list[np.ndarray], tol: float, min_matches: int,
+                 least: float) -> bool:
+    """Whether the detections marked in `rest` move together across the sensor in most frames, by more than `least`. Then they
+    are the stars, and the many that stay put aren't: a few stars among many warm pixels."""
     if not rest.any():
         return False
     peak, frame = np.concatenate(peaks)[rest], np.unique(own[rest], return_inverse=True)[1]
     if frame.max() + 1 <= 0.8 * len(peaks):
         return False
     shifts, sure = _field_shifts(xy[rest], frame, [peak[frame == i] for i in range(frame.max() + 1)], tol, min_votes=min_matches)
-    return shifts is not None and _range(shifts[sure]) > 2 * tol
+    return shifts is not None and _range(shifts[sure]) > least
 
 
 def _steadier_on_the_sensor(bad: np.ndarray, xy: np.ndarray, own: np.ndarray, neighbours, shifts: np.ndarray, sure: np.ndarray) -> np.ndarray:
@@ -311,14 +316,8 @@ def _supported_frames(own: np.ndarray, mask: np.ndarray, min_matches: int) -> in
     return np.count_nonzero(np.bincount(own[mask]) >= min_matches)
 
 
-def _spare_drifting(bad: np.ndarray, xy: np.ndarray, own: np.ndarray, neighbours, need: int, n_frames: int,
-                    min_matches: int) -> bool:
-    """When dropping the repeated positions would leave too few frames, keep (in `bad`, in place) the ones
-    that drift slowly as stars do. False when the frames should be left as they are."""
-    # Slow drift can leave only the ends of a track outside the filter.
-    usable = _supported_frames(own, ~bad, min_matches)
-    if usable >= need or _supported_frames(own, bad, min_matches) < need:
-        return True
+def _creeping(xy: np.ndarray, own: np.ndarray, neighbours, need: int, n_frames: int, min_matches: int) -> np.ndarray:
+    """The detections that drift slowly together, as stars do."""
     moving = _drifting_detections(xy, own, _sensor_tracks(own, neighbours), need)
     support = _supported_frames(own, moving, min_matches)
     # Clouds can split a short track. Keep the local fit if it recovers
@@ -327,6 +326,18 @@ def _spare_drifting(bad: np.ndarray, xy: np.ndarray, own: np.ndarray, neighbours
         local = _drifting_detections(xy, own, neighbours, need)
         if _supported_frames(own, local, min_matches) > support:
             moving = local
+    return moving
+
+
+def _spare_drifting(bad: np.ndarray, xy: np.ndarray, own: np.ndarray, neighbours, need: int, n_frames: int,
+                    min_matches: int) -> bool:
+    """When dropping the repeated positions would leave too few frames, keep (in `bad`, in place) the ones
+    that drift slowly as stars do. False when the frames should be left as they are."""
+    # Slow drift can leave only the ends of a track outside the filter.
+    usable = _supported_frames(own, ~bad, min_matches)
+    if usable >= need or _supported_frames(own, bad, min_matches) < need:
+        return True
+    moving = _creeping(xy, own, neighbours, need, n_frames, min_matches)
     if _supported_frames(own, moving, min_matches) >= need:
         bad[moving] = False
         return True

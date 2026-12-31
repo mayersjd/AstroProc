@@ -68,8 +68,9 @@ warm pixel's on the sky. A recurring detection is removed when it is steadier on
 the noise of the positions explains. With hardly any motion nothing is removed, and that does no harm:
 what stays put then shows the same shift as the stars [[15](#ref-cometproc-register-steadier)]. The master
 dark would show warm pixels too, but not every night has one, and new ones appear after it was made.
-When the detections that don't recur move together, they are the stars, and the many that stay put are the
-sensor's.
+When most detections stay put and another group moves together, that group is the stars, and the many
+that stay put are the sensor's: a few stars among many warm pixels. The check for slow drift below then
+decides.
 
 When the field's motion isn't certain, as with a few stars among many warm pixels, and few frames
 would still have enough stars to match, Locate checks for slow drift. Over a long run a star can leave its original neighbourhood. Locate follows nearby
