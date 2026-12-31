@@ -119,7 +119,7 @@ ruff check .                              # lint (rules in ruff.toml)
   - VizieR/Gaia for photometric colour;
   - SkyView and hips2fits for the planner's sky images.
 
-  Don't make a test depend on them, unless it skips cleanly offline.
+  A test never asks them: `run_all_tests.py` sends every web request to a dead address. Bring a stand-in for the answer.
 
 ## Proving that a refactor changes nothing
 

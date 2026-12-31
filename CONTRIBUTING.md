@@ -325,6 +325,9 @@ astrocore's and dev's tests run with a processing tool's `.venv`. A test that ne
 processing tool has, asks for it with `borrowed.need(...)` (`_tools/dev/borrowed.py`). That loads it from the AstroProc
 window's `.venv`, so setup doesn't have to install it twice.
 
+The runner gives the tests no internet: every web request goes to an address where nothing answers, except one to
+the same computer. A test that needs a website's answer brings a stand-in for it.
+
 A step that doesn't end is stopped after a time limit, with everything that it started. The runner counts it as
 failed, says what was running, and goes on with the next step. A step that needs longer on your computer gets more time
 with `--limit MINUTES` (`0`: no limit). Each step's output is in `_tools/_test_logs` while it still runs.

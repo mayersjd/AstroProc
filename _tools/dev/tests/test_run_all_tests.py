@@ -174,3 +174,31 @@ def test_only_old_folders_of_steps_go_at_the_start(runner, tmp_path, monkeypatch
         os.utime(f, (time.time() - 8 * 86400,) * 2)
     runner.remove_old_folders()
     assert not old.exists() and new.exists() and other.exists()
+
+
+ASKS = """import sys, time, urllib.request
+def ask(url):
+    try:
+        return urllib.request.urlopen(url, timeout=30).status
+    except OSError as e:
+        return "failed"
+t = time.time()
+print(ask("http://example.com/"), ask("https://example.com/"), ask(sys.argv[1]), "quick" if time.time() - t < 20 else "slow")
+"""
+
+
+def test_a_step_reaches_this_computer_and_no_website(runner, tmp_path, monkeypatch):
+    """Whatever proxy this computer has: a request to a website fails at once, one to a test's own server doesn't (#1631)."""
+    import http.server
+    import threading
+    monkeypatch.setenv("HTTPS_PROXY", "http://proxy.invalid:3128")
+    server = http.server.HTTPServer(("127.0.0.1", 0), http.server.SimpleHTTPRequestHandler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        script = tmp_path / "asks_check.py"
+        script.write_text(ASKS, encoding="utf-8")
+        code, out, _ = runner.run_step([sys.executable], [str(script), f"http://127.0.0.1:{server.server_port}/"], tmp_path,
+                                       tmp_path / "log.txt", runner._test_env(tmp_path, quick=True), 2.0)
+    finally:
+        server.shutdown()
+    assert code == 0 and out.splitlines()[-1] == "failed failed 200 quick", out

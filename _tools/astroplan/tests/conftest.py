@@ -1,4 +1,4 @@
-"""Tests use a gear file of their own, never a real shared gear file on this computer.
+"""Tests use a gear file of their own, never a real shared gear file on this computer, and never the internet.
 
 Every test starts with two setups, "Mak" (Canon EOS 4000D at 1250 mm) and "200 mm lens";
 set_gear() replaces them."""
@@ -39,4 +39,8 @@ def _test_gear(tmp_path, monkeypatch):
     p = tmp_path / "test_astro_gear.json"
     monkeypatch.setenv("ASTRO_GEAR", str(p))
     monkeypatch.setenv("ASTRO_SITE", str(tmp_path / "no_astro_site.json"))   # nor the shared site file
+    for name in ("HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"):
+        monkeypatch.setenv(name, "http://127.0.0.1:9")                       # nothing listens there: it fails at once (#1631)
+    for name in ("NO_PROXY", "no_proxy"):
+        monkeypatch.setenv(name, "localhost,127.0.0.1")
     set_gear(DEFAULT, p)
