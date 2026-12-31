@@ -49,7 +49,7 @@ def test_a_smaller_test_for_a_smaller_card(monkeypatch):
 def test_no_package_says_how_to_add_it(monkeypatch, capsys):
     monkeypatch.setattr(gpu, "installed", lambda: False)
     code, done, said = _run(capsys)
-    assert code == 1 and done["status"] == "nothing" and "graphics --install" in said and gpucheck.package() in said
+    assert code == 1 and done["status"] == "nothing" and "-m deepskyproc graphics --install" in said and gpucheck.package() in said
 
 
 @pytest.mark.parametrize("works", [True, False])
