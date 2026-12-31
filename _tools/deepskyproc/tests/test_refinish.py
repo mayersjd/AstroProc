@@ -87,6 +87,13 @@ def test_a_preset_can_be_put_on_a_run(run):
     assert json.loads((out / "session.json").read_text())["settings"]["finish"]["star_colour"] == "white"
 
 
+def test_a_setting_of_an_earlier_stage_is_named_and_left_out(run, capsys):
+    out = new_run(run, "--run", str(run / "50mm" / "finished"), "--set", "stack.min_frames=3", "--set", "finish.saturation=1.2")
+    said, kept = capsys.readouterr(), json.loads((out / "session.json").read_text())["settings"]
+    assert "not used: stack.min_frames=3" in said.out + said.err and "run --from stack" in said.out + said.err
+    assert "stack" not in kept and kept["finish"]["saturation"] == 1.2
+
+
 def test_what_isn_t_a_run_is_refused(run, tmp_path, capsys):
     before = set(run.parent.iterdir())
     old = tmp_path / "old_processed-20250101-1200_v1.0.0"
