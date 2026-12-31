@@ -231,3 +231,28 @@ def test_a_library_in_zips_compares_with_the_same_one_in_folders(tmp_path):
     n = C.Norm({str(lib): "<library>"}, False, zipped=True)
     assert n.text(str(lib / "M 42.zip" / "lights" / "a.fits")) == n.text(str(lib / "M 42" / "lights" / "a.fits"))
     assert n.text("flat_ISO100_93b74c65d68a") == n.text("flat_ISO100_69deda00734c")
+
+
+def test_graphics_judges_the_stacks_and_lists_the_rest(tmp_path, monkeypatch, capsys):
+    """The card's stack has to be within the tolerance; a finished picture that differs is only listed, and a run whose
+    card made no stack fails (#1266)."""
+    from argparse import Namespace
+    monkeypatch.setattr(C, "sample_library", lambda tools: tmp_path / "src")
+    given = {}
+
+    def pair(cos, tool, *a, also=None, **kw):
+        given.update(also)
+        d = tmp_path / "new" / tool / "M 1" / "stacks" / "g"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "report.json").write_text(json.dumps({"engine": {"used": given["used"]}}), encoding="utf-8")
+        return {"identical": [], "within": [], "only_old": [], "only_new": [], "failed": [],
+                "differ": [{"file": f"{tool}/finished/natural.tif", "how": "x"}, {"file": f"{tool}/stacks/g/stack.fits", "how": "y"}]}
+    monkeypatch.setattr(C, "run_tool_pair", pair)
+    a = Namespace(timeout=1, versions=False, tolerance=0.1)
+    given["used"] = "graphics card"
+    r = C._compare_graphics(a, [None], None, None, tmp_path, tmp_path)
+    assert [d["file"] for d in r["differ"]] == ["deepskyproc/stacks/g/stack.fits"] and not r["failed"]
+    assert "not judged  deepskyproc/finished/natural.tif" in capsys.readouterr().out
+    assert given["new"] == ["--set", "stack.graphics_card=auto"] and given["old"] == ["--set", "stack.graphics_card=off"]
+    given["used"] = "processor"
+    assert C._compare_graphics(a, [None], None, None, tmp_path, tmp_path)["failed"]

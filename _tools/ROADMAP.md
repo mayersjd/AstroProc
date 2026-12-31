@@ -32,7 +32,7 @@ section named.
 the maintainer doesn't have, which makes them the best place to help: a comet night from a colour camera (#309,
 *cometproc*), H-alpha and Ca-K (#36, *solarproc*), and other cameras' raw files (#34, *eclipseproc*).
 
-**2.0.0** comes after 1.9.0 and is led by the finishing view, AstroProc's Finish tab, and **GPU stacking** (#1266, *astrocore*). Its
+**2.0.0** comes after 1.9.0 and is led by the finishing view, AstroProc's Finish tab, and by stacking on the graphics card. Its
 [milestone](https://github.com/mayersjd/AstroProc/milestone/2) has the rest.
 
 **After 2.0.0,** each release has a theme:
@@ -85,19 +85,6 @@ No tier 1 idea is waiting to be chosen.
 
 ## astrocore
 
-- **GPU stacking, with WebGPU** (#1266), for 2.0.0; the finish later (next line). The heavy steps run on the graphics
-  card, as Tachyon Stacker does on Windows: calibration, the warps that align frames, pixel rejection and the
-  combine first (the deep-sky, comet and lucky-imaging stacks share this code), then deconvolution and noise
-  reduction in the finish. One module in astrocore with a fixed interface and two engines: numpy (today's code,
-  always there) and WebGPU through `wgpu-py`, whose compute shaders run on NVIDIA, AMD, Intel and Apple cards
-  through Vulkan, DirectX 12 and Metal, with a download of a few MB. A setting (off or auto) picks it; with no
-  usable card the tools fall back to the CPU and say so in the report. Results match the CPU's within a stated
-  tolerance, checked with `dev/compare_runs.py`. First, a timing test on a real card, copying included, to
-  choose the steps to move. Chosen over OpenCL (deprecated by Apple, so Macs would need a second
-  engine) and PyTorch (about 2 GB, and a separate install for each card maker). What it costs: WebGPU has no
-  FFT library, so deconvolution and noise reduction need one written for it or stay on the CPU at first; it
-  works in 32-bit floats only, which the first steps already use in places; and `wgpu-py` is before 1.0, so
-  its interface can still change. A new dependency, so optional: installed only when asked for.
 - **the finish on the graphics card** (#1505), for 2.1.0: noise reduction and star colour, which take most of a finish, so
   that the finishing view might show them live. A timing test comes first. Deconvolution comes last, because it needs an
   FFT.
@@ -131,6 +118,8 @@ No tier 1 idea is waiting to be chosen.
 - **idea (tier 3, effort M): dedicated H-alpha solar scopes** (Lunt, Coronado) with their etalon
   (bandwidth, tuning, blocking filter) as one gear part, once solarproc handles H-alpha.
 - **Later, for finished features:**
+  - Stacking on the graphics card (`astrocore.gpustack`): comets, planets, the Sun and the Moon, the other ways to find
+    outliers and Bayer drizzle; and reports from Macs and from AMD and Intel cards.
   - Trail report and healing: the trails marked on the inventory's contact sheets, the session health
     report listing the frames with trails, curved or dashed trails, and eclipseproc's and the lucky-imaging
     tools' frames searched too.
