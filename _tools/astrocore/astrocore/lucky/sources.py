@@ -581,10 +581,8 @@ def settings_summary(d):
 
 
 def _norm_iso(s):
-    """An ISO time with its fraction of a second padded or cut to six digits and no trailing Z, which
-    every Python version reads (3.10 only accepts three or six digits)."""
-    s = str(s).strip().rstrip("Z")
-    return re.sub(r"\.(\d+)", lambda m: "." + (m.group(1) + "000000")[:6], s, count=1)
+    """An ISO time without its Z: the times in capture files are UTC, whether or not they say so."""
+    return str(s).strip().rstrip("Z")
 
 
 def parse_iso_utc(s):

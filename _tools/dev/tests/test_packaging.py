@@ -4,6 +4,7 @@ The minimum is the same in the four places AGENTS.md names (#63)."""
 import ast
 import re
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -33,6 +34,44 @@ def _required_astrocore(tool: str) -> str | None:
 def test_every_tool_has_a_pyproject():
     tools = sorted(p.parent.name for p in TOOLS.glob("*/requirements.txt"))
     assert WITH_PYPROJECT == tools
+
+
+def test_the_oldest_python_is_the_same_everywhere(monkeypatch):
+    """What each tool asks for, what setup refuses, what Check setup calls too old, what the lock files are made for and
+    what CI's required check runs (#1267)."""
+    asked = {tomllib.loads((TOOLS / t / "pyproject.toml").read_text(encoding="utf-8"))["project"]["requires-python"]
+             for t in WITH_PYPROJECT}
+    assert len(asked) == 1
+    oldest = asked.pop().removeprefix(">=")
+    for place in (TOOLS, TOOLS / "dev"):
+        monkeypatch.syspath_prepend(str(place))
+    import doctor
+    import locks
+    import setup_all
+    assert locks.OLDEST_PYTHON == oldest
+    assert ".".join(map(str, setup_all.OLDEST)) == ".".join(map(str, doctor.PYTHONS_OK[0])) == oldest
+    workflow = TOOLS.parent / ".github" / "workflows" / "tests.yml"
+    if workflow.is_file():      # (a release's download has no workflows)
+        assert f'"{oldest}"' in workflow.read_text(encoding="utf-8")
+
+
+def test_setup_makes_an_environment_with_too_old_a_python_again(tmp_path, monkeypatch):
+    """A tool that 1.x set up with Python 3.10 gets a new .venv from an ordinary setup; one on 3.11 keeps its own."""
+    monkeypatch.syspath_prepend(str(TOOLS))
+    import setup_all
+    ran = []
+    monkeypatch.setattr(setup_all, "run", lambda argv, cwd: ran.append(argv) or 0)
+    for name, cfg, again in (("uvs", "uv = 0.9.1\nversion_info = 3.10.12\n", True), ("pythons", "version = 3.10.4\n", True),
+                             ("newer", "version_info = 3.11.2\n", False), ("unknown", "home = /usr\n", False)):
+        folder = tmp_path / name
+        python = setup_all.venv_python(folder)
+        python.parent.mkdir(parents=True)
+        python.write_text("", encoding="utf-8")
+        (folder / ".venv" / "pyvenv.cfg").write_text(cfg, encoding="utf-8")
+        ran.clear()
+        assert setup_all.setup_tool("uv", folder, "3.13", rebuild=False)
+        assert (["uv", "venv", "--seed", "--python", "3.13", ".venv"] in ran) == again, name
+        assert python.exists() != again, name
 
 
 def test_sample_data_borrows_a_python_with_both_dng_readers(monkeypatch):
@@ -83,8 +122,7 @@ def test_the_tools_that_take_bursts_can_read_camera_raw(tool):
 
 @pytest.mark.parametrize("tool", WITH_PYPROJECT)
 def test_dependencies_match_requirements(tool):
-    text = (TOOLS / tool / "pyproject.toml").read_text(encoding="utf-8")
-    deps = ast.literal_eval(re.search(r"^dependencies = (\[.*?\])", text, re.S | re.M).group(1))  # (no tomllib on 3.10)
+    deps = tomllib.loads((TOOLS / tool / "pyproject.toml").read_text(encoding="utf-8"))["project"]["dependencies"]
     others = [d.replace('"', "'") for d in deps if not d.startswith("astrocore")]
     assert others == _requirements(tool)
     need = _required_astrocore(tool)

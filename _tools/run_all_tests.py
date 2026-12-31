@@ -238,7 +238,7 @@ def system_python() -> list[str]:
     if WINDOWS:
         py = shutil.which("py")
         if py:
-            for ver in ("-3.13", "-3.12", "-3.11", "-3.10", "-3"):
+            for ver in ("-3.13", "-3.12", "-3.11", "-3"):
                 if _runs([py, ver]):
                     return [py, ver]
         for name in ("python", "python3"):

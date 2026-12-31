@@ -9,7 +9,7 @@ has to follow and the traps that are easy to fall into. The full rules are in
 AstroProc is a suite of hands-off processing tools for astrophotography, plus one window (AstroProc)
 that drives them. Each tool finds its own frames in a photo library, grades, calibrates, stacks and
 finishes them, and writes the results into a `_processed` folder inside that library. MIT licence;
-Python 3.10 and newer; Windows, macOS and Linux.
+Python 3.11 and newer; Windows, macOS and Linux.
 
 Everything is under `_tools/`, one folder per tool, each a Python package with its own `.venv`,
 `requirements.txt`, `pyproject.toml`, `README.md`, `CHANGELOG.md` and `tests/`:
@@ -109,7 +109,7 @@ ruff check .                              # lint (rules in ruff.toml)
 ```
 
 - **Each tool runs from its own `.venv`.** `pytest` from `_tools/` also works in one Python that has every tool's requirements installed (that is how CI runs).
-- **CI on every push, and on pull requests from forks:** `lint`, and the quick suite on Python 3.13 and 3.10. A pull request merges only when these pass. Python 3.14 runs on pushes to `main`, on Sundays and by hand; Windows runs on Sundays and by hand. pytest's tests run side by side there (`pytest-xdist`), so a test can't depend on another test or on a fixed path they share.
+- **CI on every push, and on pull requests from forks:** `lint`, and the quick suite on Python 3.13 and 3.11. A pull request merges only when these pass. Python 3.14 runs on pushes to `main`, on Sundays and by hand; Windows runs on Sundays and by hand. pytest's tests run side by side there (`pytest-xdist`), so a test can't depend on another test or on a fixed path they share.
 - **The docs site:** `python _tools/docs/build_site.py` (after `pip install -r _tools/docs/requirements-docs.txt`) runs the strict build that the *Docs* workflow runs when Markdown changes; it fails on a link to a missing file or heading.
 - **The AstroProc window's checks** use real Qt. Without a display, set `QT_QPA_PLATFORM=offscreen`.
 - **The tools run with no network,** but some steps use online services and degrade gracefully:
@@ -145,11 +145,8 @@ python dev/compare_runs.py check --a main <tool>/tests/<check>.py   # a check sc
 
 ## Traps
 
-- **Python 3.10 compatibility:**
-  - an f-string can't contain quotes of the same kind as its own;
-  - `datetime.fromisoformat` reads only 3 or 6 fractional-second digits.
-
-  CI's 3.10 job catches both. Check locally with a 3.10 interpreter if you have one.
+- **Python 3.11 compatibility:** an f-string can't contain quotes of the same kind as its own, or a backslash
+  between its braces, before Python 3.12. CI's 3.11 job catches both, and so does `ruff check`.
 - **Rebuilding the sample library:** `sample_data/make_sample_data.py` rebuilds it with fixed seeds.
   - It isn't committed (#336): `run_samples.py`, `compare_runs.py samples` and the window's sample run make
     what they use on first use. Raise `RECIPE` in it whenever a generator changes what it draws.

@@ -302,7 +302,7 @@ python dev/core_minimums.py          # the oldest astrocore each tool accepts ha
 `pytest` from `_tools` also works in one Python with every tool's requirements
 installed. The one-click setup (`Windows/setup.bat`, `macOS/setup.command`, `Linux/setup.sh`) builds each tool's own
 environment. GitHub runs the quick suite and the lint on every push, and on pull requests from forks (a push to your
-fork doesn't run them here), so you will see the result on your pull request. The tools support Python 3.10 and newer; CI runs 3.13 and 3.10
+fork doesn't run them here), so you will see the result on your pull request. The tools support Python 3.11 and newer; CI runs 3.13 and 3.11
 on every push, and 3.14 on pushes to `main`, on Sundays and by hand, so a fault that only 3.14 has shows up after the merge.
 
 CI runs pytest's tests side by side, one process for each core, so a test can't count on another one having run
@@ -345,7 +345,7 @@ above that, since git keeps every version of a picture: add a page only where it
 
 A tool's packages are listed in two places that must agree: its `requirements.txt` and the `dependencies` of
 its `pyproject.toml` (a test checks this). Each tool except astrocore also has a `requirements.lock`, which pins
-every package it needs, and what those need, to one version for every system and every Python from 3.10 up.
+every package it needs, and what those need, to one version for every system and every Python from 3.11 up.
 Setup installs from the lock file, so every `.venv` is built with the same versions. CI's tests install from
 `requirements.txt`, so a new release of a package that breaks a tool shows up there first.
 
