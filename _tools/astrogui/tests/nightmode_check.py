@@ -5,7 +5,8 @@ dialogs, menus and tooltips in red only, and turning it off gives back exactly t
   than NIGHT_LEAK (of 255) of green or blue, and each still shows something (its red isn't flat);
 * a dialog opened while it is on is covered too, and a list scrolled under it draws as a full repaint does;
 * text can be read (#1550): in every tab and dialog, each label, button, box and field with text has at least the
-  contrast its kind needs (NEED), measured on the screen, and an empty check box and a field can be seen;
+  contrast its kind needs (NEED), measured on the screen with the fonts in tests/screenshots, and an empty check box
+  and a field can be seen;
 * a combo box's list, a calendar and the suggestions under a field are red only and readable too;
 * off again: every tab is the same, pixel for pixel, and the palette and stylesheet are the ones from before;
 * it is off at each start, its shortcut is free, and the Results tab says when it is on.
@@ -28,7 +29,10 @@ os.environ["ASTROGUI_HOME"] = tempfile.mkdtemp(prefix="astrogui_home_")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ["ASTROGUI_NO_OPEN"] = "1"
 os.environ.pop("QT_SCALE_FACTOR", None)
-import realfonts  # noqa: E402,F401  (before the QApplication: it says where the fonts are)
+import realfonts  # noqa: E402  (before the QApplication: it says where the fonts are)
+
+# the contrast is measured on the letters: with thin strokes that never reach their full colour it would be the font's (#1587)
+realfonts.use_bundled_fonts(Path(os.environ["ASTROGUI_HOME"]))
 
 try:
     import numpy as np
