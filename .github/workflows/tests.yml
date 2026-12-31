@@ -13,9 +13,8 @@
 # tools support. On 3.14, whose Linux workers start by forkserver, not fork (#116),
 # it runs on pushes to main, on Sundays and by hand, not on every branch: it isn't a required check,
 # and the jobs of a stack of pull requests wait for each other (#1025).
-# pytest's tests run side by side, a process for each core (pytest-xdist, through PYTEST_ADDOPTS).
-# The check scripts run one after another. All tools share one Python here; on your PC each tool uses
-# its own .venv. The tools are in _tools/, so the test steps run there.
+# The runner runs the steps side by side, and pytest's tests within a step too (pytest-xdist, #1633).
+# All tools share one Python here; on your PC each tool uses its own .venv. The tools are in _tools/, so the test steps run there.
 name: Tests
 
 on:
@@ -121,9 +120,7 @@ jobs:
 
       - name: Run the tests (${{ env.FULL == 'true' && 'full' || 'quick' }})
         working-directory: _tools
-        run: |
-          export PYTEST_ADDOPTS="-n $(nproc)"
-          python run_all_tests.py --python "$(which python)" ${{ env.FULL != 'true' && '--quick' || '' }}
+        run: python run_all_tests.py --python "$(which python)" ${{ env.FULL != 'true' && '--quick' || '' }}
 
       - name: Keep the logs
         if: always()
@@ -165,9 +162,7 @@ jobs:
       - name: Run the tests (${{ env.FULL == 'true' && 'full' || 'quick' }})
         # the Windows path of this Python (Git Bash's `which` would give a /c/... one)
         working-directory: _tools
-        run: |
-          export PYTEST_ADDOPTS="-n $(nproc)"
-          python run_all_tests.py --python "$(python -c 'import sys; print(sys.executable)')" ${{ env.FULL != 'true' && '--quick' || '' }}
+        run: python run_all_tests.py --python "$(python -c 'import sys; print(sys.executable)')" ${{ env.FULL != 'true' && '--quick' || '' }}
 
       - name: Keep the logs
         if: always()

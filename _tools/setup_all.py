@@ -50,7 +50,7 @@ WINDOWS = os.name == "nt"
 SKIP = {"astrocore"}
 # pytest goes into every tool's .venv except astrogui (the GUI and its exe don't test themselves with it):
 # run_all_tests.py skips its pytest steps without it, and some planetproc tests import it
-TEST_PACKAGES = ["pytest>=7"]
+TEST_PACKAGES = ["pytest>=7", "pytest-xdist"]       # (xdist runs pytest's tests side by side)
 NO_TEST_PACKAGES = {"astrogui"}
 # each tool's pinned versions (dev/locks.py writes them from its requirements.txt: #240)
 LOCK = "requirements.lock"

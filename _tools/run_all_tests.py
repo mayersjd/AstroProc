@@ -7,6 +7,7 @@
     python run_all_tests.py --install-pytest    add pytest to a tool's Python where it's missing
     python run_all_tests.py --python C:\\path\\to\\python.exe   one Python for everything
     python run_all_tests.py --limit 90      stop a step after 90 minutes (0: never), not after the usual limit
+    python run_all_tests.py --jobs 1        one step at a time, on a computer that has other things to do
 
 Put this file in _tools (next to astrocore, deepskyproc, cometproc, astroplan, planetproc,
 solarproc, lunarproc, eclipseproc, astrogui). Each suite runs
@@ -15,12 +16,16 @@ with its tool's own Python, chosen the way AstroProc and the .bat files choose i
 Nothing here needs more than the standard library; the suites themselves need their tool's
 packages, and the astrocore, cometproc and astroplan suites need pytest.
 
+Steps run side by side, as many as the processor's threads and the free memory hold (_Room, need), the longest first
+(SECONDS), below normal priority. pytest runs its tests side by side too where pytest-xdist is installed.
+
 A step that doesn't end is stopped after a while (LIMIT_MIN), counted as failed, and the next one starts.
 
 The temporary files of a step are removed when it has passed. Those of one that failed are kept for a week, and it
 says where (step_folder).
 
-Logs go to _tools/_test_logs/<date-time>/<suite>.log, written while a step runs. Exit code 0 when everything passed.
+Logs go to _tools/_test_logs/<date-time>/<suite>.log. A step's own output is in <suite>-<number>.log beside it while
+it runs, and is added to the suite's log when it ends. Exit code 0 when everything passed.
 Works on Windows, macOS and Linux.
 """
 from __future__ import annotations
@@ -28,6 +33,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import datetime as dt
+import importlib
 import os
 import re
 import shutil
@@ -36,8 +42,10 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
+from typing import NamedTuple
 
 HERE = Path(__file__).resolve().parent
 WINDOWS = os.name == "nt"
@@ -209,6 +217,22 @@ POSIX_ONLY: set[str] = set()
 # Suites without a .venv borrow one from a tool. The sample DNG check needs rawpy and exifread.
 BORROW = {"astrocore": ["deepskyproc", "cometproc"], "sample_data": ["deepskyproc", "cometproc"],
           "dev": ["deepskyproc", "planetproc"]}
+# seconds that the longer steps take on GitHub's Linux runner, roughly: only their order matters, the longest start first.
+# A step that isn't here counts as SHORT (or SLOW), so a stale number costs a little time and nothing else
+SECONDS = {("astrocore", "unit tests"): 210, ("planetproc", "unit tests"): 200, ("dev", "comparison tool and packaging"): 120,
+           ("deepskyproc", "unit checks"): 70, ("astrogui", "the first-run check (real Qt)"): 50, ("astroplan", "unit tests"): 45,
+           ("cometproc", "unit tests"): 45, ("deepskyproc", "flat's edges"): 30, ("eclipseproc", "streamers look"): 25,
+           ("astrogui", "night mode (real Qt)"): 25, ("solarproc", "unit tests"): 25, ("eclipseproc", "phase composite"): 23,
+           ("sample_data", "sample library builds"): 20, ("astrogui", "Planner tab (real Qt)"): 18,
+           ("deepskyproc", "a mosaic's panels"): 17, ("eclipseproc", "phases stacked on the Sun"): 17,
+           ("astrogui", "first-run tour and the sample run (real Qt)"): 17, ("lunarproc", "unit tests"): 16,
+           ("eclipseproc", "annular eclipse"): 440, ("eclipseproc", "an eclipse on a tripod"): 320,
+           ("eclipseproc", "JPEG, TIFF and FITS frames"): 220, ("eclipseproc", "an annular eclipse through a short lens"): 210,
+           ("eclipseproc", "timelapse"): 190, ("eclipseproc", "focal length per frame"): 180,
+           ("deepskyproc", "end-to-end (synthetic)"): 170, ("eclipseproc", "real-time video"): 145,
+           ("eclipseproc", "lunar eclipse"): 140, ("eclipseproc", "gear check"): 140, ("eclipseproc", "mirroring check"): 140,
+           ("eclipseproc", "HDR corona on a tripod"): 105, ("eclipseproc", "HDR corona"): 100}
+SHORT, SLOW = 5, 60
 # test files that run inside another one, so no step names them
 RUN_BY_ANOTHER = {"cometproc/tests/synthetic_check.py": "tests/test_synthetic.py loads it"}
 
@@ -304,10 +328,6 @@ def missing_requirements(py: list[str], folder: Path) -> list[str]:
     except (OSError, subprocess.SubprocessError):
         return []
     return r.stdout.split() if r.returncode == 0 else []
-
-
-def has_pytest(py: list[str]) -> bool:
-    return subprocess.run(py + ["-c", "import pytest"], capture_output=True).returncode == 0
 
 
 def summary_line(text: str) -> str:
@@ -450,6 +470,15 @@ def _stop(p: subprocess.Popen) -> list[str]:
     return [f"{pid} (from {parent}) {cmd}" for pid, parent, _, cmd in first]
 
 
+_RUNNING: set[subprocess.Popen] = set()
+
+
+def _stop_all() -> None:
+    """Ctrl+C: every step that runs is ended, with all that it started."""
+    for p in list(_RUNNING):
+        _stop(p)
+
+
 def run_step(py: list[str], args: list[str], cwd: Path, log: Path, env: dict | None,
              limit_min: float = 0.0) -> tuple[int, str, float]:
     """One step, its output written to the log as it comes. (exit code, output, seconds). One that hasn't ended after
@@ -463,6 +492,7 @@ def run_step(py: list[str], args: list[str], cwd: Path, log: Path, env: dict | N
         fh.flush()
         start = fh.tell()
         p = subprocess.Popen([*py, "-u", *args], cwd=cwd, env=env, stdout=fh, stderr=subprocess.STDOUT)      # -u: all it said is there
+        _RUNNING.add(p)
         try:
             code = p.wait(timeout=limit_min * 60 or None)
         except subprocess.TimeoutExpired:
@@ -475,6 +505,8 @@ def run_step(py: list[str], args: list[str], cwd: Path, log: Path, env: dict | N
         except BaseException:                       # Ctrl+C: nothing of it goes on
             _stop(p)
             raise
+        finally:
+            _RUNNING.discard(p)
     with open(log, "rb") as fh:
         fh.seek(start)
         out = fh.read().decode("utf-8", errors="replace").replace("\r\n", "\n")
@@ -505,14 +537,23 @@ def main(argv: list[str] | None = None) -> int:
     env = _test_env(logs, args.quick)
 
     results = []          # (suite, step, status, detail, seconds)
+    steps = []
     if not only:
         loose = unlisted_tests()
         if loose:
             results.append(("runner", "every test listed", "FAILED", "not run by any step: " + ", ".join(loose), 0.0))
             print("\n== runner   FAILED: test files no step runs (add them to SUITES): " + ", ".join(loose))
-    for name, sub, steps in SUITES:
+    for name, sub, its in SUITES:
         if not only or name in only:
-            _run_suite(name, HERE / sub, steps, args, env, logs, results)
+            steps += _plan_suite(name, HERE / sub, its, args, results)
+    cores, memory = _this_computer()
+    jobs = args.jobs or cores
+    if jobs > 1:
+        print(f"\n{len(steps)} steps, side by side on {jobs} threads and {memory:.0f} GB of memory (--jobs 1: one at a time)\n", flush=True)
+        _step_back()
+    t0 = time.time()
+    _run_steps(steps, jobs, memory, env, logs, args.limit, results)
+    print(f"\n{len(steps)} steps in {(time.time() - t0) / 60:.1f} minutes")
     return _verdict(results, args, logs)
 
 
@@ -529,16 +570,37 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
     ap.add_argument("--limit", type=float, default=None, metavar="MINUTES",
                     help=f"stop a step that hasn't ended after this long and go on with the next; 0: never "
                          f"(default: {LIMIT_MIN[0]:g}, or {LIMIT_MIN[1]:g} for a slow step)")
+    ap.add_argument("--jobs", type=int, default=0, metavar="N",
+                    help="processor threads that steps running side by side share; 1: one step at a time, as "
+                         "listed (default: all but one in eight, and only as many steps as fit in the free memory)")
     args = ap.parse_args(argv)
+    if args.jobs < 0:
+        ap.error("--jobs: 1 or more")
     if args.python and os.sep in args.python.replace("/", os.sep) and Path(args.python).exists():
         args.python = os.path.abspath(args.python)
     return args
 
 
+DEAD_PROXY = "http://127.0.0.1:9"     # nothing listens there: a request fails at once
+
+
+def offline(env: dict) -> dict:
+    """The environment with every web request sent to a dead address, those to this computer aside (tests start servers of
+    their own). A test that needs a website fails, and none waits for one (#1631)."""
+    here = "localhost,127.0.0.1,::1"
+    return dict(env, HTTPS_PROXY=DEAD_PROXY, HTTP_PROXY=DEAD_PROXY, https_proxy=DEAD_PROXY, http_proxy=DEAD_PROXY,
+                NO_PROXY=here, no_proxy=here)
+
+
+def _step_back() -> None:
+    """Below normal priority, which the steps take over: other programs come first."""
+    _astrocore("workers").step_back()
+
+
 def _test_env(logs: Path, quick: bool) -> dict:
-    """The tests' environment: UTF-8, the shared code's folder, offscreen Qt, and an observing
+    """The tests' environment: UTF-8, the shared code's folder, offscreen Qt, no websites, and an observing
     site file that doesn't exist, so the tests never read this computer's."""
-    env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1", ASTROCORE_PATH=str(HERE / "astrocore"),
+    env = dict(offline(dict(os.environ)), PYTHONIOENCODING="utf-8", PYTHONUTF8="1", ASTROCORE_PATH=str(HERE / "astrocore"),
                QT_QPA_PLATFORM="offscreen", ASTROGUI_NO_OPEN="1")
     env.setdefault("OMP_NUM_THREADS", "2")
     if WINDOWS:     # offscreen Qt finds no fonts by itself there (astrogui/tests/realfonts.py)
@@ -550,19 +612,18 @@ def _test_env(logs: Path, quick: bool) -> dict:
     return env
 
 
-def _run_suite(name: str, folder: Path, steps: list, args, env: dict, logs: Path, results: list) -> None:
-    """One tool's steps, with its own Python, each result added to `results`. A suite whose folder
+def _plan_suite(name: str, folder: Path, steps: list, args, results: list) -> list[Step]:
+    """One tool's steps to run, with its own Python; each has its place in `results`. A suite whose folder
     is missing, that can't run on this system, or whose Python lacks its requirements is listed
-    as such."""
+    as such, and so is a step that is left out."""
     if not folder.is_dir():
         results.append((name, "", "missing", f"no folder {folder}", 0.0))
-        return
+        return []
     if WINDOWS and name in POSIX_ONLY:
         results.append((name, "", "skipped", "Linux/macOS only (runs on GitHub)", 0.0))
-        print(f"\n== {name}   skipped: its tests need Linux or macOS (GitHub runs them)")
-        return
+        print(f"{name}   skipped: its tests need Linux or macOS (GitHub runs them)")
+        return []
     py, where = python_for(name, folder, args.python)
-    print(f"\n== {name}   (Python: {where})")
     if not args.python and "/.venv" not in where:
         gone = missing_requirements(py, folder)
         if gone:
@@ -570,30 +631,151 @@ def _run_suite(name: str, folder: Path, steps: list, args, env: dict, logs: Path
                    else "./Linux/setup.sh")
             detail = f"no .venv, and {where} lacks {', '.join(gone)}: run {fix} in the AstroProc folder (above _tools) to set up every tool"
             results.append((name, "", "not run", detail, 0.0))
-            print(f"   NOT RUN: {detail}")
-            return
-    log = logs / f"{name}.log"
+            print(f"{name}   NOT RUN: {detail}")
+            return []
+    run = [st for st in steps if not (st[3] and args.quick)]
+    ready = not any(st[2] for st in run) or _pytest_ready(py, where, args)
+    xdist = ready and any(st[1][:2] == ["-m", "pytest"] for st in run) and _has(py, "xdist")
+    out = []
     for label, step_args, needs_pytest, slow in steps:
         if slow and args.quick:
             results.append((name, label, "skipped", "--quick", 0.0))
-            print(f"   {label:<24} skipped (--quick)")
-            continue
-        if needs_pytest and not _pytest_ready(py, where, args, env):
+        elif needs_pytest and not ready:
             cmd = " ".join(f'"{a}"' if " " in a else a for a in py) + " -m pip install pytest"
             results.append((name, label, "not run", f"pytest missing: {cmd}  (or --install-pytest)", 0.0))
-            print(f"   {label:<24} NOT RUN: pytest isn't installed for {where}")
-            print(f"      {cmd}   (or run again with --install-pytest)")
-            continue
-        limit = LIMIT_MIN[slow] if args.limit is None else args.limit
-        results.append(_run_one(name, label, py, step_args, folder, log, env, limit))
+        else:
+            out.append(Step(len(results), name, label, py, step_args, folder, slow, xdist and step_args[:2] == ["-m", "pytest"]))
+            results.append((name, label, "not run", "", 0.0))
+    if not ready:
+        print(f"{name}   its pytest steps are NOT RUN: pytest isn't installed for {where} (run again with --install-pytest)")
+    left = len(steps) - len(run)
+    print(f"{name:<12} {len(out)} step{'s' if len(out) != 1 else ''}   (Python: {where}" + (f"; {left} slow ones left out by --quick)" if left else ")"))
+    return out
 
 
-def _pytest_ready(py: list, where: str, args, env: dict) -> bool:
+def _has(py: list[str], module: str) -> bool:
+    return subprocess.run(py + ["-c", f"import {module}"], capture_output=True).returncode == 0
+
+
+def _pytest_ready(py: list, where: str, args) -> bool:
     """Whether pytest is there for this Python, installing it first with --install-pytest."""
-    if not has_pytest(py) and args.install_pytest:
+    if args.install_pytest and not (_has(py, "pytest") and _has(py, "xdist")):
         print(f"   installing pytest into {where} ...")
-        subprocess.run(py + ["-m", "pip", "install", "-q", "pytest"], env=env)
-    return has_pytest(py)
+        subprocess.run(py + ["-m", "pip", "install", "-q", "pytest", "pytest-xdist"])    # (not offline, as the tests are)
+    return _has(py, "pytest")
+
+
+class Step(NamedTuple):
+    at: int                 # its place in the results
+    suite: str
+    label: str
+    py: list
+    args: list
+    folder: Path
+    slow: bool
+    xdist: bool             # pytest can run its tests side by side
+
+
+def need(step: Step, cores: int) -> tuple[int, float]:
+    """(processor threads, GB of memory) that a step takes of this computer's, when `cores` threads are shared out.
+    pytest: a process for each thread, but not all of them for one suite: its last test often runs alone. A slow check
+    runs a tool's whole pipeline: measured at 2 GB with one worker (eclipseproc's), and more for each further one."""
+    if step.xdist:
+        n = max(1, min(8, cores // 2))
+        return n, 0.7 * n
+    if step.slow:
+        n = max(1, min(4, cores // 4))
+        return n, 2.0 + 0.4 * n
+    return 1, 0.7
+
+
+class _Room:
+    """What the steps that run may still take. One step always may start, whatever it needs."""
+
+    def __init__(self, cores: int, memory: float):
+        self.cores, self.memory, self.running = cores, memory, 0
+
+    def take(self, cores: int, memory: float) -> bool:
+        if self.running and (cores > self.cores or memory > self.memory):
+            return False
+        self.cores, self.memory, self.running = self.cores - cores, self.memory - memory, self.running + 1
+        return True
+
+    def give(self, cores: int, memory: float) -> None:
+        self.cores, self.memory, self.running = self.cores + cores, self.memory + memory, self.running - 1
+
+
+def _astrocore(module: str):
+    """One of astrocore's modules that need nothing installed."""
+    where = str(Path(__file__).resolve().parent / "astrocore")
+    if where not in sys.path:
+        sys.path.append(where)
+    return importlib.import_module("astrocore." + module)
+
+
+def _this_computer() -> tuple[int, float]:
+    """(threads, GB of free memory) to use: as the tools do, with some of both left for whoever uses the computer."""
+    resources = _astrocore("resources")
+    n = os.cpu_count() or 2
+    free = resources.available_ram()
+    return n - n // 8, resources.memory_to_use(free) / 1e9 if free else 8.0
+
+
+def _expected(step: Step) -> float:
+    return SECONDS.get((step.suite, step.label), SLOW if step.slow else SHORT)
+
+
+def _run_steps(steps: list[Step], jobs: int, memory: float, env: dict, logs: Path, limit: float | None, results: list) -> None:
+    """Every step, side by side while `jobs` threads and `memory` GB hold them, the longest first. Each result goes to
+    its place in `results`."""
+    room, done = _Room(jobs, memory), threading.Condition()
+    waiting = sorted(steps, key=_expected, reverse=True) if jobs > 1 else list(steps)
+    broken: list[BaseException] = []
+
+    def run(step: Step, share: tuple[int, float]) -> None:
+        try:
+            result = _run_apart(step, share[0], jobs, env, logs, LIMIT_MIN[step.slow] if limit is None else limit)
+            results[step.at] = result
+        except BaseException as e:  # noqa: BLE001 - raised again in the main thread
+            broken.append(e)
+        with done:
+            room.give(*share)
+            done.notify()
+
+    try:
+        while (waiting or room.running) and not broken:
+            with done:
+                for step in list(waiting):
+                    share = need(step, jobs)
+                    if room.take(*share):
+                        waiting.remove(step)
+                        threading.Thread(target=run, args=(step, share), daemon=True).start()
+                done.wait(0.5)                      # (a wait without an end doesn't hear Ctrl+C on Windows)
+    except BaseException:
+        _stop_all()
+        raise
+    if broken:
+        _stop_all()
+        raise broken[0]
+
+
+def _run_apart(step: Step, threads: int, jobs: int, env: dict, logs: Path, limit: float) -> tuple:
+    """One step with a log of its own, which is added to its suite's when it has ended."""
+    args = [*step.args]
+    if jobs > 1:
+        # a tool in the step starts as many workers as it would on a computer of this size (Python 3.13 and newer)
+        env = dict(env, PYTHON_CPU_COUNT=str(max(2, threads)))
+    if step.xdist and threads > 1 and "-n" not in env.get("PYTEST_ADDOPTS", "").split():
+        args += ["-n", str(threads)]
+    own = logs / f"{step.suite}-{step.at:03d}.log"
+    result = _run_one(step.suite, step.label, step.py, args, step.folder, own, env, limit)
+    with _SAY, open(logs / f"{step.suite}.log", "ab") as whole:
+        whole.write(own.read_bytes())
+    own.unlink()
+    return result
+
+
+_SAY = threading.Lock()                 # one step's lines at a time, on the screen and in a suite's log
 
 
 def _run_one(name: str, label: str, py: list, step_args, folder: Path, log: Path, env: dict | None,
@@ -601,9 +783,6 @@ def _run_one(name: str, label: str, py: list, step_args, folder: Path, log: Path
     """One step run and said: (suite, step, status, detail, seconds). A step that passed but
     skipped part of its checks is INCOMPLETE; a failure prints what failed, the end of its output,
     and where its temporary files are."""
-    live = sys.stdout.isatty()
-    if live:
-        print(f"   {label:<24} running ...", end="", flush=True)
     temp, env = step_folder(env)
     try:
         code, out, secs = run_step(py, step_args, folder, log, env, limit_min)
@@ -616,11 +795,13 @@ def _run_one(name: str, label: str, py: list, step_args, folder: Path, log: Path
     skipped = skips_in(out) if code == 0 else []
     status = "passed" if code == 0 and not skipped else "INCOMPLETE" if code == 0 else "FAILED"
     detail = summary_line(out) if not skipped else "skipped: " + "; ".join(skipped)
-    print(f"{chr(13) if live else ''}   {label:<24} {status} in {secs:.0f} s: {detail}")
+    said = [f"   {name + ':':<13}{label:<24} {status} in {secs:.0f} s: {detail}"]
     if code != 0:
-        print("      " + "\n      ".join(failure_lines(out)))
+        said += [f"      {ln}" for ln in failure_lines(out)]
     if kept:
-        print(f"      Its temporary files {'are kept for a week' if code else 'could not all be removed'}: {temp}")
+        said.append(f"      Its temporary files {'are kept for a week' if code else 'could not all be removed'}: {temp}")
+    with _SAY:
+        print("\n".join(said), flush=True)
     return name, label, status, detail, secs
 
 
