@@ -66,6 +66,7 @@ The *Used by* column names the tools that use a module, directly or through anot
 | `lensmap` | Lens distortion between two framings, measured from their stars | deepskyproc |
 | `trails` | Finding satellite, plane and meteor trails | deepskyproc, cometproc |
 | `finish`, `starcolour`, `render`, `skycolour` | Gradient removal, colour, noise reduction, stretches, star colours and size, the faint sky's colour, writing files | deepskyproc, cometproc |
+| `dither` | Rounding a picture to 8 bits without steps, for the JPEGs | all but astroplan |
 | `starlight` | The bright stars' light as smooth round profiles, for noise reduction | deepskyproc, cometproc |
 | `deconv`, `starlayers` | Sharpening a stack with its own stars' shape, and starless and stars-only layers | deepskyproc |
 | `platesolve`, `gaia`, `photocolour` | Plate solving with ASTAP, Gaia stars, and colour from them | deepskyproc, cometproc |
