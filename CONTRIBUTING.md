@@ -329,6 +329,10 @@ A step that doesn't end is stopped after a time limit, with everything that it s
 failed, says what was running, and goes on with the next step. A step that needs longer on your computer gets more time
 with `--limit MINUTES` (`0`: no limit). Each step's output is in `_tools/_test_logs` while it still runs.
 
+Each step has a temporary folder of its own (`TMPDIR`, `TEMP` and `TMP`), so a test needn't clean up after itself. The
+runner removes it when the step has passed. When one fails, the runner says where the folder is, keeps it for a week, and
+removes it in a later run.
+
 ### Pictures of the window
 
 `astrogui/tests/screenshots_check.py` draws every tab, the settings dialog and the first-run tour at the smallest window,
