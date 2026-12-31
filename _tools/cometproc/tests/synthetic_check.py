@@ -513,6 +513,13 @@ def main(fmt: str = "raw") -> int:
         reruns = [p for p in run_folders(nbase) if p not in (nbase, night)]
         check(code == 0 and len(reruns) == 1 and (reruns[0] / "finished" / "composite.jpg").exists(),
               "finish-only re-run in a new stamped folder (stacks reused)", fails)
+        # an earlier run finished again with its own settings (refinish, #1265): the same pictures, in a new folder
+        code = cli(["refinish", "--run", str(night)])
+        again = run_folders(nbase)[-1]
+        looks = sorted(p.name for p in fin.glob("*.tif"))
+        check(code == 0 and again not in (night, *reruns) and len(looks) > 2
+              and all(np.array_equal(read_float(again / "finished" / x), read_float(fin / x)) for x in looks),
+              f"refinish makes the run's own pictures again: {', '.join(looks)}", fails)
         # choosing what to process: list and --only (AstroProc's Choose... dialog)
         import contextlib
         import io

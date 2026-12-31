@@ -78,7 +78,9 @@ Solar Eclipse\
   `reused` (e.g. `"reused": {"inventory": "<folder>", "calibration": "<folder>\\calibration"}`).
 - `--overwrite` writes into the newest folder instead.
 - Each run folder's `session.json` names the tool, its version and, in newer runs, astrocore's
-  (`"astrocore"`), so AstroProc's library overview can tell results made before a change in astrocore.
+  (`"astrocore"`), so AstroProc's library overview can tell results made before a change in astrocore. A run of deepskyproc or cometproc that
+  finished pictures also keeps `settings` there: the finish's own in full and the others that differ from their defaults, without the
+  observing site.
 - Each run folder keeps `stage_times.json`: how long each stage took, in order
   (`stage`, `started`, `seconds`; `total_seconds`), written after each stage by
   `astrocore.events.Reporter`. A run that carries on in the folder keeps the
@@ -542,8 +544,8 @@ What each tool reports in `info`, checked against the tools themselves (`python 
 
 | Tool | Category | Stages | Review points | Other commands | Unit of work (`session`) |
 |---|---|---|---|---|---|
-| deepskyproc | `deep-space` | inventory, calibrate, stack, integrate, finish | inventory, stack | `list`, `preset`, `adjust` | `"<object> <YYYY-MM-DD>"`, and `"<object> combined"` for integrate and finish |
-| cometproc | `comet` | inventory, calibrate, locate, stack, finish | inventory, locate | `list`, `lightcurve`, `adjust` | `"<comet folder> <YYYY-MM-DD>"` |
+| deepskyproc | `deep-space` | inventory, calibrate, stack, integrate, finish | inventory, stack | `list`, `preset`, `adjust`, `refinish` | `"<object> <YYYY-MM-DD>"`, and `"<object> combined"` for integrate and finish |
+| cometproc | `comet` | inventory, calibrate, locate, stack, finish | inventory, locate | `list`, `lightcurve`, `adjust`, `refinish` | `"<comet folder> <YYYY-MM-DD>"` |
 | planetproc | `planetary` | scan, process | scan | `list`, `file`, `post`, `fit`, `nights` | a capture id, such as `"Jupiter/2025-01-10/<capture>"`; a night's combined results after them |
 | eclipseproc | `eclipse` | inventory, calibrate, hdr, composite, timelapse | inventory | `list` | one eclipse session |
 | solarproc | `solar` | scan, process | scan | `list`, `file`, `fit` | a capture id, then each mosaic (`"Sun/<date>/mosaic_HHMM-HHMM"`) |
@@ -553,7 +555,7 @@ What each tool reports in `info`, checked against the tools themselves (`python 
 - **`list` and `--only`:** every processing tool offers them, with `info.choose`; the ids are described
   under *Choosing what to process*.
 - **Changing a finished look:** deepskyproc's and cometproc's `adjust` (`info.interactive`, protocol `adjust/1`) draws the looks of
-  one finished picture again with other finish settings. It writes nothing to the library, and reads only the `adjust.npz` that
+  one finished picture again with other finish settings. It writes nothing to the library (`save_preset` writes `astro_presets.json`), and reads only the `adjust.npz` that
   the finish keeps beside the pictures (`finish.adjustable`), and `adjust_lines.npz` behind a dual-band filter. The looks and the groups can differ from picture to
   picture.
   - `open` takes `folder`, a run's folder of finished pictures. It answers `looks` (`name`, `title`, and `made` for the
@@ -565,6 +567,12 @@ What each tool reports in `info`, checked against the tools themselves (`python 
   - `draw` takes `look`, `set` (the changed settings, `{"finish.saturation": 1.5}`) and `width` (how wide the view is). It answers
     `image`, a PNG in a temporary folder, its `width`, `height` and `scale`, and the `seconds` it took. It is half the full size, or
     a half, a quarter and so on of that when the view is smaller. The files of the last 6 answers are kept.
+  - `presets` answers `presets`, the tool's finish presets: `name`, `builtin`, `set` (what each sets among the picture's edits) and `unseen` (its
+    settings that aren't edits). `save_preset` takes `name`, `set` and `replace`, and keeps what in that look differs from the tool's defaults:
+    `saved`, or `exists` when the name is taken and `replace` isn't true. `open`'s `presets` says whether the tool has them.
+- **Finishing an earlier run again:** deepskyproc's and cometproc's `refinish --run FOLDER --set finish.KEY=VALUE` makes that run's pictures
+  again with its own settings and the changes, in a new run folder beside it. FOLDER is a run's folder, or for deepskyproc also one of its
+  folders of finished pictures for that one alone. It needs `settings` in the run's `session.json`, and exits with 2 without them.
 - **Live view:** astroplan's `serve` (`info.interactive`, protocol `astroplan/1`). Its `hello` lists the `filters` to
   preview (`name`, and `mine` for the gear file's), and its `frame` takes one as `filter`, as the command takes
   `--filter NAME`. `frame.json` then has `filter`: what it passes at the lines (`lines`, `lamps`), the shares the

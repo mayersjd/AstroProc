@@ -11,6 +11,8 @@ Commands
                             (needs stage 4)
   adjust                    change a finished picture's look, live: JSON requests on stdin, answers on stdout
                             (astrocore.adjust; for AstroProc's Finish tab)
+  refinish --run DIR        finish an earlier run's pictures again, in a new run folder, with that run's settings and
+                            the changes from --set and --preset
   run --root DIR            all stages in order; --review pauses at the review points; --from STAGE resumes
                             (a night missing an earlier stage's results runs that stage too)
 
@@ -38,12 +40,13 @@ import json
 from pathlib import Path
 
 from . import __version__
-from astrocore import clitools, cover
-from .config import describe_settings, load_config, write_default_config
+from astrocore import clitools, cover, refinish
+from .config import DEFAULTS, describe_settings, load_config, write_default_config
 from astrocore.events import Reporter
 from astrocore.folders import is_results_link, walk
 from astrocore.sessions import (find_targets, library_root, newest_integrated, night_has, plan_run_folder, resolve_calibration,
-                       resolve_sessions, reuse_earlier_stages, reuse_note, run_folders, write_session_info)
+                                resolve_integrated, resolve_sessions, reuse_earlier_stages, reuse_note, run_folders,
+                                stamped_folder, write_session_info)
 
 TOOL = "deepskyproc"
 STAGES = ["inventory", "calibrate", "stack", "integrate", "finish"]
@@ -69,7 +72,7 @@ def tool_info() -> dict:
         "rerun_out": "every run gets its own folder (the first one too); earlier results are kept; --overwrite reuses the newest",
         "stages": STAGES,
         "review_points": ["inventory", "stack"],
-        "commands": ["info", "init-config", "inventory", "calibrate", "stack", "integrate", "finish", "run", "list", "preset", "adjust"],
+        "commands": ["info", "init-config", "inventory", "calibrate", "stack", "integrate", "finish", "run", "list", "preset", "adjust", "refinish"],
         "interactive": clitools.ADJUST,
         "extra_commands": [{"name": "list", "title": "List targets and nights",
                             "description": "What a run would process: every target and its nights, and which "
@@ -80,7 +83,8 @@ def tool_info() -> dict:
                                            "(--save NAME with --run), pass one on (--export, --import) or "
                                            "delete one. Apply one to a run or the finish stage with --preset.",
                             "root": "none", "outputs": "astro_presets.json in _tools (or ASTRO_PRESETS); "
-                                                       "--export writes the file --to names"}],
+                                                       "--export writes the file --to names"},
+                           refinish.COMMAND],
         "choose": {"command": "list", "option": "--only",
                    "title": "Choose targets and nights",
                    "help": "Tick whole targets, or single nights; a target with only some nights ticked "
@@ -142,13 +146,15 @@ def build_parser() -> argparse.ArgumentParser:
                      help="first stage to run (e.g. resume after a review)")
     clitools.add_preset_parser(sub)
     clitools.add_adjust_parser(sub)
+    refinish.add_parser(sub, presets=True)
     clitools.add_list_parser(sub, "list the targets and nights a run would process (pick some with --only)",
                              "photo library (target folders are found automatically) or one target folder")
     return p
 
 
-def _settings(args) -> dict:
-    over: dict = {}
+def _settings(args, over: dict | None = None) -> dict:
+    """The defaults < --config < over < the command line."""
+    over = over or {}
     if getattr(args, "workers", None):
         for sec in ("general", "calibrate", "stack"):
             over.setdefault(sec, {})["workers"] = args.workers
@@ -164,7 +170,7 @@ def _settings(args) -> dict:
     from .config import CHOICES
     presets.overrides(TOOL, getattr(args, "presets", None), CHOICES, over)
     apply_sets(over, getattr(args, "sets", None))
-    return load_config(args.config, over)
+    return load_config(getattr(args, "config", None), over)
 
 
 # --------------------------------------------------------------------------- stages
@@ -412,11 +418,12 @@ def stage_integrate(comb, ctx: dict, settings: dict, rep: Reporter) -> tuple[int
     return (EXIT_OK if s["status"] == "ok" else EXIT_NOTHING), s
 
 
-def stage_finish(comb, integrated: Path, ctx: dict, settings: dict, rep: Reporter) -> tuple[int, dict]:
+def stage_finish(comb, integrated: Path, ctx: dict, settings: dict, rep: Reporter, only: str | None = None) -> tuple[int, dict]:
+    """The finished pictures of an integration (only: of this optics alone)."""
     from astrocore.finish import run_finish
 
     rep.stage_start("finish", text="crop, gradient removal, colour, noise reduction, stretches")
-    s = run_finish(comb, integrated, comb.out, settings, ctx["library"], reporter=rep)
+    s = run_finish(comb, integrated, comb.out, settings, ctx["library"], reporter=rep, only=only)
     rep.stage_done({"results": s.get("results", []), "integrated": str(integrated)},
                    {"finish": str(comb.out), "images": s.get("images", []),
                     **({"diagnosis": s["diagnosis"]} if s.get("diagnosis") else {}),
@@ -556,7 +563,7 @@ def _skip_combined(comb, comb_stages, rep, ran_nights, paused_names, resuming_co
     return False
 
 
-def _start_combined(comb, comb_stages, rep, overwrite):
+def _start_combined(comb, comb_stages, rep, overwrite, settings):
     """The combined target's stages (integrate first when it never was), its run folder and session
     started: (the stages, the integration to finish or None)."""
     these = list(comb_stages)
@@ -568,7 +575,6 @@ def _start_combined(comb, comb_stages, rep, overwrite):
     out_dir, _ = plan_run_folder(comb.base, these, __version__, overwrite, stamp_first=not comb.fixed_out)
     if not overwrite and out_dir.is_dir() and _folder_nights(out_dir) not in (None, [s.night for s in comb.sessions]):
         # a combined run only continues in a folder made from the same nights (--only can pick some)
-        from astrocore.sessions import stamped_folder
         out_dir = stamped_folder(comb.base, __version__)
     comb.out = out_dir
     rep.session_start(comb.name, comb.target, comb.out, "combined")
@@ -578,7 +584,8 @@ def _start_combined(comb, comb_stages, rep, overwrite):
     if integrated is not None and integrated.resolve() != out_dir.resolve():
         reused = {"integrate": str(integrated)}      # a finish-only re-run refers to that integration
         rep.info(f"new run folder; finishing the integration in {integrated}")
-    write_session_info(comb, TOOL, __version__, reused, these)
+    write_session_info(comb, TOOL, __version__, reused, these,
+                       settings=refinish.recorded(settings, DEFAULTS) if "finish" in these else None)
     return these, integrated
 
 
@@ -604,7 +611,7 @@ def _run_combined(combined, comb_stages: list[str], ctx: dict, settings: dict, r
     for comb in combined if comb_stages else []:
         if _skip_combined(comb, comb_stages, rep, ran_nights, paused_names, resuming_confirmed):
             continue
-        these, integrated = _start_combined(comb, comb_stages, rep, overwrite)
+        these, integrated = _start_combined(comb, comb_stages, rep, overwrite, settings)
         status, code = _combined_stages(comb, these, integrated, ctx, settings, rep, outputs)
         worst = max(worst, code)
         rep.session_done(status, comb.out)
@@ -656,6 +663,41 @@ def _adjust() -> int:
     return Server(tool(), __version__).run()
 
 
+def _refinish(args) -> int:
+    """The refinish command: one run's stack, or one of its pictures, finished again."""
+    rep = Reporter(TOOL, json_mode=args.json)
+    try:
+        run = refinish.Earlier(args.run, TOOL)
+        integrated = resolve_integrated(run.folder)
+        if integrated is None:
+            raise ValueError(f"{run.folder.name}: the stack that it was finished from isn't there any more")
+        only = run.within[0] if run.within else None
+        if only and not (integrated / only / "combined_float32.tif").is_file():
+            raise ValueError(f"{args.run}: not a folder of finished pictures")
+    except (OSError, ValueError) as e:
+        rep.error(str(e))
+        return EXIT_ARGS
+    settings = clitools.settings_or_error(rep, _settings, args, run.settings)
+    if settings is None:
+        return EXIT_ARGS
+    comb = run.again(stamped_folder(run.base, __version__))
+    outputs: dict = {}
+    rep.run_start(["finish"], run.folder, run.folder.parent, [comb.as_dict()])
+    rep.session_start(comb.name, comb.source, comb.out, comb.date)
+    rep.info(f"finishing {run.folder.name} again" + (f", {only} alone" if only else ""))
+    write_session_info(comb, TOOL, __version__, {"integrate": str(integrated)}, ["finish"],
+                       settings=refinish.recorded(settings, DEFAULTS))
+    try:
+        code, res = stage_finish(comb, integrated, {"library": run.library(settings["general"]["output_dirname"])}, settings, rep, only)
+    except Exception as e:  # noqa: BLE001 - report any failure as an event
+        return clitools.failed(rep, e, outputs)
+    outputs[comb.name] = {"finish": {"out": str(comb.out), "images": res.get("images", [])}}
+    status = "ok" if code == EXIT_OK else "nothing"
+    rep.session_done(status, comb.out)
+    rep.run_done(status, outputs)
+    return code
+
+
 def _startup(args):
     """The info, init and preset commands, then the settings, the drizzle setting and the root checked:
     (reporter, settings) to go on with, or an exit code."""
@@ -664,6 +706,8 @@ def _startup(args):
         return code
     if args.command == "adjust":
         return _adjust()
+    if args.command == "refinish":
+        return _refinish(args)
     if args.command == "preset":
         from .config import CHOICES, DEFAULTS
         return clitools.preset_command(args, TOOL, DEFAULTS["finish"], CHOICES)

@@ -389,11 +389,11 @@ def resolve_sessions(root: Path, settings: dict, cache, out_override: Path | Non
 
 def write_session_info(s, tool: str, version: str, reused: dict | None = None,
                        stages: list[str] | None = None, gear: dict | None = None,
-                       target_altitude: dict | None = None) -> None:
+                       target_altitude: dict | None = None, settings: dict | None = None) -> None:
     """session.json of a run folder. gear: the gear check (setup, how it was matched, expected and
     measured image scale, what disagreed, whether it was confirmed); target_altitude: how high the target
-    stood, per light group (astrocore.targetheight; the key's name keeps it out of bug reports). Both are
-    kept on later writes."""
+    stood, per light group (astrocore.targetheight; the key's name keeps it out of bug reports); settings: what the
+    pictures are finished with (refinish.recorded). All three are kept on later writes."""
     s.out.mkdir(parents=True, exist_ok=True)
     prev = {}
     if (s.out / "session.json").exists():
@@ -410,6 +410,8 @@ def write_session_info(s, tool: str, version: str, reused: dict | None = None,
         info["gear"] = gear if gear is not None else prev["gear"]
     if target_altitude or prev.get("target_altitude"):
         info["target_altitude"] = target_altitude or prev["target_altitude"]
+    if settings or prev.get("settings"):
+        info["settings"] = settings or prev["settings"]
     from .events import write_json
     write_json(s.out / "session.json", info)
 

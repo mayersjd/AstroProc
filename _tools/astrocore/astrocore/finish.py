@@ -2700,13 +2700,14 @@ def _finish_summary(object_name, integrated: Path, results: list[dict]) -> dict:
             "diagnosis": [r["diagnosis"] for r in results if r.get("diagnosis")]}
 
 
-def run_finish(comb, integrated: Path, out: Path, settings: dict, library: Path | None = None, reporter=None) -> dict:
-    """Finish every optics of one target's integration (integrated = the folder holding them)."""
+def run_finish(comb, integrated: Path, out: Path, settings: dict, library: Path | None = None, reporter=None,
+               only: str | None = None) -> dict:
+    """Finish every optics of one target's integration (integrated = the folder holding them), or one of them."""
     from .events import Reporter
     rep = reporter or Reporter(_program())
     results = [_finish_optics(comb, d, out, settings, rep, library)
-               for d in sorted((p for p in integrated.iterdir() if p.is_dir() and (p / "combined_float32.tif").exists()),
-                               key=_mono_order)]
+               for d in sorted((p for p in integrated.iterdir() if p.is_dir() and (p / "combined_float32.tif").exists()
+                                and only in (None, p.name)), key=_mono_order)]
     summary = _finish_summary(comb.object, integrated, results)
     out.mkdir(parents=True, exist_ok=True)
     write_json(out / "finish.json", summary)

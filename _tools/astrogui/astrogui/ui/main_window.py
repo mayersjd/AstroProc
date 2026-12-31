@@ -164,6 +164,8 @@ class MainWindow(QMainWindow):
         self.finish_panel = FinishPanel()
         self.finish_panel.tools_dir = self.tools_dir
         self.finish_panel.back_to_results.connect(lambda run: self._show_results(run))
+        self.finish_panel.show_run.connect(lambda run: self._show_results(run))
+        self.finish_panel.runs_wanted.connect(self._queue_looks)
         self.results_panel.adjust_requested.connect(self.adjust_run)
         self.planner_panel = PlannerPanel(self.app_settings, self.settings_panel.config_for)
         self.gear_panel = GearPanel()
@@ -1292,8 +1294,7 @@ class MainWindow(QMainWindow):
             self.progress.show_job(job, None, self.tools[job.tool].stages if job.tool in self.tools else [])
         if self.tabs.currentWidget() is self.results_panel:
             self.results_panel.show_folder(self.results_panel.folder)
-        if self.tabs.currentWidget() is self.finish_panel:
-            self.finish_panel.refresh()
+        self.finish_panel.job_done(job.id, job.status == "done", folder or "")
         if (job.id in self._sample_jobs or job.parent in self._sample_jobs) and folder and job.status == "done":
             self._sample_jobs.add(job.id)
             self._show_results(folder)          # the tour said the Results tab opens when it's done
@@ -1416,6 +1417,18 @@ class MainWindow(QMainWindow):
             return Path(path).resolve().is_relative_to(Path(folder).resolve())
         except OSError:
             return False
+
+    def _queue_looks(self, jobs: list, now: bool) -> None:
+        """The Finish tab's runs: a picture to save, which starts next, or its changes for other results."""
+        busy = self.queue.running_job is not None
+        for job in jobs:
+            self.queue.add(job, front=now, start=now)
+        if now:
+            self.statusBar().showMessage("Another run is going: your picture is saved when it's done (see the Queue tab)." if busy
+                                         else f"Running {jobs[0].describe()}", 10000)
+        else:
+            self.statusBar().showMessage(f"Queued {len(jobs)} run{'s' if len(jobs) != 1 else ''} with your changes. Start the queue in the "
+                                         "Queue tab.", 15000)
 
     def _show_results(self, folder: str) -> None:
         self.tabs.setCurrentWidget(self.results_panel)

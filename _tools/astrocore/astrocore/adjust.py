@@ -2,7 +2,7 @@
 
 A tool that keeps adjust.npz with its pictures (astrocore.keep) serves it with a Server: it says which edits there are,
 with their ranges and values, and draws a look with other values, at half the picture's size or less. Nothing is written
-to the library. An edit is a finish setting, so a new finish with the same settings gives the picture that was chosen.
+to the library; save_preset writes the presets file. An edit is a finish setting, so a new finish with the same settings gives the picture that was chosen.
 
 Requests (astrocore.live):
   open   folder                  a run's folder of finished pictures: "looks" ("name", "title", "made" by the run), "size"
@@ -11,6 +11,11 @@ Requests (astrocore.live):
   draw   look, set, width        the look with the settings in set ({"finish.saturation": 1.5}) on top of the run's, at
                                  the smallest size that is at least width pixels wide (none: half size): "image" (a
                                  PNG), "width", "height", "scale", "seconds"
+  presets                        "presets": the tool's finish presets (astrocore.presets), each with its "name", whether it
+                                 is "builtin", the edits that it sets on this picture ("set"), and the settings of
+                                 it that aren't edits ("unseen")
+  save_preset  name, set,        the look with these settings as a preset, under this name: what in it differs from the
+               replace           tool's defaults. "exists" when there is one of that name and replace isn't true
 """
 from __future__ import annotations
 
@@ -18,7 +23,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from . import keep, live
+from . import keep, live, presets
 from .looks import LINE_LOOKS
 
 PROTOCOL = "adjust/1"
@@ -40,12 +45,15 @@ class Adjustable:
     def __init__(self, looks: dict[str, str], groups: list[dict], settings: list[dict], redraw: Callable,
                  resolve: Callable[[dict], dict] = dict, defaults: dict | None = None,
                  slow: Callable[[dict], set[str]] = lambda fs: set(),
-                 fits: Callable[[keep.Kept], tuple[dict, list[dict]]] | None = None):
+                 fits: Callable[[keep.Kept], tuple[dict, list[dict]]] | None = None,
+                 presets_of: tuple[str, dict] | None = None):
         """looks: each look's name and its title. settings: the tool's describe_settings(). redraw(kept): an object whose draw(look, finish settings) gives the
         picture, or (picture, values). resolve: the finish settings with their presets filled in. defaults: the finish
         settings of today, for what an older run didn't have yet. slow(finish settings): the edits whose change takes
         more than a moment, for which a view waits until it is told to go on. fits(kept): the looks and
-        the groups that a picture has, when that depends on the picture."""
+        the groups that a picture has, when that depends on the picture. presets_of: the tool's name and its CHOICES, when it has
+        finish presets."""
+        self.presets_of = presets_of
         self.fits = fits or (lambda kept: (self.looks, self.groups))
         self.slow = slow
         self.looks, self.groups, self.redraw, self.resolve = looks, groups, redraw, resolve
@@ -105,7 +113,49 @@ class Server(live.Server):
                  for k, title in self.looks.items()]
         return {"looks": sorted(looks, key=lambda d: not d["made"]), "size": self.kept.size, "scale": self.kept.px,
                 "object": self.kept.meta.get("object", ""), "groups": self.tool.described(fs, self.groups),
-                "settings": {f"finish.{k}": v for k, v in fs.items()}}
+                "settings": {f"finish.{k}": v for k, v in fs.items()}, "presets": self.tool.presets_of is not None}
+
+    def _edits(self) -> list[str]:
+        """The finish settings (without their section) that the open picture's edits change."""
+        return [e["key"].partition(".")[2] for g in self.groups for e in g["edits"]]
+
+    def op_presets(self, req, rep) -> dict:
+        if self.kept is None or self.tool.presets_of is None:
+            return {"_error": "no presets here"}
+        now, edits = self.finish_settings(), self._edits()
+        items = []
+        for p in presets.every(*self.tool.presets_of).values():
+            mine = p["finish"]                  # on top of the run's, where a setting that follows another is at its value
+            own = dict(now)
+            says = set(mine)
+            for name, table in presets.stands_for().items():
+                if name in mine:                                # over the numbers that the run had in place of the name
+                    numbers = {k for t in table.values() for k in t}
+                    own.update(dict.fromkeys(numbers))
+                    says |= numbers
+            fs = self.tool.resolve({**own, **mine})
+            items.append({"name": p["name"], "builtin": bool(p.get("builtin")),
+                          "set": {f"finish.{k}": fs[k] for k in edits if k in says or fs[k] != now[k]},
+                          "unseen": [f"finish.{k}" for k in mine if k not in edits and k != "stretch"]})
+        return {"presets": items}
+
+    def op_save_preset(self, req, rep) -> dict:
+        if self.kept is None or self.tool.presets_of is None:
+            return {"_error": "no presets here"}
+        tool, choices = self.tool.presets_of
+        name = str(req.get("name") or "")
+        fs, usual = self.finish_settings(req.get("set")), self.tool.resolve(self.tool.defaults)
+        look = {k: fs[k] for k in self._edits() if fs[k] != usual.get(k)}
+        if not look:
+            return {"_error": "this look has nothing but the tool's usual settings, so there is nothing to keep"}
+        taken = name.strip().lower() in {p["name"].lower() for p in presets.saved(tool)}
+        if taken and not req.get("replace"):
+            return {"exists": True}
+        try:
+            p = presets.save(tool, name, look, self.tool.defaults, choices, replace=True)
+        except ValueError as e:
+            return {"_error": str(e)}
+        return {"saved": p["name"], "set": {f"finish.{k}": v for k, v in look.items()}}
 
     def _at(self, width) -> tuple[int, object]:
         """How many times smaller than half size to draw for a view that is `width` wide, and what draws it."""

@@ -12,11 +12,12 @@ from ..core import adjusting, runs
 from . import look
 from .adjust_page import AdjustPage
 from .common import EmptyOverlay, WrapLabel, muted, set_applies
+from .look_dialogs import OthersDialog
 from .thumbs import ThumbJob, ThumbSignals
 
 COVER = 96                # px: a run's cover in the list
-INTRO = ("Choose a deep-sky or comet picture and change its brightness, colour and contrast with sliders. Your pictures "
-         "stay as they are.")
+INTRO = ("Choose a deep-sky or comet picture and change its brightness, colour and contrast with sliders. What you save is a "
+         "new picture; the ones you have stay as they are.")
 NO_LIBRARY = "No photo library chosen yet. Choose it in AstroProc settings… (File menu)."
 NONE_YET = "No pictures to adjust yet. Run deep-sky or comet processing: what it finishes shows here."
 WITHOUT = ("{} run{} of deep-sky or comet pictures {} left out: they were finished without the copy that the sliders need. Run "
@@ -26,6 +27,8 @@ PICK_ONE = "Choose a run in the list first."
 
 class FinishPanel(QWidget):
     back_to_results = Signal(str)             # the run that the Results tab opened, when its page is closed
+    show_run = Signal(str)                    # Show in results: a saved picture's run
+    runs_wanted = Signal(object, bool)        # jobs to queue, and whether to start now
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -75,6 +78,9 @@ class FinishPanel(QWidget):
         self.pages.addWidget(self.choose)
         self.page = AdjustPage()
         self.page.closed.connect(self.close_page)
+        self.page.show_wanted.connect(self.show_run)
+        self.page.run_wanted.connect(lambda job: self.runs_wanted.emit([job], True))
+        self.page.others_wanted.connect(self.choose_others)
         self.pages.addWidget(self.page)
         self.set_no_library()
 
@@ -165,6 +171,25 @@ class FinishPanel(QWidget):
         self.refresh()
         if was and tell:
             self.back_to_results.emit(str(self.page.run_folder))
+
+    def choose_others(self) -> OthersDialog:
+        """Use on other results…: the tool's other runs to finish again with the page's changes."""
+        page = self.page
+        ready, _without = adjusting.runs_to_adjust(self.root, {page.tool.name: page.tool})
+        can = [r for r in ready if r.path != page.run_folder and not adjusting.why_not_again(r.path, page.tool)]
+        left = sum(1 for r in ready if r.path != page.run_folder) - len(can)
+        dlg = self.others = OthersDialog(can, left, page.in_words(), self)
+
+        def go() -> None:
+            self.runs_wanted.emit([adjusting.again_job(page.tool, p, page.changes(), f"your changes on {p.parent.name}")
+                                   for p in dlg.chosen()], False)
+        dlg.accepted.connect(go)
+        dlg.open()
+        return dlg
+
+    def job_done(self, job_id: str, ok: bool, run_folder: str) -> None:
+        self.page.job_done(job_id, ok, run_folder)
+        self.refresh()
 
     def set_night(self, on: bool) -> None:
         self.page.night_lab.setVisible(bool(on))

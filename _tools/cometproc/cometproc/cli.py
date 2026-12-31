@@ -10,6 +10,8 @@ Commands
   finish --root DIR         stage 5: composite, comet without stars, coma structure, chart, animation
   adjust                    change a finished picture's look, live: JSON requests on stdin, answers on stdout
                             (astrocore.adjust; for AstroProc's Finish tab)
+  refinish --run DIR        finish an earlier run's pictures again, in a new run folder, with that run's settings and
+                            the changes from --set
   run --root DIR            all stages; --review pauses after the inventory and after locate; --from STAGE resumes
 
 Observing plans (formerly `cometproc plan`) are made by astroplan, next to cometproc in _tools.
@@ -34,9 +36,10 @@ import json
 from pathlib import Path
 
 from . import __version__
-from astrocore import clitools, cover
+from astrocore import clitools, cover, refinish
 from astrocore.folders import walk
-from .config import deepsky_settings, describe_settings, load_config, write_default_config
+from astrocore.settings import apply_sets
+from .config import DEFAULTS, deepsky_settings, describe_settings, load_config, write_default_config
 from .sessions import STAGES, plan_run_folder, resolve_calibration, resolve_stacks, reuse_earlier_stages, \
     run_folders, stage_done
 
@@ -58,7 +61,7 @@ def tool_info() -> dict:
         "rerun_out": "every run gets its own folder (the first one too); earlier results are kept; --overwrite reuses the newest",
         "stages": STAGES,
         "review_points": ["inventory", "locate"],
-        "commands": ["info", "init-config"] + STAGES + ["run", "list", "lightcurve", "adjust"],
+        "commands": ["info", "init-config"] + STAGES + ["run", "list", "lightcurve", "adjust", "refinish"],
         "interactive": clitools.ADJUST,
         "extra_commands": [{"name": "list", "title": "List comets and nights",
                             "description": "What a run would process: every comet folder and its nights, and "
@@ -71,7 +74,8 @@ def tool_info() -> dict:
                                            "two or more nights.",
                             "root": "required",
                             "outputs": "<library>/_processed/<comet folder>/lightcurve_processed-<YYYYMMDD-HHMM>"
-                                       "_v<version>/ (lightcurve.png, .csv, .json, .txt)"}],
+                                       "_v<version>/ (lightcurve.png, .csv, .json, .txt)"},
+                           refinish.COMMAND],
         "choose": {"command": "list", "option": "--only", "title": "Choose comets and nights",
                    "help": "Tick whole comet folders, or single nights."},
         "events": ["run_start", "session_start", "stage_start", "progress", "message", "stage_done",
@@ -116,6 +120,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--review", action="store_true", help="pause after the inventory and after locate")
     run.add_argument("--from", dest="start", choices=STAGES, default=STAGES[0], help="first stage to run")
     clitools.add_adjust_parser(sub)
+    refinish.add_parser(sub)
     clitools.add_list_parser(sub, "list the comet folders and nights a run would process (pick some with --only)",
                              "photo library or one comet folder")
     lc = sub.add_parser("lightcurve", help="each comet's brightness and Afρ across its processed nights")
@@ -148,7 +153,6 @@ def _settings(args, folder_cfg: dict | None = None) -> dict:
         over.setdefault("site", {})["name"] = args.site_name
     if getattr(args, "designation", None):
         over.setdefault("ephemeris", {})["designation"] = args.designation
-    from astrocore.settings import apply_sets
     apply_sets(over, getattr(args, "sets", None))
     base = load_config(args.config)
     if folder_cfg:
@@ -367,7 +371,7 @@ def _session_stages(args, sess, todo: list[str], ctx: dict, rep) -> list[str] | 
     return mine
 
 
-def _start_session(args, sess, mine: list[str], rep) -> Path:
+def _start_session(args, sess, mine: list[str], rep, settings: dict) -> Path:
     """The night's run folder (with the earlier stages it reuses), recorded and announced."""
     from astrocore.sessions import write_session_info
     out, source = plan_run_folder(sess.base, mine, __version__, args.overwrite,
@@ -376,7 +380,8 @@ def _start_session(args, sess, mine: list[str], rep) -> Path:
     if source is not None and out != source and mine[0] != "inventory":
         reused = reuse_earlier_stages(out, source, mine[0])
     sess.out = out
-    write_session_info(sess, TOOL, __version__, reused, [])
+    write_session_info(sess, TOOL, __version__, reused, [],
+                       settings=refinish.recorded(settings, DEFAULTS) if "finish" in mine else None)
     rep.session_start(sess.name, sess.target, out, sess.night)
     return out
 
@@ -428,13 +433,39 @@ def _process(args, root: Path, settings: dict, dsk: dict, gen: dict, rep) -> int
         mine = _session_stages(args, sess, todo, ctx, rep)
         if mine is None:
             continue
-        out = _start_session(args, sess, mine, rep)
+        out = _start_session(args, sess, mine, rep, settings)
         status, w = _run_stages(mine, sess, ctx, settings, current["dsk"], rep, library_sets, outputs,
                                 gear_pauses)
         worst = max(worst, w)
         rep.session_done(status, out)
     return _end_of_run(args, rep, root, ctx, gen, settings, base_settings, sessions, stages, todo, pause_at,
                        gear_pauses, worst, outputs)
+
+
+def _refinish(args) -> int:
+    """The refinish command: one night's stacks finished again."""
+    from astrocore.events import Reporter
+    from astrocore.sessions import stamped_folder, write_session_info
+    rep = Reporter(TOOL, json_mode=args.json)
+    try:
+        run = refinish.Earlier(args.run, TOOL)
+        if resolve_stacks(run.folder) is None:
+            raise ValueError(f"{run.folder.name}: the stacks that it was finished from aren't there any more")
+        settings = load_config(None, _merge_into(run.settings, apply_sets({}, args.sets)))
+    except (OSError, ValueError) as e:
+        rep.error(str(e))
+        return EXIT_ARGS
+    sess = run.again(stamped_folder(run.base, __version__))
+    outputs: dict = {}
+    rep.run_start(["finish"], run.folder, run.folder.parent, [sess.as_dict()])
+    rep.session_start(sess.name, sess.source, sess.out, sess.date)
+    rep.info(f"finishing {run.folder.name} again")
+    write_session_info(sess, TOOL, __version__, reuse_earlier_stages(sess.out, run.folder, "finish"), [],
+                       settings=refinish.recorded(settings, DEFAULTS))
+    status, worst = _run_stages(["finish"], sess, {}, settings, {}, rep, None, outputs, [])
+    rep.session_done(status, sess.out)
+    rep.run_done({EXIT_OK: "ok", EXIT_NOTHING: "nothing"}.get(worst, "error"), outputs)
+    return worst
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -448,6 +479,8 @@ def main(argv: list[str] | None = None) -> int:
     if code is not None:
         return code
 
+    if args.command == "refinish":
+        return _refinish(args)
     if args.command == "adjust":
         from astrocore.adjust import Server
 

@@ -222,6 +222,8 @@ and takes longer [[22](#ref-cometproc-test_stack_bands-test_bands_equal_the_whol
 - **`lightcurve`** makes the light curve of each comet across its processed nights.
 - **`adjust`** draws a finished comet's looks again with other settings, live. It is made for a window: it reads requests on
   stdin ([the interface](../astro-pipeline-interface.md#the-tools) has them).
+- **`refinish --run FOLDER`** finishes an earlier run's pictures again in a new run folder, from its stacks, with its settings and
+  the changes that `--set` gives. **Save picture** in AstroProc's Finish tab uses it. It needs a run finished with AstroProc 2.0 or later.
 - **`init-config FILE`** writes every setting to a file you can edit and pass with `--config FILE`.
 - **`info`** describes the tool as JSON, for AstroProc.
 

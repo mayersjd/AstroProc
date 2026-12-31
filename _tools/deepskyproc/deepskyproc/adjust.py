@@ -4,7 +4,7 @@ from __future__ import annotations
 from astrocore import finish, looks, palettes, starlayers
 from astrocore.adjust import Adjustable, group
 
-from .config import DEFAULTS, describe_settings
+from .config import CHOICES, DEFAULTS, describe_settings
 
 LOOKS = {"natural": "Natural", "hdr": "HDR", "enhanced": "Enhanced", "eye": "As the eye sees it"}
 GROUPS = [
@@ -93,4 +93,5 @@ def _fits(kept) -> tuple[dict, list[dict]]:
 
 
 def tool() -> Adjustable:
-    return Adjustable(LOOKS, GROUPS, describe_settings(), looks.Redraw, finish.resolve_options, DEFAULTS["finish"], _slow, _fits)
+    return Adjustable(LOOKS, GROUPS, describe_settings(), looks.Redraw, finish.resolve_options, DEFAULTS["finish"], _slow, _fits,
+                      ("deepskyproc", CHOICES))

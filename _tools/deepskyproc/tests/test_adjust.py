@@ -133,3 +133,33 @@ def test_the_command_opens_a_run_and_draws_it(folder):
 def test_the_file_is_as_the_server_says_when_it_is_gone(tmp_path):
     srv = live_adjust.Server(adjust.tool(), "0", io.StringIO())
     assert not srv.handle({"id": 1, "op": "open", "folder": str(tmp_path)})["ok"]
+
+
+def test_a_look_is_kept_as_a_preset_and_put_on_another_picture(folder, tmp_path, monkeypatch):
+    from astrocore import presets
+    monkeypatch.setenv("ASTRO_PRESETS", str(tmp_path / "presets.json"))
+    srv = live_adjust.Server(adjust.tool(), "0", io.StringIO())
+    assert not srv.handle({"id": 1, "op": "presets"})["ok"], "no picture is open"
+
+    def ask(op, **req):
+        return srv.handle({"id": 1, "op": op, **req})
+    assert ask("open", folder=str(folder))["result"]["presets"] is True
+    look = {"finish.saturation": 1.8, "finish.star_reduction": 0.3, "finish.stretch_method": "ghs", "finish.apart": True}
+    assert ask("save_preset", name="Mine", set=look)["result"] == {"saved": "Mine", "set": look}, "what differs from the defaults"
+    assert ask("save_preset", name="mine", set={"finish.saturation": 1.1})["result"] == {"exists": True}
+    assert presets.get("deepskyproc", "mine", {})["finish"]["saturation"] == 1.8
+    assert ask("save_preset", name="mine", set={**look, "finish.saturation": 1.6}, replace=True)["ok"]
+    for name, wrong in (("no: colon", look), ("stretch-strong", look), ("Empty", {})):
+        assert not ask("save_preset", name=name, set=wrong)["ok"], name
+    found = {p["name"]: p for p in ask("presets")["result"]["presets"]}
+    assert found["mine"] == {"name": "mine", "builtin": False, "set": {**look, "finish.saturation": 1.6}, "unseen": []}
+    strong = finish.STRETCH_PRESETS["strong"]
+    assert found["stretch-strong"]["set"] == {f"finish.{k}": strong[k] for k in ("stretch_level", "sky_level", "shadows_mad")}
+    assert found["noise-strong"] == {"name": "noise-strong", "builtin": True, "set": {}, "unseen": ["finish.noise_reduction"]}
+    over = cli_settings(["--preset", "mine"])["finish"]
+    assert all(over[k.partition(".")[2]] == v for k, v in found["mine"]["set"].items()), "a run takes it too"
+
+
+def cli_settings(argv) -> dict:
+    from deepskyproc import cli
+    return cli._settings(cli.build_parser().parse_args(["finish", "--root", ".", *argv]))
