@@ -102,6 +102,7 @@ def finished(tmp_path_factory):
     render.write_float(src, raw + 0.02)
     s = copy.deepcopy(defaults.DEFAULTS)
     s["finish"].update(looks=["natural"], crop="none", colour="matrix", chart=False)
+    s["platesolve"]["enabled"] = False
     out = {}
     for name, light, dual in (("dual", {"camera": CAMERA, "filters": filters("Optolong L-eXtreme 2\"")}, "auto"),
                               ("off", {"camera": CAMERA, "filters": filters("Optolong L-eXtreme 2\"")}, "off"),
@@ -181,11 +182,12 @@ def test_the_picture_of_the_lines_can_be_drawn_again_in_other_colours(tmp_path, 
         finish.finish_one(src, tmp_path / name, s, Reporter("test"), None,
                           light={"camera": CAMERA, "filters": filters("Optolong L-eXtreme 2\"")})
         return tmp_path / name
-    kept = keep.Kept(go("own") / keep.FILE)
+    own = finished[0]["dual"][0]                      # the same stack, finished with the settings as they are
+    kept = keep.Kept(own / keep.FILE)
     assert kept.meta.get("palette") is None and kept.lines.meta["palette"] == "HOO"
     for name, options in (("own", {}), ("weak", {"palette_ha": 0.3}), ("dynamic", {"palette": "dynamic"})):
         fs = finish.resolve_options({**defaults.DEFAULTS["finish"], **options})
-        out = tmp_path / name if name == "own" else go(name, **options)
+        out = go(name, **options) if options else own
         d = np.abs(looks.Redraw(kept).draw("hoo", fs)[0] - frames.block_mean(render.read_float(out / "hoo.tif") / 65535, 2)) * 255
         assert d.mean() < 1.2 and np.percentile(d, 99) < 15, (name, d.mean(), np.percentile(d, 99))
-        assert np.array_equal(render.read_float(out / "natural.tif"), render.read_float(tmp_path / "own" / "natural.tif"))
+        assert np.array_equal(render.read_float(out / "natural.tif"), render.read_float(own / "natural.tif"))

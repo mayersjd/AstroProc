@@ -2,7 +2,8 @@
 belts as horizontal bands, its whole limb, and no bright rim with a dark ring inside it there (the
 old sample had almost no fine detail, so the fit sharpened it hard and the limb rang into circles).
 
-`python -m pytest tests/test_sample_jupiter.py`. About 2 s.
+`python -m pytest tests/test_sample_jupiter.py`. Most of its time goes into whole runs of planetproc, so the checks
+that can share one do (`processed`).
 """
 from __future__ import annotations
 
@@ -10,7 +11,6 @@ import json
 import os
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 import cv2
@@ -37,14 +37,13 @@ def _sample_jupiter(tmp_path_factory):
     SER = lib / "Jupiter" / "2026-01-10" / "2026-01-10-0300_0_.ser"
 
 
-def _finish(out: Path) -> np.ndarray:
-    """Run planetproc on the sample capture with the sample's gear and site; the finished picture's
-    luminance, 0-1."""
-    env = dict(os.environ, ASTRO_GEAR=str(SAMPLES / "sample_gear.json"),
-               ASTRO_SITE=str(SAMPLES / "sample_site.json"), PYTHONUTF8="1")
-    subprocess.run([sys.executable, str(TOOL / "planetproc_main.py"), "file", str(SER), "--out", str(out),
-                    "--overwrite"], check=True, capture_output=True, env=env, cwd=str(TOOL))
-    return _luminance(out / "final.tif")
+@pytest.fixture(scope="module")
+def processed(tmp_path_factory) -> Path:
+    """The sample capture processed once, with the sample's gear and site: the main result as without the two extras
+    asked for, stacks at two more shares (#208) and the best quarter of the frames as a video (#210)."""
+    out = tmp_path_factory.mktemp("processed") / "out"
+    _run(out, "stack.keep_set=[25, 50]", 'stack.best_frames="25%"')
+    return out
 
 
 def _luminance(path: Path) -> np.ndarray:
@@ -79,10 +78,9 @@ def _measure(lum: np.ndarray) -> dict:
             "rim": max(prof[15:]) / middle, "limb": prof[18] / middle}
 
 
-def test_sample_jupiter_has_horizontal_belts_and_no_limb_rings():
-    with tempfile.TemporaryDirectory() as tmp:
-        m = _measure(_finish(Path(tmp) / "out"))
-        tones = _tones(Path(tmp) / "out" / "final.tif")
+def test_sample_jupiter_has_horizontal_belts_and_no_limb_rings(processed):
+    m = _measure(_luminance(processed / "final.tif"))
+    tones = _tones(processed / "final.tif")
     assert m["belts"] >= 2, m                 # the two equatorial belts at least
     assert m["horizontal"] > 4, m             # with the belts as dark as Jupiter's; 7 with the near-black ones before #1281
     assert m["rim"] < 1.15, m                 # the old sample: 1.54
@@ -129,31 +127,36 @@ def _run(out: Path, *sets: str) -> dict:
     return json.loads((out / "report.json").read_text(encoding="utf-8"))
 
 
-def test_keep_set_stacks_each_share_with_a_comparison_sheet(tmp_path):
+def _report(out: Path) -> dict:
+    return json.loads((out / "report.json").read_text(encoding="utf-8"))
+
+
+def test_keep_set_stacks_each_share_with_a_comparison_sheet(processed):
     """stack.keep_set (#208): one stack and finish per share in keep/<share>pct/, keep_compare.jpg with
     them side by side, and the main result as it was."""
-    rep = _run(tmp_path / "out", "stack.keep_set=[25, 50]")
+    rep = _report(processed)
     rows = rep["keep_set"]
     assert [r["share"] for r in rows] == [0.25, 0.5] and all(r["status"] == "ok" for r in rows), rows
     for r in rows:
         for f in ("final.png", "final.tif", "stack_linear.tif", "preview.jpg"):
-            assert (tmp_path / "out" / r["folder"] / f).is_file(), (r, f)
+            assert (processed / r["folder"] / f).is_file(), (r, f)
     assert rows[1]["frames_contributing"] >= rows[0]["frames_contributing"]
-    sheet = cv2.imread(str(tmp_path / "out" / "keep_compare.jpg"))
+    sheet = cv2.imread(str(processed / "keep_compare.jpg"))
     assert sheet is not None and sheet.shape[1] > 1.8 * sheet.shape[0]       # two pictures side by side
-    assert str(tmp_path / "out" / "keep_compare.jpg") in rep["images"]
-    assert (tmp_path / "out" / "final.png").is_file()
+    assert str(processed / "keep_compare.jpg") in rep["images"]
+    assert (processed / "final.png").is_file()
 
 
-def test_one_keep_share_is_the_usual_single_stack(tmp_path):
-    """stack.keep_set with one share gives today's output, as stack.keep_fraction would."""
-    one = _run(tmp_path / "one", "stack.keep_set=[50]")
-    frac = _run(tmp_path / "frac", "stack.keep_fraction=0.5")
+def test_one_keep_share_is_the_usual_single_stack(tmp_path, processed):
+    """stack.keep_set with one share gives a single stack at that share, the same as the one at that share beside others."""
+    one = _run(tmp_path / "one", "stack.keep_set=[25]")
     assert "keep_set" not in one and not (tmp_path / "one" / "keep").exists()
     assert not (tmp_path / "one" / "keep_compare.jpg").exists()
-    assert one["stack"]["frames_contributing"] == frac["stack"]["frames_contributing"]
+    assert one["stack"]["keep_fraction"] == 0.25 != _report(processed)["stack"]["keep_fraction"]
+    beside = _report(processed)["keep_set"][0]
+    assert one["stack"]["frames_contributing"] == beside["frames_contributing"]
     a = cv2.imread(str(tmp_path / "one" / "final.tif"), cv2.IMREAD_UNCHANGED)
-    b = cv2.imread(str(tmp_path / "frac" / "final.tif"), cv2.IMREAD_UNCHANGED)
+    b = cv2.imread(str(processed / beside["folder"] / "final.tif"), cv2.IMREAD_UNCHANGED)
     assert a.shape == b.shape and np.abs(a.astype(int) - b.astype(int)).max() <= 1
 
 
@@ -172,15 +175,15 @@ def test_bad_keep_set_is_named(value):
         load_config(None, {"stack": {"keep_set": value}})
 
 
-def test_best_frames_written_as_a_ser(tmp_path):
+def test_best_frames_written_as_a_ser(processed):
     """stack.best_frames (#210): the best 25 % of the frames, cropped and centred on the planet, in time
     order beside the results as best_frames.ser; the sample has no frame times, so they are spread over
     the capture as for its other reports."""
-    rep = _run(tmp_path / "out", 'stack.best_frames="25%"')
+    rep = _report(processed)
     assert rep["best_frames"] == {"file": "best_frames.ser", "frames": 20, "of": 80, "timestamps": True}, rep
     sys.path.insert(0, str(TOOL.parent / "astrocore"))
     from astrocore.lucky import sources
-    src = sources.open_source(tmp_path / "out" / "best_frames.ser")
+    src = sources.open_source(processed / "best_frames.ser")
     t = src.timestamps()
     assert src.n_frames == 20 and src.width == src.height and src.bayer == "RGGB"
     assert t is not None and list(t) == sorted(t)
