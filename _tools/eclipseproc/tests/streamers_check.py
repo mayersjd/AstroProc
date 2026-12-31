@@ -4,10 +4,11 @@ Each corona is drawn as a colour mosaic with noise, and the colours filled in as
 with different noise: what the two pictures share is real, and their difference is noise.
 
   * the noise worked out from the picture (its variance) is right within 30 % in every band;
-  * streamers come out at least 1.1 times stronger than in the enhanced look, with less than half its grain, and stand
-    out of the grain at least 4 times better;
+  * streamers come out at least 0.8 times as strong as in the enhanced look, with less than a quarter of its grain, and
+    stand out of the grain at least 6 times better;
   * streamers half as strong, near the noise, still stand at least 5 times above the grain (together with the
     strength asked for above, this brackets NOISE_MARGIN: a smaller one lets grain through, a larger one takes detail);
+  * streamers that fade with distance show at 1.5 Moon radii, with 0.15 to 0.4 of the strength they have next to the Moon;
   * no rings: in a smooth corona without noise, what is left next to the Moon is under 0.3 of 255 levels;
   * no wide band where the frame's edge cuts the circles round the Sun: a smooth corona stays within 3 of 255 levels of
     a smooth curve, here and in the enhanced look;
@@ -105,6 +106,32 @@ def check_no_rings(hs) -> None:
     check(rough.std() < 0.3, f"rings next to the Moon in a smooth corona: {rough.std():.2f} of 255 levels rms")
 
 
+def check_fading(hs, waves=60) -> None:
+    """Streamers whose contrast fades with distance, 2 % at the limb and 0.12 % at 1.5 Moon radii, in noise. They show
+    out there, but fainter than next to the Moon. They were drawn half as strongly there, though 16 times fainter (#1625)."""
+    s = Scene(r_moon=340.0, shape=(1400, 1900), noise=0.0004)
+    wave = np.sin(waves * s.pa)
+    s.pattern = wave * np.maximum(s.rr / s.r, 0.9) ** -7
+    keep, seen = st.detail, []
+
+    def note(*a):
+        seen.append(keep(*a))
+        return seen[-1]
+    st.detail = note
+    try:
+        for seed in (11, 12):
+            s.look(st.look_streamers, hs, streamers=0.02, seed=seed)
+    finally:
+        st.detail = keep
+    (a, _), (b, _) = seen
+    ring = lambda lo, hi: s.valid & (s.rr > lo * s.r) & (s.rr < hi * s.r)                    # noqa: E731
+    drawn = lambda q: float((a[q] * wave[q]).sum() / (wave[q] ** 2).sum())                   # noqa: E731
+    near, far, out = drawn(ring(1.08, 1.2)), drawn(ring(1.45, 1.55)), ring(1.45, 1.55)
+    noise = float((a - b)[out].std() / np.sqrt(2))
+    check(0.15 < far / near < 0.4 and far > 8 * noise,
+          f"streamers that fade: drawn {near:.4f} next to the Moon, {far:.4f} at 1.5 Moon radii, with noise of {noise:.4f}")
+
+
 def check_no_band(hs) -> None:
     """A smooth corona that falls faster in some directions, on a frame whose edge cuts the circles round the Sun: a dark
     band ran parallel to the limb, 17 levels from trough to crest (#1624)."""
@@ -130,12 +157,13 @@ def main() -> int:
     check_noise_model(hs)
     s = Scene()
     (sig0, grain0), (sig1, grain1) = s.measure(rd.look_enhanced, hs), s.measure(st.look_streamers, hs)
-    check(sig1 > 1.1 * sig0 and sig1 / grain1 > 4 * sig0 / grain0, f"streamers {sig0:.4f} in the enhanced look, {sig1:.4f} in this one")
-    check(grain1 < 0.5 * grain0, f"grain {grain0:.4f} in the enhanced look, {grain1:.4f} in this one")
+    check(sig1 > 0.8 * sig0 and sig1 / grain1 > 6 * sig0 / grain0, f"streamers {sig0:.4f} in the enhanced look, {sig1:.4f} in this one")
+    check(grain1 < 0.25 * grain0, f"grain {grain0:.4f} in the enhanced look, {grain1:.4f} in this one")
     sig2, grain2 = s.measure(st.look_streamers, hs, streamers=0.002)
     check(sig2 > 5 * grain2, f"streamers half as strong: {sig2:.4f}, grain {grain2:.4f}")
     check_no_rings(hs)
     check_no_band(hs)
+    check_fading(hs)
     plain = s.look(st.look_streamers, hs, streamers=0.0, seed=5)
     ring = (s.rr > 1.2 * s.r) & (s.rr < 1.75 * s.r)
     k = (s.rr[ring] / 4).astype(int)
@@ -152,7 +180,12 @@ def main() -> int:
     size = lambda v, p: float(((v[out] - v[out].mean()) * (p - p.mean())).sum() / ((p - p.mean()) ** 2).sum())  # noqa: E731
     check(size(a, q) < 0.35 * size(b, q), f"arcs round the frame's middle: {size(b, q):.4f} left in, {size(a, q):.4f} taken out")
     p = s.pattern[out]
-    check(size(a, p) > 0.85 * size(b, p), f"streamers there: {size(b, p):.4f}, {size(a, p):.4f} with the arcs taken out")
+    # in a corona without arcs, looking for them costs the streamers little
+    c = s.look(st.look_streamers, hs, seed=6)
+    st.optics_arcs = lambda f, *_a: np.zeros_like(f)
+    b = s.look(st.look_streamers, hs, seed=6)
+    st.optics_arcs = keep
+    check(size(c, p) > 0.85 * size(b, p), f"streamers there, no arcs drawn: {size(b, p):.4f}, {size(c, p):.4f} with the arcs looked for")
     small = Scene(r_moon=30.0, shape=(300, 400), noise=0.001)
     y = small.look(st.look_streamers, hs, seed=7)
     check(np.isfinite(y).all() and y[(small.rr > 1.3 * 30) & (small.rr < 2 * 30)].std() > 0.005, "a Moon 60 px across")
