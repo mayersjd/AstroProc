@@ -29,6 +29,7 @@ from pathlib import Path
 
 import numpy as np
 
+from astrocore import dither
 from astrocore.gaia import VIZIER, fetch_catalog, gaia_v, parse_vizier  # noqa: F401  (now astrocore's)
 from astrocore.horizons import comet_command
 
@@ -536,7 +537,7 @@ def draw_tail_model(path: Path, img01: np.ndarray, xy: tuple[float, float], tm: 
                     quality: int) -> str:
     """Syndynes (orange, labelled with β) and synchrones (cyan, labelled with days) over the picture."""
     from PIL import Image, ImageDraw
-    im = Image.fromarray((np.clip(img01, 0, 1) * 255 + 0.5).astype(np.uint8))
+    im = Image.fromarray(dither.to_uint8(img01))
     d = ImageDraw.Draw(im)
     W, H = im.size
     fsz = max(12, W // 90)

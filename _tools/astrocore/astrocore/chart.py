@@ -17,7 +17,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import fieldobjects as _fieldobjects
+from . import dither, fieldobjects as _fieldobjects
 
 RA_STEPS_MIN = [0.25, 0.5, 1, 2, 5, 10, 15, 20, 30, 60, 120, 180, 240]           # minutes of time
 DEC_STEPS_ARCMIN = [0.5, 1, 2, 5, 10, 15, 20, 30, 60, 120, 300, 600, 900]
@@ -243,7 +243,7 @@ def draw_chart(img01: np.ndarray, wcs, path: Path, title: str = "", max_width: i
     from PIL import Image, ImageDraw
     h0, w0 = img01.shape[:2]
     f = min(1.0, max_width / w0)
-    im = Image.fromarray((np.clip(img01, 0, 1) * 255 + 0.5).astype(np.uint8))
+    im = Image.fromarray(dither.to_uint8(img01))
     if f < 1.0:
         im = im.resize((max(1, round(w0 * f)), max(1, round(h0 * f))), Image.LANCZOS)
     w, h = im.size

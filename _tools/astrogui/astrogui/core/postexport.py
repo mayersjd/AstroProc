@@ -263,8 +263,8 @@ def size_for(w: int, h: int, longest: int) -> tuple[int, int]:
 
 
 def sharpen(a, amount: float = 0.35, sigma: float = 0.6):
-    """A light unsharp mask for a shrunk picture (8-bit, H x W or H x W x C): `amount` of the detail finer
-    than a Gaussian of `sigma` pixels added back."""
+    """A light unsharp mask for a shrunk picture (H x W or H x W x C): `amount` of the detail finer
+    than a Gaussian of `sigma` pixels added back. Levels of 0 to 255, not rounded yet (`eight_bit` does that)."""
     import numpy as np
     x = a.astype(np.float32)
     r = 2
@@ -275,7 +275,19 @@ def sharpen(a, amount: float = 0.35, sigma: float = 0.6):
     p = np.pad(x, pad, mode="edge")
     blur = sum(k[i] * p[i:i + x.shape[0]] for i in range(2 * r + 1))
     blur = sum(k[i] * blur[:, i:i + x.shape[1]] for i in range(2 * r + 1))
-    return np.clip(x + amount * (x - blur) + 0.5, 0, 255).astype(np.uint8)
+    return np.clip(x + amount * (x - blur), 0, 255)
+
+
+def eight_bit(a):
+    """Levels of 0 to 255 rounded to 8 bits, with half a level of noise, so that a smooth part shows no steps (#1626).
+    What is a whole level already stays as it is. A copy of astrocore/dither.py, because the window doesn't import
+    astrocore: change both together."""
+    import numpy as np
+    x = np.clip(a.astype(np.float32), 0, 255)
+    n = np.random.default_rng(1626).normal(0, 0.5, x.shape[:2]).astype(np.float32)
+    level = np.rint(x)
+    n = n if x.ndim == 2 else n[..., None]
+    return np.clip(np.where(np.abs(x - level) > 1e-3, np.floor(x + n + 0.5), level), 0, 255).astype(np.uint8)
 
 
 def file_name(f: dict, picture, longest: int) -> str:

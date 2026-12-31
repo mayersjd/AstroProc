@@ -47,11 +47,11 @@ def write_tiff16(path: Path, rgb01: np.ndarray, history: dict | None = None) -> 
 
 
 def write_jpeg(path: Path, rgb01: np.ndarray, quality: int = 95, history: dict | None = None) -> str:
-    """A JPEG, with the processing history as XMP like write_tiff16."""
+    """A JPEG, with the processing history as XMP like write_tiff16. Dithered, so that smooth parts have no steps."""
     import cv2
 
-    from . import cvfiles
-    cvfiles.imwrite(path, _bgr(_to_int(rgb01, 255, np.uint8)),
+    from . import cvfiles, dither
+    cvfiles.imwrite(path, _bgr(dither.to_uint8(rgb01)),
                     [cv2.IMWRITE_JPEG_QUALITY, int(quality)])
     _profile(path, rgb01)
     _xmp.embed(path, history)

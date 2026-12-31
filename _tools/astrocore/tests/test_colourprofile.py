@@ -11,7 +11,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.append(str(Path(__file__).resolve().parents[2] / "dev"))
 import borrowed  # noqa: E402
-from astrocore import colourprofile, cvfiles, render, xmp  # noqa: E402
+from astrocore import colourprofile, cvfiles, dither, render, xmp  # noqa: E402
 from astrocore.lucky import sources  # noqa: E402
 
 TOOLS = Path(__file__).resolve().parents[2]
@@ -33,7 +33,7 @@ def test_render_pictures_carry_it(tmp_path, ext, grey):
         (render.write_jpeg if ext == ".jpg" else render.write_tiff16)(path, img)
     plain = tmp_path / f"plain{ext}"
     if ext == ".jpg":
-        cvfiles.imwrite(plain, render._bgr(render._to_int(img, 255, np.uint8)), [1, 95])
+        cvfiles.imwrite(plain, render._bgr(dither.to_uint8(img)), [1, 95])
     else:
         cvfiles.imwrite(plain, render._bgr(render._to_int(img, 65535, np.uint16)))
     assert colourprofile.read(path) == colourprofile.profile(grey)

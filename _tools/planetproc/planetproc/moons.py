@@ -22,7 +22,8 @@ import numpy as np
 from . import _lucky  # noqa: F401 - astrocore found and new enough, or a clear error
 from . import ephem, gearcheck
 from astrocore import jupitermoons as JM
-from astrocore.lucky.imgutil import to_lum, to_uint8
+from astrocore import dither
+from astrocore.lucky.imgutil import to_lum
 
 FILE = "moons_labelled.jpg"
 SPOT_SIGMAS = 6.0          # a spot beside the disc stands this far above the sky's noise
@@ -303,7 +304,7 @@ def picture(stack, final, corner: tuple[float, float], final_scale: float, found
     x0, x1 = int(max(min(xs) - pad, 0)), int(min(max(xs) + pad, a.shape[1]))
     y0, y1 = int(max(min(ys) - pad, 0)), int(min(max(ys) + pad, a.shape[0]))
     k = max(1.0, width / (x1 - x0))
-    out = to_uint8(np.clip(cv2.resize(img[y0:y1, x0:x1], None, fx=k, fy=k, interpolation=cv2.INTER_CUBIC), 0, 1)).copy()
+    out = dither.to_uint8(cv2.resize(img[y0:y1, x0:x1], None, fx=k, fy=k, interpolation=cv2.INTER_CUBIC))
     rows: list[int] = []
     for name, (x, y), r, kind in marks:
         c = (int(round((x - x0 + 0.5) * k)), int(round((y - y0 + 0.5) * k)))

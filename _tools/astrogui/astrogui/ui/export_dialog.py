@@ -23,8 +23,9 @@ FOLDER_KEY = "export_folder"          # where exports went last time (AstroProc'
 SIZE_KEY = "export_longest"
 
 
-def _eight_bit(img: QImage):
-    """The picture as 8-bit numpy (H x W for grey, H x W x 3), from an 8- or 16-bit JPEG, PNG or TIFF."""
+def _levels(img: QImage):
+    """The picture as numpy, levels of 0 to 255 with their fractions (H x W for grey, H x W x 3), from an 8- or
+    16-bit JPEG, PNG or TIFF."""
     import numpy as np
     F = QImage.Format
     grey = img.format() in (F.Format_Grayscale8, F.Format_Grayscale16) or img.isGrayscale()
@@ -36,7 +37,7 @@ def _eight_bit(img: QImage):
         c = img.convertToFormat(F.Format_RGBX64)
         h, w, bpl = c.height(), c.width(), c.bytesPerLine()
         a = np.frombuffer(c.constBits(), np.uint16).reshape(h, bpl // 2)[:, :4 * w].reshape(h, w, 4)[..., :3]
-    return ((a.astype(np.float32) + 128.5) / 257.0).astype(np.uint8)
+    return a.astype(np.float32) / 257.0
 
 
 def _qimage(a) -> QImage:
@@ -66,10 +67,12 @@ def export_picture(src, folder, longest: int, facts: dict) -> Path:
         raise ValueError(f"{Path(src).name} can't be read as a picture.")
     w, h = PE.size_for(img.width(), img.height(), longest)
     if (w, h) != (img.width(), img.height()):
+        # in 16 bits: an 8-bit picture shrunk in 8 bits gets its steps back
+        img = img.convertToFormat(QImage.Format.Format_RGBX64)
         img = img.scaled(w, h, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
-        a = PE.sharpen(_eight_bit(img))
+        a = PE.eight_bit(PE.sharpen(_levels(img)))
     else:
-        a = _eight_bit(img)
+        a = PE.eight_bit(_levels(img))
     out = _qimage(a)                                          # a new image: nothing of the source's metadata
     buf = QBuffer()
     buf.open(QIODevice.OpenModeFlag.WriteOnly)
