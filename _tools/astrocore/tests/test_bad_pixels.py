@@ -258,6 +258,18 @@ def test_lone_pixels_are_hot_and_stars_are_not(cfa, sensitivity, fwhm, shift):
         assert not C.lone_pixels(med, low, cfa, known, 8.0).any(), "what the dark has isn't found again"
 
 
+@pytest.mark.parametrize("cfa, sensitivity", [(MONO, (1, 1, 1, 1)), (CFA, (0.6, 1, 0.7, 1)), (CFA, (0.3, 1, 0.35, 1))], ids=["mono", "colour", "colour, mostly green"])
+@pytest.mark.parametrize("fwhm", [1.2, 1.6, 2.5, 3.5, 5.0])
+@pytest.mark.parametrize("shift", [0.0, 0.7, 4.0])
+def test_with_no_dark_the_centres_of_stars_stay(tmp_path, monkeypatch, cfa, sensitivity, fwhm, shift):
+    """Any pixel above its neighbours of the same colour was hot, as a star's centre is when the stars don't move (#1617)."""
+    lights, hot, near = star_night(cfa, fwhm, shift, sensitivity)
+    monkeypatch.setattr(C._frames, "read_mosaic", lambda p: (lights[int(p.name)], {}))
+    found = C.hot_from_lights([str(tmp_path / str(i)) for i in range(len(lights))], lambda m, meta: m, cfa, 8.0)
+    assert not (found & ~hot).any(), "no star loses a pixel"
+    assert found[hot & ~near].mean() > 0.9
+
+
 def test_a_night_gets_the_hot_pixels_its_dark_lacks(tmp_path):
     """The dark is older than some of the camera's hot pixels: at the same place in every photo of a night that wasn't
     dithered, they aren't outliers to the stacking either."""

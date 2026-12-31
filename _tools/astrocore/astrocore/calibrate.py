@@ -345,19 +345,23 @@ def _around(img: np.ndarray, ys: np.ndarray, xs: np.ndarray, step: int) -> np.nd
     return np.sort(out, axis=1)
 
 
-def lone_pixels(med: np.ndarray, low: np.ndarray, cfa, known: np.ndarray, sigma: float) -> np.ndarray:
+def lone_pixels(med: np.ndarray, low: np.ndarray, cfa, known: np.ndarray | None, sigma: float) -> np.ndarray:
     """Hot pixels that the dark doesn't have (#1594), in the median of a night's lights: far above their surroundings, with
     next to nothing in the pixels around them, of whatever colour. A star lights those too, and when nothing was dithered it
     is as steady as a hot pixel. How much it lights them depends on the night's sharpness and on the filter, so a colour is
     only searched when its own stars show that they do. low: the lowest value of each pixel but one. A hot pixel is bright
-    there as well; a star that moved from light to light isn't. known: the pixels that are dealt with already, by the dark."""
+    there as well; a star that moved from light to light isn't. known: the pixels that are dealt with already, by the dark.
+    None says that there is no dark, so that all of the camera's hot pixels are to be found here (#1617): fainter ones
+    count too, one of the pixels around may be hot as well, and a colour without stars that show their width is searched
+    also, for what lights no pixel of its own colour either. (The stars of a dithered night fade in the median.)"""
     over = same_colour_highpass(med)
-    over[known] = 0
+    if known is not None:
+        over[known] = 0
     found = []                                      # the few pixels far above the rest: row, column, colour, in noise, in `low`
     for colour, sl in enumerate(channel_slices(cfa).values()):
         noise = 1.4826 * float(np.median(np.abs(np.concatenate([over[s][::3, ::3].ravel() for s in sl])))) or 1.0
         for s in sl:
-            ys, xs = np.nonzero(over[s] > 3 * sigma * noise)
+            ys, xs = np.nonzero(over[s] > (3 if known is not None else 2) * sigma * noise)
             plane = low[s]
             lowest = (plane - median_filter(plane, 5))[ys, xs]
             found.append(np.column_stack([2 * ys + s[0].start, 2 * xs + s[1].start, np.full(len(ys), colour), np.full(len(ys), noise), lowest]))
@@ -371,6 +375,9 @@ def lone_pixels(med: np.ndarray, low: np.ndarray, cfa, known: np.ndarray, sigma:
     if enough and np.median(two_away[centre, -1] / light[centre]) < WIDE_SHARE:
         # stars nearly as narrow as a pixel: only what is bright enough to show that it lights less beside it than they do
         hot = peak & (NARROW_SHARE * light > np.maximum(beside[:, -1], 3 * noise))
+    elif known is None:
+        limit = np.maximum(LONE_SHARE * light, 3 * noise)
+        hot = (beside[:, -2] < limit) & (two_away[:, -2] < limit)
     else:
         shown = np.bincount(colour[star].astype(int), minlength=4) >= STARS
         hot = peak & (beside[:, -1] < LONE_SHARE * light) & shown[colour.astype(int)] & enough
@@ -381,22 +388,9 @@ def lone_pixels(med: np.ndarray, low: np.ndarray, cfa, known: np.ndarray, sigma:
 
 
 def hot_from_lights(paths: list[str], calib_fn, cfa, sigma: float, n: int = 15) -> np.ndarray | None:
-    """Hot pixels without a dark: in the median of several lights (stars drift between frames,
-    so they fade), a pixel far above all eight same-colour neighbours."""
-    med = median_light(paths, calib_fn, n)
-    if med is None:
-        return None
-    hot = np.zeros(med.shape, bool)
-    for _, sl in channel_slices(cfa).items():
-        for s in sl:
-            d = med[s]
-            fp = np.ones((3, 3), bool)
-            fp[1, 1] = False
-            nmax = ndimage.maximum_filter(d, footprint=fp, mode="nearest")
-            nmed = median_filter(d, 3)
-            noise = 1.4826 * float(np.median(np.abs(d[::3, ::3] - nmed[::3, ::3]))) or 1.0
-            hot[s] |= (d - nmax > sigma * noise) & (d - nmed > 2 * sigma * noise)
-    return hot
+    """Hot pixels without a dark, from the median of several lights (lone_pixels); None with fewer than five."""
+    got = median_light(paths, calib_fn, n, low=True)
+    return None if got is None else lone_pixels(*got, cfa, None, sigma)
 
 
 _OFFS = [(dy, dx) for dy in (-4, -2, 0, 2, 4) for dx in (-4, -2, 0, 2, 4) if (dy, dx) != (0, 0)]
