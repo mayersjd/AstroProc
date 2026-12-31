@@ -5,7 +5,9 @@ dialogs, menus and tooltips in red only, and turning it off gives back exactly t
   than NIGHT_LEAK (of 255) of green or blue, and each still shows something (its red isn't flat);
 * a dialog opened while it is on is covered too, and a list scrolled under it draws as a full repaint does;
 * text can be read (#1550): in every tab and dialog, each label, button, box and field with text has at least the
-  contrast its kind needs (NEED), measured on the screen, and an empty check box and a field can be seen;
+  contrast its kind needs (NEED), measured on the screen with the fonts in tests/screenshots, and an empty check box
+  and a field can be seen;
+* nothing moves or changes its size (#1612);
 * a combo box's list, a calendar and the suggestions under a field are red only and readable too;
 * Ctrl+Shift+N, pressed: it works in the main window and, once for each press, with another window in front, one that has
   to be answered first included, with a menu or a list open, and that window looks the same after it (#1551);
@@ -30,7 +32,10 @@ os.environ["ASTROGUI_HOME"] = tempfile.mkdtemp(prefix="astrogui_home_")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ["ASTROGUI_NO_OPEN"] = "1"
 os.environ.pop("QT_SCALE_FACTOR", None)
-import realfonts  # noqa: E402,F401  (before the QApplication: it says where the fonts are)
+import realfonts  # noqa: E402  (before the QApplication: it says where the fonts are)
+
+# the contrast is measured on the letters: with thin strokes that never reach their full colour it would be the font's (#1587)
+realfonts.use_bundled_fonts(Path(os.environ["ASTROGUI_HOME"]))
 
 try:
     import numpy as np
@@ -94,6 +99,11 @@ def contrast(a: float, b: float) -> float:
         return 0.2126 * (r / 12.92 if r <= 0.04045 else ((r + 0.055) / 1.055) ** 2.4)
     hi, lo = max(lum(a), lum(b)), min(lum(a), lum(b))
     return (hi + 0.05) / (lo + 0.05)
+
+
+def places(win) -> list:
+    """Where each part of the window is, and how large."""
+    return [(type(x).__name__, x.mapTo(win, QPoint(0, 0)).toTuple(), x.size().toTuple()) for x in win.findChildren(QWidget) if x.isVisibleTo(win)]
 
 
 # Pure red on black has 5.25 at most, so WCAG's 4.5 is within reach of plain text only.
@@ -180,11 +190,12 @@ check(bar0.name() == common.STATUS_COLOUR["done"], "the progress bar has its run
 pal0, sheet0 = app.palette(), app.styleSheet()
 tabs = [w.tabs.tabText(i) for i in range(w.tabs.count())]
 msg0 = w.statusBar().currentMessage()
-before = {}
+before, laid_out = {}, {}
 for _ in range(2):          # twice round: the first showing of a tab can still settle its layout
     for i, name in enumerate(tabs):
         w.tabs.setCurrentIndex(i)
         before[name] = screen(w)
+        laid_out[name] = places(w)
 check(any(int(a[..., 0].max()) > 100 for a in before.values()), "the normal window has colour (blue) to take away")
 
 # -- on
@@ -199,6 +210,10 @@ for i, name in enumerate(tabs):
     if w.tabs.widget(i) is w.results_panel:
         check(w.results_panel.night_lab.isVisible() and "Night mode is on" in w.results_panel.night_lab.text(),
               "the Results tab says night mode is on")
+        continue                                              # that line takes its room
+    now = places(w)
+    moved = [f"{b} -> {n[1:]}" for b, n in zip(laid_out[name], now, strict=False) if b != n]
+    check(not moved and len(now) == len(laid_out[name]), f"the {name} tab: every part is where it was, and as large ({len(moved)} moved: {moved[:3]})")
 t0 = time.perf_counter()
 for _ in range(5):
     w.repaint()

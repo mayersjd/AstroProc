@@ -45,12 +45,13 @@ NIGHT_LEAK = 2
 # What the curve alone leaves unclear in night mode, in normal colours (RedFilter maps them): entry fields a step lighter
 # than the window round them (lists stay near black: they are large), a ring round an empty check box or radio button, and a main button darker than its white text.
 NIGHT_FIELD = "#383d47"
+# The rings come from the *Window* colour of a box's own palette, which the Fusion style draws them in, darker, and a round one
+# softer: a stylesheet rule would change the size of the box and of its row (#1612). For each class: usual, and greyed.
+NIGHT_RING = {"QCheckBox": ("#a8afba", "#616977"), "QRadioButton": ("#e8edf5", "#8a93a3")}
 NIGHT_STYLE = """
         QPushButton#primary { background: #2a2f58; }
         QPushButton#primary:hover { background: #343a6b; }
-        QCheckBox::indicator:unchecked, QAbstractItemView::indicator:unchecked { border: 1px solid #787d85; }
-        QRadioButton::indicator:unchecked { border: 1px solid #787d85; border-radius: 6px; }
-        QCheckBox::indicator:unchecked:disabled, QRadioButton::indicator:unchecked:disabled { border-color: #454b55; }
+        QAbstractItemView::indicator:unchecked { border: 1px solid #787d85; }
 """
 NIGHT_SHORTCUT = "Ctrl+Shift+N"
 NIGHT_NOTE = f"Night mode is on, so these pictures show in red only. Judge them with it off ({NIGHT_SHORTCUT})."

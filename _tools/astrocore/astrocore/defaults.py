@@ -71,7 +71,7 @@ DEFAULTS: dict = {
         "flat_dust": True,            # a flat from another session: fill in the dust shadows that the lights don't have
         "flat_min_level": 0.10,       # flat below this fraction of its peak = outside the image circle
         "hot_sigma": 8.0,             # hot pixels: this many robust sigmas above the master dark's median
-        "hot_from_lights": True,      # no dark at all: find hot pixels from the median of the lights
+        "hot_from_lights": True,      # find hot pixels in the median of the lights: with a dark, the ones it doesn't have
         "cold_sigma": 10.0,           # cold pixels: this many robust sigmas below the master dark's median
         "cold_flat_level": 0.5,       # cold pixels: below this fraction of their neighbours in the flat (0 = off)
         "synthetic_flat": False,      # no flat: fit the vignetting to the lights' own sky and divide by it (approximate;
@@ -165,6 +165,8 @@ DEFAULTS: dict = {
         "crop_margin": 0.01,          # trim this fraction more on each side
         "background_degree": 3,       # built-in sky model: polynomial degree (1 plane .. 4); higher follows more,
                                       # but can eat faint nebulosity that fills the frame
+        "background_filled": True,    # when the nebula or galaxy the target folder is named after covers the whole
+                                      # picture, by its catalogued size: a plane under the darkest parts instead
         "background_cells": 32,       # sky sampled in about this many cells across
         "background_colour_detail": True,  # also remove a colour tint the polynomial can't follow (along an edge,
                                       # in a corner); the sky's brightness and the nebula's colour are left alone

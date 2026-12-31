@@ -121,9 +121,19 @@
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
 }
 
+@misc{astrocore-calibrate-lone_pixels,
+  text = {Code: [`astrocore/calibrate.py, lone_pixels`](pin:astrocore/calibrate.py#lone_pixels). Tests: [`astrocore/tests/test_bad_pixels.py, test_lone_pixels_are_hot_and_stars_are_not`](pin:astrocore/tests/test_bad_pixels.py#test_lone_pixels_are_hot_and_stars_are_not) and [`test_a_night_gets_the_hot_pixels_its_dark_lacks`](pin:astrocore/tests/test_bad_pixels.py#test_a_night_gets_the_hot_pixels_its_dark_lacks).},
+  commit = {7ca4c6ca8ec63a815eff3dec0341ec0f69e013ff},
+}
+
 @misc{astrocore-calibrate-master_key,
   text = {Code: [`astrocore/calibrate.py, master_key`](pin:astrocore/calibrate.py#master_key).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+}
+
+@misc{astrocore-calibrate-no_dark,
+  text = {Code: [`astrocore/calibrate.py, hot_from_lights`](pin:astrocore/calibrate.py#hot_from_lights). Test: [`astrocore/tests/test_bad_pixels.py, test_with_no_dark_the_centres_of_stars_stay`](pin:astrocore/tests/test_bad_pixels.py#test_with_no_dark_the_centres_of_stars_stay).},
+  commit = {c6e5d15740732528fc3b80b5562ef9e3f03457ac},
 }
 
 @misc{astrocore-captures,
@@ -424,6 +434,11 @@
 @misc{astrocore-finish-denoise_builtin,
   text = {Code: [`astrocore/finish.py, denoise_builtin`](pin:astrocore/finish.py#denoise_builtin), [`_shrink_brightness`](pin:astrocore/finish.py#_shrink_brightness), [`_blotchiness`](pin:astrocore/finish.py#_blotchiness), [`_star_ease`](pin:astrocore/finish.py#_star_ease) and [`_keep_by_neighbours`](pin:astrocore/finish.py#_keep_by_neighbours). Tests: [`astrocore/tests/test_finish_clean.py, test_a_lone_pixel_goes_and_a_star_stays`](pin:astrocore/tests/test_finish_clean.py#test_a_lone_pixel_goes_and_a_star_stays), [`test_faint_stars_outlive_the_noise`](pin:astrocore/tests/test_finish_clean.py#test_faint_stars_outlive_the_noise), [`test_the_blotchiness_table`](pin:astrocore/tests/test_finish_clean.py#test_the_blotchiness_table) and [`test_no_specks_in_a_nebula_either`](pin:astrocore/tests/test_finish_clean.py#test_no_specks_in_a_nebula_either).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+}
+
+@misc{astrocore-finish-filled,
+  text = {Code: [`astrocore/finish.py, _under_the_glow`](pin:astrocore/finish.py#_under_the_glow) and [`_filling`](pin:astrocore/finish.py#_filling), and [`astrocore/skycat.py, covers`](pin:astrocore/skycat.py#covers).},
+  commit = {bf13cc2235b0aac09ec33b6897aa8ea41f0b97d3},
 }
 
 @misc{astrocore-finish-find_graxpert,
@@ -2121,6 +2136,11 @@
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
 }
 
+@misc{cometproc-register-steadier,
+  text = {Code: [`cometproc/register.py, _steadier_on_the_sensor`](pin:cometproc/register.py#_steadier_on_the_sensor) and [`_others_move`](pin:cometproc/register.py#_others_move). Test: [`cometproc/tests/test_units.py, test_a_guided_field_that_moves_by_less_than_two_pixels_keeps_its_stars`](pin:cometproc/tests/test_units.py#test_a_guided_field_that_moves_by_less_than_two_pixels_keeps_its_stars).},
+  commit = {d24cc85c0a88069f87d9586248d3fea7afea2ad4},
+}
+
 @misc{cometproc-science-afrho,
   text = {Code: [`cometproc/science.py, afrho`](pin:cometproc/science.py#afrho+7).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
@@ -3336,6 +3356,11 @@
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
 }
 
+@misc{eclipseproc-sessions-holds,
+  text = {Code: [`eclipseproc/sessions.py, _holds_eclipses`](pin:eclipseproc/sessions.py#_holds_eclipses). Test: [`eclipseproc/tests/solar_date_check.py, check_a_folder_of_eclipses`](pin:eclipseproc/tests/solar_date_check.py#check_a_folder_of_eclipses).},
+  commit = {88875c1ab9afb85bb6ed4a274db8ab9b2b7d4618},
+}
+
 @misc{eclipseproc-shadowmodel,
   text = {Code: [`eclipseproc/shadowmodel.py, fit`](pin:eclipseproc/eclipseproc/shadowmodel.py#fit) and [`shadow_x`](pin:eclipseproc/eclipseproc/shadowmodel.py#shadow_x); [`eclipseproc/lunar_timelapse.py, _model_renderer`](pin:eclipseproc/eclipseproc/lunar_timelapse.py#_model_renderer). Test: [`eclipseproc/tests/lunar_check.py, the shadow model`](pin:eclipseproc/tests/lunar_check.py#model_check).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
@@ -4264,4 +4289,9 @@
 @misc{solarproc-timelapse,
   text = {Code: [`solarproc/timelapse.py, sessions`](pin:solarproc/timelapse.py#sessions), [`align`](pin:solarproc/timelapse.py#align) and [`run_auto`](pin:solarproc/timelapse.py#run_auto). Tests: [`solarproc/tests/test_timelapse.py`](pin:solarproc/tests/test_timelapse.py) and [`solarproc/tests/synthetic_check.py`](pin:solarproc/tests/synthetic_check.py), step 4b.},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+}
+
+@misc{test-filled-frame,
+  text = {Tests: [`astrocore/tests/test_filled_frame.py, test_a_nebula_that_fills_the_frame_keeps_its_faint_light`](pin:astrocore/tests/test_filled_frame.py#test_a_nebula_that_fills_the_frame_keeps_its_faint_light), [`test_the_faint_light_keeps_more_of_its_colour`](pin:astrocore/tests/test_filled_frame.py#test_the_faint_light_keeps_more_of_its_colour) and [`test_what_fills_a_picture`](pin:astrocore/tests/test_filled_frame.py#test_what_fills_a_picture).},
+  commit = {bf13cc2235b0aac09ec33b6897aa8ea41f0b97d3},
 }

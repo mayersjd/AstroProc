@@ -52,6 +52,7 @@ SUITES = [
                                     ("a mono camera's filters", ["-m", "pytest", "-q", "tests/test_channels.py"], True, False),
                                     ("changing the look", ["-m", "pytest", "-q", "tests/test_adjust.py"], True, False),
                                     ("finishing a run again", ["-m", "pytest", "-q", "tests/test_refinish.py"], True, False),
+                                    ("the list command", ["-m", "pytest", "-q", "tests/test_list.py"], True, False),
                                     ("the unstretched pictures", ["-m", "pytest", "-q", "tests/test_linear.py"], True, False),
                                     ("a mosaic's panels", ["-m", "pytest", "-q", "tests/test_panels.py"], True, False),
                                     ("end-to-end (synthetic)", ["tests/synthetic_check.py"], False, True),

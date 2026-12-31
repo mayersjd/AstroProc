@@ -10,7 +10,9 @@ For every <object>\\combined\\<optics>\\combined_float32.tif (stage 4):
    a smooth polynomial while cells brighter than the model (nebula, galaxy,
    cluster glow) are rejected round by round, so the fit follows the darkest,
    true-sky parts of the frame. A low order (finish.background_degree, 2) keeps
-   it from eating faint nebulosity that fills the field. With GraXpert
+   it from eating faint nebulosity that fills the field, and when the target's
+   nebula covers the whole picture a plane under its darkest parts is taken away
+   instead (finish.background_filled). With GraXpert
    installed (finish.engine "auto" or "graxpert") its AI background extraction
    is used instead.
 3. Colour: the camera's own colour matrix (read from one of the raw frames:
@@ -268,14 +270,18 @@ def _poly(y, x, h, w, degree):
 
 def background_builtin(rgb: np.ndarray, valid: np.ndarray, degree: int, cells: int = 32,
                        sky_percentile: float = 60.0, k_hi: float = 1.5, k_lo: float = 3.0,
-                       colour_detail: bool = False) -> dict:
+                       colour_detail: bool = False, filled: bool = False) -> dict:
     """Smooth per-colour sky model through the darkest, true-sky parts of the image.
 
     The frame is cut into about `cells` x `cells*h/w` cells; each cell's value is the median
     of its pixels (stars ignored). Fitting starts from the darker cells
     (<= sky_percentile) and repeats, rejecting cells more than k_hi sigma above the model
     (nebula, galaxy, cluster glow) or k_lo below (dust lanes, dark nebula), so the polynomial
-    settles on the sky. All colours use the same cells; each gets its own fit."""
+    settles on the sky. All colours use the same cells; each gets its own fit.
+
+    filled: a nebula covers the whole frame, so no cell is plain sky and the rounds would settle on its faint
+    parts. A plane is laid under the darkest cells instead (_under_the_glow), with no colour detail: a tint
+    along an edge is the nebula's."""
     h, w = rgb.shape[:2]
     c = max(8, int(round(w / cells)))
     gh, gw = h // c, w // c
@@ -303,10 +309,15 @@ def background_builtin(rgb: np.ndarray, valid: np.ndarray, degree: int, cells: i
     # brighter than any nebula-free cell elsewhere, and a global cut would throw that side out.
     # Start from the darker cells of each band across the frame (left to right and top to bottom),
     # settle a plane, then the full degree from where the plane left off.
-    keep = _dark_start(ys, xs, lv, h, w, sky_percentile)
-    keep = settle(_poly(ys, xs, h, w, 1), keep)
-    a = _poly(ys, xs, h, w, degree)
-    keep = settle(a, keep)
+    if filled:
+        degree, colour_detail = 1, False
+        a = _poly(ys, xs, h, w, 1)
+        keep = _under_the_glow(a, lv)
+    else:
+        keep = _dark_start(ys, xs, lv, h, w, sky_percentile)
+        keep = settle(_poly(ys, xs, h, w, 1), keep)
+        a = _poly(ys, xs, h, w, degree)
+        keep = settle(a, keep)
     model = np.empty_like(rgb)
     at_cells = np.empty((len(vals), 3))
     cks = []
@@ -363,6 +374,35 @@ def _sky_cells(rgb: np.ndarray, valid: np.ndarray, c: int, gh: int, gw: int):
             vals.append([float(np.median(rgb[sl][..., k][v[...]])) for k in range(3)] +
                         [float(np.median(lum[sl][v]))])
     return np.array(ys), np.array(xs), np.array(vals)
+
+
+FILLED_SHARE = 0.9      # an object that covers this much of the picture, however the camera was turned, fills it
+UNDER = 0.05            # of the cells lie below the plane under a nebula that fills the frame
+
+
+def _under_the_glow(a: np.ndarray, lv: np.ndarray, rounds: int = 60) -> np.ndarray:
+    """The cells nearest the sky when a nebula covers them all: the tenth of them lowest against the plane that
+    has one cell in twenty below it (a quantile regression, by reweighted least squares). a: the plane's terms."""
+    scale = float(np.ptp(lv)) or 1.0
+    weight = np.ones(len(lv))
+    for _ in range(rounds):
+        root = np.sqrt(weight)
+        coef, *_ = np.linalg.lstsq(a * root[:, None], lv * root, rcond=None)
+        res = lv - a @ coef
+        weight = np.where(res > 0, UNDER, 1 - UNDER) / np.maximum(np.abs(res) / scale, 1e-4)
+    n = min(len(lv), max(12, int(round(2 * UNDER * len(lv)))))
+    keep = np.zeros(len(lv), bool)
+    keep[np.argsort(res, kind="stable")[:n]] = True
+    return keep
+
+
+def _filling(object_name: str, shape: tuple[int, int], scale: float | None) -> dict | None:
+    """The object the target folder is named after, when its catalogued size covers the picture: {"object",
+    "share"}. scale: arcseconds a pixel, from the gear."""
+    from . import skycat
+    o = skycat.find(object_name) if scale else None
+    share = skycat.covers(o, shape[1] * scale / 60, shape[0] * scale / 60) if o else 0.0
+    return {"object": o.label, "share": round(share, 3)} if share >= FILLED_SHARE else None
 
 
 def _dark_start(ys: np.ndarray, xs: np.ndarray, lv: np.ndarray, h: int, w: int,
@@ -1834,8 +1874,9 @@ def _deband_step(fs, img, rep, valid):
     return img, band
 
 
-def _background(fs, img, library, rep, valid):
-    """Step 2: the background (gradient) model, subtracted."""
+def _background(fs, img, library, rep, valid, filling: dict | None = None):
+    """Step 2: the background (gradient) model, subtracted. filling: the object that covers the whole picture
+    (_filling)."""
     # 2. background
     engine = fs["engine"]
     gx = find_graxpert(fs, library) if engine in ("auto", "graxpert") else None
@@ -1844,7 +1885,7 @@ def _background(fs, img, library, rep, valid):
                     "using the built-in methods")
     used = {"background": "built-in", "denoise": "built-in"}
     bg = background_builtin(img, valid, fs["background_degree"], fs["background_cells"],
-                            colour_detail=bool(fs.get("background_colour_detail", True)))
+                            colour_detail=bool(fs.get("background_colour_detail", True)), filled=filling is not None)
     model = bg["model"]
     if gx:
         rep.info(f"background extraction with GraXpert ({gx})")
@@ -1863,6 +1904,10 @@ def _background(fs, img, library, rep, valid):
     rep.info(f"background: {used['background']}"
              + (f", polynomial degree {bg['degree']} through {bg['kept']} of {bg['total']} sky cells"
                 if used["background"] == "built-in" else ""))
+    if filling and used["background"] == "built-in":
+        bg["filled_by"] = filling
+        rep.info(f"background: {filling['object']} covers the whole picture by its catalogued size, so no part is "
+                 "plain sky: only a plane under the darkest parts was taken away (finish.background_filled)")
     return bg, gx, model, used, x
 
 
@@ -2272,7 +2317,8 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
     img = np.nan_to_num(img)
     band, ca, crop, cs, img, rs, sat, valid = _crop_and_clean(fs, img, rep, src, valid0, weight)
 
-    bg, gx, model, used, x = _background(fs, img, library, rep, valid)
+    filling = _filling(object_name, valid.shape, scale_hint) if fs.get("background_filled", True) else None
+    bg, gx, model, used, x = _background(fs, img, library, rep, valid, filling)
     unsharpened = x
     x, deconv_info = _deconvolve(fs, rep, sat, valid, x)
     if not deconv_info["applied"]:
@@ -2317,7 +2363,8 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
     chart = _diagnostics(img, valid, model, bg, looks, wcs, photo, eye_share, fs, settings, object_name, out_dir,
                          rep, images, catalog_cache(library, settings, out_dir).parent / "sky_lists", capture)
     from . import diagnose as _diagnose
-    dg = _diagnose.run(out_dir, x, looks, valid, fs, _program(), f"{object_name} {src.parent.name}".strip(), rep)
+    dg = _diagnose.run(out_dir, x, looks, valid, fs, _program(), f"{object_name} {src.parent.name}".strip(), rep,
+                       (bg.get("filled_by") or {}).get("object", ""))
     report = {
         "source": str(src), "crop": {"rows": crop[:2], "cols": crop[2:], "size": [img.shape[1], img.shape[0]]},
         "engine": used, "graxpert": gx,
@@ -2459,7 +2506,7 @@ def _chart_extras(wcs, shape: tuple[int, int], fs: dict, cache: Path, capture: t
 def _background_report(bg: dict, model: np.ndarray, valid: np.ndarray) -> dict:
     """report.json's background: the fit, the sky cells it used and the model's range per channel."""
     return {"degree": bg["degree"], "sky_cells_used": bg["kept"], "cells": bg["total"],
-            "colour_detail": bg.get("colour_detail"),
+            "colour_detail": bg.get("colour_detail"), "filled_by": bg.get("filled_by"),
             "range_rgb": [float(np.percentile(model[..., k][valid], 99.5) -
                                 np.percentile(model[..., k][valid], 0.5)) for k in range(3)]}
 

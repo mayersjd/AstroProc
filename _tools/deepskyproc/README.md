@@ -555,7 +555,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `calibrate.flat_dust` | `true` | A flat from another session: fill in the dust shadows that the lights don't have |
 | `calibrate.flat_min_level` | `0.1` | Flat below this fraction of its peak = outside the image circle. Usually 0 to 1. |
 | `calibrate.hot_sigma` | `8.0` | Hot pixels: this many robust sigmas above the master dark's median |
-| `calibrate.hot_from_lights` | `true` | No dark at all: find hot pixels from the median of the lights |
+| `calibrate.hot_from_lights` | `true` | Find hot pixels in the median of the lights: with a dark, the ones it doesn't have |
 | `calibrate.cold_sigma` | `10.0` | Cold pixels: this many robust sigmas below the master dark's median |
 | `calibrate.cold_flat_level` | `0.5` | Cold pixels: below this fraction of their neighbours in the flat (0 = off). Usually 0 to 1. |
 | `calibrate.synthetic_flat` | `false` | No flat: fit the vignetting to the lights' own sky and divide by it (approximate; corrects the fall-off toward the corners, not dust) |
@@ -625,6 +625,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `finish.crop_min_depth` | `0.3` | ...and at least this fraction of the full integration (when a weight map exists). Usually 0 to 1. Only when `finish.crop` is `"auto"`. |
 | `finish.crop_margin` | `0.01` | Trim this fraction more on each side. Usually 0 to 0.2. Only when `finish.crop` is `"auto"`. |
 | `finish.background_degree` | `3` | Built-in sky model: polynomial degree (1 plane .. 4); higher follows more, but can eat faint nebulosity that fills the frame. Usually 1 to 4. |
+| `finish.background_filled` | `true` | When the nebula or galaxy the target folder is named after covers the whole picture, by its catalogued size: a plane under the darkest parts instead |
 | `finish.background_cells` | `32` | Sky sampled in about this many cells across. Usually 8 to 64. |
 | `finish.background_colour_detail` | `true` | Also remove a colour tint the polynomial can't follow (along an edge, in a corner); the sky's brightness and the nebula's colour are left alone |
 | `finish.deband` | `true` | Remove row/column banding (Canon read-out pattern) when it stands out |

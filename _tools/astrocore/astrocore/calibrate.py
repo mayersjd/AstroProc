@@ -295,9 +295,9 @@ def _drop_buffer(buf, spill) -> None:
     spill.cleanup()
 
 
-def hot_from_lights(paths: list[str], calib_fn, cfa, sigma: float, n: int = 15) -> np.ndarray | None:
-    """Hot pixels without a dark: in the median of several lights (stars drift between frames,
-    so they fade), a pixel far above all eight same-colour neighbours."""
+def median_light(paths: list[str], calib_fn, n: int = 15, low: bool = False):
+    """The median of up to n lights, evenly spread, each calibrated by calib_fn; None with fewer than five. With `low`, also
+    each pixel's lowest value but one: (median, low)."""
     picks = _evenly(paths, n)
     buf, spill = None, None                         # one block for all frames: no second copy to stack them
     k = 0
@@ -316,22 +316,81 @@ def hot_from_lights(paths: list[str], calib_fn, cfa, sigma: float, n: int = 15) 
         _drop_buffer(buf, spill)
         return None
     med = np.empty(buf.shape[1:], buf.dtype)
+    lowest = np.empty_like(med) if low else None
     band = max(8, med.shape[0] // 32)               # in bands: the median's own copy stays small
     for y0 in range(0, med.shape[0], band):
         med[y0:y0 + band] = np.median(buf[:k, y0:y0 + band], axis=0)
+        if low:
+            lowest[y0:y0 + band] = np.partition(buf[:k, y0:y0 + band], 1, axis=0)[1]
     _drop_buffer(buf, spill)
-    del buf
-    hot = np.zeros(med.shape, bool)
-    for _, sl in channel_slices(cfa).items():
+    return (med, lowest) if low else med
+
+
+LONE_SHARE = 0.1            # of a pixel's light, at most this much in any of the eight around it: no star of a night is that narrow ...
+STAR_SHARE, STARS = 0.25, 8     # ... whose stars, at least this many of them, give one of those eight this much ...
+WIDE_SHARE = 0.07           # ... and, the bright ones, this much to a pixel of the same colour two away (about 1.7 px across)
+NARROW_SHARE = 0.04         # with stars narrower than that: a star of 1.2 px gives a green pixel's red neighbour 0.06
+
+
+_BESIDE = [(dy, dx) for dy in (-1, 0, 1) for dx in (-1, 0, 1) if (dy, dx) != (0, 0)]
+
+
+def _around(img: np.ndarray, ys: np.ndarray, xs: np.ndarray, step: int) -> np.ndarray:
+    """The eight pixels `step` away from each (ys, xs), in rising order; nothing (0) outside the picture."""
+    out = np.zeros((len(ys), 8), img.dtype)
+    for k, (dy, dx) in enumerate(_BESIDE):
+        y, x = ys + step * dy, xs + step * dx
+        inside = (y >= 0) & (y < img.shape[0]) & (x >= 0) & (x < img.shape[1])
+        out[inside, k] = img[y[inside], x[inside]]
+    return np.sort(out, axis=1)
+
+
+def lone_pixels(med: np.ndarray, low: np.ndarray, cfa, known: np.ndarray | None, sigma: float) -> np.ndarray:
+    """Hot pixels that the dark doesn't have (#1594), in the median of a night's lights: far above their surroundings, with
+    next to nothing in the pixels around them, of whatever colour. A star lights those too, and when nothing was dithered it
+    is as steady as a hot pixel. How much it lights them depends on the night's sharpness and on the filter, so a colour is
+    only searched when its own stars show that they do. low: the lowest value of each pixel but one. A hot pixel is bright
+    there as well; a star that moved from light to light isn't. known: the pixels that are dealt with already, by the dark.
+    None says that there is no dark, so that all of the camera's hot pixels are to be found here (#1617): fainter ones
+    count too, one of the pixels around may be hot as well, and a colour without stars that show their width is searched
+    also, for what lights no pixel of its own colour either. (The stars of a dithered night fade in the median.)"""
+    over = same_colour_highpass(med)
+    if known is not None:
+        over[known] = 0
+    found = []                                      # the few pixels far above the rest: row, column, colour, in noise, in `low`
+    for colour, sl in enumerate(channel_slices(cfa).values()):
+        noise = 1.4826 * float(np.median(np.abs(np.concatenate([over[s][::3, ::3].ravel() for s in sl])))) or 1.0
         for s in sl:
-            d = med[s]
-            fp = np.ones((3, 3), bool)
-            fp[1, 1] = False
-            nmax = ndimage.maximum_filter(d, footprint=fp, mode="nearest")
-            nmed = median_filter(d, 3)
-            noise = 1.4826 * float(np.median(np.abs(d[::3, ::3] - nmed[::3, ::3]))) or 1.0
-            hot[s] |= (d - nmax > sigma * noise) & (d - nmed > 2 * sigma * noise)
-    return hot
+            ys, xs = np.nonzero(over[s] > (3 if known is not None else 2) * sigma * noise)
+            plane = low[s]
+            lowest = (plane - median_filter(plane, 5))[ys, xs]
+            found.append(np.column_stack([2 * ys + s[0].start, 2 * xs + s[1].start, np.full(len(ys), colour), np.full(len(ys), noise), lowest]))
+    ys, xs, colour, noise, lowest = np.concatenate(found).T
+    ys, xs = ys.astype(int), xs.astype(int)
+    light, beside, two_away = over[ys, xs], _around(over, ys, xs, 1), _around(over, ys, xs, 2)
+    peak = light > two_away[:, -1]
+    star = peak & (beside[:, -1] > STAR_SHARE * light)
+    centre = star & (light > beside[:, -1]) & (light > 12 * sigma * noise)  # one colour's peaks can be a star's flanks: not these
+    enough = np.count_nonzero(centre) >= STARS
+    if enough and np.median(two_away[centre, -1] / light[centre]) < WIDE_SHARE:
+        # stars nearly as narrow as a pixel: only what is bright enough to show that it lights less beside it than they do
+        hot = peak & (NARROW_SHARE * light > np.maximum(beside[:, -1], 3 * noise))
+    elif known is None:
+        limit = np.maximum(LONE_SHARE * light, 3 * noise)
+        hot = (beside[:, -2] < limit) & (two_away[:, -2] < limit)
+    else:
+        shown = np.bincount(colour[star].astype(int), minlength=4) >= STARS
+        hot = peak & (beside[:, -1] < LONE_SHARE * light) & shown[colour.astype(int)] & enough
+    hot &= lowest > 0.5 * light
+    lone = np.zeros(med.shape, bool)
+    lone[ys[hot], xs[hot]] = True
+    return lone
+
+
+def hot_from_lights(paths: list[str], calib_fn, cfa, sigma: float, n: int = 15) -> np.ndarray | None:
+    """Hot pixels without a dark, from the median of several lights (lone_pixels); None with fewer than five."""
+    got = median_light(paths, calib_fn, n, low=True)
+    return None if got is None else lone_pixels(*got, cfa, None, sigma)
 
 
 _OFFS = [(dy, dx) for dy in (-4, -2, 0, 2, 4) for dx in (-4, -2, 0, 2, 4) if (dy, dx) != (0, 0)]
@@ -620,6 +679,8 @@ def _group_calibration(row: dict, entries: dict, sets: dict, cs: dict, cal: Path
     flat_mask = np.load(info["flat_mask"]).astype(bool) if info["flat_mask"] else None
     if info["dark"]:
         hot = _bad_from_dark(row, info, entries, sets, cs, maps_dir, flat_img, flat_mask)
+        if cs["hot_from_lights"]:
+            hot = _newer_than_the_dark(row["group"], info, cs, cal, out, hot)
     else:
         hot = _bad_without_dark(row, info, entries, cs, cal, maps_dir, out, flat_img, flat_mask)
     if hot is not None:
@@ -858,6 +919,22 @@ def _lights_hot(g, info, cs, cal, lights: list, hot):
         info["notes"].append(f"hot pixels from the lights (no dark): {int(hl.sum())}")
         hot = hl if hot is None or hot.shape != hl.shape else (hot | hl)
     return hot
+
+
+def _newer_than_the_dark(g, info, cs, cal, out, hot):
+    """The bad pixels with the hot ones that came after the dark was made (lone_pixels), or that it doesn't show."""
+    lights = _group_lights(out, g)
+    if len(lights) < 5:
+        return hot
+    calib = Calibrator(cal, info_override={g: info})
+    got = median_light(lights, lambda m, meta: calib.apply(m, g, meta, cosmetic=False)[0], n=9, low=True)
+    if got is None or got[0].shape != hot.shape:
+        return hot
+    lone = lone_pixels(*got, _frames.read_mosaic(Path(lights[0]))[1]["cfa"], hot, cs["hot_sigma"])
+    if lone.any():
+        info["notes"].append(f"hot pixels that the dark doesn't have, from the lights: {int(lone.sum())}")
+        info["bad_pixels"]["from_lights"] = int(lone.sum())
+    return hot | lone
 
 
 def _bad_without_dark(row, info, entries, cs, cal, maps_dir, out, flat_img, flat_mask):

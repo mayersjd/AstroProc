@@ -782,7 +782,7 @@ def _find_sessions(args, settings, rep):
     finally:
         cache.save()
     zips.say(rep)
-    if args.command in ("run", "list", "inventory") and not (args.target if hasattr(args, "target") else None) and not args.only:
+    if args.command in ("run", "list", "inventory") and not getattr(args, "target", None) and not getattr(args, "only", None):
         _say_passed_over(root, gen, rep)
     return library, sessions, combined, cache
 
