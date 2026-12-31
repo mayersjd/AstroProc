@@ -268,6 +268,29 @@ def test_local_matches_keep_both_sides_of_a_gap_in_a_slow_track():
     assert all(s["count"] == (0 if i in (9, 10) else 3) for i, s in enumerate(st.values()))
 
 
+@pytest.mark.parametrize("drift", [0.0, 0.8, 1.6])
+@pytest.mark.parametrize("n_warm", [0, 12, 60])
+def test_a_guided_field_that_moves_by_less_than_two_pixels_keeps_its_stars(drift, n_warm):
+    """Nearly every star was dropped as a sensor fault, and the frames couldn't be aligned (#1592)."""
+    rng = np.random.default_rng(3)
+    sky, peaks = _stars(rng, 70)
+    warm = rng.uniform(20, 380, (n_warm, 2))
+    st, n = {}, 14
+    for i in range(n):
+        there = rng.random(70) < 0.9
+        noise, blips = rng.normal(0, 0.12, sky.shape), rng.uniform(0, 400, (8, 2))
+        at = np.vstack([(sky + noise + [drift * i / (n - 1), 0.4 * drift * np.sin(i)])[there], warm + rng.normal(0, 0.05, warm.shape), blips])
+        st[str(i)] = _st(at, np.concatenate([peaks[there], np.full(n_warm + 8, np.median(peaks) / 4)]))
+    is_warm = lambda s: np.array([len(warm) and np.hypot(*(warm - p).T).min() < 0.5 for p in zip(s["x"], s["y"], strict=True)])    # noqa: E731
+    before = sum(s["count"] for s in st.values())
+    dropped = reg.drop_sensor_artifacts(st, list(st))
+    kept_warm = sum(int(is_warm(s).sum()) for s in st.values())
+    assert abs(before - dropped - sum(s["count"] for s in st.values())) == 0
+    assert dropped - (n * n_warm - kept_warm) <= 0.01 * n * 70, "stars are kept"
+    if drift > 1:
+        assert kept_warm <= 0.05 * n * n_warm, "and warm pixels aren't, where the motion tells them apart"
+
+
 def test_a_lone_fixed_detection_is_not_a_star_field():
     st = {str(i): _st(np.array([[333.0, 444.0]]), np.array([50.0])) for i in range(12)}
     assert reg.drop_sensor_artifacts(st, list(st)) == 12
