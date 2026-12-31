@@ -125,6 +125,7 @@ class ProgressPanel(QWidget):
         pr = QHBoxLayout()
         self.bar = QProgressBar()
         self.bar.setTextVisible(True)
+        self._bar_status = ""
         pr.addWidget(self.bar, 1)
         self.msg = ElidedLabel(min_width=120, hint_cap=420)
         pr.addWidget(self.msg)
@@ -558,11 +559,17 @@ class ProgressPanel(QWidget):
     def _colour_bar(self, status: str) -> None:
         """The bar in its run's status colour (running blue, paused amber, done green, failed red), not the
         selection's indigo: the colour means the same as the status beside it."""
+        self._bar_status = status
         pal = self.bar.palette()
         col = STATUS_COLOUR.get(status, STATUS_COLOUR["running"])
         pal.setColor(QPalette.ColorRole.Highlight, QColor(col))
         pal.setColor(QPalette.ColorRole.HighlightedText, QColor(NAVY))
         self.bar.setPalette(pal)
+
+    def recolour_bar(self) -> None:
+        """The bar's status colour again: Qt drops it when the application's stylesheet changes (#1576)."""
+        if self._bar_status:
+            self._colour_bar(self._bar_status)
 
     def set_held(self, held: bool) -> None:
         """The shown run has been paused by the user, or carries on (#235)."""

@@ -4,6 +4,10 @@ dialogs, menus and tooltips in red only, and turning it off gives back exactly t
 * every tab, the main dialogs, a menu and a tooltip, drawn on the screen with night mode on: no pixel has more
   than NIGHT_LEAK (of 255) of green or blue, and each still shows something (its red isn't flat);
 * a dialog opened while it is on is covered too, and a list scrolled under it draws as a full repaint does;
+* text can be read (#1550): in every tab and dialog, each label, button, box and field with text has at least the
+  contrast its kind needs (NEED), measured on the screen with the fonts in tests/screenshots, and an empty check box
+  and a field can be seen;
+* a combo box's list, a calendar and the suggestions under a field are red only and readable too;
 * off again: every tab is the same, pixel for pixel, and the palette and stylesheet are the ones from before;
 * it is off at each start, its shortcut is free, and the Results tab says when it is on.
 
@@ -25,13 +29,19 @@ os.environ["ASTROGUI_HOME"] = tempfile.mkdtemp(prefix="astrogui_home_")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ["ASTROGUI_NO_OPEN"] = "1"
 os.environ.pop("QT_SCALE_FACTOR", None)
-import realfonts  # noqa: E402,F401  (before the QApplication: it says where the fonts are)
+import realfonts  # noqa: E402  (before the QApplication: it says where the fonts are)
+
+# the contrast is measured on the letters: with thin strokes that never reach their full colour it would be the font's (#1587)
+realfonts.use_bundled_fonts(Path(os.environ["ASTROGUI_HOME"]))
 
 try:
     import numpy as np
     from PySide6.QtCore import QPoint, Qt
-    from PySide6.QtGui import QAction, QImage, QShortcut
-    from PySide6.QtWidgets import QApplication, QDialog, QListWidget, QToolTip, QVBoxLayout
+    from PySide6.QtGui import QAction, QImage, QPalette, QShortcut
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import (QAbstractButton, QApplication, QCheckBox, QComboBox, QCompleter, QDateEdit, QDialog,
+                                   QDialogButtonBox, QLabel, QLineEdit, QListWidget, QPushButton, QRadioButton, QSlider,
+                                   QToolTip, QVBoxLayout, QWidget)
 except ImportError as e:
     print("SKIP: PySide6 or numpy is not installed (%s)" % e)
     sys.exit(0)
@@ -78,6 +88,56 @@ def red_only(a: np.ndarray, what: str) -> None:
           f"{what}: red only (green and blue at most {leak}, red from {a[..., 2].min()} to {a[..., 2].max()})")
 
 
+def contrast(a: float, b: float) -> float:
+    """WCAG 2's contrast ratio of two reds (0-255, no green or blue)."""
+    def lum(r):
+        r /= 255
+        return 0.2126 * (r / 12.92 if r <= 0.04045 else ((r + 0.055) / 1.055) ** 2.4)
+    hi, lo = max(lum(a), lum(b)), min(lum(a), lum(b))
+    return (hi + 0.05) / (lo + 0.05)
+
+
+# Pure red on black has 5.25 at most, so WCAG's 4.5 is within reach of plain text only.
+NEED = {"text": 3.5, "muted": 2.8, "disabled": 1.7}
+
+
+def kind_of(x) -> str:
+    if not x.isEnabled():
+        return "disabled"
+    placeholder = isinstance(x, QLineEdit) and not x.text()
+    return "muted" if placeholder or x.objectName() in ("muted", "empty") else "text"
+
+
+def readable(win, what: str, a: np.ndarray | None = None) -> None:
+    """Every label, button, box and field of the window that shows text, whole, stands out from what is behind it: its
+    lightest or darkest strokes against its commonest red."""
+    a = screen(win) if a is None else a
+    twice = [x for x in win.findChildren(QWidget) if x.graphicsEffect() is not None and x.parentWidget() is not win
+             and x.window() is win]
+    check(not twice, f"{what}: nothing inside a part has a filter of its own ({len(twice)})")
+    worst, bad, n = {}, [], 0
+    for x in win.findChildren(QLabel) + win.findChildren(QAbstractButton) + win.findChildren(QLineEdit):
+        text = x.text() or (x.placeholderText() if isinstance(x, QLineEdit) else "")
+        if not text.strip() or not x.isVisibleTo(win) or (isinstance(x, QLabel) and "<" in text):
+            continue        # rich text has colours of its own
+        if x.visibleRegion().boundingRect() != x.rect() or x.width() < 12:
+            continue        # partly scrolled out of view
+        p = x.mapTo(win, QPoint(0, 0))
+        r = a[p.y() + 3:p.y() + x.height() - 3, p.x() + 3:p.x() + x.width() - 3, 2]
+        if r.size < 60:
+            continue
+        back = int(np.bincount(r.ravel()).argmax())
+        c = max(contrast(float(np.sort(r.ravel())[-8]), back), contrast(float(np.sort(r.ravel())[7]), back))
+        k = kind_of(x)
+        n += 1
+        worst[k] = min(worst.get(k, 99), c)
+        if c < NEED[k]:
+            bad.append(f"{type(x).__name__} {text[:30]!r} ({k}) {c:.1f}")
+    said = ", ".join(f"{k} {v:.1f}" for k, v in sorted(worst.items()))
+    check(n and not bad, f"{what}: {n} texts can be read (lowest contrast: {said})"
+          + (f": too low in {len(bad)}: {'; '.join(bad[:6])}" if bad else ""))
+
+
 # -- the whole window, with the gear and a tool
 lib = Path(tempfile.mkdtemp(prefix="lib_")) / "Astrophotography"
 tools_dir = lib / "_tools"
@@ -92,7 +152,7 @@ if (SUITE / "astrocore").is_dir() and (SUITE / "sample_data" / "sample_gear.json
 (Path(os.environ["ASTROGUI_HOME"]) / "settings.json").write_text(
     json.dumps({"tools_dir": str(tools_dir), "library": str(lib)}))
 
-from astrogui.ui.dialogs import AboutDialog  # noqa: E402
+from astrogui.ui.dialogs import AboutDialog, AppSettingsDialog  # noqa: E402
 from astrogui.ui.main_window import MainWindow  # noqa: E402
 
 w = MainWindow()
@@ -111,6 +171,11 @@ keys += [s.key().toString() for s in w.findChildren(QShortcut)]
 check("Ctrl+Shift+N" not in keys, "no other action or shortcut of the window has Ctrl+Shift+N")
 check("Ctrl+Shift+N" in w.night_action.toolTip(), "its tooltip names the shortcut")
 
+w.progress._colour_bar("done")          # as after a run: green, a palette of the bar's own (#1576)
+HIGH = QPalette.ColorRole.Highlight
+bar0 = w.progress.bar.palette().color(HIGH)
+check(bar0.name() == common.STATUS_COLOUR["done"], "the progress bar has its run's status colour")
+
 pal0, sheet0 = app.palette(), app.styleSheet()
 tabs = [w.tabs.tabText(i) for i in range(w.tabs.count())]
 msg0 = w.statusBar().currentMessage()
@@ -124,9 +189,12 @@ check(any(int(a[..., 0].max()) > 100 for a in before.values()), "the normal wind
 # -- on
 w.night_action.trigger()
 check(w.night_action.isChecked() and w.night is not None and w.night.on, "View ▸ Night mode turns it on")
+check(w.progress.bar.palette().color(HIGH) == bar0, "the progress bar keeps its status colour")
 for i, name in enumerate(tabs):
     w.tabs.setCurrentIndex(i)
-    red_only(screen(w), f"the {name} tab")
+    a = screen(w)
+    red_only(a, f"the {name} tab")
+    readable(w, f"the {name} tab", a)
     if w.tabs.widget(i) is w.results_panel:
         check(w.results_panel.night_lab.isVisible() and "Night mode is on" in w.results_panel.night_lab.text(),
               "the Results tab says night mode is on")
@@ -139,7 +207,13 @@ print(f"     (a full repaint of the window in night mode: {(time.perf_counter() 
 about = AboutDialog(w.tools, w.tools_dir, w)            # opened after night mode was turned on
 about.show()
 red_only(screen(about), "the About box, opened while it is on")
+readable(about, "the About box")
 about.close()
+sets = AppSettingsDialog(str(lib), str(tools_dir), ["fakeproc"], {}, parent=w)
+sets.show()
+red_only(screen(sets), "AstroProc settings")
+readable(sets, "AstroProc settings")
+sets.close()
 for fn, what in ((w.show_overview, "Library overview…"), (w.show_disk_use, "Disk use…")):
     dlg = fn()
     if dlg is not None:
@@ -147,14 +221,24 @@ for fn, what in ((w.show_overview, "Library overview…"), (w.show_disk_use, "Di
         while time.time() - t0 < 20 and getattr(dlg, "_thread", None) is not None and dlg._thread.is_alive():
             settle(1)
         red_only(screen(dlg), f"the {what} dialog")
+        readable(dlg, f"the {what} dialog")
         dlg.close()
 w.check_setup()
 red_only(screen(w.doctor_dialog), "the Check setup dialog")
+readable(w.doctor_dialog, "the Check setup dialog")
 w.doctor_dialog.close()
+
+
+def stands_out(a: np.ndarray, what: str) -> None:
+    r = a[..., 2]
+    c = contrast(float(np.sort(r.ravel())[-20]), int(np.bincount(r.ravel()).argmax()))
+    check(c >= NEED["text"], f"{what}: its text can be read (contrast {c:.1f})")
+
 
 menu = w.menuBar().actions()[0].menu()
 menu.popup(w.mapToGlobal(QPoint(10, 10)))
 red_only(screen(menu, False), "the File menu")
+stands_out(screen(menu, False), "the File menu")
 check(app.testAttribute(Qt.ApplicationAttribute.AA_DontShowIconsInMenus), "menus show no icons meanwhile")
 menu.hide()
 QToolTip.showText(w.mapToGlobal(QPoint(40, 40)), "A tooltip, as AstroProc shows them", w)
@@ -163,6 +247,7 @@ tips = [t for t in app.topLevelWidgets() if t.inherits("QTipLabel") and t.isVisi
 check(bool(tips), "a tooltip shows")
 if tips:
     red_only(screen(tips[0], False), "a tooltip")
+    stands_out(screen(tips[0], False), "a tooltip")
 QToolTip.hideText()
 
 # a scrolled list draws as a full repaint does (Qt may move what is on screen instead of drawing it again)
@@ -183,12 +268,70 @@ check(np.array_equal(scrolled, again.reshape(-1)[:scrolled.size]) and scrolled.s
 red_only(again, "a list in a dialog")
 box.close()
 
+# the controls one by one, and the windows they open
+box = QDialog(w)
+lay = QVBoxLayout(box)
+combo, date, field = QComboBox(), QDateEdit(), QLineEdit()
+combo.addItems(["M42", "NGC 7000", "the Moon"])
+date.setCalendarPopup(True)
+field.setCompleter(QCompleter(["Copernicus", "Clavius", "Tycho"], field))
+empty, off, radio, main = QCheckBox("empty"), QCheckBox("empty, disabled"), QRadioButton("empty"), QPushButton("Run now")
+off.setEnabled(False)
+main.setObjectName("primary")
+for x in (combo, date, field, empty, off, radio, main):
+    lay.addWidget(x)
+slide = QSlider(Qt.Orientation.Horizontal)
+slide.setRange(0, 2)
+slide.setValue(1)
+lay.addWidget(slide)
+lay.addWidget(QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel))
+failed = QLabel("Failed")
+failed.setStyleSheet(f"color: {common.STATUS_COLOUR['failed']}")
+lay.addWidget(failed)
+box.show()
+a = screen(box)
+red_only(a, "a dialog of controls")
+readable(box, "a dialog of controls", a)
+for x, need in ((empty, 1.7), (radio, 1.7), (off, 1.15)):
+    p = x.mapTo(box, QPoint(0, 0))
+    r = a[p.y():p.y() + x.height(), p.x():p.x() + 16, 2]
+    c = contrast(int(r.max()), int(np.bincount(r.ravel()).argmax()))
+    check(c >= need, f"the box or ring of {type(x).__name__} {x.text()!r} can be seen ({c:.1f})")
+p = slide.mapTo(box, QPoint(0, 0))
+r = a[p.y():p.y() + slide.height(), p.x() + slide.width() // 2 - 3:p.x() + slide.width() // 2 + 4, 2]
+c = contrast(int(np.median(r[r.shape[0] // 2])), int(a[p.y() + 1, p.x() + 1, 2]))
+check(c >= 1.7, f"a slider's handle can be seen ({c:.1f})")
+p = field.mapTo(box, QPoint(0, 0))
+inside, around = int(a[p.y() + 5, p.x() + field.width() - 8, 2]), int(a[p.y() + 5, 3, 2])
+check(inside - around >= 12, f"an empty field is lighter than the window round it (red {inside} on {around})")
+
+
+def popups() -> list:
+    return [t for t in app.topLevelWidgets() if t.isVisible() and t not in (w, box) and t.width() > 20]
+
+
+for opener, what in ((combo.showPopup, "a combo box's list"),
+                     (lambda: QTest.mouseClick(date, Qt.MouseButton.LeftButton, pos=QPoint(date.width() - 6, 8)),
+                      "a calendar"),
+                     (lambda: (field.setFocus(), QTest.keyClicks(field, "C")), "the suggestions under a field")):
+    opener()
+    settle(10)
+    pops = popups()
+    check(len(pops) == 1, f"{what} opens")
+    for t in pops:
+        red_only(screen(t, False), what)
+        stands_out(screen(t, False), what)
+        t.hide()
+    settle()
+box.close()
+
 # -- off: exactly the same window
 w.night_action.trigger()
 check(not w.night_action.isChecked() and not w.night.on, "Ctrl+Shift+N again turns it off")
 check(not w.results_panel.night_lab.isVisible(), "the Results tab's line is gone")
 check(app.palette() == pal0 and app.styleSheet() == sheet0, "the palette and stylesheet are the ones from before")
 check(not app.testAttribute(Qt.ApplicationAttribute.AA_DontShowIconsInMenus), "menus show their icons again")
+check(w.progress.bar.palette().color(HIGH) == bar0, "the progress bar still has its status colour")
 w.statusBar().showMessage(msg0)       # in place of "Night mode is off."
 for i, name in enumerate(tabs):
     w.tabs.setCurrentIndex(i)
@@ -204,7 +347,10 @@ from astrogui.ui.nightmode import red_of, red_style  # noqa: E402
 from PySide6.QtGui import QColor  # noqa: E402
 
 c = red_of(QColor(222, 226, 232))
-check(c.green() == 0 and c.blue() == 0 and 170 < c.red() <= common.NIGHT_RED, f"text becomes dim red ({c.name()})")
+check(c.green() == 0 and c.blue() == 0 and c.red() >= 240, f"text becomes nearly full red ({c.name()})")
+points = [y for _x, y in common.NIGHT_CURVE]
+check(points == sorted(points) and common.NIGHT_CURVE[0][0] == 0 and common.NIGHT_CURVE[-1][0] == 255,
+      "the curve covers every grey and never turns back")
 check(red_of(QColor(0, 0, 0)).name() == "#000000", "black stays black")
 s = red_style("QToolTip { background-color: #30353e; color: white; }")
 check("#30353e" not in s and "white" not in s and s.count("#") == 2, f"a stylesheet's colours are mapped ({s})")

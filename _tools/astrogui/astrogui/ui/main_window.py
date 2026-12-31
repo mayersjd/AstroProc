@@ -258,7 +258,7 @@ class MainWindow(QMainWindow):
         self.night_action = view_menu.addAction("Night mode")
         self.night_action.setCheckable(True)
         self.night_action.setShortcut(QKeySequence(NIGHT_SHORTCUT))
-        tip = (f"The whole window in dim red on black, to keep your eyes used to the dark at the telescope "
+        tip = (f"The whole window in red on black, to keep your eyes used to the dark at the telescope "
                f"({NIGHT_SHORTCUT} again to turn it off). Off at each start; judge finished pictures with it off.")
         self.night_action.setToolTip(tip)
         self.night_action.setStatusTip(tip)
@@ -434,7 +434,7 @@ class MainWindow(QMainWindow):
         self._right.setSizes([int(total * self._tab_share()), total - int(total * self._tab_share())])
 
     def set_night(self, on: bool) -> None:
-        """Night mode (View ▸ Night mode, Ctrl+Shift+N: #1253): everything in dim red on black. Off at each start,
+        """Night mode (View ▸ Night mode, Ctrl+Shift+N: #1253): everything in red on black. Off at each start,
         so never saved."""
         on = bool(on)
         if self.night_action.isChecked() != on:
@@ -445,6 +445,7 @@ class MainWindow(QMainWindow):
                 return
             self.night = NightMode(QApplication.instance())
         self.night.set_on(on)
+        self.progress.recolour_bar()
         self.results_panel.set_night(on)
         self.finish_panel.set_night(on)
         self.statusBar().showMessage(f"Night mode: {NIGHT_SHORTCUT} turns it off." if on else

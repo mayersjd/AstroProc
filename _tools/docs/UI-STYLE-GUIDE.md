@@ -122,16 +122,27 @@ The legend names tools by title ("Deep-sky processing"), as the tool list does.
 ### Night mode
 
 View ▸ Night mode (Ctrl+Shift+N, `ui/nightmode.py`) draws everything in red only, for the telescope. Each
-colour becomes red as bright as its grey (Qt's `qGray`) times `NIGHT_RED` / 255: the inside of each window
-through a graphics effect (`RedFilter`), so pictures, icons and charts follow too, and the palette and
-stylesheet mapped the same way for window margins, menus and tooltips. Menus drop their icons meanwhile. It is
-off at each start, and turning it off gives back exactly the same window.
+colour's grey (Qt's `qGray`) becomes the red that `NIGHT_CURVE` (`ui/common.py`) gives it: surfaces close to black, text
+close to full red, because red on black has little contrast to spare. Each pixel is mapped once:
+
+- the inside of each window is drawn in its normal colours and goes through a graphics effect (`RedFilter`), so
+  pictures, icons and charts follow too;
+- window margins and tooltips, and menus and suggestion lists, which are windows of their own, get colours mapped
+  beforehand, and no effect.
+
+`NIGHT_STYLE` and `NIGHT_FIELD` hold the few changes that the curve needs: a ring round an empty check box or radio
+button, lighter entry fields, a darker main button. A slider's handle is lighter too. Menus drop their icons meanwhile. Night mode is off at each start,
+and turning it off gives back exactly the same window.
 
 - Nothing to do per widget: a new tab, dialog or picture is covered when it shows.
 - Colour is lost in it, so a state must never rest on colour alone: keep its word or icon (principle 5).
 - Don't give a widget a graphics effect of its own: night mode leaves such a widget out.
-- `tests/nightmode_check.py` draws each tab, the main dialogs, a menu and a tooltip in night mode and lets
-  green and blue reach `NIGHT_LEAK` (of 255) at most; add a new dialog to it.
+- Don't set a palette mapped to red on anything inside a window: the effect would darken it a second time.
+- Setting the application's stylesheet takes a widget's own palette away. A widget that has one sets it again in
+  `MainWindow.set_night`, as the progress bar does.
+- `tests/nightmode_check.py` draws each tab, the main dialogs, a menu, a tooltip and the lists that controls open in
+  night mode. It lets green and blue reach `NIGHT_LEAK` (of 255) at most, and measures the contrast of each text against
+  `NEED`. Add a new dialog to it.
 
 ## Text
 
@@ -331,7 +342,7 @@ are made. A changed `.ico` or `.icns` rebuilds the program at the next setup.
 | Ctrl+Enter | Run now (the Run tab's run, from any tab) |
 | Ctrl+Shift+Enter | Add to queue |
 | Ctrl+Shift+F | Focus on the run: hide the tool list and give the log the room (again to bring it back) |
-| Ctrl+Shift+N | Night mode: everything in dim red on black (again to turn it off) |
+| Ctrl+Shift+N | Night mode: everything in red on black (again to turn it off) |
 | F8 / Shift+F8 | Continue a paused run / Continue to the end (from any tab) |
 | Ctrl+L | open or fold the run's full log (while a run is shown) |
 | Ctrl+1 … Ctrl+8 | the main tabs, in order (shown in each tab's tooltip) |
