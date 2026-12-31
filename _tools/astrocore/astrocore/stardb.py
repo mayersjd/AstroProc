@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 DATA = Path(__file__).resolve().parent / "data" / "star_databases.json"
 SUFFIXES = (".1476", ".290", ".001")
@@ -66,14 +66,15 @@ def needed(field_deg: float, data: dict | None = None) -> dict:
 
 
 def install_folder(astap: str | Path | None, system: str = sys.platform) -> str:
-    """Where a database goes on this system, in words."""
+    """Where a database goes on this system, in words. The path is read and written as `system` does it, whichever
+    system this runs on (#1589)."""
+    folder = str((PureWindowsPath if system == "win32" else PurePosixPath)(astap).parent) if astap else ""
     if system == "win32":
-        return f"ASTAP's folder ({Path(astap).parent if astap else WINDOWS})"
+        return f"ASTAP's folder ({folder or WINDOWS})"
     usual = MACOS if system == "darwin" else LINUX
-    beside = Path(astap).parent if astap else Path(usual)
-    if str(beside).startswith((usual, "/usr/", "/Applications")):
+    if not folder or folder.startswith((usual, "/usr/", "/Applications")):
         return usual
-    return f"{beside}, beside ASTAP"
+    return f"{folder}, beside ASTAP"
 
 
 def how_to_get(row: dict, astap: str | Path | None, system: str = sys.platform) -> str:

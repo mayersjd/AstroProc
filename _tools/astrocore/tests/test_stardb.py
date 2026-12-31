@@ -70,13 +70,15 @@ def test_for_the_gear():
 
 
 @pytest.mark.parametrize("system,astap,where,kind", [
-    ("win32", None, r"C:\Program Files\astap", ".exe"), ("darwin", "/Applications/ASTAP.app/Contents/MacOS/astap", "/usr/local/opt/astap", ".pkg"),
+    ("win32", None, r"C:\Program Files\astap", ".exe"),
+    ("win32", r"D:\Jane Doe\astap\astap.exe", r"ASTAP's folder (D:\Jane Doe\astap)", ".exe"),
+    ("darwin", None, "/usr/local/opt/astap", ".pkg"), ("darwin", "/Applications/ASTAP.app/Contents/MacOS/astap", "/usr/local/opt/astap", ".pkg"),
     ("linux", "/usr/bin/astap", "/opt/astap", ".deb"), ("linux", "/opt/astap/astap", "/opt/astap", ".deb"),
     ("linux", "/home/jane/astap/astap_cli", "/home/jane/astap, beside ASTAP", ".zip")])
 def test_where_it_goes_on_each_system(system, astap, where, kind):
     said = stardb.how_to_get(stardb.needed(1.0), astap, system)
     assert said.startswith("Get D50 (about 900 MB) from https://www.hnsky.org/astap.htm") and kind in said
-    assert where in said.replace("\\\\", "\\"), said
+    assert f"It goes into {where}" in said or f"It goes into ASTAP's folder ({where})" in said, said
     assert ("administrator" in said) == (system == "win32")
 
 
