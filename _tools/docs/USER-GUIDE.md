@@ -35,6 +35,15 @@ and site are not touched: each set is kept in AstroProc's own folder, with the g
   AstroProc marks the results **Sample photos** and puts the credit in the caption that **Export for posting…** writes.
 - **To finish the galaxy yourself,** open its result in the **Finish** tab.
 
+![Finished pictures of real photos: the Whirlpool Galaxy, Jupiter and the solar corona](images/real-results.jpg)
+
+![The phases of the total solar eclipse of 8 April 2024, from the first to the last](images/real-eclipse.jpg)
+
+![Comet C/2022 E3 (ZTF): its bright head, a broad dust tail and a thin gas tail to the right, among stars](images/real-comet.jpg)
+
+*What the tools make from the real sample photos, with their own settings. Photos: Jupiter and the eclipse by Joshua Mayersky; the
+[galaxy](https://erellaz.com/moana/open-datasets/m51-the-whirlpool-galaxy/) and the [comet](https://erellaz.com/moana/open-datasets/comet-c2022-e3-ztf/) by the Moana Project. All [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), cropped.*
+
 ### The synthetic sample library
 
 AstroProc also comes with a **synthetic** sample library: made-up photos of a nebula, Jupiter, the Moon, the
