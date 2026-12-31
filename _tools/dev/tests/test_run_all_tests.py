@@ -79,7 +79,7 @@ def _runs(runner, pid):
 
 def test_a_step_that_does_not_end_is_stopped(runner, tmp_path, capsys, monkeypatch):
     """It fails, what it had printed is kept, what was running is named, and nothing of it goes on (#1590)."""
-    monkeypatch.setenv("COLUMNS", "80")                 # ps cuts its lines to this if it may
+    monkeypatch.setenv("COLUMNS", "30")                 # ps cuts its lines to this if it may
     script, pid = tmp_path / "hang_check.py", tmp_path / "pid.txt"
     script.write_text(HANGS, encoding="utf-8")
     t0 = time.time()
