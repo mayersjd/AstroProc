@@ -157,7 +157,7 @@ No tier 1 idea is waiting to be chosen.
   real frames, and short-sub defaults. Needs a few real nights. Their gear is in the built-in list.
 - **projects and return reminders** (#1522), for 2.3.0 (with astroplan and AstroProc). A small project file per
   target with a goal in hours; progress from what `_processed` holds; astroplan says when a target you started
-  comes back into a good window. Hours per filter wait for the tools to read the filters.
+  comes back into a good window.
 - **idea (tier 2, effort M): gradient correction against a reference survey.** Fit the gradient against
   a survey image of the same field (hips2fits, which astroplan already uses), so an extended nebula
   keeps its outer glow where a polynomial would remove it. PixInsight MultiscaleGradientCorrection with
@@ -190,7 +190,7 @@ data for telling a comet from a star.
   trials). Comparing with the frame's other stars (their size and trail) would catch more; it needs the
   measure step to pass the stars to the comet detector.
 - **idea (tier 2, effort S-M): click to seed the comet.** A very condensed comet can look star-like and
-  needs classes set by hand (see *Limitations* in its README). In a track view, click the nucleus in two
+  needs classes set by hand (see *Limits* in its README). In a track view, click the nucleus in two
   or three frames and locate takes it as the starting position.
 - **idea (tier 3, effort L): moving-object discovery and variable-star work.** Finding uncatalogued
   movers, brightness changes of variables or supernovae, a Minor Planet Center report. The aperture

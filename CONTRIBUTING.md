@@ -275,7 +275,8 @@ lower branch brings into another tool shows at the top.
 
 1. Bring it up to date from the bottom: merge `main` into the lowest branch, then each branch into the one
    above it. Don't rebase a branch whose commits are pinned by [citations](#citations): a rebase replaces them.
-2. Run `python dev/bump.py` once, on the top branch. It gathers the changelog fragments of the whole stack.
+2. Run `python dev/bump.py` once, on the top branch, then `python dev/core_minimums.py --raise`. The first gathers the changelog fragments
+   of the whole stack.
 3. Make the stack, from the bottom up. The website offers it on a pull request whose base is another one's
    branch. By API, with the pull requests' own numbers:
 
