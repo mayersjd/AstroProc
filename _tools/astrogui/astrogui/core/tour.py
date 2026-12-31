@@ -41,9 +41,9 @@ WINDOW = "_tools/astrogui/README.md"
 
 STEPS: tuple[Step, ...] = (
     Step("welcome", None, "Welcome to AstroProc",
-         "AstroProc finds your astro photos, keeps the sharpest, corrects them for your camera and optics, adds "
-         "them together into one cleaner picture and finishes it, by itself. This short tour shows you around "
-         "the window; it takes about a minute.\n\nUse **Next** or the arrow keys. "
+         "AstroProc does the long work: it finds your astro photos, keeps the sharpest, corrects them for your camera and "
+         "optics, and adds them together into one cleaner picture. How that picture looks is up to you: finish it here or "
+         "in another program, or let AstroProc do it. This short tour shows you around the window; it takes about a minute.\n\nUse **Next** or the arrow keys. "
          "**Skip tour** (Esc) closes it, and **Take the tour** in the **Help** menu brings it back.",
          (GUIDE, ""), "The user guide"),
     Step("tools", "tools", "Pick a tool",
