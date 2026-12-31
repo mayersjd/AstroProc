@@ -44,6 +44,32 @@ DECOYS: dict = {}       # name -> {"kind": "day"|"night", "exif": ...}
 SIM: Sim | None = None
 
 
+def check_a_folder_of_eclipses() -> None:
+    """A library called "Eclipses" was taken for one eclipse, with its results beside it (#1583); a folder of one eclipse,
+    with its photos in parts, still is one."""
+    gen = load_config()["general"]
+
+    def photos(folder: Path) -> Path:
+        folder.mkdir(parents=True)
+        for i in range(gen["min_session_files"]):
+            (folder / f"IMG_{i:04d}.CR2").touch()
+        return folder
+    with tempfile.TemporaryDirectory() as tmp:
+        lib = Path(tmp) / "Pictures" / "Eclipses"
+        two = [photos(lib / "Solar eclipse 2017"), photos(lib / "Solar eclipse 2024-04-08")]
+        assert S.find_sessions(lib, gen) == two and S.library_root(lib, gen) == lib
+        assert S.find_sessions(lib.parent, gen) == two and S.library_root(lib.parent, gen) == lib.parent
+        assert S.library_root(two[0], gen, root_is_session=True) == lib
+        one = Path(tmp) / "Trip" / "Eclipse"
+        for part in ("partial eclipse", "totality"):
+            photos(one / part)
+        assert S.find_sessions(one, gen) == [one] and S.library_root(one, gen, root_is_session=True) == one.parent
+        dated = Path(tmp) / "Trip" / "Eclipse 2024"
+        photos(dated / "Total eclipse 2024-04-08")
+        assert S.find_sessions(dated, gen) == [dated]
+    print("a folder of eclipses is a library; one eclipse in parts is one session")
+
+
 # ----------------------------------------------------------------- readers: the sim, or a decoy
 
 def _decoy_lum(name: str) -> np.ndarray:
@@ -197,6 +223,7 @@ def main() -> None:
         inv = next(e for e in ev if e["event"] == "stage_done")["summary"]
         print(f"inventory: {out.relative_to(lib).as_posix()}, type {inv['eclipse_type']}, {inv['counts']}")
         assert out.parent.name == "Solar Eclipse" and inv["eclipse_type"] == "annular", (out, inv)
+    check_a_folder_of_eclipses()
     print("solar date check passed")
 
 

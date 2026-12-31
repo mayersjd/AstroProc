@@ -24,6 +24,7 @@ import collections
 import datetime as dt
 import json
 import math
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -87,9 +88,26 @@ def _raw_files(folder: Path, limit: int | None = None, pictures: bool = False) -
     return out
 
 
+def _holds_eclipses(folder: Path, gen: dict) -> bool:
+    """Whether a folder named as an eclipse is only the place for several (#1583): "Eclipses", with "Solar eclipse 2024" in
+    it. Its own name has no year, no photo lies in it directly, and one of its folders is an eclipse with a year or a date."""
+    year = re.compile(r"(?<!\d)(19|20)\d\d(?!\d)")
+    dated = lambda name: bool(year.search(name) or date_from_name(name))    # noqa: E731
+    if dated(zips.name_of(folder)):
+        return False
+    try:
+        names = sorted(zips.listdir(folder))
+    except OSError:
+        return False
+    if any(Path(n).suffix.lower() in _frame_exts(pictures=True) and zips.is_file(folder / n) for n in names):
+        return False
+    return any(_is_session_name(n, gen) and dated(n) and zips.is_dir(folder / n)
+               and len(_raw_files(folder / n, gen["min_session_files"], pictures=True)) >= gen["min_session_files"] for n in names)
+
+
 def find_sessions(root: Path, gen: dict) -> list[Path]:
     """Top-most folders under root matching the session name rules and holding raws, FITS or pictures."""
-    if _is_session_name(zips.name_of(root), gen) and _raw_files(root, gen["min_session_files"], pictures=True):
+    if _is_session_name(zips.name_of(root), gen) and not _holds_eclipses(root, gen) and _raw_files(root, gen["min_session_files"], pictures=True):
         return [root]
     found = []
     for dirpath, dirs, _ in walk(root):
@@ -98,7 +116,7 @@ def find_sessions(root: Path, gen: dict) -> list[Path]:
             if d.startswith(("_", ".")):
                 continue                       # outputs, tools, hidden folders
             p = Path(dirpath) / d
-            if _is_session_name(d, gen):
+            if _is_session_name(d, gen) and not _holds_eclipses(p, gen):
                 if len(_raw_files(p, gen["min_session_files"], pictures=True)) >= gen["min_session_files"]:
                     found.append(p)            # don't descend into a session
                 continue
@@ -371,7 +389,7 @@ def results_folder(root: Path, gen: dict) -> Path:
 
 def library_root(root: Path, gen: dict, root_is_session: bool = False) -> Path:
     outdir = gen["output_dirname"]
-    if not _is_session_name(zips.name_of(root), gen) and not root_is_session:
+    if (not _is_session_name(zips.name_of(root), gen) or _holds_eclipses(root, gen)) and not root_is_session:
         # --root is the library itself (or a zip of one)
         return root if zips.split(root) is None else Path(zips.split(root)[0]).parent
     for parent in [root.parent, *root.parent.parents]:

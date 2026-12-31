@@ -129,15 +129,57 @@ def capture_date(rel_parts, start_utc) -> str | None:
     return start_utc[:10] if start_utc else None
 
 
+LIBRARY_MARKS = ("_processed", "Cameras")       # what a photo library holds beside its targets
+
+
+def _subfolders(folder: Path) -> list[str]:
+    try:
+        return [n for n in zips.listdir(folder) if not n.startswith(("_", ".")) and zips.is_dir(folder / n)]
+    except OSError:
+        return []
+
+
+def _holds_targets(folder: Path, targets: dict) -> bool:
+    """Whether a folder is a library by what is in it: target folders. In a folder that names a target itself, only one
+    called exactly as a target, or that names another one, says so: Jupiter may hold "Jupiter 2026-01-10" or "Jupiter IR"."""
+    own = detect_target(Path(folder.name), targets)
+    for name in _subfolders(folder):
+        sub = detect_target(Path(name), targets)
+        if sub and (own is None or sub != own or name.lower() == sub.lower()):
+            return True
+    return False
+
+
 def library_root(folder, targets: dict) -> Path:
     """The photo library: the folder itself, or the folder above the target folder it is inside
-    (so --root may be the library or e.g. its Sun\\2026-05-01 folder)."""
+    (so --root may be the library or e.g. its Sun\\2026-05-01 folder).
+
+    A target's name can stand anywhere above a library, as in C:\\Users\\Sun\\Pictures (#1583). So what the folders hold
+    decides first: the folder given is the library when target folders or a library's own folders are in it, and else the
+    nearest one above with a library's own folders, when a target's name lies between the two. With neither, the names
+    decide, from the folder up: its own, those of the dates above it, and at most one other between it and a target's."""
     folder = Path(folder)
-    parts = folder.parts
-    for i, part in enumerate(parts):
-        if i > 0 and detect_target(Path(part), targets):
-            return Path(*parts[:i])
-    return folder if zips.split(folder) is None else Path(zips.split(folder)[0]).parent
+    itself = folder if zips.split(folder) is None else Path(zips.split(folder)[0]).parent
+    if _holds_targets(folder, targets) or any((folder / m).is_dir() for m in LIBRARY_MARKS):
+        return itself
+    for up in folder.parents:
+        if any((up / m).is_dir() for m in LIBRARY_MARKS):
+            if detect_target(folder.relative_to(up), targets):
+                return up
+            break
+    others, found = 0, None
+    for p in (folder, *folder.parents):
+        if not p.name:
+            break
+        if detect_target(Path(p.name), targets):
+            found = p.parent                                # (Jupiter/Jupiter 2026-01-10: the upper one)
+        elif found is not None:
+            break
+        elif not _DATE.search(p.name):
+            others += 1
+            if others > 1:
+                break
+    return itself if found is None else found
 
 
 def within(path, folder) -> bool:
