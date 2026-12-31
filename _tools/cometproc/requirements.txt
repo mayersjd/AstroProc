@@ -5,6 +5,6 @@ exifread>=3.0
 pillow>=10.0
 opencv-python-headless>=4.8
 tzdata
-# astrocore >= 1.68.0 is not installed from here: cometproc finds it next to itself in _tools
+# astrocore >= 2.0.0 is not installed from here: cometproc finds it next to itself in _tools
 # (..\astrocore), or in ASTROCORE_PATH.
 inflate64>=1.0     # photos in zip files that Windows packed with Deflate64 (read by astrocore)

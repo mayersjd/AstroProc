@@ -1,5 +1,19 @@
 # lunarproc changelog
 
+## 0.12.0
+
+- **Breaking change:** lunarproc needs Python 3.11 or newer ([#1267](https://github.com/mayersjd/AstroProc/issues/1267)); Python 3.10 no longer gets fixes. Setup uses Python 3.13, so this only touches a copy that was set up with 3.10: run setup again, and it makes the environment again by itself (or `--only lunarproc --rebuild`). Results are unchanged.
+- **Breaking change:** `gear` in each capture's `session.json` and `report.json` now holds the gear setup and its numbers once, under `"groups"`. The copies of the one
+entry's keys beside it (`setup`, `how`, `camera`, `focal_mm`, `measured_scale_arcsec_px` and the rest), kept since the
+record got one layout, are gone, and the record's `format` is 2 ([#1295](https://github.com/mayersjd/AstroProc/issues/1295)).
+In a script, read `gear["groups"]["all frames"]["setup"]` where you read `gear["setup"]`. `choice`, `confirmed`, `paused_after`,
+`mismatches`, `file` and `note` stay at the top. Earlier runs open as before. Results are unchanged.
+- Photos in zip files ([#1511](https://github.com/mayersjd/AstroProc/issues/1511)): a zip with captures or calibration frames in it counts as a folder of that name. What a run needs is unpacked under `_processed/_unpacked` for one capture at a time, and taken away again. Run setup again: there is a new library to install. Results are unchanged for photos in ordinary folders.
+- `info` lists the linear pictures that a run leaves for finishing by hand (`linear_files`), what has been done to each and what is left, and the README has them in a table ([#1539](https://github.com/mayersjd/AstroProc/issues/1539)). Results are unchanged.
+- **Fix** ([#1626](https://github.com/mayersjd/AstroProc/issues/1626)): `final.jpg`, `final_labels.jpg` and `earthshine.jpg` no longer show steps one brightness level apart in smooth parts. Half a level of noise is added before the rounding to 8 bits.
+
+**Results change:** those JPEGs, by a level or two of 255. Run again from the `process` stage.
+
 ## 0.11.2
 
 - The list of the Moon's features and the sums for them are now astrocore's, which astroplan uses too ([#1302](https://github.com/mayersjd/AstroProc/issues/1302)). Needs astrocore 1.63.0. Results are unchanged.

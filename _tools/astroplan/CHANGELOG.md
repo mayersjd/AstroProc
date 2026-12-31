@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.0
+
+- **Breaking change:** astroplan needs Python 3.11 or newer ([#1267](https://github.com/mayersjd/AstroProc/issues/1267)); Python 3.10 no longer gets fixes. Setup uses Python 3.13, so this only touches a copy that was set up with 3.10: run setup again, and it makes the environment again by itself (or `--only astroplan --rebuild`). Results are unchanged.
+- The live planner's part that isn't about planning moved to astrocore ([#1265](https://github.com/mayersjd/AstroProc/issues/1265)). Results are unchanged.
+
 ## 1.9.3
 
 - **Fix** ([#1476](https://github.com/mayersjd/AstroProc/issues/1476)): the chart of a lunar eclipse draws the Moon at each contact against the shadow where it is at that moment, so the Moon touches the shadow's edge there. It was up to a quarter of the Moon's width off, because the shadow was kept where it is at greatest eclipse. The contact times were right. **Results change:** the eclipse chart's picture; plan or look at the eclipse again to get it.
