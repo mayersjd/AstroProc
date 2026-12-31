@@ -6,6 +6,7 @@ speaks "adjust/1" and paints a picture whose red is finish.level and whose blue 
 * the page shows the looks and the sliders that the tool names, with the run's own values, and a moved slider's picture;
 * many quick moves are few drawings, and the last one is what shows;
 * Show before shows the run's own picture, Reset all goes back to it, and what does nothing for a look is greyed;
+* a slow setting waits for Apply;
 * Undo takes back one move of a slider, one choice or one Reset all; undoing everything gives the run's own values;
 * a picture that can't be drawn, and a tool that stops, are said, and Try again keeps the changes;
 * leaving the page ends the tool's process, and nothing is written in the run's folder.
@@ -48,10 +49,10 @@ def check(cond, what):
 
 
 TOOL = r'''
-import json, struct, sys, tempfile, zlib
+import json, struct, sys, tempfile, time, zlib
 from pathlib import Path
 tmp, log = Path(tempfile.mkdtemp()), Path(sys.argv[1])
-SETTINGS = {"finish.level": 0.4, "finish.glow": 0.125, "finish.way": "b", "finish.method": "a"}
+SETTINGS = {"finish.level": 0.4, "finish.glow": 0.125, "finish.way": "b", "finish.method": "a", "finish.slow": False}
 
 def png(path, w, h, rgb):
     def part(kind, data):
@@ -73,8 +74,13 @@ def answer(req):
                 "groups": [{"name": "one", "title": "Brightness", "text": "", "looks": [], "recipe": False,
                             "edits": [number("finish.level", "Level", 0, 1, 0.05), way]},
                            {"name": "two", "title": "Glow", "text": "From a guide", "looks": ["blue"], "recipe": True,
-                            "edits": [number("finish.glow", "Glow", 0, 0.1, 0.01)]}]}
+                            "edits": [number("finish.glow", "Glow", 0, 0.1, 0.01)]},
+                           {"name": "three", "title": "Slow one", "text": "", "looks": [], "recipe": True,
+                            "edits": [{"key": "finish.slow", "label": "Slow", "help": "Takes a while", "type": "bool",
+                                       "value": False, "slow": True}]}]}
     v = {**SETTINGS, **req["set"]}
+    if v["finish.slow"]:
+        time.sleep(1.2)
     if v["finish.level"] == 0.95:
         raise ValueError("too bright")
     if v["finish.level"] == 0.9:
@@ -82,7 +88,7 @@ def answer(req):
         sys.exit(7)
     w = req["width"]
     path = tmp / f"{req['id']}.png"
-    png(path, w, w // 2, [round(255 * v["finish.level"]), 0, round(255 * v["finish.glow"]) if req["look"] == "blue" else 0])
+    png(path, w, w // 2, [round(255 * v["finish.level"]), 90 * v["finish.slow"], round(255 * v["finish.glow"]) if req["look"] == "blue" else 0])
     return {"image": str(path), "width": w, "height": w // 2}
 
 print(json.dumps({"event": "ready", "protocol": "adjust/1", "version": "1"}), flush=True)
@@ -192,7 +198,7 @@ check(panel.adjust_btn.isEnabled() and "sliders" in panel.adjust_btn.toolTip(), 
 panel.adjust_btn.click()
 check(finish.is_open() and page.back.text() == "Back to results" and not page.look_box.isEnabled(), "the page shows at once, greyed until it is open")
 check(wait(settled), "the tool opens the run and draws it")
-level, way, glow = page.rows
+level, way, glow, slow = page.rows
 check([page.folder_box.itemText(i) for i in range(page.folder_box.count())] == ["300mm", "50mm"], "each of its picture folders")
 check([page.look_box.itemText(i) for i in range(2)] == ["Red", "Blue (not made by the run)"], "the looks by their titles")
 check(level.value() == 0.4 and way.choice.currentText() == "That way" and page.changes() == {}, "the run's own values")
@@ -250,6 +256,23 @@ level.slider.setValue(3)
 check(len(page.history.states) == 3, "a slider moved back to where it began is no step")
 page.reset_btn.click()
 wait(settled)
+
+# ---- a slow one waits for Apply
+apply_btn = page.applies[0][0]
+wait(settled)
+n, steps = len(asked("draw")), len(page.history.states)
+check(len(page.applies) == 1 and not apply_btn.isEnabled(), "Apply is greyed until something waits for it")
+slow.tick.setChecked(True)
+wait(lambda: False, 0.3)
+check(apply_btn.isEnabled() and page.changes() == {} and len(asked("draw")) == n and len(page.history.states) == steps,
+      "a slow setting draws nothing by itself, and isn't a step yet")
+apply_btn.click()
+check(wait(lambda: "Drawing" in page.status.text(), 5), "a drawing that takes long says that it is under way")
+check(wait(settled) and page.changes() == {"finish.slow": True} and near(colour(), (102, 90, 32)) and "preview" in page.status.text(),
+      f"Apply draws it {colour()}")
+check(not apply_btn.isEnabled() and len(page.history.states) == steps + 1, "... as one step, with nothing left to apply")
+page.undo_btn.click()
+check(wait(settled) and page.changes() == {} and not slow.tick.isChecked() and not apply_btn.isEnabled(), "Undo takes it back")
 
 # ---- a smaller window, and zoom
 finish.resize(480, 460)

@@ -103,6 +103,22 @@ def test_the_other_way_with_bright_cores_is_the_same_on_the_smaller_copy(made):
         assert d.mean() < 1 and np.percentile(d, 99) < 15, (look, d.mean(), np.percentile(d, 99))
 
 
+def test_the_stars_apart_are_the_same_on_the_smaller_copy(made):
+    tmp, kind, folder = made
+    changed = {"apart": True, "stretch_level": 0.3, "apart_stretch": 0.12, "apart_brightness": 0.8, "apart_colour": 1.4,
+               "looks": ["natural", "hdr"]}
+    again = run(tmp, kind, "apart", **changed)
+    assert json.loads((again / "report.json").read_text())["apart"] == "classic"
+    kept = keep.Kept(folder / keep.FILE)
+    fs = finish.resolve_options({**defaults.DEFAULTS["finish"], **changed})
+    for look in changed["looks"]:
+        d = apart(again, looks.Redraw(kept), fs, look)
+        assert d.mean() < 1.2 and np.percentile(d, 99) < 15, (look, d.mean(), np.percentile(d, 99))
+    small = looks.Redraw(kept.smaller(2)).draw("natural", fs)[0]
+    large = frames.block_mean(looks.Redraw(kept).draw("natural", fs)[0], 2)
+    assert np.abs(small - large).mean() * 255 < 1.5
+
+
 def test_the_brightness_curve_is_the_full_pictures_own(made):
     _, _, folder = made
     kept = keep.Kept(folder / keep.FILE)

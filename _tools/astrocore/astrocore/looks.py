@@ -18,40 +18,84 @@ def star_key(look: str, fs: dict) -> tuple[str, float]:
 
 
 def draw(look: str, x: np.ndarray, share: np.ndarray | None, valid: np.ndarray, noise: float, fs: dict,
-         stars: dict | None = None, px: float = 1.0, levels=None) -> tuple[np.ndarray, dict, dict]:
+         stars: dict | None = None, px: float = 1.0, levels=None, starless: np.ndarray | None = None
+         ) -> tuple[np.ndarray, dict, dict]:
     """The picture (0..1) of a look, the stretch's values and what the star reduction did.
 
     x, share: the linear picture with the stars in their colours, and how much of each pixel is a star
     (starcolour.recolour_stars). stars: measure_stars()'s, for finish.star_reduction. px: the picture's size against the
     full one (0.5 for half), for the settings in pixels. levels: for a smaller x, a function that gives the full picture's
-    brightness (finish.some_levels) from the picture before and after the compression of hdr and enhanced."""
-    if look in ("natural", "eye"):
-        y, p = _finish.stretch(x, valid, noise, fs, star_share=share, levels=levels and levels(x, x))
+    brightness (finish.some_levels) from the picture before and after the compression of hdr and enhanced. starless: the
+    linear picture without its stars (starlayers.without_stars), for finish.apart."""
+    if fs.get("apart") and starless is not None:
+        y, p = _apart(look, x, share, starless, valid, noise, fs, stars, px, levels)
     else:
-        if fs["hdr_method"] == "midtones":
-            ph: dict = {}
-
-            def tone(bright):
-                out, info = _finish.hdr_midtones(bright, valid, fs, stars, px)
-                ph.update(info)
-                return out
-            y, p = _finish.stretch(x, valid, noise, fs, star_share=share, levels=levels and levels(x, x), tone=tone)
-        else:
-            xc, ph = _finish.hdr_compress(x, valid, noise, fs, px)
-            y, p = _finish.stretch(xc, valid, noise, fs, white_pct=99.999, star_share=share,
-                                   levels=levels and levels(x, xc))
-        p.update(ph)
-        if look == "enhanced":
-            y = _finish.local_contrast(y, valid, fs["enhance_contrast"], fs["enhance_scale_px"] * px)
-            es = fs["enhance_saturation"]
-            if share is not None:
-                es = (es * (1 - share) + share).astype(np.float32)
-            y = _finish.colour_stretch(y, y.mean(axis=2), np.maximum(y.mean(axis=2), 1e-6), es, keep_colour=share)
+        y, p, _ = _look(look, x, share, valid, noise, fs, stars, px, levels)
     reduction = {"level": "off"}
     if fs["star_reduction"] != "off" and stars is not None:
         y, reduction = reduce_stars(y, stars, fs["star_reduction"], px)
     y[~valid] = 0
     return y, p, reduction
+
+
+def _look(look: str, x: np.ndarray, share: np.ndarray | None, valid: np.ndarray, noise: float, fs: dict,
+          stars: dict | None, px: float, levels) -> tuple[np.ndarray, dict, np.ndarray]:
+    """draw() before the star reduction, and the brightness that its stretch was measured on. levels: draw()'s, or that
+    brightness itself, to stretch another picture the very same way."""
+    given = isinstance(levels, np.ndarray)
+
+    def measured(before, after):
+        if given:
+            return levels
+        return levels(before, after) if levels else _finish.some_levels(after.mean(axis=2), valid)
+
+    if look in ("natural", "eye"):
+        lv = measured(x, x)
+        y, p = _finish.stretch(x, valid, noise, fs, star_share=share, levels=lv)
+        return y, p, lv
+    if fs["hdr_method"] == "midtones":
+        ph: dict = {}
+
+        def tone(bright):
+            out, info = _finish.hdr_midtones(bright, valid, fs, stars, px)
+            ph.update(info)
+            return out
+        lv = measured(x, x)
+        y, p = _finish.stretch(x, valid, noise, fs, star_share=share, levels=lv, tone=tone)
+    else:
+        xc, ph = _finish.hdr_compress(x, valid, noise, fs, px)
+        lv = measured(x, xc)
+        y, p = _finish.stretch(xc, valid, noise, fs, white_pct=99.999, star_share=share, levels=lv)
+    p.update(ph)
+    if look == "enhanced":
+        y = _finish.local_contrast(y, valid, fs["enhance_contrast"], fs["enhance_scale_px"] * px)
+        es = fs["enhance_saturation"]
+        if share is not None:
+            es = (es * (1 - share) + share).astype(np.float32)
+        y = _finish.colour_stretch(y, y.mean(axis=2), np.maximum(y.mean(axis=2), 1e-6), es, keep_colour=share)
+    return y, p, lv
+
+
+def _apart(look: str, x: np.ndarray, share: np.ndarray | None, starless: np.ndarray, valid: np.ndarray, noise: float,
+           fs: dict, stars: dict | None, px: float, levels) -> tuple[np.ndarray, dict]:
+    """finish.apart: the picture without its stars drawn as fs says, and the stars laid back over it with a stretch, a
+    brightness and a colour of their own. What a star adds is what it adds in the look drawn with the stars' settings, so
+    with the same settings for both the picture is the one that a single stretch gives."""
+    own = {**fs, "stretch_method": "natural", "stretch_level": fs["apart_stretch"]}
+    with_stars, _, lv = _look(look, x, share, valid, noise, own, stars, px, levels)
+    without, p, _ = _look(look, starless, None, valid, noise, own, stars, px, lv)
+    # a screen blend, 1 - (1 - a)(1 - b), solved for the stars. It can be a little below 0, where a star's colour takes
+    # some of a channel away
+    layer = 1 - (1 - with_stars) / np.maximum(1 - without, 1e-4)
+    layer[1 - without < 1e-4] = 0
+    del with_stars
+    grey = layer.mean(axis=2, keepdims=True)
+    layer = (grey + (layer - grey) * float(fs["apart_colour"])) * float(fs["apart_brightness"])
+    if own["stretch_level"] != fs["stretch_level"] or fs["stretch_method"] != "natural":
+        without, p, _ = _look(look, starless, None, valid, noise, fs, stars, px,
+                              lv)
+    p["apart"] = {k: float(fs[f"apart_{k}"]) for k in ("stretch", "brightness", "colour")}
+    return np.clip(1 - (1 - without) * (1 - np.minimum(layer, 1)), 0, 1).astype(np.float32), p
 
 
 class Redraw:
@@ -77,5 +121,6 @@ class Redraw:
         k = self.kept
         x, share = self.painted(look, fs)
         y, p, _ = draw(look, x, share, k.valid, k.noise, fs, k.stars, k.px,
-                       lambda before, after: k.after(k.levels["clean"], before, after))
+                       lambda before, after: k.after(k.levels["clean"], before, after),
+                       k.starless("clean", fs) if fs.get("apart") else None)
         return y, p

@@ -114,6 +114,9 @@ field or an orbit is downloaded once.
 - *HDR*, a guide on the Night Photons website (<https://www.nightphotons.com/guides/hdr>): the method of
   `finish.hdr_method` `midtones` is the one described there, in code of AstroProc's own. Nothing of the guide's text, pictures or
   scripts is included.
+- *Independent Starless Processing* by Charles Hagen on Night Photons (<https://www.nightphotons.com/guides/star-addition/>) and
+  *Synthetic Stars* by Adrian Knagg-Baugh on Siril's website (<https://siril.org/tutorials/synthetic-stars/>): the idea behind
+  `finish.apart`, to stretch the stars and the nebula by themselves and join them again. The method and the code are AstroProc's own.
 - Fred Espenak's eclipse photography guides (NASA Goddard): the exposure values behind
   `astroplan shoot`.
 - Eclipse contact times are checked against published tables for the 2024-04-08 total eclipse.

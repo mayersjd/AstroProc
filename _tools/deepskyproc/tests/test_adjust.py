@@ -37,6 +37,8 @@ def folder(tmp_path_factory):
 
 
 def other_value(e: dict):
+    if e["type"] == "bool":
+        return not e["value"]
     if e.get("choices"):
         return next(c for c in e["choices"] if c != e["value"])
     return e["max"] if e["max"] - e["value"] > e["value"] - e["min"] else e["min"]
@@ -60,6 +62,9 @@ def test_every_edit_changes_the_looks_that_it_says_and_no_other(folder):
             base = plain if not on else {look: drawn(look, **on) for look in tool.looks}
             for look in tool.looks:
                 moved = np.abs(drawn(look, **on, **{e["key"].partition(".")[2]: other_value(e)}) - base[look]).mean() * 255
+                if e["key"] == "finish.apart":          # by itself it changes next to nothing: the stars start as they were
+                    assert 0 < moved < 0.3, (look, moved)
+                    continue
                 own_stars = look == "eye" and e["key"] in ("finish.star_colour", "finish.star_colour_amount")
                 if (g["looks"] and look not in g["looks"]) or own_stars:
                     assert moved == 0, (e["key"], look)

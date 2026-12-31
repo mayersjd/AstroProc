@@ -206,6 +206,12 @@ DEFAULTS: dict = {
         "star_layers": "off",         # also write a starless and a stars-only picture of the natural look, for editing
                                       # elsewhere (a screen blend of the two gives the look back): "off", "auto"
                                       # (StarNet if found, else the classic method), "classic" or "starnet"
+        "apart": False,               # stretch the nebula and the stars apart: the settings of the stretch then say how the
+                                      # nebula looks, and the three below how the stars do, which are laid back on top.
+                                      # The stars are taken out as star_layers says (StarNet if found, else classic)
+        "apart_stretch": None,        # apart: how far the stars' faint glow is lifted, as stretch_level; None = as the nebula's
+        "apart_brightness": 1.0,      # apart: the stars' brightness (0 = no stars, 1 = as they come out of the stretch)
+        "apart_colour": 1.0,          # apart: the stars' colour strength (0 = grey, 1 = as they come out of the stretch)
         "starnet_path": None,         # StarNet's command-line program; None = look in _tools\\StarNet, Program Files, PATH
         "starnet_args": ["{input}", "{output}", "256"],   # StarNet's arguments ({input}/{output}: 16-bit TIFFs)
         "dualband": "auto",           # behind a dual-band filter (named in the gear setup), also write H-alpha and OIII
@@ -297,6 +303,8 @@ def _limits() -> tuple[dict, dict]:
         "finish.star_saturation": span(0, 3, 0.05), "finish.eye_reference_k": span(3000, 10000, 100, "K"),
         "finish.eye_colour_scale": span(0, 2, 0.05), "finish.ghs_b": span(-5, 15, 0.1), "finish.ghs_lp": span(0, 1, 0.01),
         "finish.ghs_hp": span(0, 1, 0.01), "finish.sky_level": span(0.02, 0.3, 0.005),
+        "finish.apart_stretch": span(0.03, 0.5, 0.01), "finish.apart_brightness": span(0, 1.5, 0.05),
+        "finish.apart_colour": span(0, 2, 0.05),
         "finish.dualband_oiii": span(0.1, 10, 0.1), "finish.stretch_level": span(0.03, 0.5, 0.01), "finish.shadows_mad": span(0, 8, 0.1),
         "finish.background_smoothing": span(0, 2, 0.1), "finish.sky_smoothing_px": span(2, 60, 1, "px"),
         "finish.sky_grain": share, "finish.saturation": span(0, 3, 0.05), "finish.hdr_scale": span(0.002, 0.1, 0.002),
@@ -313,6 +321,7 @@ def _limits() -> tuple[dict, dict]:
     flats, trails, pattern = (needs("inventory.flat_exposure_check", True), unless("stack.trails", "off"),
                               needs("stack.pattern_removal", True))
     solve = unless("platesolve.enabled", False)
+    starnet = [either(needs("finish.star_layers", "auto", "starnet"), needs("finish.apart", True))]
     need = {
         "inventory.flat_check_frames": [needs("inventory.flat_check", True)],
         "inventory.flat_target_level": [flats], "inventory.flat_level_low": [flats], "inventory.flat_level_high": [flats],
@@ -343,8 +352,8 @@ def _limits() -> tuple[dict, dict]:
         "finish.star_saturation": [unless("finish.stretch_method", "arcsinh")],
         "finish.saturation": [unless("finish.stretch_method", "arcsinh")],
         "finish.dualband_oiii": [needs("finish.dualband", "auto")],
-        "finish.starnet_path": [needs("finish.star_layers", "auto", "starnet")],
-        "finish.starnet_args": [needs("finish.star_layers", "auto", "starnet")],
+        **{f"finish.apart_{k}": [needs("finish.apart", True)] for k in ("stretch", "brightness", "colour")},
+        "finish.starnet_path": starnet, "finish.starnet_args": starnet,
         "finish.eye_reference_k": [either(photometric, needs("finish.looks", "eye"), needs("finish.star_colour", "true"))],
         "finish.eye_colour_scale": [either(needs("finish.looks", "eye"), needs("finish.star_colour", "true"))],
         **{f"finish.{k}": [needs("finish.stretch_method", "ghs")] for k in ("ghs_b", "ghs_lp", "ghs_hp")},

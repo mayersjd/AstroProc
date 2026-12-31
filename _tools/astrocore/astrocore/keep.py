@@ -80,6 +80,8 @@ class Kept:
         self.px = 0.5                                   # these pictures' size against the full one
         s = head["stars"]
         self.stars = half_stars({**{k: z[f"star_{k}"] for k in STAR_ARRAYS}, **s}) if s else {"n": 0}
+        self._from, self._by = self, 1                  # the largest copy, and how many times smaller this one is
+        self._starless: dict = {}
 
     def smaller(self, f: int) -> Kept:
         """The same at 1/f of this size, for a small view: it draws about f x f times as fast."""
@@ -88,10 +90,24 @@ class Kept:
         out.pictures = {k: np.stack([_frames.block_mean(v[..., i], f) for i in range(3)], axis=-1)
                         for k, v in self.pictures.items()}
         out.px = self.px / f
+        out._from, out._by = self._from, self._by * f
         out.stars = half_stars(self.stars, 1 / f)
         h, w = out.valid.shape
         out._at = (np.minimum(self._at[0] // f, h - 1), np.minimum(self._at[1] // f, w - 1))
         return out
+
+    def starless(self, name: str, fs: dict) -> np.ndarray:
+        """A picture without its stars (starlayers.without_stars, with the finish settings fs): made once from the largest
+        copy, for every size."""
+        from .starlayers import without_stars
+        top = self._from
+        key = (name, fs.get("star_layers"), fs.get("starnet_path"))
+        if key not in top._starless:
+            top._starless = {key: {1: without_stars(top.pictures[name], top.valid, top.stars, fs)[0]}}
+        sizes = top._starless[key]
+        if self._by not in sizes:
+            sizes[self._by] = np.stack([_frames.block_mean(sizes[1][..., i], self._by) for i in range(3)], axis=-1)
+        return sizes[self._by]
 
     def after(self, levels: np.ndarray, before: np.ndarray, after: np.ndarray) -> np.ndarray:
         """The full picture's levels after what turned `before` into `after` (finish.hdr_compress) at half size: each

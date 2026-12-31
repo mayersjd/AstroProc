@@ -7,7 +7,7 @@ to the library. An edit is a finish setting, so a new finish with the same setti
 Requests (astrocore.live):
   open   folder                  a run's folder of finished pictures: "looks" ("name", "title", "made" by the run), "size"
                                  (the full picture's), "scale" (0.5), "object", "settings" (the run's own for the finish),
-                                 and "groups", each with its "edits"
+                                 and "groups", each with its "edits" (one that is "slow" takes more than a moment)
   draw   look, set, width        the look with the settings in set ({"finish.saturation": 1.5}) on top of the run's, at
                                  the smallest size that is at least width pixels wide (none: half size): "image" (a
                                  PNG), "width", "height", "scale", "seconds"
@@ -37,16 +37,20 @@ class Adjustable:
     """What a tool tells the server about its finish."""
 
     def __init__(self, looks: dict[str, str], groups: list[dict], settings: list[dict], redraw: Callable,
-                 resolve: Callable[[dict], dict] = dict, defaults: dict | None = None):
+                 resolve: Callable[[dict], dict] = dict, defaults: dict | None = None,
+                 slow: Callable[[dict], set[str]] = lambda fs: set()):
         """looks: each look's name and its title. settings: the tool's describe_settings(). redraw(kept): an object whose draw(look, finish settings) gives the
         picture, or (picture, values). resolve: the finish settings with their presets filled in. defaults: the finish
-        settings of today, for what an older run didn't have yet."""
+        settings of today, for what an older run didn't have yet. slow(finish settings): the edits whose change takes
+        more than a moment, for which a view waits until it is told to go on."""
+        self.slow = slow
         self.looks, self.groups, self.redraw, self.resolve = looks, groups, redraw, resolve
         self.settings = {d["key"]: d for d in settings}
         self.defaults = defaults or {}
 
     def described(self, fs: dict) -> list[dict]:
         """The groups, each edit with its setting's type, range, choices and needs, and its value in fs."""
+        slow = self.slow(fs)
         out = []
         for g in self.groups:
             edits = []
@@ -58,7 +62,7 @@ class Adjustable:
                 # (which looks a setting is for doesn't count here: the look that is shown is drawn)
                 needs = [n for n in d.get("depends_on", []) if n.get("key") != "finish.looks"]
                 edits.append({**{k: d[k] for k in ("type", "choices", "min", "max", "step", "unit") if k in d},
-                              **({"depends_on": needs} if needs else {}), **e, "value": now})
+                              **({"depends_on": needs} if needs else {}), **({"slow": True} if e["key"] in slow else {}), **e, "value": now})
             out.append({**g, "edits": edits})
         return out
 
@@ -77,8 +81,10 @@ class Server(live.Server):
         unknown = sorted(set(changes or {}) - {e["key"] for g in self.tool.groups for e in g["edits"]})
         if unknown:
             raise ValueError(f"not an edit: {', '.join(unknown)}")
-        return self.tool.resolve({**self.tool.defaults, **self.kept.meta["finish"],
-                                  **{k.partition(".")[2]: v for k, v in (changes or {}).items()}})
+        # (resolved before the changes too: a setting left to follow another is then at the value that open gave for it,
+        # and stays there when the other one is changed)
+        own = self.tool.resolve({**self.tool.defaults, **self.kept.meta["finish"]})
+        return self.tool.resolve({**own, **{k.partition(".")[2]: v for k, v in (changes or {}).items()}})
 
     def op_open(self, req, rep) -> dict:
         path = Path(req["folder"]) / keep.FILE
