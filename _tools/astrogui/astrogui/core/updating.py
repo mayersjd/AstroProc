@@ -23,7 +23,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
-from .paths import CREATE_NO_WINDOW
+from .paths import CREATE_NO_WINDOW, outside_env
 from .suite import version as suite_version
 
 CLONE, RELEASE, BY_HAND = "clone", "release", "by hand"
@@ -143,7 +143,7 @@ def git_run(args: list[str], root: Path, timeout: float = GIT_TIMEOUT_S) -> tupl
     exe = shutil.which("git")
     if not exe:
         return -1, "no git"
-    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never", "LC_ALL": "C", "GIT_OPTIONAL_LOCKS": "0"}
+    env = {**outside_env(), "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never", "LC_ALL": "C", "GIT_OPTIONAL_LOCKS": "0"}
     try:
         r = subprocess.run([exe, *args], cwd=root, env=env, capture_output=True, text=True, encoding="utf-8",
                            errors="replace", timeout=timeout, creationflags=CREATE_NO_WINDOW, stdin=subprocess.DEVNULL)
