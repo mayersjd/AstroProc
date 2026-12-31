@@ -17,6 +17,7 @@ import numpy as np
 
 NOISE = 0.5              # levels, rms
 SIZE = 1024              # px: the noise repeats after this many
+STRIP = 64               # rows rounded at a time
 WHOLE = 1e-3             # a value this near a level counts as that level
 
 
@@ -29,11 +30,15 @@ def to_uint8(img01: np.ndarray) -> np.ndarray:
     """A picture of 0..1 (H x W or H x W x C) as 8 bits, dithered. In strips, so that a large picture needs little memory."""
     h, w = img01.shape[:2]
     out = np.empty(img01.shape, np.uint8)
-    across = np.tile(_noise(), (1, w // SIZE + 1))[:, :w]
-    for y in range(0, h, SIZE):
-        x = np.clip(np.nan_to_num(img01[y:y + SIZE].astype(np.float32)), 0, 1) * 255.0
-        n = across[:x.shape[0]]
+    for y in range(0, h, STRIP):
+        x = np.nan_to_num(img01[y:y + STRIP].astype(np.float32))
+        np.clip(x, 0, 1, out=x)
+        x *= 255.0
         level = np.rint(x)
-        between = np.abs(x - level) > WHOLE
-        out[y:y + SIZE] = np.clip(np.where(between, np.floor(x + (n if x.ndim == 2 else n[..., None]) + 0.5), level), 0, 255)
+        whole = np.abs(x - level) <= WHOLE
+        n = _noise()[np.arange(y, y + x.shape[0]) % SIZE][:, np.arange(w) % SIZE]
+        x += n if x.ndim == 2 else n[..., None]
+        np.rint(x, out=x)
+        np.copyto(x, level, where=whole)
+        out[y:y + STRIP] = np.clip(x, 0, 255, out=x)
     return out
