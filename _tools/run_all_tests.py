@@ -317,9 +317,10 @@ def skips_in(text: str) -> list[str]:
 
     A check that can't do its work (no PySide6, no astroplan environment, no sample library) says
     so on a line starting 'SKIP:' and exits 0; counted as passed, a broken install would look green.
-    A pytest test meant for another system says so with a skip reason that starts 'platform:', and
-    isn't counted (#1429)."""
+    What is meant for another system says so with a reason that starts 'platform:', in both, and isn't
+    counted (#1429, #1600)."""
     out = [ln.strip()[5:].strip() for ln in text.splitlines() if ln.strip().startswith("SKIP:")]
+    out = [why for why in out if not why.startswith("platform:")]
     for ln in reversed([ln for ln in text.splitlines() if ln.strip()]):
         m = re.search(r"\b(\d+) skipped\b", ln)
         if m and re.search(r"\b\d+ (passed|failed|error)", ln):

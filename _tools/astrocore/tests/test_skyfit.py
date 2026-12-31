@@ -7,7 +7,9 @@ import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.append(str(Path(__file__).resolve().parents[2] / "dev"))
 
+import borrowed  # noqa: E402
 from astrocore import skyfit  # noqa: E402
 from astrocore.platesolve import WCS, wcs_from_keys  # noqa: E402
 
@@ -98,7 +100,7 @@ def test_there_and_back_scaled_and_kept():
     assert np.isfinite(away).all()
 
 
-def test_the_header_is_read_by_astropy_and_by_us(tmp_path):
+def test_the_header_is_read_by_astropy_and_by_us(tmp_path, monkeypatch):
     from astrocore.chart import add_sky, wcs_header
     from astrocore.readers import read_fits_header
     from astrocore.render import write_fits
@@ -113,7 +115,7 @@ def test_the_header_is_read_by_astropy_and_by_us(tmp_path):
     assert np.abs(wcs_from_keys(hdr).pix2world(p) - w.pix2world(p)).max() < 1e-7
     add_sky([f], solved)                                                  # solved again without: nothing is left over
     assert not [k for k in read_fits_header(f)[0] if k.startswith(("A_", "B_"))]
-    wcs = pytest.importorskip("astropy.wcs", reason="SKIP: astropy isn't installed here")
+    wcs = borrowed.need("astropy.wcs", monkeypatch)
     a = wcs.WCS(wcs_header(w))
     assert np.abs(np.column_stack(a.all_pix2world(p[:, 0], p[:, 1], 0)) - w.pix2world(p)).max() < 1e-8
 

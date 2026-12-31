@@ -9,6 +9,8 @@ import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.append(str(Path(__file__).resolve().parents[2] / "dev"))
+import borrowed  # noqa: E402
 from astrocore import colourprofile, cvfiles, render, xmp  # noqa: E402
 from astrocore.lucky import sources  # noqa: E402
 
@@ -99,9 +101,9 @@ def test_the_profile_is_srgb():
 
 
 @pytest.mark.parametrize("ext", [".jpg", ".png", ".tif"])
-def test_astroprocs_viewer_shows_them_as_before(tmp_path, ext):
+def test_astroprocs_viewer_shows_them_as_before(tmp_path, ext, monkeypatch):
     """AstroProc's window reads pictures with Qt: a tagged picture gives the same pixels as an untagged one."""
-    pytest.importorskip("PySide6")
+    borrowed.need("PySide6.QtGui", monkeypatch)
     import os
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtGui import QImage
