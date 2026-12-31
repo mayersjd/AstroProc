@@ -39,21 +39,25 @@ def texts(lines):
 
 
 # ---------------------------------------------------------------- one layout (#335)
-# format1/ holds the same records in the one layout every tool now writes (astrocore.gearrecord.from_check,
-# the tools' own writer); a run made before reads the same as one made after
-for p in sorted((REC / "format1").glob("*.json")):
-    old, new = lines_of(p.name), lines_of(f"format1/{p.name}")
+# format2/ holds the same records in the one layout every tool now writes (astrocore.gearrecord.from_check, the
+# tools' own writer), and format1/ in the layout of AstroProc 1.x; a run made before reads the same as one made after
+for p in [q for n in (1, 2) for q in sorted((REC / f"format{n}").glob("*.json"))]:
+    old, new = lines_of(p.name), lines_of(f"{p.parent.name}/{p.name}")
     d = json.loads(p.read_text(encoding="utf-8"))
     rec = d["gear"] if p.name.endswith("session.json") else d
-    check(rec.get("format") == 1 and isinstance(rec.get("groups"), dict) and rec.get("tool") == p.name.split("_")[0],
-          f"{p.name}: in the one layout")
+    check(p.parent.name == f"format{rec.get('format')}" and isinstance(rec.get("groups"), dict) and rec.get("tool") == p.name.split("_")[0],
+          f"{p.parent.name}/{p.name}: in the one layout")
     check(texts(new) == texts(old) and [ln.kind for ln in new] == [ln.kind for ln in old],
-          f"{p.name}: reads the same as the run's older shape")
+          f"{p.parent.name}/{p.name}: reads the same as the run's older shape")
+    check(gi.as_record(rec) == gi.as_record(json.loads((REC / "format2" / p.name).read_text(encoding="utf-8")).get("gear", None)
+                                            if p.name.endswith("session.json") else
+                                            json.loads((REC / "format2" / p.name).read_text(encoding="utf-8"))),
+          f"{p.parent.name}/{p.name}: the window makes the newest layout of it")
 check(gi.as_record({"files": 2}) is None and gi.as_record(None) is None, "a dict that isn't a gear check is no record")
 # what a check says of the whole run ("note") is shown for a run of either shape
 _run = {"choice": "auto", "confirmed": False, "note": "no gear setups yet", "mismatches": [],
         "groups": {"50mm": {"setup": None, "how": "no gear setups yet"}, "300mm": {"setup": None, "how": "no gear setups yet"}}}
-for _d in (_run, dict(_run, format=1, tool="deepskyproc", paused_after=None)):
+for _d in (_run, dict(_run, format=2, tool="deepskyproc", paused_after=None)):
     check("no gear setups yet" in texts(gi.summary(_d)), "a run's note is shown" + (" (one layout)" if "format" in _d else ""))
 
 # ---------------------------------------------------------------- every tool's records
