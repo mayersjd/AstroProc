@@ -12,7 +12,7 @@ pixel is mapped once, in one of two places (#1550: mapping twice made the text a
   for the classes that are only ever windows (WINDOW_CLASSES), and from the tooltip rule of the stylesheet. A
   menu, and a list that is a window itself (the suggestions under a field), gets such a palette when it shows,
   and no filter inside. Not by class for menus: Qt draws a combo box's list with the menus' palette. Menus show no icons meanwhile. The application's own palette and stylesheet keep normal
-  colours, with the few changes the curve needs (NIGHT_FIELD, NIGHT_STYLE).
+  colours, with the few changes the curve needs (NIGHT_FIELD, NIGHT_RING, NIGHT_STYLE).
 
 Turning it off takes away only the effects it set and puts back the palette, stylesheet and menu icons it
 found, so the window is exactly as before. The title bar and the system's own file pickers aren't AstroProc's
@@ -25,7 +25,7 @@ from PySide6.QtCore import QEvent, QObject, QPoint, Qt
 from PySide6.QtGui import QColor, QImage, QKeySequence, QPainter, QPalette, QTransform, qGray, qRgb
 from PySide6.QtWidgets import QAbstractItemView, QApplication, QGraphicsEffect, QMenu, QToolTip, QWidget
 
-from .common import MUTED, NIGHT_CURVE, NIGHT_FIELD, NIGHT_SHORTCUT, NIGHT_STYLE
+from .common import MUTED, NIGHT_CURVE, NIGHT_FIELD, NIGHT_RING, NIGHT_SHORTCUT, NIGHT_STYLE
 
 _HEX = re.compile(r"#([0-9a-fA-F]{6})\b")
 _NAMED = re.compile(r"(?<=[:\s])(white|black)\b")
@@ -147,6 +147,11 @@ class NightMode(QObject):
             for names, pal in ((WINDOW_CLASSES, red), (FIELD_CLASSES, field), (("QSlider",), slider)):
                 for name in names:
                     app.setPalette(pal, name)
+            for name, (usual, greyed) in NIGHT_RING.items():
+                ring = QPalette(app.palette())
+                ring.setColor(QPalette.ColorRole.Window, QColor(usual))
+                ring.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Window, QColor(greyed))
+                app.setPalette(ring, name)
             QToolTip.setPalette(red_palette(QToolTip.palette()))
             app.setStyleSheet(_TOOLTIP.sub(lambda m: red_style(m.group(0)), app.styleSheet()) + NIGHT_STYLE)
             app.setAttribute(Qt.ApplicationAttribute.AA_DontShowIconsInMenus, True)
