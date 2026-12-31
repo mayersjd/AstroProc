@@ -968,18 +968,24 @@ def _noise_map(lum: np.ndarray, valid: np.ndarray, block: int = 64) -> np.ndarra
     return cv2.copyMakeBorder(big, 0, h - ny * block, 0, w - nx * block, cv2.BORDER_REPLICATE)
 
 
-def _unrest(off: np.ndarray, sigma: float) -> np.ndarray:
-    """How many times the sky's noise (sigma) the pixels round each one differ from their neighbourhood, 1 at least. off: how
+def _unrest(off: np.ndarray, sigma: float, ys: np.ndarray, xs: np.ndarray) -> np.ndarray:
+    """How many times the sky's noise (sigma) the picture round the pixels (ys, xs) goes up and down, 1 at least. off: how
     far each pixel is from the median round it. In bright nebulosity the light's own noise is stronger, and fine structure
-    and the flanks of stars go up and down as well: ordinary pixels there lay 4 sky noises below the others, and were taken for specks
-    (#1377). A little more than the sky's is chance, and counts as 1."""
+    and the flanks of stars go up and down as well: ordinary pixels there lay 4 sky noises below the others, and were taken for
+    specks (#1377). Measured in 8 fields round the pixel, not at it, and most of them have to agree: a leftover hot pixel with its
+    dark ring would otherwise make its own surroundings busy, and stay. A little more than the sky's is chance, and counts as 1."""
     import cv2
-    times = 1.25 * cv2.blur(np.abs(off), (UNREST_PX, UNREST_PX)) / max(sigma, 1e-12)
+    mean = cv2.blur(np.abs(off), (UNREST_PX, UNREST_PX))
+    h, w = off.shape
+    d, s = UNREST_PX, round(UNREST_PX * 0.7071)
+    round_it = [mean[np.clip(ys + dy, 0, h - 1), np.clip(xs + dx, 0, w - 1)]
+                for dy, dx in ((0, d), (0, -d), (d, 0), (-d, 0), (s, s), (s, -s), (-s, s), (-s, -s))]
+    times = 1.25 * np.percentile(round_it, 65, axis=0) / max(sigma, 1e-12)
     lo, hi = 1.15, 1.3
     return np.maximum(np.where(times < hi, 1 + (times - lo) * (hi - 1) / (hi - lo), times), 1)
 
 
-UNREST_PX = 11                           # wide enough that a speck of a few pixels hardly counts itself
+UNREST_PX = 7                            # each field's width, and how far its middle is from the pixel
 
 
 def _fill_pits(rgb: np.ndarray, valid: np.ndarray, lum0: np.ndarray, sigma: float) -> np.ndarray:
@@ -990,7 +996,9 @@ def _fill_pits(rgb: np.ndarray, valid: np.ndarray, lum0: np.ndarray, sigma: floa
     A copy when there are any, rgb itself if not."""
     import cv2
     below = cv2.medianBlur(lum0, 5) - lum0
-    pit = (below > 4.0 * sigma * _unrest(below, sigma)) & valid
+    pit = (below > 4.0 * sigma) & valid
+    ys, xs = np.nonzero(pit)
+    pit[ys, xs] = below[ys, xs] > 4.0 * sigma * _unrest(below, sigma, ys, xs)
     del below
     if pit.any():
         pit &= lum0 < _starless_large(lum0, valid)

@@ -1142,6 +1142,8 @@ def _collect_results(out_root):
         if r.get("tool") not in (None, TOOL) or "planet" not in r or "id" not in r:
             continue
         r["output"] = str(p.parent)              # where it actually is (folders may have been moved)
+        if r.get("gear") is not None:
+            r["gear"] = gearrecord.capture(r["gear"])
         res.append(r)
     return res
 
