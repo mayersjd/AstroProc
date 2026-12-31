@@ -114,7 +114,7 @@ No tier 1 idea is waiting to be chosen.
   non-commercial, so the tools go on downloading what they need, and nothing of it is shipped.
 - **ask (tier 3, effort L): a noise reduction that learns from the night's own frames.** Trained on a stack's own two
   halves, with no ready-made model. Against it: the tools use no machine learning of their own, the results are hard
-  to repeat exactly, and it needs PyTorch (about 2 GB). At most a prototype outside the repository, after #1377.
+  to repeat exactly, and it needs PyTorch (about 2 GB). At most a prototype outside the repository.
   **ask:** whether it fits the suite at all.
 - **idea (tier 3, effort L): live incremental stacking.** The stacks take two or three passes with
   leave-one-out clipping; an incremental stack needs a different algorithm and gives a worse result.
@@ -336,8 +336,7 @@ captures only so far.
   questions about a run, or turns "warmer stars, darker sky" into `finish.*` settings shown before they
   are applied. Numbers always come from the tools; no step depends on it; tests use a stand-in server.
 - **a finishing view with live edits** (#1265), for 2.0.0. The aim is a basic photo editor made for
-  astrophotography, for every tool's results. The Finish tab does that for deep-sky and comet pictures. Left is noise reduction,
-  behind **Apply**, once it no longer makes bright parts worse (#1377).
+  astrophotography, for every tool's results. The Finish tab does that for deep-sky and comet pictures. Left is noise reduction.
 - **a run wizard** (#1543), for 2.0.0: at a tool's first run, and from **Guide me**, it asks where the photos
   are, whether you finish the picture in AstroProc, in another program or not at all, and whether to check the
   frames first. It fills in the Run form.
