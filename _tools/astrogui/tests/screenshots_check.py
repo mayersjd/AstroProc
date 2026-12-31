@@ -209,11 +209,10 @@ def draw(scale: str, out: Path) -> None:
     home = HOME / f"scale-{scale}"
     shutil.rmtree(home, ignore_errors=True)
     home.mkdir(parents=True)
-    (home / "fonts.conf").write_text(f"""<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig>
-<dir>{SHOTS}</dir><cachedir>{home}/fontcache</cachedir>
-<match target="font"><edit name="hinting" mode="assign"><bool>false</bool></edit>
-<edit name="rgba" mode="assign"><const>none</const></edit></match></fontconfig>""")
-    os.environ.update(FONTCONFIG_FILE=str(home / "fonts.conf"), ASTROGUI_HOME=str(home / "settings"), ASTROGUI_NO_OPEN="1",
+    sys.path.insert(0, str(HERE))
+    from realfonts import use_bundled_fonts
+    use_bundled_fonts(home)
+    os.environ.update(ASTROGUI_HOME=str(home / "settings"), ASTROGUI_NO_OPEN="1",
                       QT_QPA_PLATFORM="offscreen", QT_SCALE_FACTOR=scale, TZ="UTC", LC_ALL="C.UTF-8")
     for var in ("ASTRO_GEAR", "ASTRO_SITE"):
         os.environ.pop(var, None)
