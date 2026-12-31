@@ -1991,6 +1991,13 @@ def _warn_left_out(group: str, left_out: dict, n: int, rep) -> None:
                     items=[f"{Path(p).name}: {w}" for p, w in left_out.items()])
 
 
+def _too_few(group: str, got: int, n: int, did: str, ss: dict, left_out: dict, rep) -> dict:
+    """stack_group's answer when too few frames are left, with the commonest reason in the log."""
+    _warn_left_out(group, left_out, n, rep)
+    return {"status": "nothing", "group": group, "left_out": left_out,
+            "reason": f"only {got} of {n} frames {did}, and a stack needs {ss['min_frames']} (stack.min_frames)"}
+
+
 DARK_K_LOW = 0.2             # a fitted dark current below this part of what the exposures give is worth a line
 
 
@@ -2159,7 +2166,7 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
 
     left_out, meas, ok, t_opts = _measure_group(cal_dir, gen, group, paths, rep, rows, ss, star_sigma)
     if len(ok) < ss["min_frames"]:
-        return {"status": "nothing", "group": group, "reason": f"only {len(ok)} readable frames"}
+        return _too_few(group, len(ok), len(paths), "could be read and measured", ss, left_out, rep)
 
     dark_current = _dark_report(group, cal_dir, ok, rep)
     ref, why_ref = _reference_frame(ok, ss)
@@ -2169,8 +2176,7 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
 
     frames = _register_group(left_out, ok, ref, shape, ss, t_opts)
     if len(frames) < ss["min_frames"]:
-        return {"status": "nothing", "group": group, "reason": f"only {len(frames)} frames aligned",
-                "left_out": left_out}
+        return _too_few(group, len(frames), len(paths), "lined up on the same stars", ss, left_out, rep)
     weighting = _weigh(frames, ss, group, ref, left_out, rep)
     _warn_left_out(group, left_out, len(paths), rep)
     distortion = _distortion_report(group, frames, ss, rep)
