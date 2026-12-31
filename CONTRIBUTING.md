@@ -300,6 +300,7 @@ The tools, and the commands below, are in `_tools`:
 ```
 cd _tools
 python run_all_tests.py --quick      # a few minutes; --only astrocore,cometproc for some tools
+python run_all_tests.py --quick --thorough   # also the slowest quick tests, which quicker ones back up
 python run_all_tests.py              # everything, including the slow end-to-end runs
 ruff check .                         # lint: unused names, undefined names, likely bugs (ruff.toml)
 python dev/refs.py --check           # citations: every key in the library, every page numbered (after a doc change)
@@ -321,6 +322,11 @@ pytest (`--install-pytest` adds both to an older `.venv`). So a test can't count
 neither a test nor a check script may write to a fixed path that another one uses (`tmp_path` and the temporary folder are
 safe). `--jobs 1` runs one step at a time, which makes it easier to follow one that fails, and `--jobs N` shares out `N`
 threads. A step that takes longer than about 20 seconds gets its time in `SECONDS`, so that it starts early.
+
+A slow quick test can wait for `main` when a quicker one of the same code runs on every push: mark it
+`@pytest.mark.thorough`, or list its step in `THOROUGH`, and name beside it the test that backs it up. GitHub runs those on
+pushes to `main`, on Sundays and by hand (`--quick --thorough`), and the full suite has them too. A test that nothing backs
+up stays, however slow it is.
 
 A new test file (`test_*.py`, `*_check.py`) has to be listed in `SUITES` in `_tools/run_all_tests.py`
 unless its tool runs pytest on the whole `tests` folder (the `test_*.py` files there are then

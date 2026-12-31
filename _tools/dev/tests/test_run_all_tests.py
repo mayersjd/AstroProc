@@ -296,3 +296,28 @@ def test_ctrl_c_ends_every_step(runner, tmp_path):
     p.send_signal(signal.SIGINT)
     assert p.wait(timeout=30) != 0
     assert not [r for r in runner._processes() if str(script) in r[3] and "<defunct>" not in r[3]]
+
+
+@pytest.mark.parametrize("options, ran", [(["--quick"], "a"), (["--quick", "--thorough"], "ab"), ([], "abc")])
+def test_how_much_runs(runner, tmp_path, monkeypatch, options, ran):
+    """--quick leaves out the slow steps and those in THOROUGH, --thorough takes the latter in again."""
+    _suites(runner, monkeypatch, tmp_path, ("a", 0, False), ("b", 0, False), ("c", 0, True))
+    monkeypatch.setattr(runner, "THOROUGH", {("dev", "b")})
+    assert runner.main(["--python", sys.executable, *options]) == 0
+    assert "".join(n for n in "abc" if (tmp_path / f"{n}.ended").exists()) == ran
+
+
+@pytest.mark.parametrize("options, count", [(["--quick"], 1), (["--quick", "--thorough"], 2), ([], 2)])
+def test_marked_tests_wait_for_thorough(runner, tmp_path, monkeypatch, capsys, options, count):
+    (tmp_path / "dev" / "tests").mkdir(parents=True)
+    (tmp_path / "dev" / "tests" / "test_x.py").write_text(
+        "import pytest\ndef test_a(): pass\n@pytest.mark.thorough\ndef test_b(): pass\n", encoding="utf-8")
+    monkeypatch.setattr(runner, "HERE", tmp_path)
+    monkeypatch.setattr(runner, "SUITES", [("dev", "dev", [("tests", ["-m", "pytest", "-q", "tests"], True, False)])])
+    monkeypatch.setattr(runner, "_step_back", lambda: None)
+    assert runner.main(["--python", sys.executable, *options]) == 0             # (left out isn't INCOMPLETE)
+    assert f"{count} passed" in capsys.readouterr().out
+
+
+def test_every_thorough_step_exists(runner):
+    assert runner.THOROUGH <= {(name, st[0]) for name, _, steps in runner.SUITES for st in steps if not st[3]}

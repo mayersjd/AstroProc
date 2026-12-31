@@ -15,6 +15,8 @@
 # astrocore's and dev's tests on branches and pull requests (#1634). The whole quick suite runs on 3.11 and on 3.14, whose
 # Linux workers start by forkserver, not fork (#116), on pushes to main, on Sundays and by hand: the jobs of a stack of
 # pull requests wait for each other (#1025).
+# On pushes to main, on Sundays and by hand, the quick suite is thorough: it has the slowest quick tests too, which quicker
+# ones back up on the other pushes (#1636).
 # The runner runs the steps side by side, and pytest's tests within a step too (pytest-xdist, #1633).
 # All tools share one Python here; on your PC each tool uses its own .venv. The tools are in _tools/, so the test steps run there.
 name: Tests
@@ -100,6 +102,7 @@ jobs:
     timeout-minutes: ${{ (github.event_name == 'schedule' || inputs.suite == 'full') && 120 || 45 }}
     env:
       FULL: ${{ (github.event_name == 'schedule' && matrix.python == '3.13') || inputs.suite == 'full' }}
+      THOROUGH: ${{ github.ref == 'refs/heads/main' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
       SHORT: ${{ matrix.python == '3.11' && github.ref != 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'pull_request') }}
       ASTROPROC_GPU_REQUIRED: "1"     # the graphics card's tests have to run here, not be skipped
     steps:
@@ -142,7 +145,7 @@ jobs:
         working-directory: _tools
         env:
           ONLY: ${{ steps.suites.outputs.only || env.SHORT == 'true' && 'astrocore,dev' || '' }}
-        run: python run_all_tests.py --python "$(which python)" ${{ env.FULL != 'true' && '--quick' || '' }} --only "$ONLY"
+        run: python run_all_tests.py --python "$(which python)" ${{ env.FULL != 'true' && '--quick' || '' }} ${{ env.THOROUGH == 'true' && '--thorough' || '' }} --only "$ONLY"
 
       - name: Keep the logs
         if: always()
@@ -184,7 +187,7 @@ jobs:
       - name: Run the tests (${{ env.FULL == 'true' && 'full' || 'quick' }})
         # the Windows path of this Python (Git Bash's `which` would give a /c/... one)
         working-directory: _tools
-        run: python run_all_tests.py --python "$(python -c 'import sys; print(sys.executable)')" ${{ env.FULL != 'true' && '--quick' || '' }}
+        run: python run_all_tests.py --python "$(python -c 'import sys; print(sys.executable)')" ${{ env.FULL != 'true' && '--quick --thorough' || '' }}
 
       - name: Keep the logs
         if: always()

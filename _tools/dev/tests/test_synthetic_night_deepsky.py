@@ -96,6 +96,7 @@ def test_deepskyproc_stacks_the_sky_the_generator_drew(tmp_path, kind):
     assert coef[0] > 0 and corr > 0.5, corr
 
 
+@pytest.mark.thorough         # each push: deepskyproc/tests/test_channels.py
 def test_a_mono_camera_s_filters_become_one_picture_each_and_one_together(tmp_path):
     """#1307: a night through three narrow filters whose nebulae differ and whose flats have dust in different places.
     Every filter is calibrated with its own flat, stacked by itself, and stands in the right colour of the SHO picture."""
@@ -133,6 +134,7 @@ def test_a_mono_camera_s_filters_become_one_picture_each_and_one_together(tmp_pa
     assert done == ["HOO", "Ha", "OIII", "SHO", "SII"]
 
 
+@pytest.mark.thorough         # each push: deepskyproc/tests/test_panels.py
 def test_a_mosaic_s_panels_become_one_even_picture(tmp_path):
     """#1309: four panels, each with its own frames. Every star of the joined picture is where the whole field has it, and
     the nebula across the seams is as bright as the truth says."""

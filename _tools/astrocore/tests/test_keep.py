@@ -46,7 +46,8 @@ def run(tmp: Path, kind: str, name: str, **options):
     return tmp / name
 
 
-@pytest.fixture(scope="module", params=["middle", "fills"])
+@pytest.fixture(scope="module", params=[
+    "middle", pytest.param("fills", marks=pytest.mark.thorough)])           # each push: the nebula in the middle
 def made(request, tmp_path_factory):
     tmp = tmp_path_factory.mktemp(request.param)
     return tmp, request.param, run(tmp, request.param, "first")
