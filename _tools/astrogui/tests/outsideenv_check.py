@@ -55,7 +55,7 @@ try:
 
     # --- what the started programs really see ---
     if not sys.platform.startswith("linux"):
-        print("SKIP: starting git and the system's opener, which is only different on Linux")
+        print("SKIP: platform: starting git and the system's opener, which is only different on Linux")
     else:
         from astrogui.ui import common
 
