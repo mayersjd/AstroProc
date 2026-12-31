@@ -99,6 +99,11 @@ if j:
           and args.count("--target") == 2, f"it builds the same arguments as a Run tab job ({args})")
 r = p(f"fakeproc --root {L}")
 check(r.kind == "job" and r.job.command == "run", "the command defaults to run")
+spaced = base / "My Photos"
+spaced.mkdir()
+for line in (f'--root "{spaced}"', f'--root="{spaced}"', f"--root='{spaced}'", f'"--root={spaced}"'):      # (#1621)
+    r = p(f"fakeproc run {line} --target=M31")
+    check(r.kind == "job" and r.job.root == str(spaced), f"a path in quotes: {line} ({r.message})")
 r = p("fakeproc run --target M31", root=L)
 check(r.kind == "job" and r.job.root == L, "no --root takes the Run tab's folder")
 r = p(f"fakeproc run --root {L} --from inventory")
