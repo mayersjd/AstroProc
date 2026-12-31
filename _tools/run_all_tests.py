@@ -3,6 +3,7 @@
 
     python run_all_tests.py                 all suites
     python run_all_tests.py --quick         skip the slow end-to-end runs (a few minutes each)
+    python run_all_tests.py --quick --thorough     with the slowest quick tests, which --quick alone leaves out too
     python run_all_tests.py --only cometproc,astrocore
     python run_all_tests.py --install-pytest    add pytest to a tool's Python where it's missing
     python run_all_tests.py --python C:\\path\\to\\python.exe   one Python for everything
@@ -211,6 +212,9 @@ SUITES = [
                               ("real sample photos: the download, its failures, the marks and the dialog", ["tests/realsample_check.py"], False, False),
                               ("first-run tour and the sample run (real Qt)", ["tests/tour_check.py"], False, False)]),
 ]
+# quick steps that --quick runs only with --thorough, because others back them up: on GitHub on main, on Sundays and by
+# hand, not on every push (#1636). A pytest test joins them with @pytest.mark.thorough. Beside each: what runs on every push
+THOROUGH = {("astrogui", "the first-run check (real Qt)")}          # tour_check.py; First run on Windows runs the real one
 # suites whose tests rely on fork(): they run on Linux/macOS (and on GitHub), not on Windows.
 # None at present (eclipseproc's tests start fresh workers on every system).
 POSIX_ONLY: set[str] = set()
@@ -562,6 +566,9 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
     folder (not resolve(): a venv's python is a link)."""
     ap = argparse.ArgumentParser(description="Run every tool's tests.")
     ap.add_argument("--quick", action="store_true", help="skip the slow end-to-end runs")
+    ap.add_argument("--thorough", action="store_true",
+                    help="with --quick: also the slowest quick tests, which others back up (GitHub runs them on main, "
+                         "on Sundays and by hand)")
     ap.add_argument("--only", default="", help="comma-separated suites: " + ", ".join(s[0] for s in SUITES))
     ap.add_argument("--python", default=None, help="use this Python for every suite")
     ap.add_argument("--install-pytest", action="store_true", help="pip install pytest where it's missing")
@@ -633,23 +640,27 @@ def _plan_suite(name: str, folder: Path, steps: list, args, results: list) -> li
             results.append((name, "", "not run", detail, 0.0))
             print(f"{name}   NOT RUN: {detail}")
             return []
-    run = [st for st in steps if not (st[3] and args.quick)]
+    less = args.quick and not args.thorough
+    out_of = {st[0] for st in steps if args.quick and (st[3] or (less and (name, st[0]) in THOROUGH))}
+    run = [st for st in steps if st[0] not in out_of]
     ready = not any(st[2] for st in run) or _pytest_ready(py, where, args)
     xdist = ready and any(st[1][:2] == ["-m", "pytest"] for st in run) and _has(py, "xdist")
     out = []
     for label, step_args, needs_pytest, slow in steps:
-        if slow and args.quick:
+        if label in out_of:
             results.append((name, label, "skipped", "--quick", 0.0))
         elif needs_pytest and not ready:
             cmd = " ".join(f'"{a}"' if " " in a else a for a in py) + " -m pip install pytest"
             results.append((name, label, "not run", f"pytest missing: {cmd}  (or --install-pytest)", 0.0))
         else:
-            out.append(Step(len(results), name, label, py, step_args, folder, slow, xdist and step_args[:2] == ["-m", "pytest"]))
+            is_pytest = step_args[:2] == ["-m", "pytest"]
+            more = ["-m", "not thorough"] if is_pytest and less else []
+            out.append(Step(len(results), name, label, py, [*step_args, *more], folder, slow, xdist and is_pytest))
             results.append((name, label, "not run", "", 0.0))
     if not ready:
         print(f"{name}   its pytest steps are NOT RUN: pytest isn't installed for {where} (run again with --install-pytest)")
     left = len(steps) - len(run)
-    print(f"{name:<12} {len(out)} step{'s' if len(out) != 1 else ''}   (Python: {where}" + (f"; {left} slow ones left out by --quick)" if left else ")"))
+    print(f"{name:<12} {len(out)} step{'s' if len(out) != 1 else ''}   (Python: {where}" + (f"; {left} left out by --quick)" if left else ")"))
     return out
 
 

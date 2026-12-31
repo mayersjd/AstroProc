@@ -13,6 +13,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -350,6 +351,7 @@ def test_a_cut_combined_result_gives_way_to_its_captures():
         assert (derotate.choose(st, cfg, cut)[0] is not None) is wanted, cut
 
 
+@pytest.mark.thorough         # each push: test_a_cut_combined_result_gives_way_to_its_captures
 def test_run_derotates_what_the_rotation_limit_left_out():
     """Three captures within 3 minutes: the planet turns less than one blur, but more than the combined result
     allows, so that one leaves frames out and the derotated result holds all three captures. With a

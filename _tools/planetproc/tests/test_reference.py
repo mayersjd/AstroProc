@@ -12,6 +12,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -203,6 +204,7 @@ def test_a_lossy_reference_and_the_black_point_limit():
     assert "lossy" not in str(rep_raw_sat.get("note") or "")
 
 
+@pytest.mark.thorough         # each push: test_fit_pair_recovers_how_the_result_was_made
 def test_fit_command_writes_adds_and_refuses():
     stack, _ = _planet(noise=0.002)
     with tempfile.TemporaryDirectory() as td:

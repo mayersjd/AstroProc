@@ -192,6 +192,7 @@ def test_best_frames_written_as_a_ser(processed):
     assert abs(xs.mean() - src.width / 2) < 0.1 * src.width and abs(ys.mean() - src.height / 2) < 0.1 * src.height
 
 
+@pytest.mark.thorough         # each push: astrocore/tests/test_sidebyside.py, and a run in test_derotate.py
 def test_captures_side_by_side_give_the_same_results(tmp_path):
     """Two captures at a time (--workers 2, #948), each in a process of its own: the same pictures and log lines as
     one after the other, and both captures in the run's outputs, in the library's order."""

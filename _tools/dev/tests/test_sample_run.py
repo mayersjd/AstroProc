@@ -78,7 +78,9 @@ def _stand_in_astap(folder: Path) -> str:
                                                                 truth=str(folder / "truth.json")))
 
 
-@pytest.mark.parametrize("astap", [False, True], ids=["no ASTAP", "with ASTAP"])
+@pytest.mark.parametrize("astap", [
+    pytest.param(False, id="no ASTAP", marks=pytest.mark.thorough),         # each push: astrogui's tour_check.py
+    pytest.param(True, id="with ASTAP")])
 def test_the_sample_run_has_no_warnings(tmp_path, astap):
     pytest.importorskip("cv2")
     pytest.importorskip("rawpy")
@@ -109,6 +111,7 @@ def test_the_sample_run_has_no_warnings(tmp_path, astap):
         assert abs(solves[0]["ra_deg"] - 105.0) < 0.05 and abs(solves[0]["dec_deg"] - 35.0) < 0.05, solves
 
 
+@pytest.mark.thorough         # each push: eclipseproc's small_disc_check.py and composite_check.py --small
 def test_the_sample_eclipse_finds_the_moon(tmp_path):
     """The sample eclipse is taken through a short lens. Its HDR has to find the Moon in most of its frames, which
     the earthshine, the runs' alignment and the timelapse rest on (#1142: it looked for a 1000 px Moon)."""

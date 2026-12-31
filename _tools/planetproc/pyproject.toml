@@ -36,4 +36,5 @@ version = {attr = "planetproc.__version__"}
 include = ["planetproc*"]
 
 [tool.pytest.ini_options]
+markers = ["thorough: a slow test that a quicker one backs up; run on main, on Sundays and by hand (#1636)"]
 testpaths = ["tests"]
