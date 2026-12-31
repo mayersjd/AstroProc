@@ -628,6 +628,25 @@ def _gear_context(args, rep: Reporter) -> dict | None:
             "confirmed": bool(getattr(args, "gear_confirmed", False))}
 
 
+def _nothing_found(rep, root: Path, settings: dict) -> int:
+    rep.warning(f"no eclipse folders found under {root} (folder names containing "
+                f"{settings['general']['session_match']} with raw, FITS or picture files)")
+    rep.run_done("nothing", {})
+    return EXIT_NOTHING
+
+
+def _pauses_after_inventory(args, stages: list[str], settings: dict) -> bool:
+    """Whether the run stops for a look at the sorted frames."""
+    return bool(args.command == "run" and stages[0] == "inventory" and len(stages) > 1 and settings["general"]["review_after_inventory"])
+
+
+def _stages_of(sess, stages: list[str], args, ctx: dict, rep) -> list[str] | None:
+    """The stages to run for one eclipse: those left after a gear check that was confirmed. None when none is."""
+    if ctx["confirmed"] and args.command == "run" and stages[0] != "inventory":
+        return _resume_stages(sess, list(stages), rep)
+    return list(stages)
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
 
@@ -655,27 +674,21 @@ def main(argv: list[str] | None = None) -> int:
     out_base = library / settings["general"]["output_dirname"]
     rep.run_start(stages, root, out_base, [s.as_dict() for s in sessions])
     if not sessions:
-        rep.warning(f"no eclipse folders found under {root} (folder names containing "
-                    f"{settings['general']['session_match']} with raw, FITS or picture files)")
-        rep.run_done("nothing", {})
-        return EXIT_NOTHING
+        return _nothing_found(rep, root, settings)
 
     ctx = _gear_context(args, rep)
     if ctx is None:
         return EXIT_ARGS
-    pause = (args.command == "run" and stages[0] == "inventory" and len(stages) > 1
-             and settings["general"]["review_after_inventory"])
+    pause = _pauses_after_inventory(args, stages, settings)
     first_pass = ["inventory"] if pause else stages
     outputs: dict = {}
     worst = EXIT_OK
     gear_pauses: list[tuple[str, str, list[str]]] = []        # (session, stage done, what disagrees)
     try:
         for sess in sessions:
-            mine = list(first_pass)
-            if ctx["confirmed"] and args.command == "run" and mine[0] != "inventory":
-                mine = _resume_stages(sess, mine, rep)
-                if mine is None:
-                    continue
+            mine = _stages_of(sess, first_pass, args, ctx, rep)
+            if mine is None:
+                continue
             if not _room(sess, rep):
                 worst = EXIT_FAILED
                 continue

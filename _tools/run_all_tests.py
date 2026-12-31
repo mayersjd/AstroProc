@@ -619,29 +619,45 @@ def _test_env(logs: Path, quick: bool) -> dict:
     return env
 
 
+def _suite_python(name: str, folder: Path, args) -> tuple[list, str, str, str]:
+    """(its Python, where that is, state, why not): a state other than "" says that the suite can't run here."""
+    if not folder.is_dir():
+        return [], "", "missing", f"no folder {folder}"
+    if WINDOWS and name in POSIX_ONLY:
+        print(f"{name}   skipped: its tests need Linux or macOS (GitHub runs them)")
+        return [], "", "skipped", "Linux/macOS only (runs on GitHub)"
+    py, where = python_for(name, folder, args.python)
+    gone = missing_requirements(py, folder) if not args.python and "/.venv" not in where else []
+    if not gone:
+        return py, where, "", ""
+    fix = ("Windows\\setup.bat" if WINDOWS else "macOS/setup.command" if sys.platform == "darwin" else "./Linux/setup.sh")
+    why = f"no .venv, and {where} lacks {', '.join(gone)}: run {fix} in the AstroProc folder (above _tools) to set up every tool"
+    print(f"{name}   NOT RUN: {why}")
+    return py, where, "not run", why
+
+
+def _steps_left_out(name: str, steps: list, args) -> set[str]:
+    """The labels of the steps that --quick leaves out, unless --thorough asks for them."""
+    if not args.quick:
+        return set()
+    return {st[0] for st in steps if st[3] or (not args.thorough and (name, st[0]) in THOROUGH)}
+
+
+def _needs_pytest(py: list, name: str, label: str, results: list) -> None:
+    cmd = " ".join(f'"{a}"' if " " in a else a for a in py) + " -m pip install pytest"
+    results.append((name, label, "not run", f"pytest missing: {cmd}  (or --install-pytest)", 0.0))
+
+
 def _plan_suite(name: str, folder: Path, steps: list, args, results: list) -> list[Step]:
     """One tool's steps to run, with its own Python; each has its place in `results`. A suite whose folder
     is missing, that can't run on this system, or whose Python lacks its requirements is listed
     as such, and so is a step that is left out."""
-    if not folder.is_dir():
-        results.append((name, "", "missing", f"no folder {folder}", 0.0))
+    py, where, state, why = _suite_python(name, folder, args)
+    if state:
+        results.append((name, "", state, why, 0.0))
         return []
-    if WINDOWS and name in POSIX_ONLY:
-        results.append((name, "", "skipped", "Linux/macOS only (runs on GitHub)", 0.0))
-        print(f"{name}   skipped: its tests need Linux or macOS (GitHub runs them)")
-        return []
-    py, where = python_for(name, folder, args.python)
-    if not args.python and "/.venv" not in where:
-        gone = missing_requirements(py, folder)
-        if gone:
-            fix = ("Windows\\setup.bat" if WINDOWS else "macOS/setup.command" if sys.platform == "darwin"
-                   else "./Linux/setup.sh")
-            detail = f"no .venv, and {where} lacks {', '.join(gone)}: run {fix} in the AstroProc folder (above _tools) to set up every tool"
-            results.append((name, "", "not run", detail, 0.0))
-            print(f"{name}   NOT RUN: {detail}")
-            return []
     less = args.quick and not args.thorough
-    out_of = {st[0] for st in steps if args.quick and (st[3] or (less and (name, st[0]) in THOROUGH))}
+    out_of = _steps_left_out(name, steps, args)
     run = [st for st in steps if st[0] not in out_of]
     ready = not any(st[2] for st in run) or _pytest_ready(py, where, args)
     xdist = ready and any(st[1][:2] == ["-m", "pytest"] for st in run) and _has(py, "xdist")
@@ -650,8 +666,7 @@ def _plan_suite(name: str, folder: Path, steps: list, args, results: list) -> li
         if label in out_of:
             results.append((name, label, "skipped", "--quick", 0.0))
         elif needs_pytest and not ready:
-            cmd = " ".join(f'"{a}"' if " " in a else a for a in py) + " -m pip install pytest"
-            results.append((name, label, "not run", f"pytest missing: {cmd}  (or --install-pytest)", 0.0))
+            _needs_pytest(py, name, label, results)
         else:
             is_pytest = step_args[:2] == ["-m", "pytest"]
             more = ["-m", "not thorough"] if is_pytest and less else []

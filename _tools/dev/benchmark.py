@@ -280,19 +280,42 @@ def time_both(cos: list, name: str, tool: str, lib, gear, a) -> dict:
     return times
 
 
-def main(argv=None) -> int:
-    a = _parser().parse_args(argv)
+def _asked(a) -> tuple[list[str], str]:
+    """(the data sets to time, what is wrong with the command); --graphics fills in what it needs."""
     if a.graphics:
         a.a, a.only = a.a or a.b, a.only or "deep-sky"
-    if not a.a or (a.graphics and (a.a != a.b or a.only != "deep-sky")):
-        print("--graphics times one version (--b) on the deep-sky set" if a.a else "say what to compare with: --a, or --graphics")
-        return 2
-    import compare_runs as C
+    if not a.a:
+        return [], "say what to compare with: --a, or --graphics"
+    if a.graphics and (a.a != a.b or a.only != "deep-sky"):
+        return [], "--graphics times one version (--b) on the deep-sky set"
     which = [s.strip() for s in a.only.split(",")] if a.only else list(DATASETS)
     bad = [w for w in which if w not in DATASETS]
-    if bad or a.repeat < 1:
-        print(f"unknown data set {bad}: pick from {', '.join(DATASETS)}" if bad else "--repeat must be 1 or more")
+    if bad:
+        return [], f"unknown data set {bad}: pick from {', '.join(DATASETS)}"
+    return which, "" if a.repeat >= 1 else "--repeat must be 1 or more"
+
+
+def _time_sets(which: list[str], data: dict, cos: list, a, result: dict) -> bool:
+    """Each data set timed at both versions, its table printed and its times kept in `result`. True when a step is slower at b."""
+    flagged = False
+    for name in which:
+        lib, gear = data[name]
+        tool = TOOL[name]
+        times = time_both(cos, name, tool, lib, gear, a)
+        rows = compare(times["a"], times["b"])
+        flagged |= any(r.get("slower") for r in rows)
+        print(table(f"{name} ({tool}): seconds", rows), flush=True)
+        result["sets"][name] = {"tool": tool, "times": times, "rows": rows}
+    return flagged
+
+
+def main(argv=None) -> int:
+    a = _parser().parse_args(argv)
+    which, wrong = _asked(a)
+    if wrong:
+        print(wrong)
         return 2
+    import compare_runs as C
     info = machine(a.workers)
     print("this computer: " + ", ".join(f"{k} {v}" for k, v in info.items()), flush=True)
     if a.graphics and subprocess.run([C.venv_python("deepskyproc"), "-m", "deepskyproc", "graphics"],
@@ -306,15 +329,7 @@ def main(argv=None) -> int:
         cos = [C.Checkout(a.a, tmp, "a"), C.Checkout(a.b, tmp, "b")]
         print(f"a = the processor, b = the graphics card, at {a.b} ({cos[1].sha})" if a.graphics else
               f"a = {a.a} ({cos[0].sha}), b = {a.b} ({cos[1].sha})", flush=True)
-        flagged = False
-        for name in which:
-            lib, gear = data[name]
-            tool = TOOL[name]
-            times = time_both(cos, name, tool, lib, gear, a)
-            rows = compare(times["a"], times["b"])
-            flagged |= any(r.get("slower") for r in rows)
-            print(table(f"{name} ({tool}): seconds", rows), flush=True)
-            result["sets"][name] = {"tool": tool, "times": times, "rows": rows}
+        flagged = _time_sets(which, data, cos, a, result)
     except (RuntimeError, subprocess.SubprocessError, subprocess.CalledProcessError) as e:
         print(f"\nstopped: {e}")
         return 2
