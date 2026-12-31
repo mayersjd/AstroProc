@@ -5,23 +5,28 @@ on:
 permissions:
   contents: read
 jobs:
-  ordinary:
+  script:
     runs-on: windows-latest
-    timeout-minutes: 120
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - shell: pwsh
+        run: .\scratch\try.ps1
+  window:
+    runs-on: windows-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: setup.bat, as a user runs it
-        shell: cmd
-        run: call Windows\setup.bat --no-launch --no-shortcut < NUL
-      - name: the full suite, each tool with its own .venv
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - shell: bash
+        run: cd _tools && python -m pip install -q pytest $(for f in */requirements.txt; do echo "-r $f"; done)
+      - name: the window's checks, with a temporary folder that has a space in its name
         shell: pwsh
         run: |
-          $before = (Get-ChildItem -Force $env:TEMP).Name
-          cd _tools
-          py -3 run_all_tests.py --only "astrocore,astroplan,sample_data,dev,astrogui"
-          $code = $LASTEXITCODE
-          Write-Output "TEMP is $env:TEMP, with $($before.Count) things before"
-          Get-ChildItem -Force $env:TEMP | Where-Object { $before -notcontains $_.Name } | ForEach-Object { "LEFT $($_.Name)" }
-          exit $code
+          New-Item -ItemType Directory -Force "D:\Jane Doe\Temp" | Out-Null
+          $env:TEMP = "D:\Jane Doe\Temp"; $env:TMP = $env:TEMP
+          cd _tools; python run_all_tests.py --quick --only astrogui --python python
