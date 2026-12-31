@@ -41,6 +41,7 @@ QMessageBox.information = staticmethod(lambda *a, **k: QMessageBox.StandardButto
 QMessageBox.critical = staticmethod(lambda *a, **k: QMessageBox.StandardButton.Ok)
 
 from astrogui import firstrun  # noqa: E402
+from astrogui.core import realsample  # noqa: E402
 from astrogui.core import tour as tour_core  # noqa: E402
 
 # -- the warnings in a run's log
@@ -79,6 +80,19 @@ sample.mkdir()
     "(out / 'Fake' / 'Lights').mkdir(parents=True, exist_ok=True)\nprint('made the sample')\n")
 (sample / "sample_gear.json").write_text("{}")
 (sample / "sample_site.json").write_text("{}")
+# and one set of real photos (#1540), with a stand-in for its download
+(sample / "real_samples.json").write_text(json.dumps({"sets": [{
+    "id": "fake-1", "title": "A fake", "tool": "fakeproc", "about": "Nothing.", "url": realsample.R.FROM + "sample-photos-1/fake-1.zip", "size": 9,
+    "sha256": "0" * 64, "unpacked": 9, "results": 9, "minutes": 1, "credit": "Ann Example", "licence": "CC BY 4.0", "licence_url": "https://x"}]}))
+
+
+def fake_get(s, base, *a):
+    out = realsample.library(base, s)
+    (out / "Fake" / "Lights").mkdir(parents=True, exist_ok=True)
+    return out
+
+
+realsample.get = fake_get
 (tools / "dev").mkdir()
 (Path(tools / firstrun.EXPECTED_FILE)).write_text("# nothing expected yet\n", encoding="utf-8")
 
@@ -107,15 +121,17 @@ else:
     print("     " + report.replace("\n", "\n     ").rstrip())
     check("set up: done" in report and "ready: all 1 tools" in report, "Set up all tools ran and left the tool ready")
     check((tools / "fakeproc" / ".venv").is_dir(), "with the one-click setup")
-    check("sample: done" in report, "the tour's Try the sample ran the sample")
+    check("sample: done" in report, "the tour's Try the sample ran the synthetic sample")
+    check("real: done" in report and "real warnings" in report, "and before it the first set of real photos")
     check(rc == 1 and "FAIL: a warning not known to be expected: no flats" in report,
           "a warning the list doesn't have fails the check")
     shots = sorted(p.name for p in (out / "screenshots").glob("*.png"))
     check(len([s for s in shots if s.startswith("tour-")]) == len(tour_core.STEPS), f"a screenshot of each tour step ({shots})")
     check({"01-first-start.png", "02-after-setup.png", "03-after-sample.png"} <= set(shots)
+          and {"try-real.png", "03-after-real.png", "try-sample.png"} <= set(shots)
           and len([s for s in shots if s.startswith("tab-")]) == 8, "and of the start, the set-up, the sample and each tab")
     check((out / "logs" / "setup-all.txt").read_text(encoding="utf-8").count("setting up fakeproc") == 1
-          and "no flats" in (out / "logs" / "sample.txt").read_text(encoding="utf-8"), "both runs' logs are kept")
+          and "no flats" in (out / "logs" / "sample.txt").read_text(encoding="utf-8"), "every run's log is kept")
 
     # the warning on the list, and the tools already set up: it passes
     (tools / firstrun.EXPECTED_FILE).write_text("# the fake tool always says this\n^no flats\n", encoding="utf-8")

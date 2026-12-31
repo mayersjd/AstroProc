@@ -111,9 +111,9 @@ class FinishPanel(QWidget):
         self.pool.clear()
         self.items = {}
         self.list.clear()
-        sample = self.root is not None and runs.is_sample(self.root)
+        sample = self.root and runs.sample_of(self.root)
         for r in ready:
-            it = QListWidgetItem(r.short_label + (f" · {runs.SAMPLE_MARK}" if sample else ""))
+            it = QListWidgetItem(r.short_label + (f" · {sample.mark}" if sample else ""))
             it.setData(Qt.ItemDataRole.UserRole, str(r.path))
             it.setToolTip(str(r.path))
             cover = runs.cover_of(r.path, self.root)

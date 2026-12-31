@@ -19,12 +19,13 @@ from ..core.jobs import (SETUP_ALL, STATUS_PAUSED, UPDATE_TITLE, Job, offer_setu
                          window_setup)
 from ..core import (adjusting, bundle, fingerprint, gearlib, guide, linear, releaseupdate, resultslink, runnotice, sitelib, suite, updatecheck,
                     updating, usage)
+from ..core import realsample
 from ..core import tour as tour_core
 from ..core.paths import app_dir, default_tools_dir, is_frozen, processed_dir, sub_dir, translocated
 from ..core.state import AppSettings
 from .app import restart_command, start_detached
 from . import look
-from .common import (ATTENTION, DEFAULT_UI_SCALE, NIGHT_SHORTCUT, OPENED, ElidedLabel, EmptyOverlay, ask_choice, ScrollTabs, breakable, clamp_ui_scale, fit_to_screen, muted,
+from .common import (ATTENTION, DEFAULT_UI_SCALE, KNOWN_TITLES, NIGHT_SHORTCUT, OPENED, ElidedLabel, EmptyOverlay, ask_choice, ScrollTabs, breakable, clamp_ui_scale, fit_to_screen, muted,
                      open_path, open_url, show_in_folder, tool_list_text, tool_title, use_column_store)
 from .addphotos_dialog import AddPhotosDialog
 from .dialogs import AboutDialog, AppSettingsDialog, ask_for_library, pictures_dir
@@ -39,6 +40,7 @@ from .queue import QueueController
 from .queue_panel import QueuePanel
 from .results_panel import ResultsPanel
 from .run_panel import RunPanel
+from .sample_dialog import SampleDialog
 from .settings_panel import SettingsPanel
 from .site_panel import SitePanel
 from .tour import TourOverlay
@@ -93,6 +95,7 @@ class MainWindow(QMainWindow):
         self._queue_ended = 0               # runs the queue finished since it was started, for the notice at its end
         self.doctor_dialog: DoctorDialog | None = None
         self.tour: TourOverlay | None = None
+        self.sample_dialog: SampleDialog | None = None
         self._tour_pending = False          # the start asked for the tour when it's due (app.py)
         self._sample_jobs: set[str] = set()     # the tour's sample runs: their results open when they're done
 
@@ -276,7 +279,9 @@ class MainWindow(QMainWindow):
         item(help_menu, "User guide", "book", self.show_help, "The user guide and every README, inside AstroProc (F1)",
              "F1")
         self.tour_action = item(help_menu, "Take the tour", "star", self.start_tour,
-                                "A short walk around the window, ending with a run on the sample library")
+                                "A short walk around the window, ending with a run on sample photos")
+        self.sample_action = item(help_menu, "Try the sample…", "", self.try_sample,
+                                  "Choose sample photos, real or synthetic, and see what a tool makes of them")
         item(help_menu, "Update AstroProc…", "", self.update_astroproc,
              "Look for a new version, see what an update would do, and go back to the one before")
         item(help_menu, "About AstroProc", "info", self.show_about)
@@ -1518,12 +1523,9 @@ class MainWindow(QMainWindow):
         """The tour over the window (Take the tour, in the Help menu and the help window: every step). Returns it, or None if one is showing."""
         if self.tour is not None:
             return None
-        def sample_title() -> str:
-            tool = tour_core.sample_tool(self.tools)
-            return tool_title(tool) if tool else ""
         # asked again at the last step: the tools may be set up while the tour is open (#1256)
         self.tour = TourOverlay(self, steps or list(tour_core.STEPS), self._tour_target, self._tour_enter,
-                                sample_ok=self._sample_ready, tool_title=sample_title)
+                                sample_ok=self._sample_ready)
         self.tour.finished.connect(self._tour_finished)
         self.tour.start()
         return self.tour
@@ -1563,10 +1565,43 @@ class MainWindow(QMainWindow):
         tour_core.mark_seen(self.app_settings)
         self.tabs.setCurrentWidget(self.run_panel)
         if how == "sample":
+            self.try_sample()
+
+    def try_sample(self) -> SampleDialog | None:
+        """Try the sample: which photos, real or synthetic (#1540), then a run on them. Returns the dialog, None when
+        no sample can be run here."""
+        ok, why = self._synthetic_ready()
+        sets = [(s, self._set_problem(s)) for s in realsample.read_sets(self.tools_dir)]
+        if not self._sample_ready()[0]:
+            QMessageBox.information(self, "Try the sample", why)
+            return None
+        tool = tour_core.sample_tool(self.tools)
+        self.sample_dialog = SampleDialog(sets, (tool_title(tool) if tool else "", "" if ok else why), sub_dir("sample"), self)
+        self.sample_dialog.chosen.connect(self._sample_chosen)
+        self.sample_dialog.open()
+        return self.sample_dialog
+
+    def _set_problem(self, s: realsample.RealSet) -> str:
+        """Why a set of real photos can't be run here, or ""."""
+        if getattr(self.tools.get(s.tool), "ok", False):
+            return ""
+        return f"{KNOWN_TITLES.get(s.tool, s.tool)} isn't set up yet: use Set up environment… in its Run tab first."
+
+    def _sample_chosen(self, s: realsample.RealSet | None, lib: Path | None) -> None:
+        if s is None:
             self.run_sample()
+        else:
+            self._run_on_sample(Job(tool=s.tool, command="run", root=str(lib), env=realsample.env(lib),
+                                    title=f"{tool_title(self.tools[s.tool])} on sample photos: {s.title}"))
 
     def _sample_ready(self) -> tuple[bool, str]:
-        """Whether the tour's sample run can start, and if not, why and what to do."""
+        """Whether any sample can be run, real or synthetic, and if not, why and what to do."""
+        if any(not self._set_problem(s) for s in realsample.read_sets(self.tools_dir)):
+            return True, ""
+        return self._synthetic_ready()
+
+    def _synthetic_ready(self) -> tuple[bool, str]:
+        """Whether the synthetic sample's run can start, and if not, why and what to do."""
         why = tour_core.sample_problem(self.tools_dir)
         if why:
             return False, why
@@ -1581,9 +1616,8 @@ class MainWindow(QMainWindow):
         return True, ""
 
     def run_sample(self) -> Job | None:
-        """The tour's sample run: the sample library copied into AstroProc's own folder, and a tool run on it with
-        the sample's gear and site files. The user's library, gear and site are not touched. Returns the job."""
-        ok, why = self._sample_ready()
+        """A run on the synthetic sample: its library made in AstroProc's own folder, and a tool run on it with the sample's gear and site files. The user's library, gear and site are not touched. Returns the job."""
+        ok, why = self._synthetic_ready()
         if not ok:
             QMessageBox.information(self, "Try the sample library", why)
             return None
@@ -1598,6 +1632,10 @@ class MainWindow(QMainWindow):
             return None
         job = Job(tool=tool.name, command="run", root=str(lib), env=tour_core.sample_env(self.tools_dir),
                   title=f"{tool_title(tool)} on the sample library", before=[make])
+        return self._run_on_sample(job)
+
+    def _run_on_sample(self, job: Job) -> Job:
+        """Queue a sample's run, first in line; its results open when it's done."""
         self._sample_jobs.add(job.id)
         busy = self.queue.running_job is not None
         self.queue.add(job, front=True, start=True)

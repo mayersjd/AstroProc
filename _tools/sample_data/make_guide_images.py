@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
-"""Make the pictures in docs/USER-GUIDE.md from the sample library's results.
+"""Make the pictures in the README and docs/USER-GUIDE.md from the samples' results.
 
-    python sample_data/run_samples.py               # makes the sample library first if it isn't there
-    python sample_data/make_guide_images.py        # writes docs/images/*.jpg
+    python sample_data/run_samples.py --real        # downloads the real sample photos first if they aren't there (#1540)
+    python sample_data/run_samples.py               # makes the synthetic sample library first if it isn't there
+    python sample_data/make_guide_images.py         # writes docs/images/*.jpg
+    python sample_data/make_guide_images.py --real  # only the ones of the real photos
 
-Uses the newest result of each tool under sample_data/synthetic-sample/_processed. Each picture has "Synthetic
-sample" written in it (#1282), since they are seen without their captions too.
+The real photos' pictures (real-*.jpg) come from sample_data/real/*/_processed, and each names the photographer and the
+licence. The synthetic ones use the newest result of each tool under sample_data/synthetic-sample/_processed, and have "Synthetic
+sample" written in them (#1282), since they are seen without their captions too.
 """
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -34,13 +38,13 @@ def newest(pattern: str) -> Path:
     return found[-1]
 
 
-def panel(img: np.ndarray, caption: str, h: int = H) -> np.ndarray:
+def panel(img: np.ndarray, caption: str, h: int = H, mark: str = MARK) -> np.ndarray:
     if img.ndim == 2:
         img = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
     s = h / img.shape[0]
     img = cv2.resize(img, (max(1, round(img.shape[1] * s)), h), interpolation=cv2.INTER_CUBIC)
     for colour, width in (((0, 0, 0), 3), ((235, 235, 235), 1)):        # an outline, to read on the Sun too
-        cv2.putText(img, MARK, (8, 20), cv2.FONT_HERSHEY_SIMPLEX, 0.45, colour, width, cv2.LINE_AA)
+        cv2.putText(img, mark, (8, 20), cv2.FONT_HERSHEY_SIMPLEX, 0.45, colour, width, cv2.LINE_AA)
     bar = np.full((34, img.shape[1], 3), 24, np.uint8)
     cv2.putText(bar, caption, (8, 23), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (235, 235, 235), 1, cv2.LINE_AA)
     return np.vstack([img, bar])
@@ -58,7 +62,43 @@ def save(name: str, img: np.ndarray) -> None:
     print("wrote", (OUT / name).relative_to(ROOT), img.shape[1], "x", img.shape[0])
 
 
+def real() -> None:
+    """The pictures made from the sets of real photos."""
+    from_set = {}
+    for stamp in (HERE / "real").glob("real-*/.real-sample.json"):
+        d = json.loads(stamp.read_text(encoding="utf-8"))
+        from_set[d["tool"]] = (stamp.parent / "_processed", f"{d['credit']}, {d['licence']}")
+
+    def one(tool: str, pattern: str, caption: str, h: int = H) -> np.ndarray:
+        if tool not in from_set:
+            sys.exit(f"no real photos for {tool} here: run run_samples.py --real first")
+        folder, credit = from_set[tool]
+        found = sorted(folder.glob(pattern), key=lambda p: p.stat().st_mtime)
+        if not found:
+            sys.exit(f"nothing matches {pattern} under {folder}")
+        img = cv2.imread(str(found[-1]))
+        return panel(img, caption, h, f"Photos: {credit}")
+
+    save("real-results.jpg", row([
+        one("deepskyproc", "M*/combined_*/*+RGB/finished/natural.jpg", "The Whirlpool Galaxy: 24 x 5 min"),
+        one("planetproc", "Jupiter/*/*/final.png", "Jupiter: 400 frames of video"),
+        one("eclipseproc", "Solar Eclipse/*/hdr/corona_natural_black-moon.jpg", "The solar corona: 11 exposure times"),
+    ]))
+    save("real-eclipse.jpg", one("eclipseproc", "Solar Eclipse/*/composite/phases_sky.jpg",
+                                 "eclipseproc: the phases of the total eclipse of 8 April 2024", h=520))
+    save("real-comet.jpg", one("cometproc", "C2022 E3 ZTF/*/finished/composite.jpg",
+                               "cometproc: comet C/2022 E3 (ZTF), 29 photos of 60 s", h=520))
+
+
 def main() -> None:
+    if "--real" in sys.argv[1:]:
+        real()
+        return
+    synthetic()
+    real()
+
+
+def synthetic() -> None:
     neb = newest("NGC 9999*/combined_*/300mm/finished/natural.jpg")
     jup = newest("Jupiter/*/*/final.png")
     moon = newest("Moon/*/*/final.png")

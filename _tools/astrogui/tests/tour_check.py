@@ -110,8 +110,7 @@ for s in [*T.STEPS, T.WELCOME_UPDATE]:
         want = "" if staged == "index.md" else (staged[:-len("index.md")] if staged.endswith("/index.md")
                                                 else staged[:-len(".md")] + "/")
         check(T.site_page(src) == want, f"{s.key}: {src} is {want or '/'} on the site, as build_site.py names it")
-check(all("{tool}" not in s.text for s in T.STEPS[:-1]) and "{tool}" in T.STEPS[-1].text,
-      "only the last step names the sample's tool")
+check(all("{" not in s.text for s in T.STEPS), "nothing is left to fill in")
 
 # ---------------------------------------------------------------- the sample: made on first use (#336)
 tmp = Path(tempfile.mkdtemp(prefix="tourcheck_"))
@@ -185,7 +184,7 @@ def wait(pred, timeout=60.0):
 tools_dir = tmp / "AstroProc" / "_tools"
 tools_dir.mkdir(parents=True)
 for d in ("astrocore", "deepskyproc", "sample_data"):
-    shutil.copytree(SRC / d, tools_dir / d, ignore=shutil.ignore_patterns("__pycache__", "tests", "_processed"),
+    shutil.copytree(SRC / d, tools_dir / d, ignore=shutil.ignore_patterns("__pycache__", "tests", "_processed", "real"),
                     symlinks=True)
 shutil.copytree(HERE / "fake_tools" / "fakeproc", tools_dir / "fakeproc")
 lib = tmp / "Photos"
@@ -214,10 +213,10 @@ check(wait(lambda: w.tour is not None, 5), "the first start shows the tour by it
 t = w.tour
 
 
-def shot(name):
+def shot(name, widget=None):
     if SHOTS:
         SHOTS.mkdir(parents=True, exist_ok=True)
-        w.grab().save(str(SHOTS / f"tour_{name}.png"))
+        (widget or w).grab().save(str(SHOTS / f"tour_{name}.png"))
 
 
 check(t is not None and t.geometry() == w.rect() and t.isVisible(), "it covers the whole window")
@@ -283,7 +282,7 @@ check(t.index == 1, "Tab doesn't change the step")
 t.show_step(len(t.steps) - 1)
 check(t.sample_btn.isVisible() and t.sample_btn.objectName() == "primary" and t.next_btn.text() == "Finish"
       and not t.skip_btn.isVisible(), "the last step: Try the sample is the main button, then Finish")
-check("Deep-sky processing" in t.text_lab.text(), "it names the tool the sample runs")
+check("real photos" in t.text_lab.text() and "synthetic sample" in t.text_lab.text(), "it says which samples are real and which aren't")
 w.resize(1100, 800)
 app.processEvents()
 check(t.geometry() == w.rect() and t.rect().contains(t.card.geometry()), "it follows the window when resized")
@@ -373,6 +372,27 @@ else:
     t3.show_step(len(t3.steps) - 1)
     t3.sample_btn.click()
     check(wait(lambda: w.tour is None, 5), "Try the sample closes the tour")
+    from astrogui.core import realsample as S
+    sets, d = S.read_sets(tools_dir), w.sample_dialog
+    check(d is not None and d.isVisible() and [s for _b, s in d.choices] == [*sets, None],
+          "and asks which photos: the real sets, then the synthetic sample")
+    check(all(b.isEnabled() == (s is None or s.tool == "deepskyproc") for b, s in d.choices), "a set whose tool isn't set up here is greyed")
+    shot("sample_choice", d)
+    # a real set: its own tool, folder, gear and site (the download itself is realsample_check.py's)
+    first = next(s for s in sets if s.tool == "deepskyproc")
+    d._get = lambda s, base, *a: S.library(base, s)
+    kept, w.queue.add = w.queue.add, lambda job, **kw: queued.append((job, kw))
+    queued = []
+    d.go()
+    check(wait(lambda: queued, 5), "a real set chosen: a run is queued")
+    job, kw = queued[0]
+    check(job.tool == first.tool and Path(job.root).name == first.folder and job.env == S.env(Path(job.root)) and not job.before
+          and first.title in job.title and kw.get("front") and job.id in w._sample_jobs, f"on its own photos, gear and site ({job.title})")
+    w.queue.add = kept
+    check(w.sample_action.text() == "Try the sample…", "Help menu: Try the sample…, without the tour")
+    d = w.try_sample()
+    check(d.pick(None), "the synthetic sample can be chosen")
+    d.go()
     job = next((j for j in reversed(w.queue.jobs) if j.title.endswith("on the sample library")), None)
     check(job is not None and job.tool == "deepskyproc", "and queues the sample run")
     sample_lib = Path(os.environ["ASTROGUI_HOME"]) / "sample" / T.SAMPLE_LIBRARY

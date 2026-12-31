@@ -187,6 +187,7 @@ SUITES = [
                               ("how the window looks, against saved pictures (real Qt)", ["tests/screenshots_check.py"], False,
                                False),
                               ("the first-run check (real Qt)", ["tests/firstrun_check.py"], False, False),
+                              ("real sample photos: the download, its failures, the marks and the dialog", ["tests/realsample_check.py"], False, False),
                               ("first-run tour and the sample run (real Qt)", ["tests/tour_check.py"], False, False)]),
 ]
 # suites whose tests rely on fork(): they run on Linux/macOS (and on GitHub), not on Windows.

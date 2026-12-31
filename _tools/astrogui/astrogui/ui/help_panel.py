@@ -70,7 +70,7 @@ class HelpPanel(QWidget):
         self.start_btn = QPushButton("User guide")
         self.start_btn.setToolTip("Back to the start of the user guide")
         self.tour_btn = QPushButton("Take the tour")
-        self.tour_btn.setToolTip("A short walk around the window, ending with a run on the sample library")
+        self.tour_btn.setToolTip("A short walk around the window, ending with a run on sample photos")
         self.tour_btn.clicked.connect(lambda *_: self.tour_requested.emit())
         self.find_edit = QLineEdit()
         self.find_edit.setPlaceholderText("Find in this page")
