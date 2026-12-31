@@ -303,9 +303,11 @@ python dev/core_minimums.py          # the oldest astrocore each tool accepts ha
 
 `pytest` from `_tools` also works in one Python with every tool's requirements
 installed. The one-click setup (`Windows/setup.bat`, `macOS/setup.command`, `Linux/setup.sh`) builds each tool's own
-environment. GitHub runs the quick suite and the lint on every push, and on pull requests from forks (a push to your
-fork doesn't run them here), so you will see the result on your pull request. The tools support Python 3.11 and newer; CI runs 3.13 and 3.11
-on every push, and 3.14 on pushes to `main`, on Sundays and by hand, so a fault that only 3.14 has shows up after the merge.
+environment. GitHub runs the lint and the quick suite on Python 3.13 on every push, and on pull requests from forks (a push
+to your fork doesn't run them here), so you will see the result on your pull request. The tools support Python 3.11 and
+newer. On 3.11 a push runs a short set: every file is compiled, and astrocore's and dev's tests run. The whole quick suite
+runs on 3.11 and 3.14 on pushes to `main`, on Sundays and by hand, so a fault that only those versions have can show up
+after the merge.
 
 The runner runs the steps side by side: as many as the processor's threads and the free memory hold, the longest first,
 below normal priority. pytest's tests run side by side within a step too, with `pytest-xdist`, which setup installs beside
