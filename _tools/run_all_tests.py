@@ -6,6 +6,7 @@
     python run_all_tests.py --only cometproc,astrocore
     python run_all_tests.py --install-pytest    add pytest to a tool's Python where it's missing
     python run_all_tests.py --python C:\\path\\to\\python.exe   one Python for everything
+    python run_all_tests.py --limit 90      stop a step after 90 minutes (0: never), not after the usual limit
 
 Put this file in _tools (next to astrocore, deepskyproc, cometproc, astroplan, planetproc,
 solarproc, lunarproc, eclipseproc, astrogui). Each suite runs
@@ -14,7 +15,9 @@ with its tool's own Python, chosen the way AstroProc and the .bat files choose i
 Nothing here needs more than the standard library; the suites themselves need their tool's
 packages, and the astrocore, cometproc and astroplan suites need pytest.
 
-Logs go to _tools/_test_logs/<date-time>/<suite>.log. Exit code 0 when everything passed.
+A step that doesn't end is stopped after a while (LIMIT_MIN), counted as failed, and the next one starts.
+
+Logs go to _tools/_test_logs/<date-time>/<suite>.log, written while a step runs. Exit code 0 when everything passed.
 Works on Windows, macOS and Linux.
 """
 from __future__ import annotations
@@ -24,6 +27,7 @@ import datetime as dt
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -31,6 +35,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 WINDOWS = os.name == "nt"
+# minutes after which a step is stopped: a quick one, and a slow one (several times what the longest takes)
+LIMIT_MIN = (25.0, 90.0)
 
 # name, folder, steps: (label, args after the Python, needs pytest, slow)
 SUITES = [
@@ -332,18 +338,88 @@ def failure_lines(text: str, last: int = 25) -> list[str]:
     return early + (["..."] if early else []) + lines[-last:]
 
 
-def run_step(py: list[str], args: list[str], cwd: Path, log: Path, env: dict) -> tuple[int, str, float]:
+def _processes() -> list[tuple[int, int, float, str]]:
+    """Every process on this computer: (its number, its parent's, when it started, its command line). Empty when the
+    system won't say. The start is told only on Windows (_family)."""
+    if WINDOWS:
+        argv = ["powershell", "-NoProfile", "-Command", "[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-CimInstance "
+                "Win32_Process | ForEach-Object { \"$($_.ProcessId) $($_.ParentProcessId) $($_.CreationDate.Ticks) $($_.Name) "
+                "$($_.CommandLine)\" }"]
+    else:
+        argv = ["ps", "-A", "-ww", "-o", "pid=,ppid=,args="]            # -ww: whole command lines, however narrow the terminal
+    try:
+        text = subprocess.run(argv, capture_output=True, encoding="utf-8", errors="replace", timeout=60, stdin=subprocess.DEVNULL).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    out = []
+    for ln in text.splitlines():
+        m = re.match(r"\s*(\d+)\s+(\d+)\s+" + (r"(\d+)\s+" if WINDOWS else "()") + r"(\S.*)", ln)
+        if m:
+            out.append((int(m[1]), int(m[2]), float(m[3] or 0), m[4]))
+    return out
+
+
+def _family(pid: int) -> list[tuple[int, int, float, str]]:
+    """A process and all that it started, and those started in turn, as far as the system still knows. Windows gives a
+    number out again and doesn't correct the parent's number of what is left: only what started after its parent is
+    that parent's, so that nobody else's program is taken for the step's."""
+    every = {r[0]: r for r in _processes()}
+    inside = {pid} & set(every)
+    while more := {p for p, (_, parent, began, _) in every.items()
+                   if p not in inside and parent in inside and began >= every[parent][2]}:
+        inside |= more
+    return [every[p] for p in sorted(inside)]
+
+
+def _stop(p: subprocess.Popen) -> list[str]:
+    """End a step with all that it started. Returns what was running, a line each: it often says what the step waited
+    for (#1590)."""
+    first = family = _family(p.pid)
+    for _ in range(3):                          # (again for what was started in the meantime)
+        for pid in {p.pid, *(r[0] for r in family)} if p.poll() is None else {r[0] for r in family}:
+            try:
+                os.kill(pid, signal.SIGTERM if WINDOWS else signal.SIGKILL)     # (Windows: it ends at once, too)
+            except OSError:
+                pass                                                            # ended already
+        try:
+            p.wait(timeout=10)
+            break
+        except subprocess.TimeoutExpired:       # Windows can keep one that is stuck on its way out: go on without it
+            family = _family(p.pid)
+    return [f"{pid} (from {parent}) {cmd}" for pid, parent, _, cmd in first]
+
+
+def run_step(py: list[str], args: list[str], cwd: Path, log: Path, env: dict | None,
+             limit_min: float = 0.0) -> tuple[int, str, float]:
+    """One step, its output written to the log as it comes. (exit code, output, seconds). One that hasn't ended after
+    limit_min minutes (0: no limit) is stopped with all that it started, and its output says so. The output goes to the
+    file itself, not through a pipe: a pipe ends only when everything that the step started has ended (#1590)."""
     if args[:2] == ["-m", "pytest"]:
         args = [*args, "-rs"]                       # each skip's reason, which skips_in reads
     t0 = time.time()
-    with open(log, "a", encoding="utf-8", errors="replace") as fh:
-        fh.write(f"$ {' '.join(py + args)}   (in {cwd})\n")
+    with open(log, "ab") as fh:
+        fh.write(f"$ {' '.join(py + args)}   (in {cwd})\n".encode("utf-8", "replace"))
         fh.flush()
-        p = subprocess.run(py + args, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                           text=True, encoding="utf-8", errors="replace")
-        fh.write(p.stdout)
-        fh.write(f"\n[exit {p.returncode}]\n\n")
-    return p.returncode, p.stdout, time.time() - t0
+        start = fh.tell()
+        p = subprocess.Popen([*py, "-u", *args], cwd=cwd, env=env, stdout=fh, stderr=subprocess.STDOUT)      # -u: all it said is there
+        try:
+            code = p.wait(timeout=limit_min * 60 or None)
+        except subprocess.TimeoutExpired:
+            code = 1
+            running = _stop(p)
+            said = ["What was running:", *(f"      {r}" for r in running)] if running else []
+            said.append(f"FAIL  not ended after {limit_min:g} minutes: stopped, with all that it had started")
+            with open(log, "ab") as end:            # (after whatever it wrote last)
+                end.write(("\n" + "\n".join(said) + "\n").encode("utf-8", "replace"))
+        except BaseException:                       # Ctrl+C: nothing of it goes on
+            _stop(p)
+            raise
+    with open(log, "rb") as fh:
+        fh.seek(start)
+        out = fh.read().decode("utf-8", errors="replace").replace("\r\n", "\n")
+    with open(log, "ab") as fh:
+        fh.write(f"\n[exit {code}]\n\n".encode())
+    return code, out, time.time() - t0
 
 
 def _print_anything() -> None:
@@ -388,6 +464,9 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
     ap.add_argument("--install-pytest", action="store_true", help="pip install pytest where it's missing")
     ap.add_argument("--allow-skips", action="store_true",
                     help="exit 0 even when checks skipped part of their work (they are still listed)")
+    ap.add_argument("--limit", type=float, default=None, metavar="MINUTES",
+                    help=f"stop a step that hasn't ended after this long and go on with the next; 0: never "
+                         f"(default: {LIMIT_MIN[0]:g}, or {LIMIT_MIN[1]:g} for a slow step)")
     args = ap.parse_args(argv)
     if args.python and os.sep in args.python.replace("/", os.sep) and Path(args.python).exists():
         args.python = os.path.abspath(args.python)
@@ -443,7 +522,8 @@ def _run_suite(name: str, folder: Path, steps: list, args, env: dict, logs: Path
             print(f"   {label:<24} NOT RUN: pytest isn't installed for {where}")
             print(f"      {cmd}   (or run again with --install-pytest)")
             continue
-        results.append(_run_one(name, label, py, step_args, folder, log, env))
+        limit = LIMIT_MIN[slow] if args.limit is None else args.limit
+        results.append(_run_one(name, label, py, step_args, folder, log, env, limit))
 
 
 def _pytest_ready(py: list, where: str, args, env: dict) -> bool:
@@ -454,14 +534,15 @@ def _pytest_ready(py: list, where: str, args, env: dict) -> bool:
     return has_pytest(py)
 
 
-def _run_one(name: str, label: str, py: list, step_args, folder: Path, log: Path, env: dict) -> tuple:
+def _run_one(name: str, label: str, py: list, step_args, folder: Path, log: Path, env: dict | None,
+             limit_min: float = 0.0) -> tuple:
     """One step run and said: (suite, step, status, detail, seconds). A step that passed but
     skipped part of its checks is INCOMPLETE; a failure prints what failed and
     the end of its output."""
     live = sys.stdout.isatty()
     if live:
         print(f"   {label:<24} running ...", end="", flush=True)
-    code, out, secs = run_step(py, step_args, folder, log, env)
+    code, out, secs = run_step(py, step_args, folder, log, env, limit_min)
     skipped = skips_in(out) if code == 0 else []
     status = "passed" if code == 0 and not skipped else "INCOMPLETE" if code == 0 else "FAILED"
     detail = summary_line(out) if not skipped else "skipped: " + "; ".join(skipped)
