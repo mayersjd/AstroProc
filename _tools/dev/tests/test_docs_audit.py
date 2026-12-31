@@ -116,3 +116,29 @@ def test_a_file_of_yours_with_a_shipped_example_is_known():
     """`astroplan_settings.json` is yours and git ignores it; its example is in the repository (#486)."""
     known = {"astroplan_settings.example.json"}
     assert A.missing_files("copy it to `astroplan_settings.json` or `nowhere.json`", known) == ["nowhere.json"]
+
+
+HELP = """import sys
+if sys.argv[1:] == ["--help"]:
+    print("usage: faketool [-h] [--version] {run,fit} ...\\n\\npositional arguments:\\n  {run,fit}\\n    run   the lot")
+elif sys.argv[1:] == ["run", "--help"]:
+    print("options:\\n  -h, --help   show this\\n  --alpha A    see --gamma\\n  -a, --all    everything")
+elif sys.argv[1:] == ["fit", "--help"]:
+    print("options:\\n  -h, --help   show this\\n  --alpha A    one\\n  --lossy      two")
+"""
+
+
+def test_what_the_help_offers_is_in_the_readme(tmp_path):
+    repo = make_repo(tmp_path)
+    (repo / "_tools" / "faketool" / "faketool" / "__main__.py").write_text(HELP)
+    offers = A.tool_offers("faketool", repo / "_tools")
+    assert offers == {"run": {"--alpha", "--all"}, "fit": {"--alpha", "--lossy"}}     # not --gamma, which a help text only mentions
+    readme = "`run` does it all.\n\n```\nfaketool run --all\n```\n\nPictures fit well with --lossy.\n"
+    assert A.not_in_readme(offers, readme) == ["fit", "--alpha (run, fit)", "--lossy (fit)"]   # plain words name nothing
+    r = A.audit(repo / "_tools", repo)
+    assert any(p.endswith("doesn't name --lossy (fit), which is in faketool's --help") for p in r["problems"])
+
+
+def test_no_docs_problems_here():
+    """The whole repository's docs. Their citations are dev/refs.py --check's, which CI's lint job runs."""
+    assert A.audit(citations=False)["problems"] == []

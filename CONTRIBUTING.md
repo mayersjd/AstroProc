@@ -494,14 +494,14 @@ with a key, in the reference library, `_tools/docs/references/`. A page cites by
   References list by hand.
 - **The library is kept in key order,** so that two pull requests that add entries rarely clash:
   `python _tools/dev/refs.py --sort` puts it in order.
-- **CI checks it.** `python _tools/dev/refs.py --check` fails when the library isn't in order, a key isn't in it, an anchor
-  isn't found, a page still has a hand-numbered `[1]`, or a page's numbers are out of date.
-  `--unused` lists library entries no page cites. `--repin <commit>` moves pins to another commit after
+- **CI checks it.** `python _tools/dev/refs.py --check --unused` fails when the library isn't in order, a key isn't in it, an
+  anchor isn't found, a page still has a hand-numbered `[1]`, a page's numbers are out of date, or no page cites an entry of
+  the library (without `--unused`, that isn't looked at). `--repin <commit>` moves pins to another commit after
   checking that every anchor is found there; whether each claim still holds is checked by a person.
 
-`python _tools/dev/docs_audit.py` checks what a script can: flags and settings keys against the code,
-settings without help, capture history, missing files and the citations (`dev/refs.py`). It also measures version history, parentheses
-and long sentences. Run it on a doc change, and don't add problems.
+`python _tools/dev/docs_audit.py` checks what a script can: flags and settings keys against the code, commands and options that a
+README leaves out, settings without help, capture history, missing files and the citations (`dev/refs.py`). It also measures
+version history, parentheses and long sentences. Run it on a doc change. CI runs it too, and fails on any problem.
 
 ### Changes that must not change any result
 

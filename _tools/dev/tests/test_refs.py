@@ -227,6 +227,15 @@ def test_the_library_is_kept_in_key_order(tmp_path, monkeypatch, capsys):
     assert not R.out_of_order() and set(R.load_library(tmp_path)[0]) == {"a1", "b2"}
 
 
+def test_an_entry_that_no_page_cites_fails_the_check(monkeypatch, capsys):
+    entry = type("Entry", (), {"where": "made-up.bib:1", "fields": {"title": "A source"}, "text": ""})
+    monkeypatch.setattr(R, "_number_pages", lambda *a: ([], [], {"used"}))
+    monkeypatch.setattr(R, "_load_checked", lambda: ({"used": entry, "spare": entry}, {}))
+    assert R.main(["--check"]) == 0
+    assert R.main(["--unused"]) == 0                                         # on its own it only lists them
+    assert R.main(["--check", "--unused"]) == 1 and "spare  (made-up.bib:1)" in capsys.readouterr().out
+
+
 def test_every_page_cites_keys_in_the_library():
     """Every key the repository's pages cite is in the library. (CI's lint job runs the full
     `refs.py --check`, which also resolves the pins: that needs the pinned commits, which a shallow

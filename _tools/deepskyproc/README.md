@@ -266,8 +266,9 @@ give `--preset` more than once to combine presets, the later one winning. Every 
 above is also a built-in preset: `stretch-gentle`, `noise-strong`, `stars-white` and so on. The order
 is the defaults, then `--config`, then the presets, then `--set`, so a run with a preset is the same
 run as one with its options typed out. `preset --export NAME --to FILE` writes one small file to pass on,
-and `preset --import FILE` adds one. Presets are kept in `astro_presets.json` in the tools folder (or the
-file `ASTRO_PRESETS` names), shared with AstroProc, whose **Run** tab has a **Preset** field and a
+and `preset --import FILE` adds one, under another name with `--name`. A saved preset of the same name stays as it is unless
+you add `--replace`. Presets are kept in `astro_presets.json` in the tools folder (or the
+file that `ASTRO_PRESETS` or `--presets-file` names), shared with AstroProc, whose **Run** tab has a **Preset** field and a
 **Finish presets** command.
 
 **GraXpert:** if [GraXpert](https://github.com/Steffenhir/GraXpert) is installed, its background
@@ -460,7 +461,8 @@ the camera, the card and the disk: stack one night with each setting and compare
   Finish tab uses it. It needs a run finished with AstroProc 2.0 or later.
 - **`graphics`** looks for a graphics card that can stack, checks it and times it; `--install` adds what that needs (*Stacking on a
   graphics card*, above).
-- **`inventory`**, **`calibrate`**, **`stack`**, **`integrate`** and **`finish`** run one stage.
+- **`inventory`**, **`calibrate`**, **`stack`**, **`integrate`** and **`finish`** run one stage. `inventory --no-folder-hints` sorts the
+  frames by their pixels alone, whatever their folders are called, and `--no-sheets` leaves the contact sheets out.
 - **`init-config FILE`** writes every setting to a file you can edit and pass with `--config FILE`.
 - **`info`** describes the tool as JSON, for AstroProc.
 

@@ -184,7 +184,8 @@ capture's log lines come when it is done.
   sharpening, contrast, limb flattening and gamma of solarproc's own finish that come closest, and the colour
   you gave it. It writes them to `solarproc_reference.json` next to the result (or `--out`), and adds the
   pair when the file is already there. `--light` says which kind of light the pair is (`white-light`,
-  `h-alpha` or `ca-k`), and each kind keeps its own settings. Set `finish.reference` to the file, and
+  `h-alpha` or `ca-k`), and each kind keeps its own settings. `--noise` names the stack's noise image when it isn't
+  the `noise_linear.tif` beside it, and `--name` says in the file what the pair is. Set `finish.reference` to the file, and
   captures of that light start from its settings. A setting you give yourself still wins.
 
 ## Options

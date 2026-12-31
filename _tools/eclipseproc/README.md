@@ -228,7 +228,8 @@ pictures are the same for any number of workers [[25](#ref-eclipseproc-workers_c
 ## Other commands
 
 - **`list`** shows every eclipse a run would process.
-- **`inventory`**, **`calibrate`**, **`hdr`**, **`composite`** and **`timelapse`** run one stage.
+- **`inventory`**, **`calibrate`**, **`hdr`**, **`composite`** and **`timelapse`** run one stage. `inventory --no-folder-hints` sorts the
+  frames by their pixels alone, whatever their folders are called, and `--no-sheets` leaves the contact sheets out.
 - **`init-config FILE`** writes every setting to a file you can edit and pass with `--config FILE`.
 - **`info`** describes the tool as JSON, for AstroProc.
 
