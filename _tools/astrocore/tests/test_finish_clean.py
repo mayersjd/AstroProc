@@ -83,6 +83,22 @@ def test_darken_sky_curve():
     assert np.array_equal(F.darken_sky(y, 0.07, 0.07), y)
 
 
+def test_a_stronger_stretch_never_shows_a_part_darker():
+    """From a stretch_level of 0.2 up, for skies from near the black point to a bright one (#1578): the stretched and
+    darkened brightness of parts from just above the sky to 300 times as bright."""
+    levels = np.arange(0.20, 0.501, 0.02)
+    for sky_level in (0.03, 0.07, 0.12):
+        for x0 in (3e-4, 1e-3, 3e-3, 0.01, 0.03, 0.1):
+            x = np.geomspace(1.05, min(300, 1 / x0), 60) * x0
+            shown = []
+            for level in levels:
+                a = F._solve_asinh(x0, level)
+                shown.append(F.darken_sky(np.arcsinh(a * x) / np.arcsinh(a), level, sky_level))
+            steps = np.diff(np.array(shown), axis=0)
+            assert steps.min() > -1 / 1020, (sky_level, x0, steps.min())             # a quarter of a level of 255
+            assert shown[-1][20] > shown[0][20] + 0.03, "0.5 shows the faint parts clearly brighter than 0.2"
+
+
 def test_natural_sky_level_dark():
     img, valid, *_ = _sky_with_nebula(noise=0.01)
     fs = F.resolve_options(DEFAULTS["finish"])
