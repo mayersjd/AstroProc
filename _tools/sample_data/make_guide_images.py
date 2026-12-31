@@ -65,7 +65,10 @@ def save(name: str, img: np.ndarray) -> None:
 def real() -> None:
     """The pictures made from the sets of real photos."""
     from_set = {}
+    listed = {f"real-{s['sha256'][:8]}" for s in json.loads((HERE / "real_samples.json").read_text(encoding="utf-8"))["sets"]}
     for stamp in (HERE / "real").glob("real-*/.real-sample.json"):
+        if stamp.parent.name not in listed:
+            continue                                         # a set from before a change to the list
         d = json.loads(stamp.read_text(encoding="utf-8"))
         from_set[d["tool"]] = (stamp.parent / "_processed", f"{d['credit']}, {d['licence']}")
 
