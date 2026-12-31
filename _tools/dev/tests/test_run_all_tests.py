@@ -1,8 +1,10 @@
 """The test runner's own output (run_all_tests.py)."""
 
 import os
+import stat
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -60,6 +62,8 @@ def test_a_test_for_another_system_is_not_a_missing_part(runner):
     platform = ("SKIPPED [6] tests\\test_handback.py:23: platform: Windows hands results back through the pipe\n"
                 "SKIPPED [1] tests/test_uninstall.py:115: platform: a symbolic link\n")
     assert runner.skips_in(platform + "120 passed, 7 skipped in 3.0s\n") == []
+    assert runner.skips_in("ok   a\nSKIP: platform: only different on Linux\nALL OK\n") == []          # a check script's (#1600)
+    assert runner.skips_in("SKIP: PySide6 is not installed\nSKIP: platform: Linux\n") == ["PySide6 is not installed"]
     other = "SKIPPED [2] tests/test_x.py:9: could not import 'rawpy': No module named 'rawpy'\n"
     assert runner.skips_in(platform + other + "120 passed, 9 skipped in 3.0s\n") == [
         "2 pytest tests skipped (pytest -rs says why)"]
@@ -118,3 +122,55 @@ def test_a_number_given_out_again_is_nobodys_child(runner, monkeypatch):
         (20, 10, 30.0, "somebody else's program"), (21, 20, 40.0, "and what that started")])
     assert [r[0] for r in runner._family(10)] == [10, 11, 12]
     assert runner._family(99) == []
+
+
+LEAVES = """import os, stat, sys, tempfile
+d = tempfile.mkdtemp(prefix="left_")
+p = os.path.join(d, "read only.txt")
+open(p, "w").write("x")
+os.chmod(p, stat.S_IREAD)
+open(sys.argv[1], "w").write(d)
+sys.exit(int(sys.argv[2]))
+"""
+
+
+@pytest.mark.parametrize("code", [0, 1])
+def test_a_steps_temporary_files_go_when_it_passed(runner, tmp_path, monkeypatch, capsys, code):
+    """What a test leaves in the temporary folder is removed, read-only files too, and kept when it failed (#1601)."""
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    script, where = tmp_path / "leaves_check.py", tmp_path / "where.txt"
+    script.write_text(LEAVES, encoding="utf-8")
+    runner._run_one("dev", "leaves", [sys.executable], [str(script), str(where), str(code)], tmp_path, tmp_path / "log.txt", None)
+    left = Path(where.read_text())
+    assert left.parent.parent == tmp_path and left.parent.name.startswith(runner.TEMP_PREFIX)
+    assert left.exists() == left.parent.exists() == bool(code)
+    assert (f"kept for a week: {left.parent}" in capsys.readouterr().out) == bool(code)
+    assert runner._remove(left.parent) and not left.parent.exists()
+
+
+def test_removing_a_folder_leaves_what_its_links_lead_to(runner, tmp_path):
+    outside, folder = tmp_path / "outside", tmp_path / "t"
+    outside.mkdir()
+    (outside / "mine.txt").write_text("mine", encoding="utf-8")
+    (folder / "sub").mkdir(parents=True)
+    os.chmod(outside / "mine.txt", stat.S_IREAD)
+    if os.name == "nt":
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(folder / "sub" / "link"), str(outside)], check=True, capture_output=True)
+    else:
+        (folder / "sub" / "link").symlink_to(outside, target_is_directory=True)
+        (folder / "sub" / "file").symlink_to(outside / "mine.txt")
+        os.chmod(folder / "sub", 0o500)                                  # nothing can be removed from it as it is
+    assert runner._remove(folder)
+    assert (outside / "mine.txt").read_text(encoding="utf-8") == "mine"
+    assert not os.stat(outside / "mine.txt").st_mode & stat.S_IWRITE
+
+
+def test_only_old_folders_of_steps_go_at_the_start(runner, tmp_path, monkeypatch):
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    old, new, other = (tmp_path / n for n in (runner.TEMP_PREFIX + "old", runner.TEMP_PREFIX + "new", "somebody else's"))
+    for f in (old, new, other):
+        f.mkdir()
+    for f in (old, other):
+        os.utime(f, (time.time() - 8 * 86400,) * 2)
+    runner.remove_old_folders()
+    assert not old.exists() and new.exists() and other.exists()
