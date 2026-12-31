@@ -345,6 +345,43 @@ dlg.scale.setCurrentIndex(dlg.scale.findData(150))
 check(dlg.ui_scale() == 150, "a new UI scale can be picked")
 dlg.deleteLater()
 
+# -- the restart: the new copy must not take itself for a part of this one, or a one-file program uses this one's unpacked
+# files, which go when this one ends (#1545). `--selftest-restart` does it with the real program
+import subprocess  # noqa: E402
+
+from PySide6.QtCore import QProcess  # noqa: E402
+from PySide6.QtWidgets import QMessageBox  # noqa: E402
+
+started, past = [], []
+real = subprocess.Popen, QProcess.startDetached, QMessageBox.question, QApplication.quit
+inside = {"_PYI_APPLICATION_HOME_DIR": "/tmp/_MEI1", "_PYI_ARCHIVE_FILE": "/x/AstroProc", "_PYI_PARENT_PROCESS_LEVEL": "0"}
+no_open = os.environ.pop("ASTROGUI_NO_OPEN", None)
+os.environ.update(inside)
+subprocess.Popen = lambda argv, **kw: started.append((argv, kw))
+QProcess.startDetached = staticmethod(lambda *a: past.append(a))
+QApplication.quit = staticmethod(lambda: None)
+try:
+    QMessageBox.question = staticmethod(lambda *a, **k: QMessageBox.StandardButton.No)
+    w._offer_restart(150)
+    check(not started and not past and w.isVisible(), "'No' to the restart: nothing starts and the window stays")
+    QMessageBox.question = staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes)
+    close, w.close = w.close, lambda: False
+    w._offer_restart(150)
+    check(not started and not past, "unsaved changes are kept: nothing starts")
+    w.close = close
+    w._offer_restart(150)
+finally:
+    subprocess.Popen, QProcess.startDetached, QMessageBox.question, QApplication.quit = real
+    for k in inside:
+        os.environ.pop(k, None)
+    if no_open is not None:
+        os.environ["ASTROGUI_NO_OPEN"] = no_open
+env = started[0][1]["env"] if started else {}
+check(len(started) == 1 and not past and started[0][0] == [prog, *args] and started[0][1]["cwd"] == cwd,
+      "'Yes' starts AstroProc again, once")
+check(env.get("PYINSTALLER_RESET_ENVIRONMENT") == "1" and not any(k.startswith("_PYI") for k in env),
+      "... as a program of its own, not a part of this one")
+
 w.close()
 w.deleteLater()
 app.processEvents()
