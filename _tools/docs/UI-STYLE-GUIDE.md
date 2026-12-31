@@ -342,7 +342,7 @@ are made. A changed `.ico` or `.icns` rebuilds the program at the next setup.
 | Ctrl+Enter | Run now (the Run tab's run, from any tab) |
 | Ctrl+Shift+Enter | Add to queue |
 | Ctrl+Shift+F | Focus on the run: hide the tool list and give the log the room (again to bring it back) |
-| Ctrl+Shift+N | Night mode: everything in red on black (again to turn it off) |
+| Ctrl+Shift+N | Night mode: everything in red on black (again to turn it off), in every window, dialogs included |
 | F8 / Shift+F8 | Continue a paused run / Continue to the end (from any tab) |
 | Ctrl+L | open or fold the run's full log (while a run is shown) |
 | Ctrl+1 … Ctrl+8 | the main tabs, in order (shown in each tab's tooltip) |
@@ -354,6 +354,9 @@ are made. A changed `.ico` or `.icns` rebuilds the program at the next setup.
 | Enter / Shift+Enter, Tab, Up / Down, Esc | the command line: queue / start the typed run, complete, history, close the answer |
 | Esc | close the tour (Skip tour) |
 
+- A menu item's shortcut and a `QShortcut` work only in their own window, and not while a dialog that has to be
+  answered is open. One that has to work in every window is caught as a key press, as `NightKey`
+  (`ui/nightmode.py`) does.
 - A new shortcut goes in this table, in the control's tooltip, in brackets, and in the user guide's
   *Keyboard shortcuts* table (USER-GUIDE.md, section 8), which lists them for people using the window.
 - Every control has a name a screen reader can say: its text, or for an icon-only button the name

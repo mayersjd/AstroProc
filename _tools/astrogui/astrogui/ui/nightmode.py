@@ -22,10 +22,10 @@ from __future__ import annotations
 import re
 
 from PySide6.QtCore import QEvent, QObject, QPoint, Qt
-from PySide6.QtGui import QColor, QImage, QPainter, QPalette, QTransform, qGray, qRgb
+from PySide6.QtGui import QColor, QImage, QKeySequence, QPainter, QPalette, QTransform, qGray, qRgb
 from PySide6.QtWidgets import QAbstractItemView, QApplication, QGraphicsEffect, QMenu, QToolTip, QWidget
 
-from .common import MUTED, NIGHT_CURVE, NIGHT_FIELD, NIGHT_STYLE
+from .common import MUTED, NIGHT_CURVE, NIGHT_FIELD, NIGHT_SHORTCUT, NIGHT_STYLE
 
 _HEX = re.compile(r"#([0-9a-fA-F]{6})\b")
 _NAMED = re.compile(r"(?<=[:\s])(white|black)\b")
@@ -95,6 +95,26 @@ class RedFilter(QGraphicsEffect):
         painter.setWorldTransform(QTransform())
         painter.drawImage(offset, red)
         painter.restore()
+
+
+class NightKey(QObject):
+    """Night mode's keys in every window (#1551). The shortcut of the View menu's item works in the main window
+    only, and not at all while a dialog that has to be answered is open. A key that no shortcut took comes to the
+    window in front as a key press, so in the main window this never sees the shortcut, and nothing happens twice."""
+
+    def __init__(self, window: QWidget, toggle):
+        super().__init__(window)
+        self._toggle = toggle
+        self._keys = QKeySequence(NIGHT_SHORTCUT)
+        QApplication.instance().installEventFilter(self)
+
+    def eventFilter(self, obj, ev) -> bool:      # noqa: N802 (Qt name)
+        if ev.type() != QEvent.Type.KeyPress or not isinstance(obj, QWidget) or \
+                QKeySequence(ev.keyCombination()) != self._keys:
+            return False
+        if not ev.isAutoRepeat():       # held down, it would go on and off
+            self._toggle()
+        return True
 
 
 class NightMode(QObject):

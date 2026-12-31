@@ -426,7 +426,8 @@ How the planner works is in [the planner's guide](../astroplan/README.md).
 the Planner most of all. Everything AstroProc draws is red only: text, icons, charts, sky charts and pictures,
 dialogs, menus and tooltips. A lighter colour becomes a brighter red, and backgrounds stay close to black so that
 text can be read. Statuses are told apart by their icon and word, as always. Ctrl+Shift+N again turns it off and
-gives back the window as it was. It is off each time AstroProc starts.
+gives back the window as it was. The keys work in every AstroProc window, with a dialog open too. It is off each
+time AstroProc starts.
 
 - **Still too bright?** Turn the screen's own brightness down. AstroProc keeps its text close to full red, because red on
   black is hard to read when it is darker.
@@ -649,7 +650,7 @@ shared code and each tool), the licence, and links to the guides.
 **Ctrl+Enter** runs the Run tab's run now, and **Ctrl+Shift+Enter** adds it to the queue, from any tab.
 **F8** continues a paused run, and **Shift+F8** continues it to the end, from any tab, such as Results while
 you look over what it made. **Ctrl+1** to **Ctrl+8** go to the tabs, **Ctrl+,**
-opens AstroProc settings, **Ctrl+L** opens or folds the full log during a run, **Ctrl+Shift+F** the focus view during a run, **F1** the help, and **Ctrl+Q** quits. In the file viewer, **Ctrl+W** closes the tab. Moving with **Tab** shows an outline around the control
+opens AstroProc settings, **Ctrl+L** opens or folds the full log during a run, **Ctrl+Shift+F** the focus view during a run, **Ctrl+Shift+N** turns night mode on and off, **F1** opens the help, and **Ctrl+Q** quits. In the file viewer, **Ctrl+W** closes the tab. Moving with **Tab** shows an outline around the control
 that has the keyboard focus; a click doesn't. The full list is in the
 [UI style guide](../docs/UI-STYLE-GUIDE.md#keyboard-and-accessibility).
 
