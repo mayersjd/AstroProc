@@ -79,6 +79,15 @@ tools = w.tools
 L = str(lib)
 
 
+def typed(path):
+    """A path as someone types it: in quotes when it has a space, where it would end otherwise. The temporary folder's
+    path can have one (#1614)."""
+    return f'"{path}"' if " " in str(path) else str(path)
+
+
+Q = typed(L)
+
+
 def p(text, root=""):
     return console.parse(text, tools, root)
 
@@ -97,7 +106,7 @@ if j:
     args = jobs.build_args(j, tools["fakeproc"])
     check(args[:5] == ["run", "--root", L, "--from", "stack"] and "--review" in args and args[-1] == "--json"
           and args.count("--target") == 2, f"it builds the same arguments as a Run tab job ({args})")
-r = p(f"fakeproc --root {L}")
+r = p(f"fakeproc --root {Q}")
 check(r.kind == "job" and r.job.command == "run", "the command defaults to run")
 spaced = base / "My Photos"
 spaced.mkdir()
@@ -106,15 +115,15 @@ for line in (f'--root "{spaced}"', f'--root="{spaced}"', f"--root='{spaced}'", f
     check(r.kind == "job" and r.job.root == str(spaced), f"a path in quotes: {line} ({r.message})")
 r = p("fakeproc run --target M31", root=L)
 check(r.kind == "job" and r.job.root == L, "no --root takes the Run tab's folder")
-r = p(f"fakeproc run --root {L} --from inventory")
+r = p(f"fakeproc run --root {Q} --from inventory")
 check(r.kind == "job" and r.job.start_stage is None, "--from the first stage is a whole run")
-r = p(f"fakeproc stack --root={L} --night=2024-01-02")
+r = p(f"fakeproc stack --root={Q} --night=2024-01-02")
 check(r.kind == "job" and r.job.command == "stack" and r.job.options.get("--night") == "2024-01-02",
       "a stage's command, and --flag=value")
 r = p("fakeproc plan --designation C/2020F3 --days 3")
 check(r.kind == "job" and r.job.command == "plan" and r.job.root == "" and r.job.title_of_command == "Plan a night",
       "an extra command with no folder")
-r = p(f"fakeproc run --root {L} --set stack.sigma=3")
+r = p(f"fakeproc run --root {Q} --set stack.sigma=3")
 check(r.kind == "job" and r.job.extra == "--set stack.sigma=3", "--set passes through")
 
 
@@ -126,21 +135,21 @@ def refused(text, *words, root=""):
 
 refused("dekpro run", "not a tool", "fakeproc")
 refused("fakeprc run", "Did you mean fakeproc?")
-refused(f"fakeproc stak --root {L}", "no command stak", "Did you mean stack?")
-refused(f"fakeproc run --root {L} --tagret M31", "no option --tagret", "Did you mean --target?")
-refused(f"fakeproc run --root {L} --mode medium", "--mode takes one of fast, slow")
-refused(f"fakeproc run --root {L} --from nowhere", "--from")
-refused(f"fakeproc stack --root {L} --review", "no option --review")
-refused(f"fakeproc run --root {L} --config x.json", "Leave out --config")
-refused(f"fakeproc run --root {L} --json", "Leave out --json")
+refused(f"fakeproc stak --root {Q}", "no command stak", "Did you mean stack?")
+refused(f"fakeproc run --root {Q} --tagret M31", "no option --tagret", "Did you mean --target?")
+refused(f"fakeproc run --root {Q} --mode medium", "--mode takes one of fast, slow")
+refused(f"fakeproc run --root {Q} --from nowhere", "--from")
+refused(f"fakeproc stack --root {Q} --review", "no option --review")
+refused(f"fakeproc run --root {Q} --config x.json", "Leave out --config")
+refused(f"fakeproc run --root {Q} --json", "Leave out --json")
 refused("fakeproc run --target M31", "needs the folder", "--root")
-refused(f"fakeproc run --root {base / 'nope'}", "doesn't exist")
+refused(f"fakeproc run --root {typed(base / 'nope')}", "doesn't exist")
 refused("fakeproc plan --days 2", "needs --designation")
-refused(f"fakeproc run --root {L} --night", "--night needs a value")
-refused(f"fakeproc run --root {L} --fail=yes", "is a switch")
-refused(f"fakeproc run --root {L} --workers many", "whole number")
-refused(f"fakeproc run --root {L} --night 2024-01-01 --night 2024-01-02", "given twice")
-refused(f"fakeproc run --root {L} M31", "takes no value without an option")
+refused(f"fakeproc run --root {Q} --night", "--night needs a value")
+refused(f"fakeproc run --root {Q} --fail=yes", "is a switch")
+refused(f"fakeproc run --root {Q} --workers many", "whole number")
+refused(f"fakeproc run --root {Q} --night 2024-01-01 --night 2024-01-02", "given twice")
+refused(f"fakeproc run --root {Q} M31", "takes no value without an option")
 refused('fakeproc run --root "unclosed', "close the quotes")
 check(p("  ").kind == "error", "an empty line is no job")
 for h in ("queue", "continue", "cancel", "tools", "help", "HELP"):
@@ -202,14 +211,14 @@ check(queued and queued[0].options.get("--target") == ["M31"] and queued[0].prof
 check(con.edit.text() == "" and "Queued" in con.output.text(), "the line clears and says what was queued")
 w.queue.remove(queued[0]) if queued else None
 
-type_line(f"fakeproc run --root {L} --tagret M31")
+type_line(f"fakeproc run --root {Q} --tagret M31")
 check(con.edit.text().endswith("--tagret M31") and "--tagret" in con.output.text()
       and con.output.objectName() == "errortext", "a refused line stays to be corrected, with the reason under it")
 check(len(w.queue.jobs) == n0, "... and nothing is queued")
 
 ended = []             # a run's status changes a moment before the window hears that the run is over (#881)
 w.queue.job_finished.connect(ended.append)
-type_line(f"fakeproc run --root {L}", now=True)
+type_line(f"fakeproc run --root {Q}", now=True)
 started = w.queue.jobs[-1] if len(w.queue.jobs) > n0 else None
 check(started is not None and wait(lambda: started.status not in ("queued",), 30),
       "Shift+Enter starts the typed run now")
@@ -221,7 +230,7 @@ type_line("cancel")
 check("No run is going" in con.output.text(), "cancel with nothing going says so")
 type_line("continue")
 check("No run is waiting" in con.output.text(), "continue with nothing paused says so")
-type_line(f"fakeproc run --root {L} --review --overwrite", now=True)
+type_line(f"fakeproc run --root {Q} --review --overwrite", now=True)
 paused = w.queue.jobs[-1]
 check("Overwrite results" in ASKED, "--overwrite asks first, as the Run tab does")
 check(wait(lambda: paused in ended, 60) and paused.status == "paused", "a typed --review run pauses for review")
