@@ -88,19 +88,20 @@ def measure_pattern(frames: list[dict], group: str, cal_dir: Path, shape, ref_bg
 
 # --------------------------------------------------------------------------- star mask
 
-MAX_STAR_AREA = 4000         # half-res px: a larger object in the star stack isn't one star's image but a bright
+MAX_STAR_AREA = 300          # half-res px: a larger object in the star stack isn't one star's image but a bright
                              # coma with the stars in it, or a star with its glow and spikes
-
-
 MAX_STAR_HALF = 15           # ... and a star's light falls to half within this many half-res px, saturated or not
+WIDE_BLOCKS = 11             # blocks of 4 half-res px: light as wide as this many isn't a star's (#1580)
 
 
-def _star_reach(ring: np.ndarray, flat: np.ndarray, limit: float) -> float:
+def _star_reach(ring: np.ndarray, flat: np.ndarray, limit: float, star_half: float = MAX_STAR_HALF) -> float:
     """How far a star's light reaches above `limit` (half-res px); 0 when the peak isn't a star. ring: its
-    radial profile; flat: the same with the surroundings' light taken off, which also takes a wide glow off."""
+    radial profile; flat: the same with the surroundings' light taken off, which also takes a wide glow off.
+    star_half: how wide this picture's stars are. A peak much wider than that is the comet's own light, unless it
+    is bright enough to be a star that is full in the middle (#1580)."""
     ring = ring - np.nanmedian(ring[60:])
     half = np.flatnonzero(~(flat > 0.5 * flat[0]))
-    if not half.size or half[0] > MAX_STAR_HALF:
+    if not half.size or half[0] > (MAX_STAR_HALF if flat[0] > 100 * limit else 2 * star_half + 1):
         return 0.0                                           # a step in the coma, not a star
     r = int(np.append(np.flatnonzero(~(flat > limit)), 60)[0])
     a, b = max(r, 2), min(2 * max(r, 2), 60)
@@ -109,7 +110,20 @@ def _star_reach(ring: np.ndarray, flat: np.ndarray, limit: float) -> float:
     return float(max(1, min(r, 60)))
 
 
-def _stars_within(res: np.ndarray, inside: np.ndarray, limit: np.ndarray, empty: np.ndarray) -> np.ndarray:
+def _star_half(sm: np.ndarray, lab: np.ndarray, objs: list, limit: np.ndarray) -> float:
+    """How far from its centre a star of this picture falls to half its light (half-res px): the middle one of the small
+    objects' own. 2 without enough of them."""
+    halves = []
+    for i, box in objs:
+        a = np.where(lab[box] == i, sm[box], 0.0)
+        top = float(a.max())
+        if top > 5 * float(limit[box].mean()):
+            halves.append(np.sqrt(np.count_nonzero(a > 0.5 * top) / np.pi))
+    return float(np.median(halves)) if len(halves) >= 5 else 2.0
+
+
+def _stars_within(res: np.ndarray, inside: np.ndarray, limit: np.ndarray, empty: np.ndarray,
+                  star_half: float = MAX_STAR_HALF) -> np.ndarray:
     """The stars in a large object (`inside`, half-res) of the background-free star stack `res`: the coma is
     taken off as the median of its surroundings, wide against a star and narrow against a coma, and each star
     is covered out to where its own light falls to `limit` (#1386). empty: where the comet was left out of
@@ -142,7 +156,7 @@ def _stars_within(res: np.ndarray, inside: np.ndarray, limit: np.ndarray, empty:
             k = int(np.argmax(sm[box][left]))
             by, bx = int(yy[k]), int(xx[k])
             y, x = by + box[0].start, bx + box[1].start
-            r = _star_reach(radial_profile(res, x, y, 80)[0], radial_profile(flat, x, y, 80)[0], float(limit[y, x]))
+            r = _star_reach(radial_profile(res, x, y, 80)[0], radial_profile(flat, x, y, 80)[0], float(limit[y, x]), star_half)
             if r <= 0:
                 left &= ~comet_mask(left.shape, bx, by, 5.0)
                 continue
@@ -153,6 +167,46 @@ def _stars_within(res: np.ndarray, inside: np.ndarray, limit: np.ndarray, empty:
     return out
 
 
+def _without_slopes(lum: np.ndarray, vh: np.ndarray, empty: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The half-res star stack without everything that is wide against a star: the sky's own slopes, up to the picture's
+    edge, and the comet's light round its cut-out (#1580). The cut-out, where nothing was stacked, takes its nearest
+    neighbours' light first: its edge is no step then. Also that wide light itself, over the sky's median."""
+    from scipy import ndimage
+    away = ndimage.binary_dilation(empty, iterations=2) | ~vh
+    if away.any() and not away.all():
+        near = ndimage.distance_transform_edt(away, return_distances=False, return_indices=True)
+        lum = lum[tuple(near)]
+    small = _frames.block_mean(lum, 4)
+    size = WIDE_BLOCKS
+    # past an edge, a slope goes on as it is: mirrored about its edge value, so the median there stays on it
+    pad = size // 2
+    wide = np.pad(small, pad, mode="reflect", reflect_type="odd")
+    level = ndimage.gaussian_filter(ndimage.median_filter(wide, size=size)[pad:-pad, pad:-pad], 1.5, mode="nearest")
+    yy, xx = ((np.arange(n) + 0.5) / 4 - 0.5 for n in lum.shape)
+    level = ndimage.map_coordinates(level, np.meshgrid(yy, xx, indexing="ij"), order=1, mode="nearest")
+    return np.where(vh & ~empty, lum - level, 0.0), np.clip(level - np.median(level), 0, None)
+
+
+def _noise_here(res: np.ndarray, ok: np.ndarray, block: int = 32) -> np.ndarray:
+    """The pixel noise round each half-res pixel: more in the comet's light, and where few frames cover it (#1580)."""
+    from scipy import ndimage
+    h, w = res.shape
+    d = np.where(ok[:, 1:] & ok[:, :-1], np.abs(res[:, 1:] - res[:, :-1]), np.nan)
+    gh, gw = max(1, h // block), max(1, (w - 1) // block)
+    grid = np.full((gh, gw), np.nan)
+    for i in range(gh):
+        for j in range(gw):
+            cut = d[i * h // gh:(i + 1) * h // gh, j * (w - 1) // gw:(j + 1) * (w - 1) // gw]
+            if np.isfinite(cut).sum() >= 100:
+                grid[i, j] = 1.4826 * np.nanmedian(cut) / np.sqrt(2)
+    if not np.isfinite(grid).any():
+        return np.full(res.shape, _stars.robust_noise(np.where(ok, res, np.nan)))
+    near = ndimage.distance_transform_edt(~np.isfinite(grid), return_distances=False, return_indices=True)
+    grid = grid[tuple(near)]
+    yy, xx = ((np.arange(n) + 0.5) * g / n - 0.5 for n, g in ((h, gh), (w, gw)))
+    return ndimage.map_coordinates(grid, np.meshgrid(yy, xx, indexing="ij"), order=1, mode="nearest")
+
+
 def star_mask(stack: np.ndarray, valid: np.ndarray, grow_px: int, depth: np.ndarray | None = None,
               sigma: float = 4.0) -> tuple[np.ndarray, int]:
     """Stars in the star stack (full resolution, reference coordinates), grown by grow_px.
@@ -161,17 +215,19 @@ def star_mask(stack: np.ndarray, valid: np.ndarray, grow_px: int, depth: np.ndar
     from scipy import ndimage
     lum = _frames.block_mean(np.nan_to_num(stack).mean(axis=2), 2)
     vh = _frames.block_mean(valid.astype(np.float32), 2) > 0.99
-    bg = _stars.background_map(lum, 32, vh)
-    res = np.where(vh, lum - bg, 0.0)
+    empty = _frames.block_mean((stack == 0).all(axis=2).astype(np.float32), 2) > 0
+    res, wide_light = _without_slopes(lum, vh, empty)
     rel = np.ones_like(lum)
     if depth is not None:
         dh = _frames.block_mean(depth.astype(np.float32), 2)
         dmax = float(np.percentile(dh[vh], 95)) if vh.any() else 1.0
         rel = np.sqrt(dmax / np.clip(dh, 0.05 * dmax, None))
-    noise = _stars.robust_noise(np.where(vh & (rel < 1.2), res, np.nan))
+    ok = vh & ~empty
+    noise = np.maximum(_stars.robust_noise(np.where(ok & (rel < 1.2), res, np.nan)) * rel, _noise_here(res, ok))
     sm = ndimage.gaussian_filter(ndimage.median_filter(res, size=3), 1.0)
-    limit = sigma * noise * 0.282 * 1.2 * rel
-    det = sm > limit
+    # in the comet's light a star also has to stand out from that light, whose own curve isn't quite gone
+    limit = np.maximum(sigma * noise * 0.282 * 1.2, 0.05 * wide_light)
+    det = ok & (sm > limit)
     lab, n = ndimage.label(det, structure=np.ones((3, 3)))
     if n == 0:
         return np.zeros(stack.shape[:2], bool), 0
@@ -182,14 +238,14 @@ def star_mask(stack: np.ndarray, valid: np.ndarray, grow_px: int, depth: np.ndar
     objs = ndimage.find_objects(lab)
     hh = np.array([o[0].stop - o[0].start if o else 1 for o in objs])
     ww = np.array([o[1].stop - o[1].start if o else 1 for o in objs])
-    keep = (area >= 4) & (area <= MAX_STAR_AREA) & (np.maximum(hh, ww) <= 4 * np.minimum(hh, ww))
+    long = np.maximum(hh, ww) > 4 * np.minimum(hh, ww)       # a streak may have a star in it
+    keep = (area >= 4) & (area <= MAX_STAR_AREA) & ~long
     mh = np.isin(lab, idx[keep])
     found = int(keep.sum())
-    empty = _frames.block_mean((stack == 0).all(axis=2).astype(np.float32), 2) > 0
-    for i in idx[area > MAX_STAR_AREA]:
+    half = _star_half(sm, lab, [(i, objs[i - 1]) for i in idx[keep]], limit)
+    for i in idx[(area > MAX_STAR_AREA) | (long & (area >= 4))]:
         box = tuple(slice(max(0, s.start - 60), s.stop + 60) for s in objs[i - 1])       # with some surroundings
-        more = _stars_within(res[box], lab[box] == i, limit[box] if np.ndim(limit) else np.full_like(res[box], limit),
-                             empty[box])
+        more = _stars_within(res[box], lab[box] == i, limit[box], empty[box], half)
         mh[box] |= more
         found += int(ndimage.label(more, structure=np.ones((3, 3)))[1])
     mh = ndimage.binary_dilation(mh, iterations=max(1, (grow_px + 1) // 2))
