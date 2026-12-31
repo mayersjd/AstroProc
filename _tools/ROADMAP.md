@@ -95,7 +95,7 @@ No tier 1 idea is waiting to be chosen.
   non-commercial, so the tools go on downloading what they need, and nothing of it is shipped.
 - **ask (tier 3, effort L): a noise reduction that learns from the night's own frames.** Trained on a stack's own two
   halves, with no ready-made model. Against it: the tools use no machine learning of their own, the results are hard
-  to repeat exactly, and it needs PyTorch (about 2 GB). At most a prototype outside the repository, after #1377.
+  to repeat exactly, and it needs PyTorch (about 2 GB). At most a prototype outside the repository.
   **ask:** whether it fits the suite at all.
 - **idea (tier 3, effort L): live incremental stacking.** The stacks take two or three passes with
   leave-one-out clipping; an incremental stack needs a different algorithm and gives a worse result.
