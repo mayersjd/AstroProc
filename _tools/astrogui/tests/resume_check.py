@@ -127,10 +127,12 @@ check(not w.offer_resume() and not offers(), "asked once: not offered again")
 w.app_settings.set("resume_queue", {"job": slow.id, "queue": True})
 ANSWER["r"] = QMessageBox.StandardButton.Yes
 check(w.offer_resume(), "Yes picks up where it stopped")
-wait(lambda: w.queue.running_job is not None, 30)
+# (it is the current run a moment before it counts as running and no longer as waiting, #1646)
+wait(lambda: w.queue.running_job is not None and w.queue.running_job.status == "running", 30)
 again = w.queue.running_job
 check(again is not None and len(w.queue.queued()) == 2 and again.id != slow.id and again.env == slow.env and w.queue.auto,
-      "the stopped run runs again first, as a new run with the same choices, and the queue runs")
+      "the stopped run runs again first, as a new run with the same choices, and the queue runs "
+      f"({again and (again.id, again.env)}, it was {slow.id}; {len(w.queue.queued())} waiting)")
 wait(lambda: getattr(w.queue.current, "proc", None) is not None, 30)   # a cancel before the tool starts is lost (#487)
 w.queue.cancel_current()
 check(wait(lambda: w.queue.running_job not in (None, again), 30), "then the queue carries on with the waiting runs")
