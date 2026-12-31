@@ -162,10 +162,10 @@ New hot pixels appear after a dark was made. So with a dark, the median of up to
 for the ones it doesn't have. On a night without dithering a star is as steady on the sensor as a hot pixel, so the
 two are told apart by their width: a pixel counts as hot when none of the eight around it, of whatever colour,
 has a tenth of its light, and when it is bright in all the lights but one at most. That is only safe when the stars are
-wider, so the night's own bright stars are measured first, and nothing is searched for when they are narrower than
-about 1.7 pixels, or in a colour whose stars light no neighbours, as behind a narrow filter on a colour camera. The test has
-stars of 1.2 to 4.5 pixels, dithered and not, and requires that no star pixel is marked, and that more than nine in ten
-of the hot ones are when the stars are at least 2 pixels wide [[26](#ref-astrocore-calibrate-lone_pixels)].
+wider, so the night's own bright stars are measured first. When they are narrower than about 1.7 pixels, the limit is a
+twenty-fifth in place of a tenth, and only bright pixels are judged. A colour whose stars light no neighbours, as behind a
+narrow filter on a colour camera, isn't searched. The test has stars of 1.2 to 4.5 pixels, dithered and not, and requires
+that no star pixel is marked, and on a night without dithering that more than nine in ten of the hot ones are [[26](#ref-astrocore-calibrate-lone_pixels)].
 
 **Why.** The stack's outlier rejection takes a hot pixel out only when the stars move across it. Dithering, or
 darks from the same night, make this step needless; without them, the lights are the only record of a new hot pixel.

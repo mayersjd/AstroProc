@@ -329,6 +329,7 @@ def median_light(paths: list[str], calib_fn, n: int = 15, low: bool = False):
 LONE_SHARE = 0.1            # of a pixel's light, at most this much in any of the eight around it: no star of a night is that narrow ...
 STAR_SHARE, STARS = 0.25, 8     # ... whose stars, at least this many of them, give one of those eight this much ...
 WIDE_SHARE = 0.07           # ... and, the bright ones, this much to a pixel of the same colour two away (about 1.7 px across)
+NARROW_SHARE = 0.04         # with stars narrower than that: a star of 1.2 px gives a green pixel's red neighbour 0.06
 
 
 def lone_pixels(med: np.ndarray, low: np.ndarray, cfa, known: np.ndarray, sigma: float) -> np.ndarray:
@@ -353,7 +354,11 @@ def lone_pixels(med: np.ndarray, low: np.ndarray, cfa, known: np.ndarray, sigma:
     star = peak & (beside > STAR_SHARE * over)
     lone = np.zeros(med.shape, bool)
     centre = star & (over > beside) & (over > 12 * sigma * noise)   # one colour's peaks can be a star's flanks: not these
-    if not centre.any() or np.median(two_away[centre] / over[centre]) < WIDE_SHARE:
+    enough = np.count_nonzero(centre) >= STARS
+    if enough and np.median(two_away[centre] / over[centre]) < WIDE_SHARE:
+        # stars nearly as narrow as a pixel: only what is bright enough to show that it lights less beside it than they do
+        return peak & (NARROW_SHARE * over > np.maximum(beside, 3 * noise)) & (lowest > 0.5 * over)
+    if not enough:
         return lone
     for sl in planes:
         if sum(int(star[s].sum()) for s in sl) >= STARS:

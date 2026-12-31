@@ -252,7 +252,7 @@ def test_lone_pixels_are_hot_and_stars_are_not(cfa, sensitivity, fwhm, shift):
     med, low = np.median(lights, axis=0), np.sort(lights, axis=0)[1]
     lone = C.lone_pixels(med, low, cfa, known, 8.0)
     assert not (lone & ~hot).any(), "no star is taken for a hot pixel"
-    if shift == 0 and sensitivity[1] == 1 and fwhm >= 2:            # not dithered, and the stars show their width
+    if shift == 0 and sensitivity[1] == 1:                          # not dithered, and the stars show their width
         assert lone[hot & ~near].mean() > 0.9
         known[hot] = True
         assert not C.lone_pixels(med, low, cfa, known, 8.0).any(), "what the dark has isn't found again"
