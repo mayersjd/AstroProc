@@ -332,38 +332,51 @@ WIDE_SHARE = 0.07           # ... and, the bright ones, this much to a pixel of 
 NARROW_SHARE = 0.04         # with stars narrower than that: a star of 1.2 px gives a green pixel's red neighbour 0.06
 
 
+_BESIDE = [(dy, dx) for dy in (-1, 0, 1) for dx in (-1, 0, 1) if (dy, dx) != (0, 0)]
+
+
+def _around(img: np.ndarray, ys: np.ndarray, xs: np.ndarray, step: int) -> np.ndarray:
+    """The eight pixels `step` away from each (ys, xs), in rising order; nothing (0) outside the picture."""
+    out = np.zeros((len(ys), 8), img.dtype)
+    for k, (dy, dx) in enumerate(_BESIDE):
+        y, x = ys + step * dy, xs + step * dx
+        inside = (y >= 0) & (y < img.shape[0]) & (x >= 0) & (x < img.shape[1])
+        out[inside, k] = img[y[inside], x[inside]]
+    return np.sort(out, axis=1)
+
+
 def lone_pixels(med: np.ndarray, low: np.ndarray, cfa, known: np.ndarray, sigma: float) -> np.ndarray:
     """Hot pixels that the dark doesn't have (#1594), in the median of a night's lights: far above their surroundings, with
     next to nothing in the pixels around them, of whatever colour. A star lights those too, and when nothing was dithered it
     is as steady as a hot pixel. How much it lights them depends on the night's sharpness and on the filter, so a colour is
     only searched when its own stars show that they do. low: the lowest value of each pixel but one. A hot pixel is bright
-    there as well; a star that moved from light to light isn't. known: the pixels that are dealt with already."""
-    over, lowest = same_colour_highpass(med), same_colour_highpass(low)
+    there as well; a star that moved from light to light isn't. known: the pixels that are dealt with already, by the dark."""
+    over = same_colour_highpass(med)
     over[known] = 0
-    ring = np.ones((3, 3), bool)
-    ring[1, 1] = False
-    beside, two_away = ndimage.maximum_filter(over, footprint=ring), np.empty_like(over)
-    noise, planes = np.empty_like(over), [sl for sl in channel_slices(cfa).values()]
-    for s in (s for sl in planes for s in sl):                      # (every second pixel each way: one colour)
-        two_away[s] = ndimage.maximum_filter(over[s], footprint=ring)
-    for sl in planes:
-        level = 1.4826 * float(np.median(np.abs(np.concatenate([over[s][::3, ::3].ravel() for s in sl])))) or 1.0
+    found = []                                      # the few pixels far above the rest: row, column, colour, in noise, in `low`
+    for colour, sl in enumerate(channel_slices(cfa).values()):
+        noise = 1.4826 * float(np.median(np.abs(np.concatenate([over[s][::3, ::3].ravel() for s in sl])))) or 1.0
         for s in sl:
-            noise[s] = level
-    peak = (over > 3 * sigma * noise) & (over > two_away)
-    star = peak & (beside > STAR_SHARE * over)
-    lone = np.zeros(med.shape, bool)
-    centre = star & (over > beside) & (over > 12 * sigma * noise)   # one colour's peaks can be a star's flanks: not these
+            ys, xs = np.nonzero(over[s] > 3 * sigma * noise)
+            plane = low[s]
+            lowest = (plane - median_filter(plane, 5))[ys, xs]
+            found.append(np.column_stack([2 * ys + s[0].start, 2 * xs + s[1].start, np.full(len(ys), colour), np.full(len(ys), noise), lowest]))
+    ys, xs, colour, noise, lowest = np.concatenate(found).T
+    ys, xs = ys.astype(int), xs.astype(int)
+    light, beside, two_away = over[ys, xs], _around(over, ys, xs, 1), _around(over, ys, xs, 2)
+    peak = light > two_away[:, -1]
+    star = peak & (beside[:, -1] > STAR_SHARE * light)
+    centre = star & (light > beside[:, -1]) & (light > 12 * sigma * noise)  # one colour's peaks can be a star's flanks: not these
     enough = np.count_nonzero(centre) >= STARS
-    if enough and np.median(two_away[centre] / over[centre]) < WIDE_SHARE:
+    if enough and np.median(two_away[centre, -1] / light[centre]) < WIDE_SHARE:
         # stars nearly as narrow as a pixel: only what is bright enough to show that it lights less beside it than they do
-        return peak & (NARROW_SHARE * over > np.maximum(beside, 3 * noise)) & (lowest > 0.5 * over)
-    if not enough:
-        return lone
-    for sl in planes:
-        if sum(int(star[s].sum()) for s in sl) >= STARS:
-            for s in sl:
-                lone[s] = (peak & (beside < LONE_SHARE * over) & (lowest > 0.5 * over))[s]
+        hot = peak & (NARROW_SHARE * light > np.maximum(beside[:, -1], 3 * noise))
+    else:
+        shown = np.bincount(colour[star].astype(int), minlength=4) >= STARS
+        hot = peak & (beside[:, -1] < LONE_SHARE * light) & shown[colour.astype(int)] & enough
+    hot &= lowest > 0.5 * light
+    lone = np.zeros(med.shape, bool)
+    lone[ys[hot], xs[hot]] = True
     return lone
 
 
