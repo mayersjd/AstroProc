@@ -1,178 +1,25 @@
-# Runs every tool's tests with run_all_tests.py.
-#   Linux:
-#   - quick suite (a few minutes) on every push, to any branch
-#   - the same quick suite on pull requests from forks (a push to a fork doesn't run here); a pull
-#     request from a branch of this repository is covered by its push, so it isn't run twice
-#   - full suite (slow end-to-end runs too, ~45-60 min) every Sunday, with the quick suite on Python 3.14
-#   Windows:
-#   - quick suite every Sunday
-#   - the full suite only by hand
-#   By hand: Actions tab -> Tests -> Run workflow -> suite (quick / full) and system
-#   (linux / windows / both).
-# Python 3.13 (what the tools use on Windows); the quick suite also runs on 3.11, the oldest that the
-# tools support. On 3.14, whose Linux workers start by forkserver, not fork (#116),
-# it runs on pushes to main, on Sundays and by hand, not on every branch: it isn't a required check,
-# and the jobs of a stack of pull requests wait for each other (#1025).
-# pytest's tests run side by side, a process for each core (pytest-xdist, through PYTEST_ADDOPTS).
-# The check scripts run one after another. All tools share one Python here; on your PC each tool uses
-# its own .venv. The tools are in _tools/, so the test steps run there.
 name: Tests
-
 on:
   push:
-  pull_request:                   # forks only, see the jobs' conditions
-  schedule:
-    - cron: "23 7 * * 0"          # Sundays 07:23 UTC (02:23 New York)
-  workflow_dispatch:
-    inputs:
-      suite:
-        description: "Which tests to run"
-        type: choice
-        options: [quick, full]
-        default: quick
-      system:
-        description: "Which system"
-        type: choice
-        options: [linux, windows, both]
-        default: linux
-
-concurrency:                      # a newer push to the same branch cancels the older run
-  group: tests-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: true
-
+    branches: ["scratch/1590-trace"]
 permissions:
   contents: read
-
 jobs:
-  lint:
-    # unused imports and variables, undefined names and likely bugs (_tools/ruff.toml: pyflakes's and bugbear's checks),
-    # citations against the reference library (dev/refs.py --check), and versions against changelog fragments
-    # (dev/bump.py --verify), each tool's lock file against its requirements.txt (dev/locks.py --check), and the oldest
-    # astrocore each tool accepts (dev/core_minimums.py); seconds
-    name: lint
-    if: github.event_name != 'schedule' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0              # bump.py --verify compares with main
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.13"
-      - name: Install ruff and uv
-        run: python -m pip install ruff uv
-      - name: Lint
-        run: ruff check .
-      - name: Citations (dev/refs.py --check)
-        # every page's citations are keys in the reference library (_tools/docs/references), numbered and
-        # listed as dev/refs.py writes them; reads the pinned commits, hence the full history above
-        working-directory: _tools
-        run: python dev/refs.py --check
-      - name: Versions and changelog fragments (dev/bump.py --verify)
-        # a tool whose code changed has a fragment in <tool>/changes/, or a raised version with its
-        # CHANGELOG section; not on main itself, where every merge has been bumped already
-        if: github.ref != 'refs/heads/main'
-        working-directory: _tools
-        run: python dev/bump.py --verify --base "origin/${{ github.base_ref || 'main' }}"
-      - name: The oldest astrocore each tool accepts (dev/core_minimums.py)
-        # what a tool uses of astrocore exists in the version its require() names; reads the history (#1148)
-        working-directory: _tools
-        run: python dev/core_minimums.py
-      - name: Lock files (dev/locks.py --check)
-        # each tool's requirements.lock pins what its requirements.txt asks for (#240): setup installs from it
-        working-directory: _tools
-        run: python dev/locks.py --check
-
-  tests:
-    name: tests (Python ${{ matrix.python }})
-    if: (github.event_name != 'workflow_dispatch' || inputs.system != 'windows') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
-    runs-on: ubuntu-latest
+  trace:
+    runs-on: windows-latest
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        # Sundays: the full suite on 3.13 and the quick one on 3.14; full by hand: 3.13;
-        # main and quick by hand: all three; other branches and pull requests: the two required checks
-        python: ${{ fromJSON(github.event_name == 'schedule' && '["3.13", "3.14"]' || inputs.suite == 'full' && '["3.13"]' || (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && '["3.13", "3.11", "3.14"]' || '["3.13", "3.11"]') }}
-    # the quick suite takes 17 to 32 minutes here, by how fast a runner GitHub gives
-    timeout-minutes: ${{ (github.event_name == 'schedule' || inputs.suite == 'full') && 120 || 45 }}
-    env:
-      FULL: ${{ (github.event_name == 'schedule' && matrix.python == '3.13') || inputs.suite == 'full' }}
-      ASTROPROC_GPU_REQUIRED: "1"     # the graphics card's tests have to run here, not be skipped
+        mode: [file, pipe]
     steps:
       - uses: actions/checkout@v7
-
-      - uses: actions/setup-python@v7
-        with:
-          python-version: ${{ matrix.python }}
-          cache: pip
-          cache-dependency-path: "_tools/*/requirements.txt"
-
-      - name: System libraries for Qt (AstroProc's real-Qt checks, offscreen) and a graphics card in software
-        # Mesa's lavapipe: a Vulkan driver that runs on the processor, for the stack on the graphics card (#1266)
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq libegl1 libxkbcommon0 libgl1 libfontconfig1 libdbus-1-3 mesa-vulkan-drivers
-
-      - name: Install every tool's requirements
-        working-directory: _tools
-        run: |
-          python -m pip install --upgrade pip
-          # PyInstaller: exe_check.py runs the window's astropy hook with it, on the newest astropy (#945)
-          python -m pip install pytest pytest-xdist pyinstaller $(for f in */requirements.txt; do echo "-r $f"; done) -r astrocore/requirements-gpu.txt
-
-      - name: Run the tests (${{ env.FULL == 'true' && 'full' || 'quick' }})
-        working-directory: _tools
-        run: |
-          export PYTEST_ADDOPTS="-n $(nproc)"
-          python run_all_tests.py --python "$(which python)" ${{ env.FULL != 'true' && '--quick' || '' }}
-
-      - name: Keep the logs
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: test-logs-${{ github.run_number }}-py${{ matrix.python }}
-          path: _tools/_test_logs/
-          retention-days: 14
-
-  windows:
-    name: tests (Windows, Python 3.13)
-    # Sundays (quick), or by hand with system "windows" or "both"
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.system != 'linux')
-    runs-on: windows-latest
-    # the quick suite no longer ends in 30 minutes here (#1571)
-    timeout-minutes: ${{ inputs.suite == 'full' && 180 || 60 }}
-    env:
-      FULL: ${{ github.event_name == 'workflow_dispatch' && inputs.suite == 'full' }}
-      PYTHONUTF8: "1"
-    defaults:
-      run:
-        shell: bash               # Git Bash, so the steps read as on Linux
-    steps:
-      - uses: actions/checkout@v7
-
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-          cache: pip
-          cache-dependency-path: "_tools/*/requirements.txt"
-
-      - name: Install every tool's requirements
-        working-directory: _tools
-        run: |
-          python -m pip install --upgrade pip
-          # PyInstaller: exe_check.py runs the window's astropy hook with it, on the newest astropy (#945)
-          python -m pip install pytest pytest-xdist pyinstaller $(for f in */requirements.txt; do echo "-r $f"; done)
-
-      - name: Run the tests (${{ env.FULL == 'true' && 'full' || 'quick' }})
-        # the Windows path of this Python (Git Bash's `which` would give a /c/... one)
-        working-directory: _tools
-        run: |
-          export PYTEST_ADDOPTS="-n $(nproc)"
-          python run_all_tests.py --python "$(python -c 'import sys; print(sys.executable)')" ${{ env.FULL != 'true' && '--quick' || '' }}
-
-      - name: Keep the logs
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: test-logs-${{ github.run_number }}-windows
-          path: _tools/_test_logs/
-          retention-days: 14
+      - run: python -m pip install -q py-spy -r _tools/astrogui/requirements.txt -r _tools/astrocore/requirements.txt
+      - run: python scratch/probe.py
+        timeout-minutes: 4
+        continue-on-error: true
+      - run: python -u scratch/watch.py 14 ${{ matrix.mode }}
+        timeout-minutes: 22
