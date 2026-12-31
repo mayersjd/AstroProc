@@ -7,9 +7,11 @@ from __future__ import annotations
 import numpy as np
 
 from . import finish as _finish
+from . import palettes
 from .starcolour import recolour_stars, reduce_stars
 
 LOOKS = ("natural", "hdr", "enhanced", "eye")
+LINE_LOOKS = ("hoo", "soo")                 # the picture of a dual-band filter's two lines (dualband.make)
 
 
 def star_key(look: str, fs: dict) -> tuple[str, float]:
@@ -103,24 +105,44 @@ class Redraw:
 
     def __init__(self, kept):
         self.kept = kept
+        self.lines = kept.lines and Redraw(kept.lines)          # a dual-band filter's two lines (dualband.make)
         self._painted: dict = {}
 
     def painted(self, look: str, fs: dict) -> tuple[np.ndarray, np.ndarray]:
         """The linear picture with its stars in the look's colours, and each pixel's share of star."""
         k = self.kept
         mode, amount = star_key(look, fs)
-        key = (mode, amount, fs["eye_reference_k"], fs.get("eye_colour_scale", 1.0))
+        key = (mode, amount, fs["eye_reference_k"], fs.get("eye_colour_scale", 1.0),
+               *(fs.get(k) for k in ("palette", *palettes.STRENGTH.values())))
         if key not in self._painted:
-            y, share, _, _ = recolour_stars(k.pictures["clean"], k.valid, None, fs, mode, amount, measured=k.stars)
+            mix = self._mix(fs)
+            x, stars = k.pictures["clean"], k.stars
+            y, share, _, _ = recolour_stars(mix(x) if mix else x, k.valid, None, fs, mode, amount,
+                                            measured=mix.stars(stars) if mix else stars)
             y[~k.valid] = 0
             self._painted = {key: (y, share)}                       # the last one only: a picture is large
         return self._painted[key]
 
+    def _mix(self, fs: dict) -> palettes.Mix | None:
+        """What mixes the lines of a narrowband palette's picture, as the settings say; None for any other picture."""
+        m = self.kept.meta
+        return palettes.Mix(m["palette"], fs, m["ranges"], self.kept.px) if m.get("palette") and palettes.changed(fs) else None
+
+    def _levels(self, fs: dict) -> np.ndarray:
+        """The full picture's brightness, as the lines' mix changes it."""
+        k = self.kept
+        x = k.pictures["clean"]
+        mix = self._mix(fs)
+        return k.remixed(k.levels["clean"], x, mix(x)) if mix else k.levels["clean"]
+
     def draw(self, look: str, fs: dict) -> tuple[np.ndarray, dict]:
         """A look at half size (0..1) with the finish settings fs (finish.resolve_options'), and its values."""
+        if look in LINE_LOOKS:
+            return self.lines.draw("natural", {**fs, "star_reduction": "off"})
         k = self.kept
         x, share = self.painted(look, fs)
+        starless, mix = k.starless("clean", fs) if fs.get("apart") else None, self._mix(fs)
         y, p, _ = draw(look, x, share, k.valid, k.noise, fs, k.stars, k.px,
-                       lambda before, after: k.after(k.levels["clean"], before, after),
-                       k.starless("clean", fs) if fs.get("apart") else None)
+                       lambda before, after: k.after(self._levels(fs), before, after),
+                       mix(starless) if mix and starless is not None else starless)
         return y, p

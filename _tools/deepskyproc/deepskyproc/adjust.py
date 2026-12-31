@@ -1,7 +1,7 @@
 """The edits of a finished deep-sky picture for `deepskyproc adjust` (astrocore.adjust)."""
 from __future__ import annotations
 
-from astrocore import finish, looks, starlayers
+from astrocore import finish, looks, palettes, starlayers
 from astrocore.adjust import Adjustable, group
 
 from .config import DEFAULTS, describe_settings
@@ -62,5 +62,35 @@ def _slow(fs: dict) -> set[str]:
     return set()
 
 
+PALETTE = {"own": "Its own", "SHO": "SII, H-alpha, OIII", "HSO": "H-alpha, SII, OIII", "OHS": "OIII, H-alpha, SII",
+           "HOO": "H-alpha, OIII, OIII", "dynamic": "Dynamic"}
+LINES = (("Ha", "finish.palette_ha", "H-alpha"), ("OIII", "finish.palette_oiii", "OIII"), ("SII", "finish.palette_sii", "SII"))
+
+
+def _palette(palette: str, of: tuple[str, ...]) -> dict:
+    """The recipe for a narrowband picture's colours, with the lines that it has."""
+    have = palettes.lines_of(palette)
+    g = group("palette", "Narrowband colours",
+              ("finish.palette", "Colours", "Which line is red, which green and which blue. Dynamic mixes them by how bright "
+                                            "they are in each place", PALETTE),
+              *((key, name, f"How strong {name} is; 0 leaves it out") for line, key, name in LINES if line in have),
+              text="The stars keep their own colours. Dynamic is after Ludovic Reymond's narrowband combinations (The Coldest Nights).",
+              looks=of, recipe=True)
+    g["edits"][0]["choices"] = palettes.choices_for(palette)
+    return g
+
+
+def _fits(kept) -> tuple[dict, list[dict]]:
+    """A narrowband palette's picture has the recipe for its lines, and so has the picture that a dual-band filter's two
+    lines make beside the normal ones."""
+    if kept.meta.get("palette"):
+        return LOOKS, [*GROUPS, _palette(kept.meta["palette"], ())]
+    if kept.lines:
+        name = kept.lines.meta["palette"]
+        groups = [{**g, "looks": g["looks"] or list(LOOKS)} if g["name"] == "small_stars" else g for g in GROUPS]
+        return {**LOOKS, name.lower(): f"{name}, from its two lines"}, [*groups, _palette(name, (name.lower(),))]
+    return LOOKS, GROUPS
+
+
 def tool() -> Adjustable:
-    return Adjustable(LOOKS, GROUPS, describe_settings(), looks.Redraw, finish.resolve_options, DEFAULTS["finish"], _slow)
+    return Adjustable(LOOKS, GROUPS, describe_settings(), looks.Redraw, finish.resolve_options, DEFAULTS["finish"], _slow, _fits)

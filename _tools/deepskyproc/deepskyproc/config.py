@@ -11,6 +11,7 @@ from pathlib import Path
 
 from astrocore import defaults as _defaults
 from astrocore import settings as _settings
+from astrocore.palettes import CHOICES as PALETTES
 
 DEFAULTS: dict = copy.deepcopy(_defaults.DEFAULTS)     # astrocore/defaults.py: the settings and their defaults
 
@@ -55,6 +56,7 @@ CHOICES = {
     "finish.star_white_balance": ["auto", "image", "equipment", "none"],
     "finish.star_colour": ["measured", "true", "white"],
     "finish.star_reduction": ["off", "light", "strong"],
+    "finish.palette": list(PALETTES),
     "finish.star_layers": ["off", "auto", "classic", "starnet"],
     "finish.dualband": ["auto", "off"],
     "finish.stretch": ["gentle", "normal", "strong"],

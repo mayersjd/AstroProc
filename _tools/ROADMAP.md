@@ -33,7 +33,7 @@ the maintainer doesn't have, which makes them the best place to help: a comet ni
 *cometproc*), H-alpha and Ca-K (#36, *solarproc*), and other cameras' raw files (#34, *eclipseproc*).
 
 **2.0.0** comes after 1.9.0 and is led by the **finishing view** (#1265, *AstroProc*) and **GPU stacking** (#1266,
-*astrocore*). The view has recipes from processing guides built in (#1317, *AstroProc*). Its
+*astrocore*). Its
 [milestone](https://github.com/mayersjd/AstroProc/milestone/2) has the rest.
 
 **After 2.0.0,** each release has a theme:
@@ -339,10 +339,7 @@ captures only so far.
   astrophotography, for every tool's results. The first version is for deep-sky and comets: tone and colour
   sliders over a half-size preview, made from the picture just before the stretch and not from a reduced stack,
   whose noise and stars would differ. **Save** writes a full-size finish into a new stamped folder, the original
-  untouched, and the settings can be saved as a finish preset and applied to other results. Every change can be undone,
-  and a switch shows before and after.
-- **recipes in the finishing view**, for 2.0.0, built in with it: methods from processing guides, each with
-  sliders for strength. Narrowband palettes are left (#1317).
+  untouched, and the settings can be saved as a finish preset and applied to other results.
 - **a run wizard** (#1543), for 2.0.0: at a tool's first run, and from **Guide me**, it asks where the photos
   are, whether you finish the picture in AstroProc, in another program or not at all, and whether to check the
   frames first. It fills in the Run form.

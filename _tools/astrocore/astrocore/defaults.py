@@ -218,6 +218,12 @@ DEFAULTS: dict = {
                                       # as pictures of their own and an HOO picture of the two: "auto" or "off"
         "dualband_oiii": None,        # how much OIII is strengthened in the HOO picture (1 = as strong as the stars'
                                       # light in it says); None = until faint OIII shows beside H-alpha
+        "palette": "own",             # the colours of a mono camera's narrowband pictures: "own" (as each is named), "SHO",
+                                      # "HSO", "OHS", "HOO" (the lines that are red, green and blue: S is SII, H is H-alpha,
+                                      # O is OIII) or "dynamic" (the mix goes by how bright the lines are in each place)
+        "palette_ha": 1.0,            # how strong H-alpha is in them (1 = as balanced, 0 = left out)
+        "palette_oiii": 1.0,          # how strong OIII is in them
+        "palette_sii": 1.0,           # how strong SII is in them
         "eye_reference_k": 5800,      # a star this hot is white: in the eye look (the median star) and in
                                       # photometric colour (Sun-like); lower = warmer stars
         "eye_colour_scale": 1.0,      # eye: spread of temperatures (1 = as measured; <1 calmer, >1 stronger)
@@ -303,6 +309,7 @@ def _limits() -> tuple[dict, dict]:
         "finish.star_saturation": span(0, 3, 0.05), "finish.eye_reference_k": span(3000, 10000, 100, "K"),
         "finish.eye_colour_scale": span(0, 2, 0.05), "finish.ghs_b": span(-5, 15, 0.1), "finish.ghs_lp": span(0, 1, 0.01),
         "finish.ghs_hp": span(0, 1, 0.01), "finish.sky_level": span(0.02, 0.3, 0.005),
+        **{f"finish.palette_{k}": span(0, 3, 0.05) for k in ("ha", "oiii", "sii")},
         "finish.apart_stretch": span(0.03, 0.5, 0.01), "finish.apart_brightness": span(0, 1.5, 0.05),
         "finish.apart_colour": span(0, 2, 0.05),
         "finish.dualband_oiii": span(0.1, 10, 0.1), "finish.stretch_level": span(0.03, 0.5, 0.01), "finish.shadows_mad": span(0, 8, 0.1),

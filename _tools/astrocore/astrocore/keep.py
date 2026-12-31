@@ -20,6 +20,7 @@ from .events import clean
 from .render import load_npz
 
 FILE = "adjust.npz"
+LINES_FILE = "adjust_lines.npz"             # the same for the picture of a dual-band filter's two lines
 FORMAT = 1
 STAR_ARRAYS = ("x", "y", "flux", "radius", "bg", "peak", "sat", "starlike", "colour")
 SPARE = 60000.0                             # the largest value written as a 16-bit float (they end at 65504)
@@ -43,8 +44,8 @@ def half_stars(m: dict, by: float = 0.5) -> dict:
 
 
 def write(folder: Path, pictures: dict, valid: np.ndarray, noise: float, stars: dict | None = None,
-          meta: dict | None = None) -> Path:
-    """Keep linear pictures ({name: H x W x 3}, all of one size) in folder/adjust.npz. stars: measure_stars()'s.
+          meta: dict | None = None, file: str = FILE) -> Path:
+    """Keep linear pictures ({name: H x W x 3}, all of one size) in folder/adjust.npz (or `file`). stars: measure_stars()'s.
     meta: anything else to give back."""
     head = {"format": FORMAT, "noise": float(noise), "size": [int(valid.shape[1]), int(valid.shape[0])], "scale": {},
             "stars": None, "meta": meta or {}}
@@ -56,7 +57,7 @@ def write(folder: Path, pictures: dict, valid: np.ndarray, noise: float, stars: 
     if stars and stars.get("n"):
         head["stars"] = {"n": int(stars["n"]), "found": int(stars.get("found", stars["n"])), "fwhm": float(stars["fwhm"])}
         arrays |= {f"star_{k}": np.asarray(stars[k]) for k in STAR_ARRAYS}
-    path = Path(folder) / FILE
+    path = Path(folder) / file
     np.savez(path, head=np.frombuffer(json.dumps(clean(head)).encode(), np.uint8), **arrays)
     return path
 
@@ -80,6 +81,8 @@ class Kept:
         self.px = 0.5                                   # these pictures' size against the full one
         s = head["stars"]
         self.stars = half_stars({**{k: z[f"star_{k}"] for k in STAR_ARRAYS}, **s}) if s else {"n": 0}
+        lines = Path(path).with_name(LINES_FILE)
+        self.lines = Kept(lines) if Path(path).name == FILE and lines.is_file() else None
         self._from, self._by = self, 1                  # the largest copy, and how many times smaller this one is
         self._starless: dict = {}
 
@@ -90,6 +93,7 @@ class Kept:
         out.pictures = {k: np.stack([_frames.block_mean(v[..., i], f) for i in range(3)], axis=-1)
                         for k, v in self.pictures.items()}
         out.px = self.px / f
+        out.lines = self.lines and self.lines.smaller(f)
         out._from, out._by = self._from, self._by * f
         out.stars = half_stars(self.stars, 1 / f)
         h, w = out.valid.shape
@@ -116,3 +120,14 @@ class Kept:
             return levels
         a, b = before.mean(axis=2), after.mean(axis=2)
         return levels * np.where(a > 0, b / np.maximum(a, 1e-12), 1.0)[self._at]
+
+    def remixed(self, levels: np.ndarray, before: np.ndarray, after: np.ndarray) -> np.ndarray:
+        """The full picture's levels after its colours were mixed anew (palettes.mixed), which made `after` of `before`
+        at half size. Each is its place's light and the noise on it: the light becomes the new one, and the noise changes as
+        much as the smaller copy's does, since weaker and stronger lines bring less and more of it."""
+        import cv2
+        a, b = before.mean(axis=2), after.mean(axis=2)
+
+        def noise(z):
+            return float(np.median(np.abs(z - cv2.GaussianBlur(z, (0, 0), 1.0))[self.valid]))
+        return b[self._at] + (levels - a[self._at]) * noise(b) / max(noise(a), 1e-12)

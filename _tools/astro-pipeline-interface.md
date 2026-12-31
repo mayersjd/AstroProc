@@ -554,7 +554,8 @@ What each tool reports in `info`, checked against the tools themselves (`python 
   under *Choosing what to process*.
 - **Changing a finished look:** deepskyproc's and cometproc's `adjust` (`info.interactive`, protocol `adjust/1`) draws the looks of
   one finished picture again with other finish settings. It writes nothing to the library, and reads only the `adjust.npz` that
-  the finish keeps beside the pictures (`finish.adjustable`).
+  the finish keeps beside the pictures (`finish.adjustable`), and `adjust_lines.npz` behind a dual-band filter. The looks and the groups can differ from picture to
+  picture.
   - `open` takes `folder`, a run's folder of finished pictures. It answers `looks` (`name`, `title`, and `made` for the
     run's own, which come first), `size` (the full picture's width and height), `scale` (how much smaller it draws, 0.5 at most),
     `object`, `settings` (the finish settings that the run used), and `groups`: `name`, `title`, `text`, `looks` (the only looks it changes; none: all), `recipe`, and its `edits`. An edit has a
