@@ -70,7 +70,7 @@ def flagged(events):
 
 job, jp, ev = run("", None, False)
 check(job.status == "done" and set(job.stage_seconds) == {"inventory", "calibrate", "stack", "finish"}
-      and all(len(v) == 1 and v[0] > 0 for v in job.stage_seconds.values()),
+      and all(len(v) == 1 and v[0] >= 0 for v in job.stage_seconds.values()),       # a quick stage rounds to 0.0 (#1581)
       f"each finished stage's time is kept with the run ({job.stage_seconds})")
 check(job.again().stage_seconds == {} and job.again().long_stage == "", "Run again starts with no times")
 usual = stagewatch.usual_times("fakeproc", [("fakeproc", job.stage_seconds)])
