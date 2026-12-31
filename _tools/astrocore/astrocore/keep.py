@@ -8,6 +8,7 @@ What a stretch measures (the sky's level and noise, the brightest stars) is kept
 the curves are the very ones that a new finish would use."""
 from __future__ import annotations
 
+import copy
 import json
 from pathlib import Path
 
@@ -79,6 +80,18 @@ class Kept:
         self.px = 0.5                                   # these pictures' size against the full one
         s = head["stars"]
         self.stars = half_stars({**{k: z[f"star_{k}"] for k in STAR_ARRAYS}, **s}) if s else {"n": 0}
+
+    def smaller(self, f: int) -> Kept:
+        """The same at 1/f of this size, for a small view: it draws about f x f times as fast."""
+        out = copy.copy(self)
+        out.valid = _frames.block_mean(self.valid.astype(np.float32), f) > 0.99
+        out.pictures = {k: np.stack([_frames.block_mean(v[..., i], f) for i in range(3)], axis=-1)
+                        for k, v in self.pictures.items()}
+        out.px = self.px / f
+        out.stars = half_stars(self.stars, 1 / f)
+        h, w = out.valid.shape
+        out._at = (np.minimum(self._at[0] // f, h - 1), np.minimum(self._at[1] // f, w - 1))
+        return out
 
     def after(self, levels: np.ndarray, before: np.ndarray, after: np.ndarray) -> np.ndarray:
         """The full picture's levels after what turned `before` into `after` (finish.hdr_compress) at half size: each

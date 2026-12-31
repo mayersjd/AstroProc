@@ -38,6 +38,7 @@ SUITES = [
     ("deepskyproc", "deepskyproc", [("unit checks", ["tests/unit_check.py"], False, False),
                                     ("flat's edges", ["tests/flat_edges_check.py"], False, False),
                                     ("a mono camera's filters", ["-m", "pytest", "-q", "tests/test_channels.py"], True, False),
+                                    ("changing the look", ["-m", "pytest", "-q", "tests/test_adjust.py"], True, False),
                                     ("a mosaic's panels", ["-m", "pytest", "-q", "tests/test_panels.py"], True, False),
                                     ("end-to-end (synthetic)", ["tests/synthetic_check.py"], False, True),
                                     ("FITS/JPEG/video inputs", ["tests/inputs_check.py"], False, True),

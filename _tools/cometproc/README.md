@@ -220,6 +220,8 @@ and takes longer [[22](#ref-cometproc-test_stack_bands-test_bands_equal_the_whol
   (repeatable) picks them. In AstroProc, **Choose…** next to the folder does the same.
 - **`inventory`**, **`calibrate`**, **`locate`**, **`stack`** and **`finish`** run one stage.
 - **`lightcurve`** makes the light curve of each comet across its processed nights.
+- **`adjust`** draws a finished comet's looks again with other settings, live. It is made for a window: it reads requests on
+  stdin ([the interface](../astro-pipeline-interface.md#the-tools) has them).
 - **`init-config FILE`** writes every setting to a file you can edit and pass with `--config FILE`.
 - **`info`** describes the tool as JSON, for AstroProc.
 
