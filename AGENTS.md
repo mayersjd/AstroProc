@@ -167,9 +167,17 @@ Before every minor or major release, the repository is audited from end to end, 
 only after the audit's blockers and quick fixes have merged (`_tools/docs/RELEASE-AUDIT.md`). If you are asked
 to run one:
 
-- **Follow that page's areas in order** and tick them off in the `Release audit: v<version>` tracking issue.
-- **Area 6 is the documentation audit** (`_tools/docs/DOCS-AUDIT.md`): `dev/docs_audit.py`, then following the docs literally in a fresh clone, the line-by-line term and claim check, and the citation audit (every claim cited, every citation checked, in every document). Write its issues in neutral terms: no reader quotes, names or libraries.
+- **Follow that page's areas in order.** In the `Release audit: v<version>` tracking issue, give each line its state
+  (Passed, Finding, Part, Not run, Doesn't apply) and its evidence: the command and commit, or the run. Never tick a check
+  that didn't run. Say so instead: the maintainer decides whether the release goes ahead without it.
+- **Start with what the last audits missed,** and end by putting the lessons into the audit's own pages.
+- **Areas 6 and 11 go to a separate reviewer:** a session of its own that took no part in the changes and isn't told what
+  their authors said.
+- **Area 4 needs the full tests on Windows,** on the code that will be tagged. The page gives the command that starts them.
+- **Area 6 is the documentation audit** (`_tools/docs/DOCS-AUDIT.md`): `dev/docs_audit.py`, then following the docs literally in a fresh clone, a new reader's tasks, the line-by-line term and claim check, the citation audit and the program's own messages. What changed is read in full, the rest in turns. Write its issues in neutral terms: no reader quotes, names or libraries.
 - **Area 10 is licences and credits:** everything someone else made, in the repository and inside each download, against its own licence page. Don't state a licence from memory.
+- **Area 11 is the results on real photos:** open data sets with their licence read and named, or the maintainer's own. No frame,
+  picture, crop, target, place or path from them goes into the repository, an issue or a pull request.
 - **File one issue per finding,** labelled `audit` plus the tool and `bug` or `enhancement`, and sorted as a
   blocker, a quick fix or later. Fix blockers and quick fixes in pull requests of their own; leave the rest
   as issues.

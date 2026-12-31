@@ -214,7 +214,9 @@ ready-made downloads for each system. Each release bundles everything merged sin
 - **no release** for documentation, refactors and small fixes alone: they go out with the next one.
 
 **Audit first.** Before every minor or major release, the whole repository is audited and the audit's
-blockers and quick fixes are merged before the tag is pushed. A patch release gets a short audit. What is
+blockers and quick fixes are merged before the tag is pushed. The audit also runs the tools on real photos and the full
+tests on Windows, and a required check that wasn't run holds the tag back unless the maintainer accepts it by name.
+A patch release gets a short audit. What is
 checked, and how findings are sorted and filed, is in [The release audit](_tools/docs/RELEASE-AUDIT.md).
 
 **How** (the maintainer):
