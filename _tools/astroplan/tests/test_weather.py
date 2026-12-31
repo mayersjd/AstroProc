@@ -229,7 +229,18 @@ def test_the_command(tmp_path, capsys, service):
     said = capsys.readouterr()
     ev = [json.loads(ln) for ln in said.out.splitlines()]
     assert ev[-1]["outputs"]["sites"][0]["words"] == ["Clear all night."] and "dew point" in said.err
-    assert "51.4" not in said.out + said.err, "no position in what it says"
+    assert not positions(said.out + said.err), "no position in what it says"
+
+
+def positions(text: str) -> list[str]:
+    """Greenwich's position in a text, as it is or as it is sent. The times in it are left out: at 51.4 seconds past a
+    minute one holds the latitude's digits (#1632)."""
+    return re.findall(r"(?<![\d.])(?:51\.[45]\d*|-0\.0015)(?![\d.])", re.sub(r"\d{4}-\d\d-\d\d[T ]\d\d:[\d:.]+(?:[+-]\d\d:\d\d|Z)?", "", text))
+
+
+def test_a_time_is_no_position():
+    assert positions('"asked": "2027-01-10T15:00:51.477903+00:00"') == [] and positions("15.51.4, 151.4, 51.60") == []
+    assert positions('"latitude": 51.4779, at 51.5, -0.0015 E') == ["51.4779", "51.5", "-0.0015"]
 
 
 def test_the_settings_are_checked():
