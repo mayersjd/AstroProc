@@ -1,28 +1,27 @@
-# The docs' links to other websites, checked once a week and by hand (Actions > Links > Run workflow):
-# _tools/dev/check_links.py writes what is gone, moved for good or couldn't be checked into the run's summary.
-# It reports and doesn't fail: some websites refuse automatic requests, or are down for a day.
-name: Links
-
+name: Throwaway
 on:
-  schedule:
-    - cron: "17 6 * * 1"          # Mondays, 06:17 UTC
-  workflow_dispatch:
-
+  push:
+    branches: ["scratch/1590-trace"]
 permissions:
   contents: read
-
 jobs:
-  links:
-    name: links
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+  ordinary:
+    runs-on: windows-latest
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
-      - name: The docs' outside links (dev/check_links.py)
-        working-directory: _tools
-        run: python3 dev/check_links.py --summary --json links.json
-      - uses: actions/upload-artifact@v7
         with:
-          name: links
-          path: _tools/links.json
-          retention-days: 30
+          fetch-depth: 0
+      - name: setup.bat, as a user runs it
+        shell: cmd
+        run: call Windows\setup.bat --no-launch --no-shortcut < NUL
+      - name: the full suite, each tool with its own .venv
+        shell: pwsh
+        run: |
+          $before = (Get-ChildItem -Force $env:TEMP).Name
+          cd _tools
+          py -3 run_all_tests.py --only "astrocore,astroplan,sample_data,dev,astrogui"
+          $code = $LASTEXITCODE
+          Write-Output "TEMP is $env:TEMP, with $($before.Count) things before"
+          Get-ChildItem -Force $env:TEMP | Where-Object { $before -notcontains $_.Name } | ForEach-Object { "LEFT $($_.Name)" }
+          exit $code
