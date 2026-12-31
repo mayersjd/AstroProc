@@ -212,7 +212,7 @@ for i, name in enumerate(tabs):
               "the Results tab says night mode is on")
         continue                                              # that line takes its room
     now = places(w)
-    moved = [f"{b} -> {n[1:]}" for b, n in zip(laid_out[name], now) if b != n]
+    moved = [f"{b} -> {n[1:]}" for b, n in zip(laid_out[name], now, strict=False) if b != n]
     check(not moved and len(now) == len(laid_out[name]), f"the {name} tab: every part is where it was, and as large ({len(moved)} moved: {moved[:3]})")
 t0 = time.perf_counter()
 for _ in range(5):
