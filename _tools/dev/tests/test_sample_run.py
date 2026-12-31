@@ -4,7 +4,8 @@ For many people it is their first result, and a warning there (such as flats und
 own demo look broken. This runs Deep-sky processing on the sample library made and run exactly as the window
 does: the sample's gear and site files (``tour.sample_env``) and the tool's own settings, with ``--json``. Any
 warning fails it. With ASTAP the nebula is plate-solved too, since its stars are real ones (#1425): a stand-in
-that knows where they are answers for it here."""
+that knows where they are answers for it here. No internet: the chart does without the catalogues that it would
+download, and says so in a note (#1631)."""
 import json
 import os
 import subprocess
@@ -15,9 +16,10 @@ import numpy as np
 import pytest
 
 TOOLS = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(TOOLS / "astrogui"), str(TOOLS / "astrocore")]
+sys.path[:0] = [str(TOOLS), str(TOOLS / "astrogui"), str(TOOLS / "astrocore")]
 
 from astrogui.core import tour  # noqa: E402
+from run_all_tests import offline  # noqa: E402
 
 
 class _Deepsky:
@@ -86,7 +88,7 @@ def test_the_sample_run_has_no_warnings(tmp_path, astap):
                    capture_output=True)
     # a computer with ASTAP, or without: whatever this one has. The camera's colours, so that no star catalogue is asked for
     program = _stand_in_astap(tmp_path) if astap else str(tmp_path / "none")
-    env = {**os.environ, **tour.sample_env(TOOLS), "PYTHONIOENCODING": "utf-8"}
+    env = {**offline(os.environ), **tour.sample_env(TOOLS), "PYTHONIOENCODING": "utf-8"}
     out = subprocess.run([sys.executable, "-m", "deepskyproc", "run", "--root", str(lib), "--workers", "1", "--json",
                           "--set", f"platesolve.astap_path={program}", "--set", "finish.colour=matrix", "--set", "platesolve.distortion=off"],
                          cwd=TOOLS / "deepskyproc", env=env, capture_output=True, text=True, encoding="utf-8", timeout=900)
@@ -115,7 +117,7 @@ def test_the_sample_eclipse_finds_the_moon(tmp_path):
     lib = tmp_path / "library"
     subprocess.run([sys.executable, str(TOOLS / "sample_data" / "make_sample_data.py"), "--out", str(lib), "--for",
                     "eclipseproc"], cwd=TOOLS, check=True, capture_output=True)
-    env = {**os.environ, **tour.sample_env(TOOLS), "PYTHONIOENCODING": "utf-8"}
+    env = {**offline(os.environ), **tour.sample_env(TOOLS), "PYTHONIOENCODING": "utf-8"}
     for stage in ("inventory", "calibrate", "hdr"):
         out = subprocess.run([sys.executable, "-m", "eclipseproc", stage, "--root", str(lib), "--workers", "1", "--json"],
                              cwd=TOOLS / "eclipseproc", env=env, capture_output=True, text=True, encoding="utf-8",

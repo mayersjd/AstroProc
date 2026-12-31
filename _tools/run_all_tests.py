@@ -535,10 +535,21 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
     return args
 
 
+DEAD_PROXY = "http://127.0.0.1:9"     # nothing listens there: a request fails at once
+
+
+def offline(env: dict) -> dict:
+    """The environment with every web request sent to a dead address, those to this computer aside (tests start servers of
+    their own). A test that needs a website fails, and none waits for one (#1631)."""
+    here = "localhost,127.0.0.1,::1"
+    return dict(env, HTTPS_PROXY=DEAD_PROXY, HTTP_PROXY=DEAD_PROXY, https_proxy=DEAD_PROXY, http_proxy=DEAD_PROXY,
+                NO_PROXY=here, no_proxy=here)
+
+
 def _test_env(logs: Path, quick: bool) -> dict:
-    """The tests' environment: UTF-8, the shared code's folder, offscreen Qt, and an observing
+    """The tests' environment: UTF-8, the shared code's folder, offscreen Qt, no websites, and an observing
     site file that doesn't exist, so the tests never read this computer's."""
-    env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1", ASTROCORE_PATH=str(HERE / "astrocore"),
+    env = dict(offline(dict(os.environ)), PYTHONIOENCODING="utf-8", PYTHONUTF8="1", ASTROCORE_PATH=str(HERE / "astrocore"),
                QT_QPA_PLATFORM="offscreen", ASTROGUI_NO_OPEN="1")
     env.setdefault("OMP_NUM_THREADS", "2")
     if WINDOWS:     # offscreen Qt finds no fonts by itself there (astrogui/tests/realfonts.py)
@@ -592,7 +603,7 @@ def _pytest_ready(py: list, where: str, args, env: dict) -> bool:
     """Whether pytest is there for this Python, installing it first with --install-pytest."""
     if not has_pytest(py) and args.install_pytest:
         print(f"   installing pytest into {where} ...")
-        subprocess.run(py + ["-m", "pip", "install", "-q", "pytest"], env=env)
+        subprocess.run(py + ["-m", "pip", "install", "-q", "pytest"])         # (not the tests' environment, which has no internet)
     return has_pytest(py)
 
 
