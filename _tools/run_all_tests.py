@@ -17,19 +17,25 @@ packages, and the astrocore, cometproc and astroplan suites need pytest.
 
 A step that doesn't end is stopped after a while (LIMIT_MIN), counted as failed, and the next one starts.
 
+The temporary files of a step are removed when it has passed. Those of one that failed are kept for a week, and it
+says where (step_folder).
+
 Logs go to _tools/_test_logs/<date-time>/<suite>.log, written while a step runs. Exit code 0 when everything passed.
 Works on Windows, macOS and Linux.
 """
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as dt
 import os
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -339,6 +345,59 @@ def failure_lines(text: str, last: int = 25) -> list[str]:
     return early + (["..."] if early else []) + lines[-last:]
 
 
+TEMP_PREFIX = "astroproc-t-"        # each step's folder in the system's temporary folder (short: Windows' paths end at 260)
+KEEP_DAYS = 7
+
+
+def _remove(folder: Path) -> bool:
+    """A folder with all that is in it; whether it is gone. What is read-only (git's files are) is made writable first,
+    and links are taken away without a look at what they lead to. A file can stay open for a moment after a step has
+    ended, and Windows doesn't remove it until then: tried again."""
+    top = os.path.abspath(folder)
+
+    def writable(remove, path, _error):
+        for p in (os.path.dirname(path), path):
+            inside = p == top or os.path.abspath(p).startswith(top + os.sep)
+            if inside and not os.path.islink(p) and not _is_junction(p):
+                with contextlib.suppress(OSError):
+                    os.chmod(p, stat.S_IMODE(os.lstat(p).st_mode) | stat.S_IRWXU)
+        if remove in (os.unlink, os.remove, os.rmdir):
+            with contextlib.suppress(OSError):              # what stays doesn't keep the rest from going
+                remove(path)
+
+    how = {"onexc": writable} if sys.version_info >= (3, 12) else {"onerror": writable}
+    for wait in (0, 1, 3):
+        time.sleep(wait)
+        with contextlib.suppress(OSError):
+            shutil.rmtree(folder, **how)
+        if not os.path.lexists(folder):
+            return True
+    return False
+
+
+def _is_junction(path: str) -> bool:
+    """Windows' other kind of link to a folder."""
+    try:
+        return getattr(os.lstat(path), "st_reparse_tag", 0) == getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", 0xA0000003)
+    except OSError:
+        return False
+
+
+def step_folder(env: dict | None) -> tuple[Path, dict]:
+    """A new temporary folder for one step, and the environment that sends its temporary files there: many tests leave
+    theirs behind (#1601)."""
+    folder = Path(tempfile.mkdtemp(prefix=TEMP_PREFIX))
+    return folder, dict(os.environ if env is None else env, TMPDIR=str(folder), TEMP=str(folder), TMP=str(folder))
+
+
+def remove_old_folders(days: float = KEEP_DAYS) -> None:
+    """What steps that failed left in earlier runs, once it is this old. Only folders that step_folder names."""
+    for f in Path(tempfile.gettempdir()).glob(TEMP_PREFIX + "*"):
+        with contextlib.suppress(OSError):
+            if f.is_dir() and not f.is_symlink() and time.time() - f.stat().st_mtime > days * 86400:
+                _remove(f)
+
+
 def _processes() -> list[tuple[int, int, float, str]]:
     """Every process on this computer: (its number, its parent's, when it started, its command line). Empty when the
     system won't say. The start is told only on Windows (_family)."""
@@ -441,6 +500,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     logs = HERE / "_test_logs" / dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     logs.mkdir(parents=True, exist_ok=True)
+    remove_old_folders()
     env = _test_env(logs, args.quick)
 
     results = []          # (suite, step, status, detail, seconds)
@@ -538,18 +598,28 @@ def _pytest_ready(py: list, where: str, args, env: dict) -> bool:
 def _run_one(name: str, label: str, py: list, step_args, folder: Path, log: Path, env: dict | None,
              limit_min: float = 0.0) -> tuple:
     """One step run and said: (suite, step, status, detail, seconds). A step that passed but
-    skipped part of its checks is INCOMPLETE; a failure prints what failed and
-    the end of its output."""
+    skipped part of its checks is INCOMPLETE; a failure prints what failed, the end of its output,
+    and where its temporary files are."""
     live = sys.stdout.isatty()
     if live:
         print(f"   {label:<24} running ...", end="", flush=True)
-    code, out, secs = run_step(py, step_args, folder, log, env, limit_min)
+    temp, env = step_folder(env)
+    try:
+        code, out, secs = run_step(py, step_args, folder, log, env, limit_min)
+    except BaseException:                           # Ctrl+C: nobody asked to keep them
+        _remove(temp)
+        raise
+    kept = any(temp.iterdir()) if code else not _remove(temp)
+    if code and not kept:
+        _remove(temp)
     skipped = skips_in(out) if code == 0 else []
     status = "passed" if code == 0 and not skipped else "INCOMPLETE" if code == 0 else "FAILED"
     detail = summary_line(out) if not skipped else "skipped: " + "; ".join(skipped)
     print(f"{chr(13) if live else ''}   {label:<24} {status} in {secs:.0f} s: {detail}")
     if code != 0:
         print("      " + "\n      ".join(failure_lines(out)))
+    if kept:
+        print(f"      Its temporary files {'are kept for a week' if code else 'could not all be removed'}: {temp}")
     return name, label, status, detail, secs
 
 
