@@ -535,20 +535,45 @@ def star_mask(shape: tuple, m: dict, scale: float = 1.0) -> np.ndarray:
 STAR_REDUCTION = {"off": 0.0, "light": 0.5, "strong": 1.0}
 
 
-def reduce_stars(img01: np.ndarray, m: dict, level: str) -> tuple[np.ndarray, dict]:
+def reduction_amount(value) -> float:
+    """finish.star_reduction as a number: 0 (as they are) to 1 (strong), from a name or a number. ValueError for
+    anything else."""
+    name = str(value).strip().lower()
+    a = STAR_REDUCTION[name] if name in STAR_REDUCTION else float(value)
+    if not 0 <= a <= 1:
+        raise ValueError(f"{value} is not between 0 and 1")
+    return a
+
+
+def _erode(img: np.ndarray, r: float) -> np.ndarray:
+    """Each channel's local minimum within r px. Between two whole sizes it is the mix of the two."""
+    import cv2
+
+    def whole(n: int) -> np.ndarray:
+        if n < 1:
+            return img
+        k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * n + 1, 2 * n + 1))
+        return np.stack([cv2.erode(np.ascontiguousarray(img[..., c]), k) for c in range(img.shape[2])], axis=2)
+    low = int(r)
+    part = r - low
+    return whole(low) if part < 1e-6 else whole(low) * (1 - part) + whole(low + 1) * part
+
+
+def reduce_stars(img01: np.ndarray, m: dict, level: str | float, px: float = 1.0) -> tuple[np.ndarray, dict]:
     """Smaller stars in a stretched picture (0..1): inside each star's disc, the picture is
     replaced by its local minimum over a small round neighbourhood (morphological erosion),
     which shrinks the star from its edge inwards and dims its halo; the nebula outside the
-    discs is untouched. level: "off", "light" (erosion over ~0.35 FWHM, half strength) or
-    "strong" (~0.6 FWHM, full strength)."""
-    import cv2
-    a = STAR_REDUCTION.get(str(level).lower(), 0.0)
+    discs is untouched. level: "off", "light" (erosion over ~0.35 FWHM, half strength),
+    "strong" (~0.6 FWHM, full strength), or a number from 0 to 1, where 0.5 is light and 1 strong: up to 0.5 only the
+    strength grows, above it the size too. px: img01's size against the full picture (0.5 for half), so that a smaller
+    copy's stars shrink as the full picture's do."""
+    a = reduction_amount(level)
     if a <= 0 or not m.get("n"):
         return img01, {"level": "off"}
     fwhm = float(m["fwhm"])
-    r = max(1, int(round((0.35 if a < 1 else 0.6) * fwhm)))
-    k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
-    ero = np.stack([cv2.erode(np.ascontiguousarray(img01[..., c]), k) for c in range(img01.shape[2])], axis=2)
+    light, strong = (max(1, int(round(share * fwhm / px))) for share in (0.35, 0.6))
+    r = light + (strong - light) * max(0.0, 2 * a - 1)
+    ero = _erode(img01, r * px)
     mask = star_mask(img01.shape[:2], m)[..., None] * a
     out = (img01 * (1 - mask) + ero * mask).astype(np.float32)
-    return out, {"level": str(level), "radius_px": r, "stars": int(np.sum(m["starlike"]))}
+    return out, {"level": level, "radius_px": int(r) if r == int(r) else round(r, 2), "stars": int(np.sum(m["starlike"]))}

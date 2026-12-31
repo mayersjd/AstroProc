@@ -51,11 +51,14 @@ class Adjustable:
         for g in self.groups:
             edits = []
             for e in g["edits"]:
-                d = self.settings[e["key"]]
+                d, now = self.settings[e["key"]], fs[e["key"].partition(".")[2]]
+                if d.get("names"):                      # a choice or a number: here always the number
+                    d = {**{k: v for k, v in d.items() if k != "choices"}, "type": "float"}
+                    now = d["names"].get(now, now)
                 # (which looks a setting is for doesn't count here: the look that is shown is drawn)
                 needs = [n for n in d.get("depends_on", []) if n.get("key") != "finish.looks"]
                 edits.append({**{k: d[k] for k in ("type", "choices", "min", "max", "step", "unit") if k in d},
-                              **({"depends_on": needs} if needs else {}), **e, "value": fs[e["key"].partition(".")[2]]})
+                              **({"depends_on": needs} if needs else {}), **e, "value": now})
             out.append({**g, "edits": edits})
         return out
 

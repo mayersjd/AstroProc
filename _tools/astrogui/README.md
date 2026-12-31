@@ -318,6 +318,8 @@ page changes the pictures you have.
   those. The other tools' pictures can't be changed here yet.
 - **The sliders:** for deep-sky pictures the brightness, the colour and the local contrast, for a comet also its stars and
   its bright coma. One that does nothing for the look shown, or with the others as they are, is greyed and says why.
+- **Recipes** stand under them: ways of working from processing guides, each with the few sliders that it needs. For
+  deep-sky pictures there are *Faint detail* and *Smaller stars*.
 - **Undo** (Ctrl+Z) and **Redo** (Ctrl+Shift+Z or Ctrl+Y) go through your changes one by one. Moving a slider is one step, and so is
   **Reset all**, which puts every slider back to the run's value. The round arrow beside a slider does that for one.
 - **Show before** shows the picture as the run made it, until you press it again or change something.

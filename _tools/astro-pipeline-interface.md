@@ -206,6 +206,8 @@ each has a setting that does the same: AstroProc shows them on its Settings tab 
 - **`min`, `max`, `step` and `unit`** give the values that usually make sense, for a slider or a hint. They are a guide:
   a tool takes a value outside them unless it says otherwise, and a setting's own words (`"auto"`, null) are always
   fine. A number without them has no usual range worth giving.
+- **`names`** is for a setting that takes one of its `choices` or a number in its range: the number that each choice stands for,
+  as in `{"off": 0, "light": 0.5, "strong": 1}`.
 - **`depends_on`** lists what a setting needs from other settings to do anything. Every condition in it must hold:
   - `{"key": K, "values": [...]}`: setting K has one of these values. When K is a list, it holds one of them, and `[]`
     among the values stands for an empty list.

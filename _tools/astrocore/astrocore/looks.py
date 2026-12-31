@@ -40,7 +40,7 @@ def draw(look: str, x: np.ndarray, share: np.ndarray | None, valid: np.ndarray, 
             y = _finish.colour_stretch(y, y.mean(axis=2), np.maximum(y.mean(axis=2), 1e-6), es, keep_colour=share)
     reduction = {"level": "off"}
     if fs["star_reduction"] != "off" and stars is not None:
-        y, reduction = reduce_stars(y, stars, fs["star_reduction"])
+        y, reduction = reduce_stars(y, stars, fs["star_reduction"], px)
     y[~valid] = 0
     return y, p, reduction
 

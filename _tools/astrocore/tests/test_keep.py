@@ -83,6 +83,16 @@ def test_other_settings_give_the_picture_that_a_new_finish_makes(made):
         assert d.mean() < 1.2 < before / 3 and np.percentile(d, 99) < 15, (look, d.mean(), np.percentile(d, 99), before)
 
 
+def test_the_stars_shrink_on_the_smaller_copy_as_they_do_in_a_new_finish(made):
+    tmp, kind, folder = made
+    redraw = looks.Redraw(keep.Kept(folder / keep.FILE))
+    for amount in (0.3, 0.75, "strong"):
+        again = run(tmp, kind, f"stars{amount}", star_reduction=amount, looks=["natural"])
+        d = apart(again, redraw, finish.resolve_options({**defaults.DEFAULTS["finish"], "star_reduction": amount}), "natural")
+        moved = np.abs(picture(again, "natural") - picture(folder, "natural")).mean()
+        assert d.mean() < max(0.35, 0.35 * moved), (amount, d.mean(), moved)
+
+
 def test_the_brightness_curve_is_the_full_pictures_own(made):
     _, _, folder = made
     kept = keep.Kept(folder / keep.FILE)
