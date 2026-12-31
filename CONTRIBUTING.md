@@ -266,6 +266,11 @@ requests it has. All its branches must be in this repository, so a pull request 
 **Setting one up.** Start each branch from the one below it, and give each pull request the branch below as
 its base; the lowest has `main`. Say in the description which one it is stacked on.
 
+**Its checks.** The top branch runs every tool's tests, because it holds everything that the lower ones do. A push to a
+branch with another pull request on it runs only the tests of the tools that its own changes touch
+(`_tools/dev/affected.py`), and every tool's when they touch astrocore or a file that the tools share. So a fault that a
+lower branch brings into another tool shows at the top.
+
 **Merging one** (the maintainer):
 
 1. Bring it up to date from the bottom: merge `main` into the lowest branch, then each branch into the one
@@ -279,7 +284,8 @@ its base; the lowest has `main`. Say in the description which one it is stacked 
    ```
 4. Wait until `lint` and the tests pass on every pull request in it.
 5. Merge from the top one, with **merge commits**. That merges every one below it too. To merge only the
-   lower part of a stack, do the same from the highest one that is ready. By API it is `merge-async`, which
+   lower part of a stack, do the same from the highest one that is ready, after every tool's tests have passed on it: start
+   them by hand (*Actions*, *Tests*, *Run workflow*), because its push ran only some. By API it is `merge-async`, which
    answers with a `uuid` to ask after; the ordinary `merge` call can't merge a stack:
 
    ```

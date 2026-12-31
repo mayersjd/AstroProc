@@ -3,6 +3,8 @@
 #   - quick suite on every push, to any branch, on Python 3.13; on 3.11 a short set (below)
 #   - the same quick suite on pull requests from forks (a push to a fork doesn't run here); a pull
 #     request from a branch of this repository is covered by its push, so it isn't run twice
+#   - a branch that has another pull request stacked on it runs only the suites that its changes touch
+#     (_tools/dev/affected.py, #1635): the top of the stack holds everything and runs everything
 #   - full suite (slow end-to-end runs too) every Sunday, with the quick suite on Python 3.11 and 3.14
 #   Windows:
 #   - quick suite every Sunday
@@ -41,6 +43,7 @@ concurrency:                      # a newer push to the same branch cancels the 
 
 permissions:
   contents: read
+  pull-requests: read             # dev/affected.py asks which pull requests are stacked on which
 
 jobs:
   lint:
@@ -125,9 +128,21 @@ jobs:
         working-directory: _tools
         run: python -m compileall -q .
 
+      - name: Which suites (a branch lower in a stack runs those that it touches)
+        # not a job of its own: a required check that is skipped because that job failed would count as passed
+        id: suites
+        if: github.event_name == 'push' && github.ref != 'refs/heads/main'
+        working-directory: _tools
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          WITHIN: ${{ env.SHORT == 'true' && 'astrocore,dev' || '' }}
+        run: python dev/affected.py --repo "$GITHUB_REPOSITORY" --branch "$GITHUB_REF_NAME" --within "$WITHIN"
+
       - name: Run the tests (${{ env.FULL == 'true' && 'full' || env.SHORT == 'true' && 'short set' || 'quick' }})
         working-directory: _tools
-        run: python run_all_tests.py --python "$(which python)" ${{ env.FULL != 'true' && '--quick' || '' }} ${{ env.SHORT == 'true' && '--only astrocore,dev' || '' }}
+        env:
+          ONLY: ${{ steps.suites.outputs.only || env.SHORT == 'true' && 'astrocore,dev' || '' }}
+        run: python run_all_tests.py --python "$(which python)" ${{ env.FULL != 'true' && '--quick' || '' }} --only "$ONLY"
 
       - name: Keep the logs
         if: always()
