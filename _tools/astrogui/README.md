@@ -343,8 +343,9 @@ new picture; the ones you have stay as they are.
 - **The list** holds the runs whose pictures can be changed, newest first. Double-click one, or choose it and press **Adjust
   this picture**. **Adjust** in the Results tab opens the run shown there, and **Back to results** then returns to it.
 - **Which runs:** the sliders draw from a copy that the finish keeps beside its pictures (`adjust.npz`), and AstroProc 2.0
-  is the first to keep it. The tab says how many runs were left out for want of it: run the tool's finish stage again for
-  those. The other tools' pictures can't be changed here yet.
+  is the first to keep it. The tab says how many finished runs were left out for want of it: run the tool's finish stage again
+  for those. A deep-sky night's own run has no finished pictures, so it isn't listed: they are in the target's combined run. The
+  other tools' pictures can't be changed here yet.
 - **The sliders:** for deep-sky pictures the brightness, the colour and the local contrast, for a comet also its stars and
   its bright coma. Noise reduction is there too, but shows only in the picture that you save: at half size, most of the noise is averaged
   away. One that does nothing for the look shown, or with the others as they are, is greyed and says why.
