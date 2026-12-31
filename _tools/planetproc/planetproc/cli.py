@@ -30,7 +30,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from astrocore import clitools
+from astrocore import clitools, linearfiles
 from astrocore.lucky import captures
 from .config import describe_settings, load_config, write_default_config
 from .events import TOOL, Reporter
@@ -91,6 +91,7 @@ def tool_info() -> dict:
         "exit_codes": {"0": "ok", "1": "nothing to process", "2": "bad arguments", "3": "paused for review",
                        "4": "stage failed"},
         "settings": describe_settings(),
+        "linear_files": list(linearfiles.DISC),
         # the options that only set one setting for a run (#843): a GUI keeps them with the settings
         "setting_flags": {"--output-dir": "general.output_dir", "--backend": "stack.backend", "--drizzle": "stack.drizzle",
                           "--keep": "stack.keep_fraction", "--sharpen": "post.sharpen",

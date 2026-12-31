@@ -36,7 +36,7 @@ import json
 from pathlib import Path
 
 from . import __version__
-from astrocore import clitools, cover, refinish
+from astrocore import clitools, cover, linearfiles, refinish
 from astrocore.folders import walk
 from astrocore.settings import apply_sets
 from .config import DEFAULTS, deepsky_settings, describe_settings, load_config, write_default_config
@@ -45,6 +45,20 @@ from .sessions import STAGES, plan_run_folder, resolve_calibration, resolve_stac
 
 TOOL = "cometproc"
 EXIT_OK, EXIT_NOTHING, EXIT_ARGS, EXIT_PAUSED, EXIT_FAILED = 0, 1, 2, 3, 4
+
+
+LINEAR_FILES = [
+    linearfiles.entry(linearfiles.UNTOUCHED, "The comet", ("stacks/comet/stack.fits", "stacks/comet/stack_float32.tif"),
+                      "Calibrated, lined up on the comet and stacked with the stars left out",
+                      "Cropping, filling the stars' holes, removing the gradient, colour calibration, noise reduction and the stretch", "stacks"),
+    linearfiles.entry(linearfiles.UNTOUCHED, "The stars", ("stacks/stars/stack.fits", "stacks/stars/stack_float32.tif"),
+                      "Calibrated, lined up on the stars and stacked with the comet left out",
+                      "Cropping, removing the gradient, colour calibration, noise reduction and the stretch", "stacks"),
+    linearfiles.entry(linearfiles.PREPARED, "Ready to stretch", ("finished/composite_linear_float32.tif", "finished/comet_linear_float32.tif",
+                                                                 "finished/stars_linear_float32.tif"),
+                      "Cropped, the gradient removed, the colour calibrated and the comet's holes filled and noise reduced. The comet with the "
+                      "stars, the comet and the stars, each in a file", "The stretch"),
+]
 
 
 def tool_info() -> dict:
@@ -84,6 +98,7 @@ def tool_info() -> dict:
                        "3": "paused for review", "4": "stage failed"},
         "requires": ["astrocore >= 1.68.0 (next to cometproc in _tools)"],
         "settings": describe_settings(),
+        "linear_files": LINEAR_FILES,
     }
 
 

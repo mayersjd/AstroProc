@@ -135,7 +135,9 @@ def main():
     check(caps.get(sid, {}).get("status") == "ok", "the whole disc is processed")
     out = Path(caps[sid]["output"])
     rep = _gear_flat(json.loads((out / "report.json").read_text()))
-    for f in ("final.png", "final.tif", "final.jpg", "stack_linear.tif", "noise_linear.tif", "session.json"):
+    from solarproc.cli import tool_info
+    for f in ("final.png", "final.tif", "final.jpg", "noise_linear.tif", "session.json",
+              *(f for e in tool_info()["linear_files"] for f in e["files"])):
         check((out / f).is_file(), f"{f} written")
     check(out.name.startswith("sun_1400_processed-") and out.parent.name == "2026-05-01"
           and out.parent.parent.name == "Sun", f"run folder {out.relative_to(lib)}")
