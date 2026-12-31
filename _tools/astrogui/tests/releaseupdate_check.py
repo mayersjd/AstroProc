@@ -3,6 +3,7 @@ be, which files are touched, a swap cut short after every single step, and the w
 
     python tests/releaseupdate_check.py
 """
+import ctypes
 import hashlib
 import io
 import json
@@ -13,6 +14,7 @@ import sys
 import tarfile
 import tempfile
 import urllib.error
+import types
 import zipfile
 from pathlib import Path
 
@@ -318,7 +320,39 @@ real = R.Asset("1.8.0", R.asset_name("1.8.0", SYSTEM), a.url, len(packed), hashl
 unpack, starts, was = R.unpack, R.starts, content(root)
 if SYSTEM == "macos":                               # (a made-up zip here, not ditto's)
     R.unpack = lambda archive, into, system: unpack(archive, into, "windows")
+
+
+class Kernel:
+    """Windows' error mode, on another system."""
+    mode = 0
+
+    def GetErrorMode(self):  # noqa: N802 (Windows' name)
+        return self.mode
+
+    def SetErrorMode(self, mode):  # noqa: N802
+        self.mode = mode
+
+
+# Windows' boxes are on here, as on an ordinary computer (GitHub's have them off): the made-up program, which Windows can't
+# load, would show one and wait for a click (#1598)
+k = ctypes.windll.kernel32 if os.name == "nt" else Kernel()
+k.SetErrorMode(0)
 says(lambda: R.prepare(U.look(tools), real, opener=Answer(packed)), "doesn't start", what="a program that doesn't start here")
+if os.name != "nt":
+    ctypes.windll, platform, sys.platform = types.SimpleNamespace(kernel32=k), sys.platform, "win32"
+try:
+    with R.no_error_boxes():
+        inside = k.GetErrorMode()
+    try:
+        with R.no_error_boxes():
+            raise OSError
+    except OSError:
+        pass
+finally:
+    if os.name != "nt":
+        sys.platform = platform
+        del ctypes.windll
+check(inside & R.NO_BOXES == R.NO_BOXES and k.GetErrorMode() == 0, "Windows shows no box of its own meanwhile, and may again afterwards")
 check(content(root) == was and R.read_state(tools) == {} and not (R.work_dir(tools) / "new").exists(), "... and nothing has changed")
 R.starts = lambda *a, **k: ""
 said = []
