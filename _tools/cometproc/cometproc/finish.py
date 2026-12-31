@@ -44,6 +44,7 @@ import numpy as np
 
 from astrocore import finish as _dfin
 from astrocore import frames as _frames
+from astrocore import keep as _keep
 from astrocore import stars as _stars
 from astrocore.events import clean, write_json
 from astrocore import xmp as _xmp
@@ -519,16 +520,21 @@ def _pictures(c_hole, comet, composite, fdir, fs, loc, noise, notes, r_coma, rep
 
 def _stretched_looks(composite, comet, valid, noise, fs) -> dict:
     """The looks asked for (composite, comet, hdr; the comet when none of them is), stretched."""
-    looks = {}
-    fsn = {**fs}
-    if "composite" in fs["looks"]:
-        looks["composite"], _ = _dfin.stretch_natural(composite, valid, noise, fsn)
-    if "comet" in fs["looks"] or not looks:
-        looks["comet"], _ = _dfin.stretch_natural(comet, valid, noise, fsn)
-    if "hdr" in fs["looks"]:
-        hc, _ = _dfin.hdr_compress(composite, valid, noise, fsn)
-        looks["hdr"], _ = _dfin.stretch_natural(hc, valid, noise, fsn)
-    return looks
+    wanted = [look for look in LOOKS if look in fs["looks"]]
+    if not wanted or wanted == ["hdr"]:
+        wanted.insert(0, "comet")
+    return {look: draw_look(comet if look == "comet" else composite, valid, noise, fs, look == "hdr") for look in wanted}
+
+
+LOOKS = ("composite", "comet", "hdr")
+
+
+def draw_look(x, valid, noise, fs, hdr=False, px=1.0, levels=None):
+    """One look (0..1) from its linear picture; hdr: with the bright coma compressed first. px, levels: for a
+    smaller copy (astrocore.keep), its size against the full picture's, and a function that gives the full picture's
+    brightness from the picture before and after the compression."""
+    y = _dfin.hdr_compress(x, valid, noise, fs, px)[0] if hdr else x
+    return _dfin.stretch_natural(y, valid, noise, fs, levels=levels and levels(x, y))[0]
 
 
 def _look_files(fdir, name: str, img, fs) -> list:
@@ -709,6 +715,9 @@ def _run_finish(out: Path, sdir: Path, settings: dict, reporter, object_name: st
     comet, composite, fill, noise, stars = _layers(C, S, c_depth, c_hole, fdir, fs, h, have_stars, r_coma, s_depth,
                                                    s_hole, smask, valid, w, x, y)
     del C, S, c_depth, s_depth, s_hole, smask       # the stacks and their maps: not needed again (#328)
+    if fs["adjustable"]:
+        _keep.write(fdir, {"comet": comet, **({"stars": stars} if stars is not None else {})}, valid, noise, None,
+                    {"finish": fs, "object": object_name})
 
     images, looks, ts = _pictures(c_hole, comet, composite, fdir, fs, loc, noise, notes, r_coma, rep, settings,
                                   valid, x, y)

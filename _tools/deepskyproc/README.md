@@ -179,6 +179,7 @@ holds [[2](#ref-deepskyproc-cli)]:
 | `contribution.jpg` | Which night's stack dominates where |
 | `finished/natural.jpg`, `hdr.jpg`, `enhanced.jpg` | The finished pictures, and 16-bit TIFF copies. Each carries its processing history as XMP: deepskyproc's version, the look, the finish options and the night stacks behind it, by name only; and an sRGB colour profile [[24](#ref-iec61966)], so other programs show its colours as meant [[25](#ref-astrocore-colourprofile)] |
 | `finished/linear_calibrated_float32.tif`, `.fits` | Cropped, gradient removed, colour calibrated and noise reduced, still linear: start here to finish by hand |
+| `finished/adjust.npz` | A half-size copy of the picture from before the stretch, so that its look can be changed at once. It can be deleted: the next finish makes it again. `finish.adjustable` on `false` leaves it out |
 | `finished/h_alpha.fits`, `oiii.fits`, `hoo.jpg` | Behind a dual-band filter: its two lines apart, and a picture of them (*Dual-band filters*, below) |
 | `finished/chart.jpg` | With a plate solve: a sky grid and what is in the field: NGC, IC and Messier objects, named stars, the Sharpless, Barnard, Lynds and Abell nebulae, and, for a picture from one night, the asteroids and comets that were passing |
 | `finished/colour_calibration.jpg` | With photometric colour: each matched star's measured against expected colour |
@@ -595,6 +596,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `finish.enhance_contrast` | `0.6` | Enhanced: local contrast. Usually 0 to 2. Only when `finish.looks` has `"enhanced"`. |
 | `finish.enhance_scale_px` | `12` | Enhanced: scale of that contrast (px). Usually 2 to 60 px. Only when `finish.looks` has `"enhanced"`; and `finish.enhance_contrast` is not `0`. |
 | `finish.enhance_saturation` | `1.35` | Enhanced: extra colour on top of saturation. Usually 0 to 3. Only when `finish.looks` has `"enhanced"`. |
+| `finish.adjustable` | `true` | Keep adjust.npz, a half-size copy of the picture from before the stretch, so that its look can be changed at once (about 2 MB per megapixel) |
 | `finish.tiff16` | `true` | Also write each finished picture as a 16-bit TIFF beside its JPEG |
 | `finish.jpeg_quality` | `95` | JPEG quality of the finished pictures (1-100). Usually 1 to 100. |
 

@@ -1,0 +1,89 @@
+"""What a finished picture keeps so that its look can be changed at once: adjust.npz, beside the pictures.
+
+It holds the linear picture from just before the star colours and the stretch, at half size, with its stars as they
+were measured. A look is drawn from it (looks.redraw) in well under a second, where a whole finish takes minutes. The
+copy is made there and not from the stack, because noise and stars measure differently in a smaller stack.
+
+What a stretch measures (the sky's level and noise, the brightest stars) is kept from the full picture (`levels`), so
+the curves are the very ones that a new finish would use."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import numpy as np
+
+from . import finish as _finish
+from . import frames as _frames
+from .events import clean
+from .render import load_npz
+
+FILE = "adjust.npz"
+FORMAT = 1
+STAR_ARRAYS = ("x", "y", "flux", "radius", "bg", "peak", "sat", "starlike", "colour")
+SPARE = 60000.0                             # the largest value written as a 16-bit float (they end at 65504)
+
+
+def _pack(a: np.ndarray, noise: float) -> tuple[np.ndarray, float]:
+    """A linear picture as 16-bit floats and the scale to multiply them by: the noise is well above the smallest
+    steps, and the brightest star below the largest number."""
+    scale = max(noise / 16, float(np.nanmax(np.abs(a))) / SPARE, 1e-30)
+    return (a / scale).astype(np.float16), scale
+
+
+def half_stars(m: dict, by: float = 0.5) -> dict:
+    """measure_stars()'s stars as they are in a copy of the picture `by` its size."""
+    out = dict(m)
+    if m.get("n"):
+        out["x"], out["y"] = (m["x"] + 0.5) * by - 0.5, (m["y"] + 0.5) * by - 0.5
+        out["radius"], out["fwhm"] = m["radius"] * by, m["fwhm"] * by
+        out["flux"], out["colour"] = m["flux"] * by * by, m["colour"] * by * by
+    return out
+
+
+def write(folder: Path, pictures: dict, valid: np.ndarray, noise: float, stars: dict | None = None,
+          meta: dict | None = None) -> Path:
+    """Keep linear pictures ({name: H x W x 3}, all of one size) in folder/adjust.npz. stars: measure_stars()'s.
+    meta: anything else to give back."""
+    head = {"format": FORMAT, "noise": float(noise), "size": [int(valid.shape[1]), int(valid.shape[0])], "scale": {},
+            "stars": None, "meta": meta or {}}
+    arrays = {"valid": np.packbits(valid)}
+    for name, x in pictures.items():
+        half = np.stack([_frames.block_mean(x[..., k], 2) for k in range(3)], axis=-1)
+        arrays[f"picture_{name}"], head["scale"][name] = _pack(half, noise)
+        arrays[f"levels_{name}"] = _finish.some_levels(x.mean(axis=2), valid).astype(np.float32)
+    if stars and stars.get("n"):
+        head["stars"] = {"n": int(stars["n"]), "found": int(stars.get("found", stars["n"])), "fwhm": float(stars["fwhm"])}
+        arrays |= {f"star_{k}": np.asarray(stars[k]) for k in STAR_ARRAYS}
+    path = Path(folder) / FILE
+    np.savez(path, head=np.frombuffer(json.dumps(clean(head)).encode(), np.uint8), **arrays)
+    return path
+
+
+class Kept:
+    """What write() kept: the pictures and their stars at half size, the full pictures' levels, the noise and meta."""
+
+    def __init__(self, path: Path):
+        z = load_npz(path)
+        head = json.loads(bytes(z["head"]).decode())
+        if head.get("format") != FORMAT:
+            raise ValueError(f"{path}: kept by another version of AstroProc. Run the finish again")
+        self.noise, self.meta, self.size = head["noise"], head["meta"], tuple(head["size"])
+        w, h = self.size
+        full = np.unpackbits(z["valid"], count=h * w).reshape(h, w).astype(bool)
+        self.valid = _frames.block_mean(full.astype(np.float32), 2) > 0.99
+        self.pictures = {k: z[f"picture_{k}"].astype(np.float32) * np.float32(v) for k, v in head["scale"].items()}
+        self.levels = {k: z[f"levels_{k}"] for k in head["scale"]}
+        at = _finish.some_levels(np.arange(h * w).reshape(h, w), full)
+        self._at = (np.minimum(at // w // 2, h // 2 - 1), np.minimum(at % w // 2, w // 2 - 1))
+        self.px = 0.5                                   # these pictures' size against the full one
+        s = head["stars"]
+        self.stars = half_stars({**{k: z[f"star_{k}"] for k in STAR_ARRAYS}, **s}) if s else {"n": 0}
+
+    def after(self, levels: np.ndarray, before: np.ndarray, after: np.ndarray) -> np.ndarray:
+        """The full picture's levels after what turned `before` into `after` (finish.hdr_compress) at half size: each
+        level by what its place was multiplied by."""
+        if after is before:
+            return levels
+        a, b = before.mean(axis=2), after.mean(axis=2)
+        return levels * np.where(a > 0, b / np.maximum(a, 1e-12), 1.0)[self._at]

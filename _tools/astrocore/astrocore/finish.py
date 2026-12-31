@@ -1416,11 +1416,12 @@ def darken_sky(y: np.ndarray, s_from: float, s_to: float) -> np.ndarray:
 
 
 def stretch_natural(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict, white_pct: float = 99.995,
-                    lum: np.ndarray | None = None, star_share: np.ndarray | None = None) -> tuple[np.ndarray, dict]:
+                    lum: np.ndarray | None = None, star_share: np.ndarray | None = None,
+                    levels: np.ndarray | None = None) -> tuple[np.ndarray, dict]:
     """Colour-preserving asinh stretch with auto-stretch statistics: the black point
     shadows_mad MADs below the median brightness, the median at sky_level (as Siril's and
     PixInsight's auto-stretch do, but with an asinh curve, which keeps colours)."""
-    L, med, mad, black, white, x, x0 = _stretch_stats(rgb, valid, noise, fs, white_pct, lum)
+    L, med, mad, black, white, x, x0 = _stretch_stats(rgb, valid, noise, fs, white_pct, lum, levels)
     # a soft toe instead of a hard clip at the black point: the darkest noise fades to near
     # black instead of becoming pure black specks
     toe = 0.35 * x0
@@ -1439,12 +1440,18 @@ def stretch_natural(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict, 
                  "stretch_level": s_str, "sky_level": float(fs["sky_level"])}
 
 
-def _stretch_stats(rgb, valid, noise, fs, white_pct, lum):
+def some_levels(lum: np.ndarray, valid: np.ndarray) -> np.ndarray:
+    """The brightness of up to 4 million valid pixels, evenly spread: what a stretch's statistics are taken from."""
+    return lum[valid][::max(1, int(valid.sum()) // 2_000_000)]
+
+
+def _stretch_stats(rgb, valid, noise, fs, white_pct, lum, levels=None):
     """The statistics every stretch starts from: (brightness, its median and MAD over the valid pixels, the black
     point shadows_mad MADs below the median, the white point at white_pct, the brightness scaled to 0..1 between
-    them, and the sky's place on that scale)."""
+    them, and the sky's place on that scale). levels: the some_levels() of the full-size picture, for a smaller copy
+    of it, whose own noise and star peaks are lower."""
     L = rgb.mean(axis=2) if lum is None else lum
-    v = L[valid][::max(1, int(valid.sum()) // 2_000_000)]
+    v = some_levels(L, valid) if levels is None else levels
     med = float(np.median(v))
     mad = 1.4826 * float(np.median(np.abs(v - med)))
     black = med - fs["shadows_mad"] * max(mad, noise)
@@ -1478,12 +1485,13 @@ def _colour_after(rgb, L, black, mad, noise, y, fs, star_share):
 
 
 def stretch_arcsinh(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict, white_pct: float = 99.995,
-                    lum: np.ndarray | None = None, star_share: np.ndarray | None = None) -> tuple[np.ndarray, dict]:
+                    lum: np.ndarray | None = None, star_share: np.ndarray | None = None,
+                    levels: np.ndarray | None = None) -> tuple[np.ndarray, dict]:
     """finish.stretch_method "arcsinh" (#206): the colour-preserving arcsinh stretch, as Siril's asinh: each pixel
     above the black point scaled by asinh(beta x) / (x asinh(beta)) of its brightness x, so the colours keep their
     ratios all the way up (no saturation change, no fading to white; a pixel whose top colour would pass 1 is
     scaled down whole). The black and white points as natural's; beta puts the sky at sky_level."""
-    L, med, mad, black, white, x, x0 = _stretch_stats(rgb, valid, noise, fs, white_pct, lum)
+    L, med, mad, black, white, x, x0 = _stretch_stats(rgb, valid, noise, fs, white_pct, lum, levels)
     x = np.clip(x, 0, None)
     beta = _solve_asinh(x0, float(fs["sky_level"]))
     y = np.arcsinh(beta * x) / math.asinh(beta)
@@ -1550,11 +1558,12 @@ def _solve_ghs(sp: float, target: float, b: float, lp: float, hp: float) -> floa
 
 
 def stretch_ghs(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict, white_pct: float = 99.995,
-                lum: np.ndarray | None = None, star_share: np.ndarray | None = None) -> tuple[np.ndarray, dict]:
+                lum: np.ndarray | None = None, star_share: np.ndarray | None = None,
+                levels: np.ndarray | None = None) -> tuple[np.ndarray, dict]:
     """finish.stretch_method "ghs" (#206): the generalised hyperbolic stretch on the brightness, its symmetry point
     at the sky, its stretch factor D putting the sky at sky_level, b, lp and hp from finish.ghs_b, ghs_lp and
     ghs_hp; the colours as natural's (finish.saturation). The black and white points as natural's."""
-    L, med, mad, black, white, x, x0 = _stretch_stats(rgb, valid, noise, fs, white_pct, lum)
+    L, med, mad, black, white, x, x0 = _stretch_stats(rgb, valid, noise, fs, white_pct, lum, levels)
     b = float(fs.get("ghs_b", 2.0))
     lp = min(max(float(fs.get("ghs_lp", 0.0)), 0.0), x0)
     hp = max(min(float(fs.get("ghs_hp", 1.0)), 1.0), x0)
@@ -1570,24 +1579,26 @@ STRETCH_METHODS = {"natural": stretch_natural, "ghs": stretch_ghs, "arcsinh": st
 
 
 def stretch(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict, white_pct: float = 99.995,
-            lum: np.ndarray | None = None, star_share: np.ndarray | None = None) -> tuple[np.ndarray, dict]:
+            lum: np.ndarray | None = None, star_share: np.ndarray | None = None,
+            levels: np.ndarray | None = None) -> tuple[np.ndarray, dict]:
     """The stretch finish.stretch_method names (natural, the default; ghs; arcsinh), with finish.stretch's
     strength."""
     fn = STRETCH_METHODS[fs.get("stretch_method") or "natural"]
-    return fn(rgb, valid, noise, fs, white_pct=white_pct, lum=lum, star_share=star_share)
+    return fn(rgb, valid, noise, fs, white_pct=white_pct, lum=lum, star_share=star_share, levels=levels)
 
 
-def hdr_compress(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict) -> tuple[np.ndarray, dict]:
+def hdr_compress(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict, px: float = 1.0) -> tuple[np.ndarray, dict]:
     """Compress large-scale brightness in log space (multi-scale HDR), keeping local detail.
 
     log L is split into a smooth base (Gaussian, hdr_scale of the image width) and detail;
     where the base is above its 90th percentile, it is reduced by hdr_strength (0..1), so the
-    bright core comes down toward the rest while every filament inside it stays."""
+    bright core comes down toward the rest while every filament inside it stays. px: the picture's size against the
+    full one (0.5 for half)."""
     import cv2
     L = np.clip(rgb.mean(axis=2), 0, None)
     eps = max(noise, 1e-9) * 3
     ll = np.log(L + eps)
-    sigma = max(4.0, fs["hdr_scale"] * rgb.shape[1])
+    sigma = max(4.0 * px, fs["hdr_scale"] * rgb.shape[1])
     base = cv2.GaussianBlur(ll.astype(np.float32), (0, 0), sigma)
     knee = float(np.percentile(base[valid], 90))
     over = np.maximum(base - knee, 0)
@@ -2079,7 +2090,7 @@ def _star_colour(fs, out_dir, rep, sat, valid, x, star_noise, half, recolour=Non
         _report_star_colours(rep, fs, key, vinfo)
         if key == ("true", 1.0) or eye_info is None:
             eye_info = vinfo
-    return amount, eye_info, mode, stars_m, variants
+    return amount, eye_info, mode, stars_m, variants, x
 
 
 def _report_star_colours(rep, fs, key, vinfo) -> None:
@@ -2102,33 +2113,19 @@ def _report_star_colours(rep, fs, key, vinfo) -> None:
 def _looks(amount, fs, images, mode, nz_after, out_dir, rep, stars_m, valid, variants, x):
     """Step 5: the looks (pictures) of each variant."""
     # 5. looks
+    from .looks import LOOKS, draw, star_key
     looks = {}
     params = {}
-    from .starcolour import reduce_stars
     reduction = {"level": "off"}
     for look in fs["looks"]:
-        key = ("true", 1.0) if look == "eye" else (mode, amount)
-        src_x, share, _ = variants.get(key, (x, None, None))
-        if look in ("natural", "eye"):
-            y, p = stretch(src_x, valid, nz_after, fs, star_share=share)
-        elif look in ("hdr", "enhanced"):
-            xc, ph = hdr_compress(src_x, valid, nz_after, fs)
-            y, p = stretch(xc, valid, nz_after, fs, white_pct=99.999, star_share=share)
-            p.update(ph)
-            if look == "enhanced":
-                y = local_contrast(y, valid, fs["enhance_contrast"], fs["enhance_scale_px"])
-                es = fs["enhance_saturation"]
-                if share is not None:
-                    es = (es * (1 - share) + share).astype(np.float32)
-                y = colour_stretch(y, y.mean(axis=2), np.maximum(y.mean(axis=2), 1e-6), es, keep_colour=share)
-        else:
+        if look not in LOOKS:
             rep.warning(f"unknown look '{look}' (natural, hdr, enhanced, eye)")
             continue
-        if fs["star_reduction"] != "off" and stars_m is not None:
-            y, reduction = reduce_stars(y, stars_m, fs["star_reduction"])
+        key = star_key(look, fs)
+        src_x, share, _ = variants.get(key, (x, None, None))
+        y, p, reduction = draw(look, src_x, share, valid, nz_after, fs, stars_m)
         p["star_colour"] = key[0] if key in variants else "measured"
         p["star_colour_amount"] = key[1]
-        y[~valid] = 0
         looks[look] = y
         params[look] = p
         hist = _xmp.with_look(look)
@@ -2178,8 +2175,12 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
     del before
 
     in_palette = palette and _palette_stars(balance["strengthened"], wcs, fs, catalog_cache(library, settings, out_dir), rep)
-    amount, eye_info, mode, stars_m, variants = _star_colour(fs, out_dir, rep, sat, valid, x, star_noise, half, in_palette)
+    amount, eye_info, mode, stars_m, variants, x = _star_colour(fs, out_dir, rep, sat, valid, x, star_noise, half,
+                                                                in_palette)
     del half
+    if fs["adjustable"]:
+        from . import keep as _keep
+        _keep.write(out_dir, {"clean": x}, valid, nz_after, stars_m, {"finish": settings["finish"], "object": object_name})
 
     eye_share, looks, params, reduction = _looks(amount, fs, images, mode, nz_after, out_dir, rep, stars_m, valid,
                                                  variants, x)
