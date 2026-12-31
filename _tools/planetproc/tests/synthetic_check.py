@@ -397,7 +397,9 @@ def main() -> int:
                                                           "Saturn/2026-01-11/2026-01-11-0400_0_"]),
               f"Jupiter and Saturn processed, Mars left out ({[e['session'] for e in ss]})")
         check(all({"source", "out", "date"} <= e.keys() for e in ss), "session_start has source/out/date")
-        check(ss and ss[0]["date"] == "2026-01-10", "date from the folder name")
+        # (the two are processed at the same time where there are processors for it, and either can come first, #1649)
+        started = next((e for e in ss if e["session"].startswith("Jupiter/")), {})
+        check(started.get("date") == "2026-01-10", "date from the folder name")
         sd = [e for e in ev if e["event"] == "session_done"]
         check(len(sd) == 2 and all(e["status"] == "ok" for e in sd), "session_done ok x2")
         stage_dones = [e for e in ev if e["event"] == "stage_done" and e.get("stage") == "process"]
@@ -411,7 +413,7 @@ def main() -> int:
         check(not jup.exists() and len(first) == 1 and first[0].name.endswith(f"_v{__version__}"),
               f"the first run is stamped with the date and version ({[p.name for p in first]})")
         jup1 = first[0] if first else jup
-        check(ss and ss[0]["out"] == str(jup1), "session_start.out is the stamped folder")
+        check(started.get("out") == str(jup1), "session_start.out is the stamped folder")
         sess = json.loads((jup1 / "session.json").read_text())
         check(sess["version"] == __version__ and sess["stages_run"] == ["process"] and "catalog" in sess["reused"],
               "session.json written")
