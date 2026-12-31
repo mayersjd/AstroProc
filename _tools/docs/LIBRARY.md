@@ -123,18 +123,20 @@ name, so `Jupiter/2026-01-10/Saturn_0300.ser` is a Jupiter capture. The tool's *
 
 Eclipse processing finds an eclipse in two ways:
 
-- **By name**: a folder whose name contains "eclipse" and holds raw photos is a solar eclipse.
+- **By name**: a folder whose name contains "eclipse" and holds raw photos is a solar eclipse. A folder for several,
+  such as `Eclipses` with `Solar eclipse 2017` and `Solar eclipse 2024` in it, isn't taken for one, as long as its own
+  name has no year [[29](#ref-eclipseproc-sessions-holds)].
 - **By date**: a folder whose photos were taken during a solar eclipse, and show the Sun, is one too,
-  whatever its name. So is a folder of photos taken during a lunar eclipse [[29](#ref-eclipseproc-sessions)].
+  whatever its name. So is a folder of photos taken during a lunar eclipse [[30](#ref-eclipseproc-sessions)].
 
 The photos can be in the folder itself, or in subfolders named like calibration folders (`Lights`,
 `Darks`, `Flats`, `Bias`). The results go into `_processed/Solar Eclipse/<date>…` or
-`_processed/Lunar Eclipse/<date>…`, whatever the folder is called [[30](#ref-eclipseproc-sessions-base)].
+`_processed/Lunar Eclipse/<date>…`, whatever the folder is called [[31](#ref-eclipseproc-sessions-base)].
 
 ## Comets
 
 Comet processing takes a folder whose name **starts with the comet's designation**, or contains the
-word "comet" [[31](#ref-cometproc-config)]:
+word "comet" [[32](#ref-cometproc-config)]:
 
 ```
 C2020 F3 NEOWISE/
@@ -143,12 +145,12 @@ C-2023 A3 Tsuchinshan-ATLAS/
 Comet Hale-Bopp/
 ```
 
-Names with "eclipse", "moon", "lunar", "Jupiter", "Saturn", "Mars" or "Venus" are never comets [[31](#ref-cometproc-config)].
+Names with "eclipse", "moon", "lunar", "Jupiter", "Saturn", "Mars" or "Venus" are never comets [[32](#ref-cometproc-config)].
 Darks, flats and bias frames follow the deep-sky rules above.
 
 ## Target planning
 
-Target planning doesn't read your photos. It saves its plans in `_processed/_plans` [[32](#ref-astroplan-cli)].
+Target planning doesn't read your photos. It saves its plans in `_processed/_plans` [[33](#ref-astroplan-cli)].
 
 ## References
 
@@ -183,7 +185,8 @@ where there is one, the test that checks it.
 26. <a id="ref-astrocore-captures-cal_names"></a>[`astrocore/lucky/captures.py`, `CAL_NAMES`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/lucky/captures.py#L44-L47), `cal_type_of` and [`frame_type_kind`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/lucky/captures.py#L96).
 27. <a id="ref-planetproc-config-3"></a>[`planetproc/config.py`, `skip_dirs`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/config.py#L28); solarproc and lunarproc have the same list.
 28. <a id="ref-astrocore-captures-2"></a>[`astrocore/lucky/captures.py`, the capture's output folder](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/lucky/captures.py#L483).
-29. <a id="ref-eclipseproc-sessions"></a>[`eclipseproc/sessions.py`, how sessions are found](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/eclipseproc/sessions.py#L9-L17).
-30. <a id="ref-eclipseproc-sessions-base"></a>[`eclipseproc/sessions.py`, the results folder](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/eclipseproc/sessions.py#L388).
-31. <a id="ref-cometproc-config"></a>[`cometproc/config.py`, `target_match` and `target_exclude`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/cometproc/cometproc/config.py#L39-L41).
-32. <a id="ref-astroplan-cli"></a>[`astroplan/cli.py`, `--root`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/cli.py#L27).
+29. <a id="ref-eclipseproc-sessions-holds"></a>Code: [`eclipseproc/sessions.py, _holds_eclipses`](https://github.com/mayersjd/AstroProc/blob/88875c1ab9afb85bb6ed4a274db8ab9b2b7d4618/_tools/eclipseproc/eclipseproc/sessions.py#L91). Test: [`eclipseproc/tests/solar_date_check.py, check_a_folder_of_eclipses`](https://github.com/mayersjd/AstroProc/blob/88875c1ab9afb85bb6ed4a274db8ab9b2b7d4618/_tools/eclipseproc/tests/solar_date_check.py#L47).
+30. <a id="ref-eclipseproc-sessions"></a>[`eclipseproc/sessions.py`, how sessions are found](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/eclipseproc/sessions.py#L9-L17).
+31. <a id="ref-eclipseproc-sessions-base"></a>[`eclipseproc/sessions.py`, the results folder](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/eclipseproc/sessions.py#L388).
+32. <a id="ref-cometproc-config"></a>[`cometproc/config.py`, `target_match` and `target_exclude`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/cometproc/cometproc/config.py#L39-L41).
+33. <a id="ref-astroplan-cli"></a>[`astroplan/cli.py`, `--root`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/cli.py#L27).
