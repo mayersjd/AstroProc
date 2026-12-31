@@ -274,10 +274,10 @@ def test_stars_are_judged_by_the_noise_from_before():
 
 
 # ---- every star gets its colour (#985)
-def _fringed_stars(at, peaks, h, w, seed=3):
+def _fringed_stars(at, peaks, h, w, seed=3, noise=0.05):
     """Stars with a red and a blue side, as demosaicing leaves them, on almost no noise."""
     yy, xx = np.mgrid[-9:10, -9:10]
-    img = np.random.default_rng(seed).normal(0, 0.05, (h, w, 3)).astype(np.float32)
+    img = np.random.default_rng(seed).normal(0, noise, (h, w, 3)).astype(np.float32)
     for (y, x), peak in zip(at, peaks, strict=True):
         for k, dx in enumerate((-0.6, 0.0, 0.6)):
             img[y - 9:y + 10, x - 9:x + 10, k] += peak * np.exp(-((xx - dx) ** 2 + yy ** 2) / 2 / 1.7 ** 2)
@@ -292,10 +292,10 @@ def _fringed(img, at):
 
 def test_stars_past_three_thousand_get_their_colour():
     """The finish coloured the 3,000 brightest stars, and the rest kept their fringes. Past the limit it has now,
-    it says so."""
+    it says so. The stars stay below 100 times the noise: the search for a brighter one's glow takes most of the time."""
     fs = F.resolve_options(DEFAULTS["finish"])
     at = [(y, x) for y in range(40, 40 + 45 * 20, 20) for x in range(40, 40 + 80 * 20, 20)]
-    img = _fringed_stars(at, np.random.default_rng(1).permutation(np.linspace(5, 60, len(at))), 960, 1680)
+    img = _fringed_stars(at, np.random.default_rng(1).permutation(np.linspace(0.5, 1.8, len(at))), 960, 1680, noise=0.005)
     valid = np.ones(img.shape[:2], bool)
     out, _, info, _ = recolour_stars(img, valid, None, fs, measured=measure_stars(img, valid, None, noise=0.02))
     assert len(at) == 3600 and _fringed(img, at) == 3600 and _fringed(out, at) < 40, _fringed(out, at)

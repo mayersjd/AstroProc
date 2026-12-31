@@ -316,11 +316,16 @@ def test_run_writes_a_derotated_result_and_a_timelapse():
             assert im.n_frames == tl["frames"]
         assert "rotation timelapse" in (lib / "_processed" / "index.html").read_text(encoding="utf-8")
         assert [e for e in ev if e["event"] == "run_done"][0]["status"] == "ok"
-        # off: none
-        r, ev = TC._run("process", "--root", lib, "--json", "--set", "derotate.enabled=false")
-        assert r.returncode == 0 and len(sorted(out.glob("combined_0300-0330_derotated_processed-*"))) == 1
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+def test_no_stacks_are_put_together_when_it_is_off():
+    recs = [({"id": h, "planet": "Jupiter", "start_utc": f"2026-01-10T03:{h}:00Z", "duration_s": 30, "output": f"/x/{h}"},
+             {"status": "ok", "linear": {"stack": "s.tif"}}) for h in ("00", "15")]
+    ids = {on: [[r["id"] for r, _res in g] for g in derotate.candidates(recs, config.load_config(None, {"derotate": {"enabled": on}}))]
+           for on in (True, False)}
+    assert ids == {True: [["00", "15"]], False: []}
 
 
 def test_a_cut_combined_result_gives_way_to_its_captures():
