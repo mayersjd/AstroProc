@@ -32,7 +32,10 @@ The recipe says which photos, and it stays with the maintainer, because it names
   file small; where their noise is under about 2 steps, `times` 2 or 4 keeps finer ones.
 - FITS files (`to` ends in .fits): mono frames and ready-made masters of an astronomy camera. `average` n makes each n x n
   block one pixel. `step`: the numbers are rounded to multiples of it (give a part of the noise; 1 without it). `header`:
-  keywords that the original lacks and a tool needs, such as {"GAIN": 90} for a master.
+  keywords that the original lacks and a tool needs, such as {"GAIN": 90} for a master. `hot`: a master dark. The
+  pixels that are bright in it, and those that stand alone in every photo of the entry (hot since the dark was taken), take
+  the middle value of their neighbours: averaged, they would look like small stars. Name the same dark for the photos, the
+  flats and the dark itself. Only for photos whose stars are wider than a pixel.
 - folder_settings: {"C2022 E3 ZTF/cometproc.json": {"general": {"night_split_hour": 18}}}: the settings that a tool keeps
   with a target's photos. Only numbers and yes or no may be in them.
 - source: the page of photos by somebody else, for the README. Their licence has to allow changes and sharing.
@@ -136,9 +139,36 @@ _FITS = {"IMAGETYP": r"LIGHT|Master Dark|Master Flat|Master Bias", "INSTRUME": r
 _FITS_SHAPE = {"SIMPLE", "BITPIX", "NAXIS", "NAXIS1", "NAXIS2", "BZERO", "BSCALE"}
 
 
-def fits_photo(src: Path, to: Path, item: dict) -> None:
-    """One mono FITS frame or ready-made master, cropped and written anew with the few keywords that the tools read. The
-    time is the original's UTC one; its local time would tell the time zone."""
+def spikes(data: np.ndarray) -> np.ndarray:
+    """The pixels that stand alone, far over the noise: a star lights its neighbours too."""
+    from scipy import ndimage
+    over = data - ndimage.median_filter(data, size=5)
+    noise = 1.4826 * float(np.median(np.abs(over))) or 1.0
+    cross = np.array([[0, 1, 0], [1, 0, 1], [0, 1, 0]], bool)
+    return (over > 10 * noise) & (ndimage.maximum_filter(over, footprint=cross) < 0.2 * over)
+
+
+def hot_pixels(item: dict, photos: Path) -> np.ndarray:
+    """The hot pixels of one entry of a recipe: in its master dark, and in the middle value of its photos."""
+    hot = _read_fits(photos / item["hot"])[0] > 0.05 * 65535
+    if len(item["files"]) >= 3:
+        hot |= spikes(np.median([_read_fits(photos / f)[0] for f in item["files"][:9]], axis=0))
+    return hot
+
+
+def without_hot(data: np.ndarray, hot: np.ndarray) -> np.ndarray:
+    """The picture with its hot pixels taken from their neighbours."""
+    out = data.copy()
+    for y, x in zip(*np.nonzero(hot), strict=True):
+        box = (slice(max(0, y - 2), y + 3), slice(max(0, x - 2), x + 3))
+        near = data[box][~hot[box]]
+        if near.size:
+            out[y, x] = np.median(near)
+    return out
+
+
+def _read_fits(src: Path) -> tuple[np.ndarray, dict]:
+    """A mono FITS picture in the camera's own numbers, and its header."""
     from astrocore import readers
     data, old = readers.read_fits_data(src)
     if data.ndim != 2 or old.get("BAYERPAT"):
@@ -147,6 +177,16 @@ def fits_photo(src: Path, to: Path, item: dict) -> None:
         if float(np.nanmax(data)) > 1:
             raise SetError(f"{src.name}: numbers with a fraction have to run from 0 to 1, as PixInsight's do")
         data = data * 65535.0
+    return data, old
+
+
+def fits_photo(src: Path, to: Path, item: dict) -> None:
+    """One mono FITS frame or ready-made master, cropped and written anew with the few keywords that the tools read. The
+    time is the original's UTC one; its local time would tell the time zone."""
+    from astrocore import readers
+    data, old = _read_fits(src)
+    if item.get("hot") is not None:
+        data = without_hot(data, item["hot"])
     n, step = int(item.get("average", 1)), int(item.get("step", 1))
     img = cut(data, item["crop"], n)
     if n > 1:
@@ -242,6 +282,10 @@ def readme(recipe: dict) -> str:
     if averaged:
         changes.insert(1, "made smaller, by averaging blocks of " + " or ".join(f"{n} x {n}" for n in averaged) + " pixels" + (
             "" if all(p["to"].endswith(".fits") for p in recipe["photos"]) else " of the same colour"))
+    if any(p.get("hot") for p in recipe.get("photos", [])):
+        changes.insert(1, "hot pixels replaced by their neighbours")
+    if any(p.get("step", 1) > 1 for p in recipe.get("photos", [])):
+        changes.insert(-1, "the numbers rounded to a small part of the noise")
     source = f"The original photos: {recipe['source']}\n" if recipe.get("source") else ""
     return (f"{recipe['title']}: sample photos for AstroProc\n\n{recipe['about']}\n\n"
             f"Photos by {recipe['credit']}, licensed under {recipe['licence']} ({recipe['licence_url']}).\n"
@@ -256,11 +300,12 @@ def make(recipe: dict, photos: Path, out: Path, workers: int = 2) -> Path:
     """The set's zip in `out`, made from the originals under `photos` (`workers` at a time) and checked."""
     out.mkdir(parents=True, exist_ok=True)
     rights = f"{recipe['credit']}, {recipe['licence']}"
+    entries = [{**item, "hot": hot_pixels(item, photos)} if item.get("hot") else item for item in recipe.get("photos", [])]
     with tempfile.TemporaryDirectory(dir=out) as tmp:
         top = Path(tmp)
         with cf.ThreadPoolExecutor(max(1, workers)) as pool:        # (reading and packing leave Python's lock)
             jobs = [pool.submit(photo, photos / name, top / item["to"].format(n=n), item, rights)
-                    for item in recipe.get("photos", []) for n, name in enumerate(item["files"], start=1)]
+                    for item in entries for n, name in enumerate(item["files"], start=1)]
             for j in jobs:
                 j.result()
         for item in recipe.get("videos", []):

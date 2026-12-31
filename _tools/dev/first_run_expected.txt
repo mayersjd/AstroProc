@@ -4,8 +4,6 @@
 # comment saying why.
 
 # The real sample photos (#1540, sample_data/real_samples.json) are as they were taken, and so are the warnings about them:
-# the Orion Nebula's flats are dim
-flats under-exposed: 7 % of the camera's range
 # during the eclipse there was thin cloud between the 1/40 s and the 1/20 s photos
 exposure factors: runs \d+ and \d+ \(0\.025 s and 0\.05 s\) differ by
 # and at a quarter of the camera's size the Moon moves too little in the photos to measure its speed

@@ -199,6 +199,37 @@ def test_a_colour_fits_photo_is_refused(comet, tmp_path):
         RS.fits_photo(tmp_path / "c.fits", tmp_path / "out.fits", {"crop": [0, 0, 8, 8], "camera": FITS_CAM})
 
 
+def test_hot_pixels_are_taken_from_their_neighbours_and_stars_are_not():
+    """A pixel that stands alone in every photo is hot; a star lights its neighbours too, however bright it is."""
+    rng, (yy, xx) = np.random.default_rng(3), np.mgrid[0:120, 0:160]
+    stars = [(40, 30, 50000.0), (120, 80, 3000.0), (90, 50, 600.0)]
+    sky = 800 + sum(p * np.exp(-0.5 * ((xx - x) ** 2 + (yy - y) ** 2) / 2.0 ** 2) for x, y, p in stars)
+    frame = sky + rng.normal(0, 30, sky.shape)
+    hot = [(20, 100, 65535.0), (75, 70, 5000.0), (121, 95, 1700.0)]
+    for x, y, v in hot:
+        frame[y, x] = v
+    found = RS.spikes(frame)
+    assert {(int(x), int(y)) for y, x in np.argwhere(found)} == {(x, y) for x, y, _ in hot}
+    clean = RS.without_hot(frame, found)
+    assert np.array_equal(clean[~found], frame[~found]) and all(abs(clean[y, x] - sky[y, x]) < 60 for x, y, _ in hot)
+
+
+def test_a_recipe_can_name_a_dark_for_the_hot_pixels(comet, tmp_path):
+    from astrocore import readers
+    for n in range(3):                                       # the same hot pixel in every photo, and not in the dark
+        light = 1500 + np.random.default_rng(n).normal(0, 20, (40, 60))
+        light[21, 31] = 65535
+        readers.write_fits(tmp_path / f"{n}.fits", light, {"IMAGETYP": "LIGHT", "EXPTIME": 60.0, "DATE-OBS": f"2026-01-13T10:4{n}:00"})
+    (tmp_path / "d.fit").write_bytes((comet["top"] / "in" / "d.fit").read_bytes())
+    recipe = {**comet["recipe"], "id": "test-3", "photos": [{**comet["recipe"]["photos"][0], "files": [f"{n}.fits" for n in range(3)], "hot": "d.fit"}]}
+    done = RS.make(recipe, tmp_path, tmp_path / "out")
+    with zipfile.ZipFile(done) as z:
+        z.extractall(tmp_path / "set")
+        assert "hot pixels replaced by their neighbours" in z.read("README.txt").decode()
+    for f in (tmp_path / "set").rglob("Light_*.fits"):
+        assert readers.read_fits_data(f)[0].max() < 1700
+
+
 def altered(src: Path, to: Path, change: dict[str, bytes], comment: bytes = b"") -> Path:
     with zipfile.ZipFile(src) as z, zipfile.ZipFile(to, "w") as out:
         for name in {*z.namelist(), *change}:
