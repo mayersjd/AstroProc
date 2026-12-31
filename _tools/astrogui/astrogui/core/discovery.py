@@ -19,7 +19,6 @@ import hashlib
 import json
 import os
 import re
-import shlex
 import shutil
 import subprocess
 import sys
@@ -62,10 +61,25 @@ def _runs(argv: list[str]) -> bool:
     return _py_ok[key]
 
 
+_WORD = re.compile(r"""\s*(?P<option>--?[\w-]+=(?=["']))?(?=\S)""")          # an option only when quotes follow its =
+_REST = re.compile(r"\S*")
+
+
 def split_command(text: str) -> list[str]:
-    """Split a command line typed by the user; Windows paths keep their backslashes."""
-    parts = shlex.split(text, posix=False)
-    return [p[1:-1] if len(p) >= 2 and p[0] == p[-1] and p[0] in "\"'" else p for p in parts]
+    """Split a command line typed by the user; Windows paths keep their backslashes. Quotes count at the start of a word
+    and of an option's value (--root="D:\\My Photos", #1621). Inside a word they are letters: D:\\O'Brien."""
+    parts, i = [], 0
+    while (start := _WORD.match(text, i)) is not None:
+        word, i = start["option"] or "", start.end()
+        while text[i:i + 1] in ('"', "'"):
+            end = text.find(text[i], i + 1)
+            if end < 0:
+                raise ValueError("No closing quotation")
+            word, i = word + text[i + 1:end], end + 1
+        rest = _REST.match(text, i)
+        parts.append(word + rest[0])
+        i = rest.end()
+    return parts
 
 
 def system_python() -> list[str] | None:

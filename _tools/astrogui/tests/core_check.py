@@ -5,6 +5,7 @@
 import dataclasses
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -133,6 +134,23 @@ check("--review" in args and "--json" in args and args.count("--target") == 2, "
 check("--nonexistent" not in args and "--fail" not in args, "unsupported/false options left out")
 check(args[args.index("--workers") + 1] == "2" and "--config" in args, "workers and config")
 check(args[-3:] == ["--night", "2026-11-01", "--json"], "extra arguments before --json")
+for typed, words in (                               # quotes round a word or an option's value; elsewhere they are letters (#1621)
+        (r'run --root="D:\My Photos" --x', ["run", r"--root=D:\My Photos", "--x"]),
+        (r'--root="D:\Photos"', [r"--root=D:\Photos"]),
+        (r"--root='/data/my photos'", ["--root=/data/my photos"]),
+        (r'"--root=D:\My Photos"', [r"--root=D:\My Photos"]),
+        (r'"D:\My Photos"\M31 x', [r"D:\My Photos\M31", "x"]),
+        (r"--root D:\O'Brien\Photos --x", ["--root", r"D:\O'Brien\Photos", "--x"]),
+        (r"--root=D:\O'Brien\Photos", [r"--root=D:\O'Brien\Photos"]),
+        ("""--set a="b c" """, ["--set", 'a="b', 'c"']),
+        ('--night= ""', ["--night=", ""]), ("  ", []), ("", [])):
+    check(discovery.split_command(typed) == words, f"{typed!r} is {words}")
+check(discovery.split_command(shlex.quote("--note=it's here")) == ["--note=it's here"], "what the command line passes on is read back")
+for typed in ('--root "D:\\My', "--root='x", '"a" "'):
+    try:
+        check(discovery.split_command(typed) is None, f"{typed!r} isn't read")
+    except ValueError as e:
+        check(str(e) == "No closing quotation", f"{typed!r}: {e}")
 check(discovery.split_command(r'--target "D:\Astro\M 42" --x') == [r"--target", r"D:\Astro\M 42", "--x"],
       "Windows paths survive splitting")
 
