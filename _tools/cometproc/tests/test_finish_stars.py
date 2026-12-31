@@ -41,3 +41,33 @@ def test_saturated_stars_are_kept_in_the_composite(tmp_path, monkeypatch):
         near = np.hypot(xx - x, yy - y) < 25
         assert layer[y, x] > 0.98 * min(p, CLIP), (x, y)
         assert layer[near].sum() > 0.95 * np.minimum(light, CLIP)[near].sum(), (x, y)
+
+
+def test_the_sky_round_a_star_adds_no_grain(tmp_path, monkeypatch):
+    """The mask reaches past what can be seen of a star. The bright half of the sky's noise there was added to the
+    picture, as a grainy disc (#1593)."""
+    monkeypatch.setattr(science, "run_science", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("not part of this test")))
+    h, w = 600, 800
+    out, sdir = _night(tmp_path, h, w)
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    rng, sky = np.random.default_rng(6), 0.01
+    stars = [(150, 120, 3.0), (620, 90, 0.5), (700, 500, 0.15)]
+    light = sum(p * np.exp(-0.5 * (np.hypot(xx - x, yy - y) / 2.5) ** 2) for x, y, p in stars)
+    stack = (rng.normal(0.05, sky, (h, w)) + light).astype(np.float32)
+    write_float(sdir / "stars" / "stack_float32.tif", np.repeat(stack[..., None], 3, axis=2))
+    cov = np.ones((h, w), np.float32)
+    for part in ("stars", "comet"):
+        np.savez(sdir / part / "maps.npz", hole=np.zeros((h, w), bool), coverage=cov, depth=cov)
+    mask = np.zeros((h, w), bool)
+    for x, y, _ in stars:
+        mask |= np.hypot(xx - x, yy - y) < 30                # far wider than what is seen of them
+    np.savez(sdir / "star_mask.npz", mask=mask)
+    settings = copy.deepcopy(DEFAULTS)
+    settings["tail"]["enabled"] = False
+    settings["finish"].update(animation=False, annotate=False, crop="none", star_white_balance=False)
+    assert F.run_finish(out, sdir, settings, _Quiet())["status"] == "ok"
+    layer = read_float(out / "finished" / "stars_linear_float32.tif").mean(axis=2)
+    for x, y, _ in stars:
+        r = np.hypot(xx - x, yy - y)
+        assert layer[r < 1.5].mean() > 0.9 * light[r < 1.5].mean() and layer[r < 12].sum() > 0.9 * light[r < 12].sum(), (x, y)
+        assert layer[(r > 16) & (r < 26)].mean() < 0.05 * sky, (x, y)       # was 0.4 of the noise: its bright half

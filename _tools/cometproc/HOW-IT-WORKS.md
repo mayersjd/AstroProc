@@ -101,12 +101,16 @@ Both stacks use astrocore's two-pass stack with the leave-one-out clip [[10](#re
   back onto it and left out. The clipping takes care of the rest. A frame that couldn't be aligned on the
   stars is in this stack only, and its stars are left to the clipping [[22](#ref-cometproc-stack-star_stack)].
 
-The stars are the small objects that stand out in the star stack. The part of a bright coma outside the
-cut-out circle is one large object with the stars in it, and so is a very bright star with its glow and
-spikes. In a large object the coma is first taken off, as the median of each pixel's surroundings. Each peak
-whose light falls to half within a few pixels is then a star, and is covered out to where its own light
-ends [[23](#ref-cometproc-stack-star_mask)]. A star that is much fainter than the coma around it isn't found; the
-clipping has to remove it.
+The stars are the small objects that stand out in the star stack. Light that is wide against a star is first
+taken off, as the median of each pixel's surroundings: the sky's own slopes, up to the corners, and the
+comet's light outside the cut-out circle. What is left has to stand out from the noise measured at that place,
+which is higher in the coma and where few frames cover a pixel. What the mask covers is left out of the comet
+stack, so sky or tail taken for stars would leave a hole there [[23](#ref-cometproc-stack-star_mask)].
+
+A very bright star with its glow and spikes is one large object, and so are stars that touch. In a large or
+long object, each peak about as wide as this picture's other stars is a star, and is covered out to where its
+own light ends. A piece of a gas tail is far wider, and stays [[23](#ref-cometproc-stack-star_mask)]. A star
+that is much fainter than the coma around it isn't found; the clipping has to remove it.
 
 Saturated pixels of each frame are left out, so shorter exposures fill in a saturated centre. Each frame
 is weighted by one over its noise squared, and its brightness is matched on the coma in a ring outside
@@ -160,7 +164,8 @@ in every frame, which is how the two are told apart.
   star layer is the star stack less its starless copy; the composite puts the two together [[35](#ref-cometproc-finish-run_finish)].
   Stars are taken only from where at least half as many frames saw them as elsewhere, so that noise at the
   edge of the comet's cut-out doesn't pass for stars. Frames in which a star's core was saturated count as
-  having seen it [[37](#ref-cometproc-finish-seen_share)].
+  having seen it [[37](#ref-cometproc-finish-seen_share)]. Round each star, where its light ends in the noise, the layer
+  fades out: half of the noise is above nothing, and would show as a grainy disc [@cometproc-finish-above_noise].
 - **The copy that a look is redrawn from:** `adjust.npz` keeps the comet and the stars from before the stretch, at half size, as
   deepskyproc's finish does [[38](#ref-astrocore-keep)]. The composite, comet and HDR looks drawn from it must be within 1 of 255 levels of
   the full-size finish on average in the test [[39](#ref-cometproc-adjust)].

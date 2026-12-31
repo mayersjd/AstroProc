@@ -56,3 +56,50 @@ def test_a_very_bright_star_is_masked_with_its_glow():
     m, n = star_mask(img, np.ones((H, W), bool), 2)
     assert m[np.hypot(XX - x, YY - y) < 40].all()
     assert m.mean() < 0.06
+
+
+def test_a_sky_that_brightens_towards_a_corner_is_no_star():
+    """The whole corner was taken for stars, and left out of every frame of the comet's stack (#1580)."""
+    img = _stack(FIELD, coma=0.0)
+    img += (120.0 * np.exp((XX - W) / 250.0 + (YY - H) / 250.0))[..., None]                 # up to 60 x the noise
+    m, n = star_mask(img, np.ones((H, W), bool), 6)
+    away = np.ones((H, W), bool)
+    for x, y, _ in FIELD:
+        away &= np.hypot(XX - x, YY - y) > 40
+    assert m[away].mean() < 0.002 and not m[-150:, -150:].any()
+    assert all(m[y, x] for x, y, _ in FIELD)
+
+
+def test_noisy_edges_of_the_cut_out_are_no_stars():
+    """Few frames cover the edge of where the comet was left out: its noise there is higher (#1580)."""
+    rng = np.random.default_rng(4)
+    img = _stack(FIELD)
+    far = np.hypot(XX - CX, YY - CY)
+    depth = np.clip((far - CUT) / 120.0, 0.05, 1.0)
+    img += np.where(far > CUT, rng.normal(0, 2.0, (H, W)) * np.sqrt(1 / depth - 1), 0)[..., None].astype(np.float32)
+    m, n = star_mask(img, np.ones((H, W), bool), 6, depth)
+    assert m[(far > CUT + 6) & (far < 300)].mean() < 0.01
+    assert all(m[y, x] for x, y, _ in FIELD)
+
+
+def test_a_gas_tail_is_no_star_and_the_stars_in_it_are():
+    """A narrow bright tail is far wider than the stars of the same picture (#1580)."""
+    stars = [(150 + 170 * i, 100 + 110 * (i % 3), 800.0) for i in range(8)]
+    in_tail = [(500, 700, 900.0), (1000, 706, 2500.0)]
+    img = _stack(stars + in_tail, coma=0.0)
+    img += (60.0 * np.exp(-0.5 * ((YY - 700) / 14.0) ** 2))[..., None]                        # 33 px wide, across the picture
+    m, n = star_mask(img, np.ones((H, W), bool), 2)
+    tail = np.abs(YY - 700) < 14
+    for x, y, _ in in_tail:
+        assert m[np.hypot(XX - x, YY - y) < 6].all()
+        tail &= np.hypot(XX - x, YY - y) > 100               # (a little of it goes with each bright star)
+    assert m[tail].mean() < 0.02                             # it was all of it
+    assert all(m[y, x] for x, y, _ in stars)
+
+
+def test_a_star_on_a_streak_along_the_edge_is_kept():
+    """A streak along the rows is a sensor's, but it may touch a star: that star was dropped with it (#1580)."""
+    img = _stack(FIELD + [(400, H - 22, 700.0)], coma=0.0)
+    img[H - 14:H - 6, 100:900] += 15.0
+    m, n = star_mask(img, np.ones((H, W), bool), 2)
+    assert m[np.hypot(XX - 400, YY - (H - 22)) < 6].all()
