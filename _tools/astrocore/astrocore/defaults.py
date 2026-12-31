@@ -15,8 +15,10 @@ DEFAULTS: dict = {
         "output_dirname": "_processed",    # shared output folder in the library (as planetproc/eclipseproc)
         "combined_dirname": "combined",    # <library>\_processed\<object>\combined\<optics>\ (all nights together)
         # Target folders: names starting with a catalogue designation, e.g. "M42 - Great Orion Nebula",
-        # "NGC 7000", "IC 434", "Sh2-155", "C 20", "B33" (regular expressions, case-insensitive)
-        "target_match": [r"^(M|NGC|IC|Sh2-?|C|B|LDN|LBN|vdB|Mel|Cr|Abell|Arp|UGC|PGC|Caldwell)\s?-?\d+\b"],
+        # "NGC 7000", "IC 434", "Sh2-155", "C 20", "B33", or with the catalogue's full name, "Barnard 33" (regular
+        # expressions, case-insensitive)
+        "target_match": [r"^(M|Messier|NGC|IC|Sh\s?2-?|Sharpless(\s?2-)?|C|Caldwell|B|Barnard|LDN|LBN|vdB|Mel|Melotte|Cr|Collinder|Abell|"
+                         r"Arp|UGC|PGC)\s?-?\d+\b"],
         # "catalogue": target folders are the ones named as above; "any": every folder at the top of
         # the library that holds raw files is a target (calibration-named folders and the
         # exclusions below aside), so any folder names work

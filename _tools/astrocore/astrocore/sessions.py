@@ -218,6 +218,30 @@ def _named_targets(root: Path, gen: dict) -> list[Path]:
     return found
 
 
+OTHERS = re.compile(r"solar|lunar|calib", re.I)             # the other tools' folders, which target_exclude has no name for
+
+
+def passed_over(root: Path, gen: dict, targets: list[Path]) -> list[Path]:
+    """The folders under a library that hold frames and that no target name makes one of `targets` (#1510): the top-most
+    folder of each that has no target in it. Calibration folders, and names that target_exclude or skip_folders leave out
+    on purpose, don't count."""
+    if gen.get("target_mode", "catalogue") == "any" or is_target_root(root, gen):
+        return []
+    inside = {p for t in targets for p in (t, *t.parents)}
+    found = []
+    for dirpath, dirs, _ in walk(root):
+        here = Path(dirpath)
+        dirs[:] = sorted(d for d in dirs if not (_skip_dir(d, gen) or _excluded(d, gen) or is_calibration_name(d) or OTHERS.search(d)
+                                                 or is_target_name(d, gen)))
+        if here != root and _has_raw_here(here):
+            top = here
+            while top.parent != root and top.parent not in inside:
+                top = top.parent
+            if top not in inside and top not in found:
+                found.append(top)
+    return found
+
+
 def library_root(root: Path, gen: dict) -> Path:
     """The photo library: --root itself, unless --root is a target folder inside it."""
     if not is_target_root(root, gen):
