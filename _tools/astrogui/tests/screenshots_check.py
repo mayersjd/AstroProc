@@ -18,6 +18,7 @@ import datetime
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -204,6 +205,15 @@ def fix_what_changes() -> None:
     shutil.disk_usage = lambda _p: fixed
 
 
+def fix_the_python(home: Path) -> None:
+    """The Run tab names the Python that runs a tool, and shows the whole command: a longer path takes one more line and
+    moves what is around it (#1588). So the tools run with one that has the same path everywhere."""
+    python = home / "python"
+    python.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$@"\n')
+    python.chmod(0o755)
+    sys.executable = str(python)
+
+
 def draw(scale: str, out: Path) -> None:
     """Draws every page at this scale's sizes into `out`."""
     home = HOME / f"scale-{scale}"
@@ -232,6 +242,7 @@ def draw(scale: str, out: Path) -> None:
     apply_dark_theme(app)
     install_focus_ring(app)
     fix_what_changes()
+    fix_the_python(home)
     tools, lib = make_library(home)
     (home / "settings").mkdir(exist_ok=True)
     (home / "settings" / "settings.json").write_text(json.dumps({"tools_dir": str(tools), "library": str(lib), "tour_seen": 99,
