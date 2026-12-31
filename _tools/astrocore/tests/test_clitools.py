@@ -99,7 +99,9 @@ def test_command_outside_the_current_folder_is_absolute(monkeypatch, tmp_path):
     (tmp_path / "work").mkdir()
     monkeypatch.setattr(clitools.sys, "executable", str(exe))
     monkeypatch.chdir(tmp_path / "work")
-    assert clitools.command("deepskyproc") == f"{exe} -m deepskyproc"
+    # tmp_path is in the user's own folder, whose name may have a space (Jane Doe): quoted then (#1596)
+    shown = f'"{exe}"' if " " in str(exe) else str(exe)
+    assert clitools.command("deepskyproc") == f"{shown} -m deepskyproc"
 
 
 def test_command_quotes_a_path_with_a_space(monkeypatch, tmp_path):
