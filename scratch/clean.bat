@@ -82,7 +82,8 @@ foreach ($f in $found) {
     $i++
     Write-Progress -Activity 'Removing' -Status $f.Name -PercentComplete (100 * $i / $found.Count)
     # rd takes away links without following them, and read-only files; \\?\ is for paths over 260 characters
-    & $env:ComSpec /d /c "rd /s /q `"\\?\$($f.FullName)`"" 2>&1 | Out-Null
+    # (what it can't remove, because a program has it open, is listed below)
+    & $env:ComSpec /d /c "rd /s /q `"\\?\$($f.FullName)`" >nul 2>nul"
     if (Test-Path -LiteralPath $f.FullName) { $left += $f }
 }
 Write-Progress -Activity 'Removing' -Completed
