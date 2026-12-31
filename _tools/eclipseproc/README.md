@@ -149,7 +149,7 @@ Each eclipse's folder, `_processed/Solar Eclipse/<date>_processed-<date and time
 | `contact_sheets/` | Thumbnails of every frame, by class |
 | `hdr/corona_natural_black-moon.jpg` and `_earthshine.jpg` | The corona as the eye saw it, with a black Moon or the Moon lit by earthshine. The earthshine pictures are made only when the Moon's surface shows in the longest exposures; the log says which |
 | `hdr/corona_enhanced_*.jpg` | The gentle enhanced look: the corona's fine structure brought out |
-| `hdr/corona_streamers_*.jpg` | The streamers look: stronger, evened out with distance, and only detail that stands above the noise |
+| `hdr/corona_streamers_*.jpg` | The streamers look: streamers brought out further from the Moon, and only detail that stands above the noise |
 | `hdr/corona_linear_float32.tif` | The linear HDR data, for Siril or PixInsight |
 | `hdr/brightness_matching.jpg` | How much each exposure run was brightened or dimmed to match the others, for finding haze or a run that doesn't fit |
 | `hdr/contacts/` | The diamond rings and Baily's beads, photograph by photograph |

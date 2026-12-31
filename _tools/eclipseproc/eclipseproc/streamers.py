@@ -8,7 +8,8 @@ it raises is noise. Here:
      what the finest band holds is noise. Noise falls with the size of detail in a known way, which gives the other
      bands'; near the Moon an allowance is added for the small brightness mismatches between exposures (MISMATCH);
   3. each band keeps the part of its variance that is above the noise, place by place (a Wiener filter);
-  4. what is left is brought to the same contrast at every distance, so streamers show as well far out as near the Moon.
+  4. what is left is brought to nearly the same contrast at every distance, so streamers show far out too. The faintest are
+     raised less (FALL), and the strongest detail levels off instead of being cut (LIMIT), so nothing turns into black gouges.
 """
 from __future__ import annotations
 
@@ -28,8 +29,12 @@ COARSEST = 0.065        # the widest blur, over the Moon's radius
 NOISE_MARGIN = 5.0      # the expected noise variance is counted this many times over (#1192; the check brackets it)
 MISMATCH = 0.018        # brightness mismatch between exposures 1.2 Moon radii out, for detail as large as the Moon's radius ...
 MISMATCH_FALL = 0.2     # ... it falls by a factor of e over this many Moon radii, and grows with the size of the detail
-CONTRAST = 0.030        # the contrast each band is brought to, on the picture's 0..1 scale
-MAX_GAIN = 60.0         # the most that a band's contrast is raised (a logarithm's unit -> the picture's scale)
+GATE = 6.0              # how far round a place its share above the noise is measured, over the band's blur (#1625)
+CONTRAST = 0.045        # the contrast each band is brought to next to the Moon, on the picture's 0..1 scale
+FALL = 0.2              # further out it falls with the corona's own contrast, to this power (0: the same at every distance)
+PLACE = 0.3             # how much a place's own contrast counts beside the one usual at its distance
+MAX_GAIN = 38.0         # the most that a band's contrast is raised (a logarithm's unit -> the picture's scale)
+LIMIT = 0.15            # detail levels off toward this much, on the picture's scale
 SPREAD_FLOOR = 0.01     # a corona that differs by less than this at a distance is smooth: its differences aren't stretched
 ARC_DEG = 12.0          # the optics' arcs are averaged over about this many degrees round the middle of the frame
 EDGE = 0.35             # Moon radii: detail fades in over this distance from where the data ends
@@ -146,20 +151,24 @@ def detail(e: np.ndarray, w: np.ndarray, good: np.ndarray, r: np.ndarray, r_moon
     prev, base_noise = smooth(blurs[0]), None
     out, clean = np.zeros_like(e), np.zeros_like(e)
     sel = good & (u > 0.01)
+    ring = good & (u > 0.05) & (u < 0.15)                                    # the contrast next to the Moon: what FALL starts from
     for s, k in zip(blurs[1:], ladder, strict=True):
         nxt = smooth(s)
         b, prev = prev - nxt, nxt
         if base_noise is None:
             base_noise = _local_variance(b, w * good)
         noise = NOISE_MARGIN * k * base_noise + (MISMATCH * near * s / r_moon) ** 2
-        var = _blur(b * b * w, max(3 * s, 6)) / np.maximum(_blur(w, max(3 * s, 6)), 1e-4)
+        # over several streamers: a smaller stretch lets the filter open and close in patches
+        var = _blur(b * b * w, GATE * s) / np.maximum(_blur(w, GATE * s), 1e-4)
         real = np.maximum(var - noise, 0)
         b *= real / np.maximum(var, 1e-12)
         clean += b
         # evened out by distance, so that a streamer keeps its shape; partly by place, so a prominence doesn't burn out
-        amp = np.sqrt(_by_distance(real, sel, u) + 0.5 * real)
-        out += b * np.minimum(CONTRAST / np.maximum(amp, 1e-6), MAX_GAIN)
-    return out, clean + prev
+        amp = np.maximum(np.sqrt(_by_distance(real, sel, u) + PLACE * real), 1e-6)
+        inner = float(np.sqrt((1 + PLACE) * real[ring].mean())) if ring.any() else 0.0
+        fall = np.minimum(amp / inner, 1.0) ** FALL if inner > 1e-6 else 1.0
+        out += b * np.minimum(CONTRAST * fall / amp, MAX_GAIN)
+    return LIMIT * np.tanh(out / LIMIT), clean + prev
 
 
 def look_streamers(rad_wb, valid, center, r_moon, hs, qm: dict | None = None, ratio: np.ndarray | None = None) -> np.ndarray:
@@ -186,7 +195,7 @@ def look_streamers(rad_wb, valid, center, r_moon, hs, qm: dict | None = None, ra
     broad = 1 / (1 + np.exp(-0.9 * np.clip(clean / np.hypot(spread, SPREAD_FLOOR), -30, 30)))
     nat = cv2.GaussianBlur(rd.look_natural(rad_wb, valid, hs, center, r_moon, qm, ratio).mean(axis=-1), (0, 0), FINEST)
     strength = float(hs.get("streamers_strength", 1.0))
-    y = 0.25 * nat + 0.45 * broad + 0.15 + strength * np.clip(det, -0.25, 0.25) * np.clip(alpha, 0, 1)
+    y = 0.25 * nat + 0.45 * broad + 0.15 + strength * det * np.clip(alpha, 0, 1)
     out = rd.colorize(rad_wb, np.clip((y - 0.15) / 0.8, 0, 1), hs["enhanced_saturation"], ratio)
     out[~valid] = 0
     return out * alpha[..., None]
