@@ -346,7 +346,7 @@ def _processes() -> list[tuple[int, int, float, str]]:
                 "Win32_Process | ForEach-Object { \"$($_.ProcessId) $($_.ParentProcessId) $($_.CreationDate.Ticks) $($_.Name) "
                 "$($_.CommandLine)\" }"]
     else:
-        argv = ["ps", "-A", "-o", "pid=,ppid=,args="]
+        argv = ["ps", "-A", "-ww", "-o", "pid=,ppid=,args="]            # -ww: whole command lines, however narrow the terminal
     try:
         text = subprocess.run(argv, capture_output=True, encoding="utf-8", errors="replace", timeout=60, stdin=subprocess.DEVNULL).stdout
     except (OSError, subprocess.SubprocessError):
