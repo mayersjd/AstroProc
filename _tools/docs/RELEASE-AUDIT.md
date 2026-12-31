@@ -161,7 +161,8 @@ Most development and CI happens on Linux; most users are on Windows. Check what 
   - a computer set to another zone than the site.
 
   Use public places ([AGENTS.md](../../AGENTS.md#privacy-nothing-personal-in-the-repository)).
-- **The oldest Python:** the quick suite on 3.11.
+- **The oldest Python:** the quick suite on 3.11, from a run by hand (`suite=quick`, `system=linux`): on a branch, a push runs only a
+  short set on it.
 - **Windows itself:** the *Tests* workflow with the suite *full* and the system *both*, on the commit that will be tagged
   or its branch, and the release workflow (area 8), so that the Windows download is built and started. Start the tests
   from the Actions tab (*Tests* → Run workflow), or with GitHub's command line:
