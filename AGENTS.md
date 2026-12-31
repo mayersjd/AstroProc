@@ -111,7 +111,7 @@ ruff check .                              # lint (rules in ruff.toml)
 ```
 
 - **Each tool runs from its own `.venv`.** `pytest` from `_tools/` also works in one Python that has every tool's requirements installed (that is how CI runs).
-- **CI on every push, and on pull requests from forks:** `lint`, and the quick suite on Python 3.13 and 3.11. A pull request merges only when these pass. Python 3.14 runs on pushes to `main`, on Sundays and by hand; Windows runs on Sundays and by hand. pytest's tests run side by side there (`pytest-xdist`), so a test can't depend on another test or on a fixed path they share.
+- **CI on every push, and on pull requests from forks:** `lint`, and the quick suite on Python 3.13 and 3.11. A pull request merges only when these pass. Python 3.14 runs on pushes to `main`, on Sundays and by hand; Windows runs on Sundays and by hand. The runner runs its steps side by side, and pytest's tests within a step too, so a test or check script can't depend on another one or on a fixed path they share (`--jobs 1`: one step at a time).
 - **The docs site:** `python _tools/docs/build_site.py` (after `pip install -r _tools/docs/requirements-docs.txt`) runs the strict build that the *Docs* workflow runs when Markdown changes; it fails on a link to a missing file or heading.
 - **The AstroProc window's checks** use real Qt. Without a display, set `QT_QPA_PLATFORM=offscreen`.
 - **The tools run with no network,** but some steps use online services and degrade gracefully:
@@ -161,7 +161,7 @@ python dev/compare_runs.py check --a main <tool>/tests/<check>.py   # a check sc
 - **Open a photo through `astrocore.zips`:** its path may lead into a zip file, which counts as a folder (#1511). `zips.open()` for a header, `zips.local()` for the pixels, and `zips.stat()`, `zips.is_file()` and `zips.listdir()` instead of `Path`'s; an ordinary path is left alone. After a change to how photos are read, run `dev/compare_runs.py zips`.
 - **Start worker processes with `astrocore.workers.pool()`,** never a plain `ProcessPoolExecutor`. It starts fresh workers on every system, as Windows always does, and runs the main process's reader set-up in each. A plain pool leaves that set-up out, and on Linux before Python 3.14 it forks the running process, which can hang. `dev/tests/test_sources.py` checks. So on Linux too, a worker sees nothing that the main process changed after import.
 - **Keep the `--json` event schema stable.** Every tool can emit events with `--json`, and AstroProc parses them. Extra keys are fine; renamed or removed keys break the window.
-- **Memory:** the end-to-end checks of eclipseproc are memory-hungry, so run them one at a time on small machines.
+- **Memory:** the end-to-end checks of eclipseproc are memory-hungry. The runner starts only as many as fit in the free memory; by hand, run them one at a time on small machines.
 
 ## Release audits
 

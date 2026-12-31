@@ -307,9 +307,12 @@ environment. GitHub runs the quick suite and the lint on every push, and on pull
 fork doesn't run them here), so you will see the result on your pull request. The tools support Python 3.11 and newer; CI runs 3.13 and 3.11
 on every push, and 3.14 on pushes to `main`, on Sundays and by hand, so a fault that only 3.14 has shows up after the merge.
 
-CI runs pytest's tests side by side, one process for each core, so a test can't count on another one having run
-before it, or write to a fixed path that another test uses (`tmp_path` is safe). To run them that way yourself,
-install `pytest-xdist` in the Python that runs the tests and add `-n 4` (four processes) to the `pytest` command.
+The runner runs the steps side by side: as many as the processor's threads and the free memory hold, the longest first,
+below normal priority. pytest's tests run side by side within a step too, with `pytest-xdist`, which setup installs beside
+pytest (`--install-pytest` adds both to an older `.venv`). So a test can't count on another one having run before it, and
+neither a test nor a check script may write to a fixed path that another one uses (`tmp_path` and the temporary folder are
+safe). `--jobs 1` runs one step at a time, which makes it easier to follow one that fails, and `--jobs N` shares out `N`
+threads. A step that takes longer than about 20 seconds gets its time in `SECONDS`, so that it starts early.
 
 A new test file (`test_*.py`, `*_check.py`) has to be listed in `SUITES` in `_tools/run_all_tests.py`
 unless its tool runs pytest on the whole `tests` folder (the `test_*.py` files there are then
@@ -330,7 +333,8 @@ the same computer. A test that needs a website's answer brings a stand-in for it
 
 A step that doesn't end is stopped after a time limit, with everything that it started. The runner counts it as
 failed, says what was running, and goes on with the next step. A step that needs longer on your computer gets more time
-with `--limit MINUTES` (`0`: no limit). Each step's output is in `_tools/_test_logs` while it still runs.
+with `--limit MINUTES` (`0`: no limit). Each step's output is in a log of its own in `_tools/_test_logs` while it runs, and in
+its suite's log afterwards.
 
 Each step has a temporary folder of its own (`TMPDIR`, `TEMP` and `TMP`), so a test needn't clean up after itself. The
 runner removes it when the step has passed. When one fails, the runner says where the folder is, keeps it for a week, and

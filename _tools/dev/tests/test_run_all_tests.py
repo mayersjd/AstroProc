@@ -1,6 +1,7 @@
 """The test runner's own output (run_all_tests.py)."""
 
 import os
+import re
 import stat
 import subprocess
 import sys
@@ -202,3 +203,96 @@ def test_a_step_reaches_this_computer_and_no_website(runner, tmp_path, monkeypat
     finally:
         server.shutdown()
     assert code == 0 and out.splitlines()[-1] == "failed failed 200 quick", out
+
+
+SAYS = """import os, sys, time
+where, name, secs = sys.argv[1:4]
+print("this is", name)
+open(os.path.join(where, name + ".began"), "w").write(str(time.time()))
+time.sleep(float(secs))
+open(os.path.join(where, name + ".ended"), "w").write(str(time.time()))
+print("processors", os.cpu_count())
+"""
+
+
+def _suites(runner, monkeypatch, tmp_path, *steps):
+    """The runner with one made-up suite, whose steps are (label, seconds, slow)."""
+    (tmp_path / "dev").mkdir()
+    script = tmp_path / "says_check.py"
+    script.write_text(SAYS, encoding="utf-8")
+    monkeypatch.setattr(runner, "HERE", tmp_path)
+    monkeypatch.setattr(runner, "SUITES", [("dev", "dev", [
+        (label, [str(script), str(tmp_path), label, str(secs)], False, slow) for label, secs, slow in steps])])
+    monkeypatch.setattr(runner, "SECONDS", {("dev", label): secs for label, secs, _ in steps})
+    monkeypatch.setattr(runner, "_step_back", lambda: None)             # (this process goes on testing)
+
+
+def _time(tmp_path, what):
+    return float((tmp_path / what).read_text())
+
+
+def test_steps_run_side_by_side(runner, tmp_path, monkeypatch, capsys):
+    """Three at a time: the longest first, the results in the listed order, each output whole in the suite's log."""
+    _suites(runner, monkeypatch, tmp_path, ("a", 0.1, False), ("b", 4, False), ("c", 3, False), ("d", 2, False))
+    monkeypatch.setattr(runner, "_this_computer", lambda: (3, 100.0))
+    assert runner.main(["--python", sys.executable]) == 0
+    began, ended = ({n: _time(tmp_path, f"{n}.{w}") for n in "abcd"} for w in ("began", "ended"))
+    assert max(began[n] for n in "bcd") < min(ended[n] for n in "bcd"), "the three longest at the same time"
+    assert began["a"] > min(ended[n] for n in "bcd"), "the shortest waits for a free thread"
+    table = capsys.readouterr().out.split("-" * 72)[1]
+    assert re.findall(r"^dev +(\w) +(\w+)", table, re.M) == [(n, "passed") for n in "abcd"]
+    logs = list((tmp_path / "_test_logs").rglob("*.log"))
+    assert [f.name for f in logs] == ["dev.log"]
+    parts = logs[0].read_text(encoding="utf-8").split("[exit 0]")
+    assert sorted(re.search(r"^this is (\w)$", p, re.M)[1] for p in parts[:-1]) == list("abcd")
+    if sys.version_info >= (3, 13):
+        assert all("\nprocessors 2\n" in p for p in parts[:-1]), "a step's tools don't take the whole computer"
+
+
+def test_one_step_at_a_time_when_asked(runner, tmp_path, monkeypatch, capsys):
+    _suites(runner, monkeypatch, tmp_path, ("a", 0.1, False), ("b", 0.5, False), ("c", 0.3, False))
+    assert runner.main(["--python", sys.executable, "--jobs", "1"]) == 0
+    assert _time(tmp_path, "a.ended") <= _time(tmp_path, "b.began") and _time(tmp_path, "b.ended") <= _time(tmp_path, "c.began")
+    assert "side by side" not in capsys.readouterr().out
+
+
+def test_slow_steps_wait_for_memory(runner, tmp_path, monkeypatch):
+    """Threads for all, memory for one slow step: they take turns, and the quick one runs beside them."""
+    _suites(runner, monkeypatch, tmp_path, ("a", 1.5, True), ("b", 1.4, True), ("c", 1, False))
+    monkeypatch.setattr(runner, "_this_computer", lambda: (16, 5.0))
+    assert runner.main(["--python", sys.executable]) == 0
+    assert _time(tmp_path, "b.began") >= _time(tmp_path, "a.ended") and _time(tmp_path, "c.began") < _time(tmp_path, "a.ended")
+
+
+def test_a_step_larger_than_the_computer_runs_alone(runner):
+    room = runner._Room(2, 1.0)
+    assert room.take(1, 9.0) and not room.take(1, 0.1)
+    room.give(1, 9.0)
+    assert room.take(2, 0.1) and not room.take(1, 0.1)
+
+
+@pytest.mark.parametrize("cores", [1, 2, 4, 28, 60])
+def test_pytest_leaves_threads_for_other_steps(runner, cores):
+    step = runner.Step(0, "dev", "x", [], [], Path(), False, True)
+    n, memory = runner.need(step, cores)
+    assert 1 <= n <= 8 and (n <= cores // 2 or cores == 1) and memory > 0
+
+
+@pytest.mark.skipif(os.name == "nt", reason="platform: Windows has no way to send Ctrl+C to one program alone")
+def test_ctrl_c_ends_every_step(runner, tmp_path):
+    import signal
+    (tmp_path / "dev").mkdir()
+    script = tmp_path / "says_check.py"
+    script.write_text(SAYS, encoding="utf-8")
+    code = (f"import sys; sys.path.insert(0, {str(TOOLS)!r}); import run_all_tests as r; from pathlib import Path\n"
+            f"r.HERE = Path({str(tmp_path)!r}); r._this_computer = lambda: (2, 9.0)\n"
+            f"r.SUITES[:] = [('dev', 'dev', [(n, [{str(script)!r}, {str(tmp_path)!r}, n, '60'], False, False) for n in 'ab'])]\n"
+            f"r.main(['--python', sys.executable])\n")
+    p = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    t0 = time.time()
+    while not all((tmp_path / f"{n}.began").exists() for n in "ab"):
+        assert time.time() - t0 < 60 and p.poll() is None
+        time.sleep(0.1)
+    p.send_signal(signal.SIGINT)
+    assert p.wait(timeout=30) != 0
+    assert not [r for r in runner._processes() if str(script) in r[3] and "<defunct>" not in r[3]]
