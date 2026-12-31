@@ -132,9 +132,34 @@ def test_scan_finds_videos_bursts_and_calibration(tmp_path):
 
 def test_library_root_and_dates():
     assert captures.library_root(Path("/a/lib/Sun/2026-05-01"), SUN) == Path("/a/lib")
+    assert captures.library_root(Path("/a/lib/Sun/2026-05-01/raw"), SUN) == Path("/a/lib")
+    assert captures.library_root(Path("/a/lib/Sun"), SUN) == Path("/a/lib")
     assert captures.capture_date(("Sun", "2026_05_03 morning"), "2026-05-04T01:00:00Z") == "2026-05-03"
     assert captures.capture_date(("Sun",), "2026-05-04T01:00:00Z") == "2026-05-04"
     assert captures.frame_type_kind("Dark Flat") == "darkflat" and captures.frame_type_kind("Light") is None
+
+
+TARGETS = {"Sun": ["solar"], "Jupiter": [], "Saturn": []}
+
+
+@pytest.mark.parametrize("made, given, library", [
+    (["home/Sun/Pictures/Astro/Jupiter/2026-01-10"], "home/Sun/Pictures/Astro", "home/Sun/Pictures/Astro"),
+    (["home/Sun/Pictures/Astro/Jupiter/2026-01-10"], "home/Sun/Pictures/Astro/Jupiter/2026-01-10", "home/Sun/Pictures/Astro"),
+    (["home/Sun/Pictures/Astro/_processed", "home/Sun/Pictures/Astro/Sun/2026-05-01"], "home/Sun/Pictures/Astro/Sun/2026-05-01", "home/Sun/Pictures/Astro"),
+    (["home/Sun/Pictures/Astro/_processed", "home/Sun/Pictures/Astro/New/x"], "home/Sun/Pictures/Astro/New", "home/Sun/Pictures/Astro/New"),
+    (["home/Sun/Pictures/Astro"], "home/Sun/Pictures/Astro", "home/Sun/Pictures/Astro"),
+    (["jupiter-1/photos/Jupiter/2026-01-10", "_processed"], "jupiter-1/photos", "jupiter-1/photos"),
+    (["Jupiter and Saturn/Jupiter", "Jupiter and Saturn/Saturn"], "Jupiter and Saturn", "Jupiter and Saturn"),
+    (["lib/Jupiter/Jupiter 2026-01-10/raw"], "lib/Jupiter", "lib"),
+    (["lib/Jupiter/Jupiter 2026-01-10/raw"], "lib/Jupiter/Jupiter 2026-01-10", "lib"),
+    (["lib/Jupiter/Jupiter IR"], "lib/Jupiter", "lib"),
+    (["lib/Cameras", "lib/Planets/2026/Jupiter/a/b"], "lib/Planets/2026/Jupiter/a/b", "lib"),
+])
+def test_a_target_s_name_above_the_library_is_not_the_target_s_folder(tmp_path, made, given, library):
+    """The results went into a _processed far above the library, where nothing finds them (#1583)."""
+    for m in made:
+        (tmp_path / m).mkdir(parents=True)
+    assert captures.library_root(tmp_path / given, TARGETS) == tmp_path / library
 
 
 # --------------------------------------------------------------------------- darks and flats
