@@ -239,6 +239,9 @@ DEFAULTS: dict = {
         "sky_smoothing_px": 12,       # ...over about this many pixels
         "sky_grain": 0.25,            # ...keeping this much of the sky's own texture (0 = perfectly smooth)
         "saturation": 1.25,           # colour strength (1 = as calibrated, 1.25 normal, 1.5 vivid)
+        "hdr_method": "log",          # hdr, enhanced: how bright cores are brought down: "log" (their own glow, before the
+                                      # stretch) or "midtones" (after the stretch, by how bright the surroundings are,
+                                      # which shows more fine detail inside a core)
         "hdr_scale": 0.02,            # hdr: size of the brightness 'base' that is compressed (fraction of width)
         "hdr_strength": 0.6,          # hdr: how much brighter-than-usual regions are compressed (0..1)
         "enhance_contrast": 0.6,      # enhanced: local contrast
@@ -347,6 +350,7 @@ def _limits() -> tuple[dict, dict]:
         **{f"finish.{k}": [needs("finish.stretch_method", "ghs")] for k in ("ghs_b", "ghs_lp", "ghs_hp")},
         "finish.sky_smoothing_px": [unless("finish.background_smoothing", 0)],
         "finish.sky_grain": [unless("finish.background_smoothing", 0)],
+        "finish.hdr_method": [needs("finish.looks", "hdr", "enhanced"), unless("finish.hdr_strength", 0)],
         "finish.hdr_strength": [needs("finish.looks", "hdr", "enhanced")],
         "finish.hdr_scale": [needs("finish.looks", "hdr", "enhanced"), unless("finish.hdr_strength", 0)],
         "finish.enhance_contrast": [needs("finish.looks", "enhanced")],

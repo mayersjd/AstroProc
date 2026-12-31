@@ -28,9 +28,18 @@ def draw(look: str, x: np.ndarray, share: np.ndarray | None, valid: np.ndarray, 
     if look in ("natural", "eye"):
         y, p = _finish.stretch(x, valid, noise, fs, star_share=share, levels=levels and levels(x, x))
     else:
-        xc, ph = _finish.hdr_compress(x, valid, noise, fs, px)
-        y, p = _finish.stretch(xc, valid, noise, fs, white_pct=99.999, star_share=share,
-                               levels=levels and levels(x, xc))
+        if fs["hdr_method"] == "midtones":
+            ph: dict = {}
+
+            def tone(bright):
+                out, info = _finish.hdr_midtones(bright, valid, fs, stars, px)
+                ph.update(info)
+                return out
+            y, p = _finish.stretch(x, valid, noise, fs, star_share=share, levels=levels and levels(x, x), tone=tone)
+        else:
+            xc, ph = _finish.hdr_compress(x, valid, noise, fs, px)
+            y, p = _finish.stretch(xc, valid, noise, fs, white_pct=99.999, star_share=share,
+                                   levels=levels and levels(x, xc))
         p.update(ph)
         if look == "enhanced":
             y = _finish.local_contrast(y, valid, fs["enhance_contrast"], fs["enhance_scale_px"] * px)

@@ -1417,7 +1417,7 @@ def darken_sky(y: np.ndarray, s_from: float, s_to: float) -> np.ndarray:
 
 def stretch_natural(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict, white_pct: float = 99.995,
                     lum: np.ndarray | None = None, star_share: np.ndarray | None = None,
-                    levels: np.ndarray | None = None) -> tuple[np.ndarray, dict]:
+                    levels: np.ndarray | None = None, tone=None) -> tuple[np.ndarray, dict]:
     """Colour-preserving asinh stretch with auto-stretch statistics: the black point
     shadows_mad MADs below the median brightness, the median at sky_level (as Siril's and
     PixInsight's auto-stretch do, but with an asinh curve, which keeps colours)."""
@@ -1435,6 +1435,7 @@ def stretch_natural(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict, 
     y = np.arcsinh(a * x) / math.asinh(a)
     del x
     y = darken_sky(y, s_str, float(fs["sky_level"]))
+    y = y if tone is None else tone(y)
     out = _colour_after(rgb, L, black, mad, noise, y, fs, star_share)
     return out, {"black": black, "white": white, "median": med, "mad": mad, "asinh": a,
                  "stretch_level": s_str, "sky_level": float(fs["sky_level"])}
@@ -1486,7 +1487,7 @@ def _colour_after(rgb, L, black, mad, noise, y, fs, star_share):
 
 def stretch_arcsinh(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict, white_pct: float = 99.995,
                     lum: np.ndarray | None = None, star_share: np.ndarray | None = None,
-                    levels: np.ndarray | None = None) -> tuple[np.ndarray, dict]:
+                    levels: np.ndarray | None = None, tone=None) -> tuple[np.ndarray, dict]:
     """finish.stretch_method "arcsinh" (#206): the colour-preserving arcsinh stretch, as Siril's asinh: each pixel
     above the black point scaled by asinh(beta x) / (x asinh(beta)) of its brightness x, so the colours keep their
     ratios all the way up (no saturation change, no fading to white; a pixel whose top colour would pass 1 is
@@ -1495,6 +1496,7 @@ def stretch_arcsinh(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict, 
     x = np.clip(x, 0, None)
     beta = _solve_asinh(x0, float(fs["sky_level"]))
     y = np.arcsinh(beta * x) / math.asinh(beta)
+    y = y if tone is None else tone(y)
     with np.errstate(invalid="ignore", divide="ignore"):
         gain = np.where(x > 0, y / np.maximum(x, 1e-12), 0.0) / max(white - black, 1e-12)
     out = np.clip(rgb - black, 0, None) * gain[..., None]
@@ -1559,7 +1561,7 @@ def _solve_ghs(sp: float, target: float, b: float, lp: float, hp: float) -> floa
 
 def stretch_ghs(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict, white_pct: float = 99.995,
                 lum: np.ndarray | None = None, star_share: np.ndarray | None = None,
-                levels: np.ndarray | None = None) -> tuple[np.ndarray, dict]:
+                levels: np.ndarray | None = None, tone=None) -> tuple[np.ndarray, dict]:
     """finish.stretch_method "ghs" (#206): the generalised hyperbolic stretch on the brightness, its symmetry point
     at the sky, its stretch factor D putting the sky at sky_level, b, lp and hp from finish.ghs_b, ghs_lp and
     ghs_hp; the colours as natural's (finish.saturation). The black and white points as natural's."""
@@ -1569,6 +1571,7 @@ def stretch_ghs(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict, whit
     hp = max(min(float(fs.get("ghs_hp", 1.0)), 1.0), x0)
     d = _solve_ghs(x0, float(fs["sky_level"]), b, lp, hp)
     y = ghs_curve(np.clip(x, 0, 1), d, b, x0, lp, hp).astype(np.float32)
+    y = y if tone is None else tone(y)
     del x
     out = _colour_after(rgb, L, black, mad, noise, y, fs, star_share)
     return out, {"method": "ghs", "black": black, "white": white, "median": med, "mad": mad, "D": d, "b": b,
@@ -1580,11 +1583,12 @@ STRETCH_METHODS = {"natural": stretch_natural, "ghs": stretch_ghs, "arcsinh": st
 
 def stretch(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict, white_pct: float = 99.995,
             lum: np.ndarray | None = None, star_share: np.ndarray | None = None,
-            levels: np.ndarray | None = None) -> tuple[np.ndarray, dict]:
+            levels: np.ndarray | None = None, tone=None) -> tuple[np.ndarray, dict]:
     """The stretch finish.stretch_method names (natural, the default; ghs; arcsinh), with finish.stretch's
-    strength."""
+    strength. tone: a function that changes the stretched brightness (0..1) before the colours go onto it, so that what
+    it darkens has its colour back."""
     fn = STRETCH_METHODS[fs.get("stretch_method") or "natural"]
-    return fn(rgb, valid, noise, fs, white_pct=white_pct, lum=lum, star_share=star_share, levels=levels)
+    return fn(rgb, valid, noise, fs, white_pct=white_pct, lum=lum, star_share=star_share, levels=levels, tone=tone)
 
 
 def hdr_compress(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict, px: float = 1.0) -> tuple[np.ndarray, dict]:
@@ -1608,6 +1612,51 @@ def hdr_compress(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict, px:
     del L, ll, ll2, L2, base
     return (rgb * gain[..., None]).astype(np.float32, copy=False), {"knee_log": knee, "sigma_px": sigma,
                                                          "compression_stops_max": float(over.max() * fs["hdr_strength"] / math.log(2))}
+
+
+HDR_FROM = 0.25          # hdr_midtones: where the finished picture's smooth brightness is below this, nothing changes
+
+
+def midtones(m, x):
+    """The midtones transfer function: 0 stays 0, 1 stays 1, and x = m becomes 0.5; m above 0.5 darkens."""
+    return (m - 1) * x / ((2 * m - 1) * x - m)
+
+
+def hdr_midtones(y: np.ndarray, valid: np.ndarray, fs: dict, stars: dict | None = None,
+                 px: float = 1.0) -> tuple[np.ndarray, dict]:
+    """Bring bright cores down in a stretched brightness (0..1), keeping the detail inside them: the method of the Night
+    Photons HDR guide, in code of AstroProc's own.
+
+    A map of the picture's smooth brightness (its stars out, then the median over about twice hdr_scale of the width)
+    says how bright the surroundings of each pixel are. Where that is above HDR_FROM, the pixel goes through a
+    midtones curve that darkens the more the brighter the map is there, up to a midtones value of 0.5 + hdr_strength / 2.
+    The curve is steep near white, so what differs little in a bright core then differs more. It is for stretch's tone,
+    so the colours go on afterwards. stars: measure_stars()'s, in y's pixels. px: y's size against the full picture's
+    (0.5 for half)."""
+    import cv2
+
+    from .starcolour import star_mask
+    L = np.clip(y, 0, 1).astype(np.float32)
+    h, w = L.shape
+    size = max(4.0 * px, fs["hdr_scale"] * w)
+    f = max(1, int(size / 12))                              # the map holds nothing small: made at a smaller size
+    keep = valid.astype(np.float32)
+    if stars and stars.get("n"):
+        keep *= star_mask(L.shape, stars) < 0.02
+    part = cv2.resize(L * keep, (max(1, w // f), max(1, h // f)), interpolation=cv2.INTER_AREA)
+    share = cv2.resize(keep, (part.shape[1], part.shape[0]), interpolation=cv2.INTER_AREA)
+    # a star's place, and what lies outside the picture, take the brightness around them
+    near = max(1.0, size / f / 4)
+    around = cv2.GaussianBlur(part, (0, 0), near) / np.maximum(cv2.GaussianBlur(share, (0, 0), near), 1e-3)
+    small = np.where(share > 0.5, part / np.maximum(share, 1e-3), around)
+    m = cv2.medianBlur((np.clip(small, 0, 1) * 255 + 0.5).astype(np.uint8), 2 * max(1, round(size / f)) + 1)
+    m = cv2.GaussianBlur(m.astype(np.float32) / 255, (0, 0), size / f / 3)
+    m = cv2.resize(np.clip((m - HDR_FROM) / (1 - HDR_FROM), 0, 1), (w, h), interpolation=cv2.INTER_LINEAR)
+    out = midtones(0.5 + 0.5 * min(float(fs["hdr_strength"]), 0.98) * m, L).astype(np.float32)
+    return out, {"hdr_method": "midtones", "map_px": size, "map_max": float(m[valid].max()) if valid.any() else 0.0}
+
+
+HDR_METHODS = ("log", "midtones")
 
 
 def local_contrast(img01: np.ndarray, valid: np.ndarray, amount: float, sigma: float) -> np.ndarray:
@@ -1677,6 +1726,7 @@ def resolve_options(fs: dict, warn=None) -> dict:
         out["star_colour_amount"] = 1.0
     from .deconv import STRENGTHS
     out["deconvolution"] = _pick(out, "deconvolution", "off", STRENGTHS, warn, "off")
+    out["hdr_method"] = _pick(out, "hdr_method", "log", HDR_METHODS, warn, "using log")
     out["star_reduction"] = _star_reduction(out.get("star_reduction", "off"), warn)
     out["stretch_method"] = _pick(out, "stretch_method", "natural", tuple(STRETCH_METHODS), warn, "using natural")
     from .starlayers import mode_of as _layers_mode
