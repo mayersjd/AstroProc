@@ -392,7 +392,7 @@ def test_run_with_a_gear_setup():
         comb = sorted((lib / "_processed" / "Jupiter" / "2026-01-10").glob("combined_0300-0302_processed-*"))
         assert len(comb) == 1
         rep = json.loads((comb[0] / "report.json").read_text())
-        assert rep["gear"]["format"] == 1 and rep["gear"]["tool"] == "planetproc"     # the one layout (#335)
+        assert rep["gear"]["format"] == gearrecord.FORMAT and rep["gear"]["tool"] == "planetproc"     # the one layout (#335)
         rep["gear"] = gearrecord.capture(rep["gear"])
         assert rep["status"] == "ok" and rep["gear"]["setup"] and "how" in rep["gear"], rep.get("gear")
         sess = json.loads((comb[0] / "session.json").read_text())
