@@ -59,6 +59,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import dither as _dither
 from . import frames as _frames
 from . import presets
 from . import render as _render
@@ -1737,7 +1738,7 @@ def _samples_image(lum01: np.ndarray, bg: dict, path: Path) -> str:
     from PIL import Image, ImageDraw
     f = max(1, lum01.shape[1] // 1200)
     small = _frames.block_mean(lum01, f)
-    im = Image.fromarray((np.clip(small, 0, 1) * 255).astype(np.uint8)).convert("RGB")
+    im = Image.fromarray(_dither.to_uint8(small)).convert("RGB")
     d = ImageDraw.Draw(im)
     ys, xs, keep = bg["cells"]
     c = bg.get("cell_px", 32) / f
@@ -2532,7 +2533,7 @@ def _compare(before: np.ndarray, valid: np.ndarray, looks: dict, path: Path, set
     ims = []
     for label, t in tiles:
         small = _preview_small(t, w)
-        im = Image.fromarray((np.clip(small, 0, 1) * 255).astype(np.uint8))
+        im = Image.fromarray(_dither.to_uint8(small))
         im = im.resize((w, max(1, round(im.height * w / im.width))))
         canvas = Image.new("RGB", (w, im.height + 26), (20, 20, 20))
         canvas.paste(im, (0, 26))
@@ -2567,7 +2568,7 @@ def _star_closeup(a: np.ndarray, b: np.ndarray, share: np.ndarray, path: Path, s
     y0, x0 = min(by * f, H - h), min(bx * f, W - w)
     tiles = []
     for label, img in (("measured star colours", a), ("eye: true star colours", b)):
-        im = Image.fromarray((np.clip(img[y0:y0 + h, x0:x0 + w], 0, 1) * 255).astype(np.uint8))
+        im = Image.fromarray(_dither.to_uint8(img[y0:y0 + h, x0:x0 + w]))
         canvas = Image.new("RGB", (w, h + 26), (20, 20, 20))
         canvas.paste(im, (0, 26))
         ImageDraw.Draw(canvas).text((6, 6), label, fill=(230, 230, 230))

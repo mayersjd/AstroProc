@@ -9,22 +9,30 @@ import cv2
 import numpy as np
 
 from . import _lucky  # noqa: F401 - astrocore found and new enough, or a clear error
-from astrocore.lucky.imgutil import to_lum, to_uint8
+from astrocore import dither
+from astrocore.lucky.imgutil import to_lum
 from astrocore.lucky.sources import imwrite
 
 from . import ephem
 
 
 def _display(img):
-    """Quick auto-stretch of a linear image for preview."""
+    """Quick auto-stretch of a linear image for preview (0 to 1)."""
     a = img.astype(np.float32)
     lum = to_lum(a)
     lo = float(np.percentile(lum, 5))
     hi = float(np.percentile(lum, 99.8))
-    a = np.clip((a - lo) / max(hi - lo, 1e-6), 0, 1)
+    return np.clip((a - lo) / max(hi - lo, 1e-6), 0, 1)
+
+
+def _tile(img01, name, height):
+    """A picture of 0 to 1, `height` pixels high, in colour and labelled. Rounded to 8 bits after it is resized."""
+    a = np.clip(img01, 0, 1).astype(np.float32)
     if a.ndim == 2:
         a = cv2.cvtColor(a, cv2.COLOR_GRAY2BGR)
-    return to_uint8(a)
+    s = height / a.shape[0]
+    a = cv2.resize(a, (int(round(a.shape[1] * s)), height), interpolation=cv2.INTER_CUBIC if s > 1 else cv2.INTER_AREA)
+    return _label(dither.to_uint8(a), name)
 
 
 def _label(img, text):
@@ -39,10 +47,7 @@ def preview(best, stacked, final, path, height=360):
     for im, name in ((best, "best single frame"), (stacked, "stack (unsharpened)"), (final, "final")):
         if im is None:
             continue
-        d = _display(im) if im is not final else to_uint8(np.atleast_3d(im) if im.ndim == 3 else cv2.cvtColor(im, cv2.COLOR_GRAY2BGR))
-        s = height / d.shape[0]
-        d = cv2.resize(d, (int(round(d.shape[1] * s)), height), interpolation=cv2.INTER_CUBIC if s > 1 else cv2.INTER_AREA)
-        tiles.append(_label(d, name))
+        tiles.append(_tile(im if im is final else _display(im), name, height))
     imwrite(path, np.hstack(tiles))
 
 
@@ -51,10 +56,7 @@ def keep_sheet(finals, path, height=360):
     labelled ("best 10 %: 512 frames"). finals = [(final image 0-1, label)]."""
     tiles = []
     for im, name in finals:
-        d = to_uint8(np.atleast_3d(im) if im.ndim == 3 else cv2.cvtColor(im.astype(np.float32), cv2.COLOR_GRAY2BGR))
-        s = height / d.shape[0]
-        d = cv2.resize(d, (int(round(d.shape[1] * s)), height), interpolation=cv2.INTER_CUBIC if s > 1 else cv2.INTER_AREA)
-        tiles.append(_label(d, name))
+        tiles.append(_tile(im, name, height))
     if tiles:
         imwrite(path, np.hstack(tiles))
 

@@ -143,6 +143,14 @@ else:
     d16 = ED.export_picture(t16, out, 350, f)
     back = QImage(str(d16)).convertToFormat(QImage.Format.Format_RGB888)
     check(back.width() == 350 and back.height() == 250, "a 16-bit TIFF exports too")
+    # a smooth 16-bit picture, shrunk: no steps of a level in the JPEG (#1626)
+    ramp = np.tile(np.linspace(9000, 13000, 1400), (600, 1)).astype("<u2")
+    q = QImage(np.dstack([ramp] * 3 + [np.full_like(ramp, 65535)]).tobytes(), 1400, 600, 1400 * 8,
+               QImage.Format.Format_RGBA64).convertToFormat(QImage.Format.Format_RGBX64)
+    q.save(str(t16), "TIFF")
+    line = ED._levels(QImage(str(ED.export_picture(t16, out, 700, f))))[60:240].reshape(180, 700, -1)[..., 0].mean(axis=0)[20:-20]
+    off = line - np.polyval(np.polyfit(np.arange(line.size), line, 1), np.arange(line.size))
+    check(off.std() < 0.2, f"a smooth picture keeps no steps ({off.std():.2f} of a level left; 0.29 when it is only rounded)")
     grey_src = pics[2]
     grey_src.unlink()
     gsrc = grey_src.with_name("final.png")

@@ -21,7 +21,7 @@ from .config import non_defaults, site_of, targets_of
 from .events import TOOL, write_json
 
 need_astrocore()
-from astrocore import disks, sunmoon  # noqa: E402
+from astrocore import disks, dither, sunmoon  # noqa: E402
 from astrocore.lucky import disctool as D  # noqa: E402
 from astrocore.lucky import orient, sources  # noqa: E402
 from astrocore.lucky.imgutil import to_lum, to_uint8, to_uint16  # noqa: E402
@@ -144,7 +144,7 @@ def write_and_finish(T, result, out, img, noise, scale, cfg, gear, disc, fs, t_m
         prog.log(f"    sharpened by {frep['psf_sigma_px']:.2f} px ({frep.get('blur', '')}); colour {frep.get('colour')}")
     sources.imwrite(out / "final.tif", to_uint16(final))
     sources.imwrite(out / "final.png", to_uint8(final))
-    sources.imwrite(out / "final.jpg", to_uint8(final))
+    sources.imwrite(out / "final.jpg", dither.to_uint8(final))
     _labels(result, rep, frep, final, out, cfg["labels"], prog)
 
 
@@ -164,7 +164,7 @@ def _labels(result, rep, frep, final, out, lc, prog) -> None:
         result["warnings"].append("labels.picture: the features can only be named on a whole disc turned to the "
                                   "Moon's or the sky's north (finish.orientation, and north known)")
         return
-    sources.imwrite(out / "final_labels.jpg", L.draw(to_uint8(final), feats, where, rep["P_deg"]))
+    sources.imwrite(out / "final_labels.jpg", L.draw(dither.to_uint8(final), feats, where, rep["P_deg"]))
 
 
 def _with_reference(fc: dict, light, result) -> dict:

@@ -26,6 +26,8 @@ import math
 import cv2
 import numpy as np
 
+from astrocore import dither
+
 SPOT_LEVEL = 0.86       # darker than this share of the photosphere around it: a spot (its penumbra) or a pore
 UMBRA_LEVEL = 0.55      # ... and darker than this: its umbra
 EDGE = 0.95             # spots further out than this share of the radius aren't counted
@@ -262,8 +264,7 @@ def labelled(final: np.ndarray, rep: dict, fit: dict, rotation_deg: float | None
              crop: dict | None) -> np.ndarray | None:
     """The finished picture (0..1) with each group circled and numbered, in 8 bits; None when the
     groups' places on it can't be told."""
-    img = np.clip(np.asarray(final, np.float32), 0, 1)
-    img = (img * 255 + 0.5).astype(np.uint8)
+    img = dither.to_uint8(np.asarray(final, np.float32))
     if img.ndim == 2:
         img = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
     h, w = img.shape[:2]

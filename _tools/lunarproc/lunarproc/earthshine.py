@@ -252,13 +252,14 @@ def show(hdr: np.ndarray, fit: dict) -> tuple[np.ndarray, dict]:
 
 def write(out: Path, hdr: np.ndarray, picture: np.ndarray, report: dict) -> list[str]:
     """earthshine_linear.tif (32-bit float), earthshine.tif (16-bit), .png and .jpg, and report.json."""
+    from astrocore import dither
     from astrocore.lucky import sources
     from astrocore.lucky.imgutil import to_uint8, to_uint16
     out.mkdir(parents=True, exist_ok=True)
     sources.imwrite(out / "earthshine_linear.tif", hdr.astype(np.float32))
     sources.imwrite(out / "earthshine.tif", to_uint16(picture))
     sources.imwrite(out / "earthshine.png", to_uint8(picture))
-    sources.imwrite(out / "earthshine.jpg", to_uint8(picture))
+    sources.imwrite(out / "earthshine.jpg", dither.to_uint8(picture))
     (out / "report.json").write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
     return ["earthshine.jpg", "earthshine.png", "earthshine.tif", "earthshine_linear.tif"]
 

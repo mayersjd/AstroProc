@@ -20,7 +20,7 @@ import cv2
 import numpy as np
 
 from . import _lucky  # noqa: F401 - astrocore found and new enough, or a clear error
-from astrocore.lucky.imgutil import to_uint8
+from astrocore import dither
 from astrocore.lucky.sharpen import _F_CENTERS, radial_filter
 
 FILE = "reliable_detail.jpg"
@@ -115,7 +115,7 @@ def picture(final, wins, rep: dict, path=None, width: int = 640) -> np.ndarray:
     g = np.clip(cv2.resize(g.astype(np.float32), size, interpolation=cv2.INTER_CUBIC), 0, 1)
     out = np.repeat(g[..., None], 3, axis=2)
     m = cv2.GaussianBlur(cv2.resize(wins.astype(np.float32), size, interpolation=cv2.INTER_LINEAR), (0, 0), k)[..., None]
-    out = to_uint8(out * (1 - 0.55 * m) + 0.55 * m * (0.35 + 0.65 * out) * np.float32(AMBER) / 255.0)
+    out = dither.to_uint8(out * (1 - 0.55 * m) + 0.55 * m * (0.35 + 0.65 * out) * np.float32(AMBER) / 255.0)
     if rep.get("finest_px"):
         r = max(2, int(round(0.5 * rep["finest_px"] * k)))
         c = (24 + r, 24 + r)

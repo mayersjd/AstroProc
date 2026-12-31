@@ -20,7 +20,7 @@ from .config import non_defaults, site_of, targets_of
 from .events import TOOL, write_json
 
 need_astrocore()
-from astrocore import sunmoon  # noqa: E402
+from astrocore import dither, sunmoon  # noqa: E402
 from astrocore.lucky import disctool as D  # noqa: E402
 from astrocore.lucky import sources  # noqa: E402
 from astrocore.lucky.imgutil import to_lum, to_uint8, to_uint16  # noqa: E402
@@ -70,7 +70,7 @@ def write_and_finish(T, result, out, img, noise, scale, cfg, gear, disc, fs, t_m
                  f"({frep.get('blur', '')})")
     sources.imwrite(out / "final.tif", to_uint16(final))
     sources.imwrite(out / "final.png", to_uint8(final))
-    sources.imwrite(out / "final.jpg", to_uint8(final))
+    sources.imwrite(out / "final.jpg", dither.to_uint8(final))
     if fc.get("sunspots", True):
         _sunspot_report(result, out, img, final, _geo, rot, moon, prog)
 
@@ -86,10 +86,10 @@ def _finish_narrowband(result, out, img, noise, fc, nb, light, r_hint, rot, scal
                  f"{100 * pr['brightest_over_disc']:.1f} % of it)")
     sources.imwrite(out / "final.tif", to_uint16(final))
     sources.imwrite(out / "final.png", to_uint8(final))
-    sources.imwrite(out / "final.jpg", to_uint8(final))
+    sources.imwrite(out / "final.jpg", dither.to_uint8(final))
     if inv is not None:
         sources.imwrite(out / "final_inverted.png", to_uint8(inv))
-        sources.imwrite(out / "final_inverted.jpg", to_uint8(inv))
+        sources.imwrite(out / "final_inverted.jpg", dither.to_uint8(inv))
 
 
 def _with_reference(fc: dict, light, result) -> dict:

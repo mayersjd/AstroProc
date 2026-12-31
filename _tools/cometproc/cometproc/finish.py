@@ -42,6 +42,7 @@ from pathlib import Path
 
 import numpy as np
 
+from astrocore import dither
 from astrocore import finish as _dfin
 from astrocore import frames as _frames
 from astrocore import keep as _keep
@@ -214,7 +215,7 @@ def structure_images(lum: np.ndarray, x: float, y: float, r_coma: float, noise: 
 def draw_chart(img01: np.ndarray, sky: dict, title: str, lines: list[str], objects: list[dict] = ()) -> np.ndarray:
     """North/east, motion and Sun arrows in a corner, a caption, and the known objects (fieldobjects.in_field)."""
     from PIL import Image, ImageDraw, ImageFont
-    im = Image.fromarray((np.clip(img01, 0, 1) * 255 + 0.5).astype(np.uint8))
+    im = Image.fromarray(dither.to_uint8(img01))
     d = ImageDraw.Draw(im)
     W, H = im.size
     fsz = max(12, W // 90)
