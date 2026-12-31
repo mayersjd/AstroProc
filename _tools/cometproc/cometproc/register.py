@@ -181,8 +181,9 @@ def drop_sensor_artifacts(st: dict, paths: list[str], tol: float = 1.0, frac: fl
     the field, such artifacts would otherwise win the star matching and tie every frame to the
     sensor, i.e. to the comet. On a guided night real stars stay put for long stretches too. When most
     of the bright detections move together, that motion is the field's, and a repeated position is dropped
-    only when it holds on the sensor in more frames than on the sky (#1381). When that isn't clear, use the
-    paths in time order to look for slow drift before giving up the repeated positions.
+    only when it holds on the sensor in more frames than on the sky (#1381), or, when the field moves by less than
+    can be told by counting, when its detections are steadier on the sensor than on the sky (#1592). When that
+    motion isn't clear, use the paths in time order to look for slow drift before giving up the repeated positions.
     Returns how many detections were dropped."""
     from scipy.spatial import cKDTree
     pts, owner = [], []
@@ -201,9 +202,12 @@ def drop_sensor_artifacts(st: dict, paths: list[str], tol: float = 1.0, frac: fl
     for j, nb in enumerate(neighbours):
         if len(nb) >= need and len(set(own[nb].tolist())) >= need:
             bad[j] = True
-    shifts, sure = _field_shifts(xy, own, [np.asarray(st[p]["peak"]) for p in paths if st[p]["count"]], tol)
-    if shifts is not None:
+    peaks = [np.asarray(st[p]["peak"]) for p in paths if st[p]["count"]]
+    shifts, sure = _field_shifts(xy, own, peaks, tol)
+    if shifts is not None and _range(shifts[sure]) > 2 * tol:
         return _remove_detections(st, paths, _on_the_sensor(bad, xy, own, neighbours, shifts, sure, tol))
+    if shifts is not None and not _others_move(~bad, xy, own, peaks, tol, min_matches):
+        return _remove_detections(st, paths, _steadier_on_the_sensor(bad, xy, own, neighbours, shifts, sure))
     if not _spare_drifting(bad, xy, own, neighbours, need, len(pts), min_matches):
         return 0
     return _remove_detections(st, paths, bad)
@@ -227,7 +231,7 @@ def _field_shifts(xy: np.ndarray, own: np.ndarray, peaks: list[np.ndarray], tol:
                   share: float = 0.5, min_votes: int = 8) -> tuple[np.ndarray | None, np.ndarray]:
     """Each frame's shift onto the frame with the most detections, from its n_bright brightest, and for
     which frames that is certain: at least `share` of them agree. No shifts (None) when a fifth of the
-    frames or more aren't certain, or when none moved: the field can't be told from the sensor then."""
+    frames or more aren't certain."""
     lists = [xy[own == i] for i in range(len(peaks))]
     n = len(lists)
     ref = max(range(n), key=lambda i: (len(lists[i]), -abs(i - n // 2)))
@@ -236,9 +240,54 @@ def _field_shifts(xy: np.ndarray, own: np.ndarray, peaks: list[np.ndarray], tol:
         bright = pos[np.argsort(-peak, kind="stable")[:n_bright]]
         shifts[i], votes = _common_shift(bright, lists[ref], tol)
         sure[i] = votes >= max(min_votes, share * len(bright))
-    if sure.sum() <= 0.8 * n or np.hypot(*np.ptp(shifts[sure], axis=0)) <= 2 * tol:
-        return None, sure
-    return shifts, sure
+    return (shifts if sure.sum() > 0.8 * n else None), sure
+
+
+def _range(shifts: np.ndarray) -> float:
+    return float(np.hypot(*np.ptp(shifts, axis=0)))
+
+
+def _others_move(rest: np.ndarray, xy: np.ndarray, own: np.ndarray, peaks: list[np.ndarray], tol: float, min_matches: int) -> bool:
+    """Whether the detections that don't repeat (rest) move together across the sensor in most frames. Then they are the
+    stars, and the many that stay put aren't: a few stars among many warm pixels."""
+    if not rest.any():
+        return False
+    peak, frame = np.concatenate(peaks)[rest], np.unique(own[rest], return_inverse=True)[1]
+    if frame.max() + 1 <= 0.8 * len(peaks):
+        return False
+    shifts, sure = _field_shifts(xy[rest], frame, [peak[frame == i] for i in range(frame.max() + 1)], tol, min_votes=min_matches)
+    return shifts is not None and _range(shifts[sure]) > 2 * tol
+
+
+def _steadier_on_the_sensor(bad: np.ndarray, xy: np.ndarray, own: np.ndarray, neighbours, shifts: np.ndarray, sure: np.ndarray) -> np.ndarray:
+    """Of the repeated positions (bad), the ones whose detections scatter less on the sensor than on the sky, for a field that
+    moves by a pixel or two. The scatter (variance) that the field's own motion adds is on the sensor for a star and on the
+    sky for a warm pixel, so the difference of the two is minus or plus it. One is dropped when the difference is on the
+    warm pixel's side and more than four standard errors from a star's: with hardly any motion nothing is, and what
+    stays put then says the same about the frames as the stars do."""
+    out = np.zeros(len(xy), bool)
+    sky, judged = xy + shifts[own], np.flatnonzero(bad & sure[own])
+    if not len(judged):
+        return out
+    scatter = np.zeros((len(judged), 4))                # on the sensor, on the sky, the field's own, and how many frames
+    for k, j in enumerate(judged):
+        nb = np.asarray(neighbours[j])
+        nb = nb[sure[own[nb]]]
+        scatter[k] = (*(np.var(v[nb], axis=0).sum() for v in (xy, sky, shifts[own])), len(nb))
+    on_sensor, on_sky, motion, n = scatter.T
+    steadier = np.minimum(on_sensor, on_sky)
+    noise = np.maximum(steadier, np.median(steadier)) / 2          # a position's own, along one axis: few frames may show too little
+    out[judged] = on_sky - on_sensor > np.maximum(0.3 * motion, 4 * 2 * np.sqrt(noise * motion / n) - motion)
+    return _by_neighbours(out, bad, own, neighbours, sure)
+
+
+def _by_neighbours(out: np.ndarray, bad: np.ndarray, own: np.ndarray, neighbours, sure: np.ndarray) -> np.ndarray:
+    """What the frames without a certain shift hold is judged by the frames that have one (out, in place)."""
+    for j in np.flatnonzero(bad & ~sure[own]):
+        nb = np.asarray(neighbours[j])
+        nb = nb[sure[own[nb]]]
+        out[j] = len(nb) > 0 and out[nb].mean() > 0.5
+    return out
 
 
 def _on_the_sensor(bad: np.ndarray, xy: np.ndarray, own: np.ndarray, neighbours, shifts: np.ndarray,
@@ -254,11 +303,7 @@ def _on_the_sensor(bad: np.ndarray, xy: np.ndarray, own: np.ndarray, neighbours,
         if bad[j]:
             here = {o for o in own[neighbours[j]].tolist() if sure[o]}
             out[j] = len(here) > len(set(own[voting[on_sky[k]]].tolist()))
-    for j in np.flatnonzero(bad & ~sure[own]):
-        nb = np.asarray(neighbours[j])
-        nb = nb[sure[own[nb]]]
-        out[j] = len(nb) > 0 and out[nb].mean() > 0.5
-    return out
+    return _by_neighbours(out, bad, own, neighbours, sure)
 
 
 def _supported_frames(own: np.ndarray, mask: np.ndarray, min_matches: int) -> int:
