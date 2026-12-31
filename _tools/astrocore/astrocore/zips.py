@@ -381,9 +381,12 @@ def _unpacker(e: Entry):
     d = zlib.decompressobj(-15)
 
     def inflate(data):
-        while data and not d.eof:
-            yield d.decompress(data, _CHUNK)
+        while not d.eof:
+            out = d.decompress(data, _CHUNK)
+            yield out
             data = d.unconsumed_tail
+            if not data and len(out) < _CHUNK:          # (a full piece may have more behind it, though no input is left)
+                return
     return inflate
 
 
