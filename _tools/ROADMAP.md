@@ -320,7 +320,7 @@ captures only so far.
   are applied. Numbers always come from the tools; no step depends on it; tests use a stand-in server.
 - **skipping the finish in every tool** (#1542), for 2.1.0: deepskyproc and cometproc can;
   planetproc, solarproc, lunarproc and eclipseproc follow.
-- **real sample photos, the rest** (#1540), for 2.0.0: **Try the sample** offers a nebula, a planet, a comet and a solar eclipse. Left:
+- **real sample photos, the rest** (#1540), for 2.0.0: **Try the sample** offers a galaxy, a planet, a comet and a solar eclipse. Left:
   pictures of real results in the README and the guides.
 - **the finishing view, further**, for 2.1.0: curves, crop, local contrast and masks (#1504); planets, with RegiStax-style
   sliders for layers of detail (#1502); then the Sun, the Moon and eclipses (#1503).

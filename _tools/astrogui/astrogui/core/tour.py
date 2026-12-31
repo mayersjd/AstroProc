@@ -106,7 +106,7 @@ STEPS: tuple[Step, ...] = (
          "**File** menu turns it off.",
          (WINDOW, "New versions"), "New versions", added=2),
     Step("finish", None, "Try it on sample photos",
-         "**Try the sample** offers real photos to practise on, such as the Orion Nebula. It says how much each set "
+         "**Try the sample** offers real photos to practise on, such as the Whirlpool Galaxy. It says how much each set "
          "downloads and starts nothing before you choose. Without a connection there is a synthetic sample, made on "
          "this computer. Your photo library, gear and site are not touched, and the Results tab opens when the run is "
          "done.\n\nFor your own photos, close the tour and answer the questions in the **Run** tab. **Take the tour** in the **Help** menu shows this tour again.",

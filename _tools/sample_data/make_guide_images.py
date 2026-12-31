@@ -80,7 +80,7 @@ def real() -> None:
         return panel(img, caption, h, f"Photos: {credit}")
 
     save("real-results.jpg", row([
-        one("deepskyproc", "M*/combined_*/*/finished/natural.jpg", "The Orion Nebula: 15 x 20 s"),
+        one("deepskyproc", "M*/combined_*/*+RGB/finished/natural.jpg", "The Whirlpool Galaxy: 24 x 5 min"),
         one("planetproc", "Jupiter/*/*/final.png", "Jupiter: 400 frames of video"),
         one("eclipseproc", "Solar Eclipse/*/hdr/corona_natural_black-moon.jpg", "The solar corona: 11 exposure times"),
     ]))

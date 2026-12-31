@@ -280,6 +280,8 @@ check(R.read_state(tools)["phase"] == R.READY and "1.6.0 is ready" in d.head.tex
 d.close()
 check(R.swap(tools)["phase"] == R.DONE and program.read_bytes() == b"1.6.0", "and it goes back")
 
+# The window still asks the tools what they can do, in the background: wait for that, and end as every program does. Cut
+# off in the middle of it (os._exit), this process sometimes never ended on Windows, one time in seven (#1590)
+wait(lambda: not win._loading, 120)
 print("\nALL OK" if not fails else f"\n{len(fails)} FAILED: {fails}")
-sys.stdout.flush()
-os._exit(1 if fails else 0)
+sys.exit(1 if fails else 0)

@@ -320,6 +320,10 @@ INCOMPLETE and doesn't end with ALL PASSED (`--allow-skips` makes it exit 0 anyw
 skipped pytest test. A test that only makes sense on another system says so with a skip reason that starts
 `platform:`, such as `platform: the macOS and Linux scripts`; the runner doesn't count that one.
 
+A step that doesn't end is stopped after a time limit, with everything that it started. The runner counts it as
+failed, says what was running, and goes on with the next step. A step that needs longer on your computer gets more time
+with `--limit MINUTES` (`0`: no limit). Each step's output is in `_tools/_test_logs` while it still runs.
+
 ### Pictures of the window
 
 `astrogui/tests/screenshots_check.py` draws every tab, the settings dialog and the first-run tour at the smallest window,

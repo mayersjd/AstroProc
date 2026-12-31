@@ -35,7 +35,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
@@ -251,13 +252,35 @@ def fresh_env() -> dict:
     return {**_child_env(), "PYINSTALLER_RESET_ENVIRONMENT": "1"}
 
 
+NO_BOXES = 0x0001 | 0x0002 | 0x8000     # SEM_FAILCRITICALERRORS, SEM_NOGPFAULTERRORBOX, SEM_NOOPENFILEERRORBOX
+
+
+@contextmanager
+def no_error_boxes() -> Iterator[None]:
+    """Windows shows a box for a program that it can't load ("Unsupported 16-Bit Application"), and starting that program
+    then waits for a click, whatever the time limit. In here it is an ordinary error, for what is started too, which
+    inherits the setting (#1598)."""
+    if not sys.platform.startswith("win"):
+        yield
+        return
+    import ctypes
+    k = ctypes.windll.kernel32
+    before = k.GetErrorMode()
+    k.SetErrorMode(before | NO_BOXES)
+    try:
+        yield
+    finally:
+        k.SetErrorMode(before)
+
+
 def starts(new: Path, system: str, timeout: float = SELFTEST_TIMEOUT_S, env: dict | None = None) -> str:
     """Whether the new program opens its window on this computer: "" when it does, else what it said."""
     report = new.parent / "selftest.txt"
     report.unlink(missing_ok=True)
     try:
-        subprocess.run([str(program_inside(new, system)), "--selftest", str(report)], cwd=new, env=env or fresh_env(), timeout=timeout,
-                       capture_output=True, stdin=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW)
+        with no_error_boxes():
+            subprocess.run([str(program_inside(new, system)), "--selftest", str(report)], cwd=new, env=env or fresh_env(),
+                           timeout=timeout, capture_output=True, stdin=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW)
         said = report.read_text(encoding="utf-8", errors="replace")
     except (OSError, subprocess.SubprocessError) as e:
         return _why(e, "It didn't start") if isinstance(e, OSError) else "It didn't answer in time."

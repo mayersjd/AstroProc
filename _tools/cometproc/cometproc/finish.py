@@ -443,6 +443,25 @@ def _seen_share(maps) -> np.ndarray:
     return seen
 
 
+def _above_noise(stars: np.ndarray, S: np.ndarray, ok: np.ndarray) -> np.ndarray:
+    """How much of the star layer to keep at each pixel (0..1): all of a star's own light, and none of the sky's noise
+    round it. The mask reaches past what can be seen of a star, and there half of the noise is above nothing: with its
+    other half cut off at 0, each star had a grainy disc round it (#1593)."""
+    from scipy import ndimage
+
+    from .stack import _noise_here
+    small = _frames.block_mean(S.mean(axis=2), 2)
+    noise = 2.0 * _noise_here(small, _frames.block_mean(ok.astype(np.float32), 2) > 0.99)        # of one full-size pixel
+    noise = np.repeat(np.repeat(noise, 2, axis=0), 2, axis=1)
+    noise = np.pad(noise, [(0, n - m) for n, m in zip(ok.shape, noise.shape, strict=True)], mode="edge")
+    keep = np.zeros(ok.shape, np.float32)
+    lum = stars.mean(axis=2)
+    for sigma in (1.0, 2.5):                                 # a star's sharp middle, then its wide faint glow
+        seen = ndimage.gaussian_filter(lum, sigma) / np.maximum(noise / (2 * np.sqrt(np.pi) * sigma), 1e-12)
+        np.maximum(keep, _dfin._smoothstep(seen, 2.0, 6.0), out=keep)
+    return keep[..., None]
+
+
 def _layers(C, S, c_depth, c_hole, fdir, fs, h, have_stars, r_coma, s_depth, s_hole, smask, valid, w, x, y):
     """Step 4: the comet, star and composite layers (star holes filled)."""
     # 4. layers
@@ -463,6 +482,7 @@ def _layers(C, S, c_depth, c_hole, fdir, fs, h, have_stars, r_coma, s_depth, s_h
         more = compact_sources(S, deep, None, k=5.0)
         sm = (smask | more) & deep
         stars = S - inpaint(S, sm | (s_hole & valid))      # S less its starless self
+        stars *= _above_noise(stars, S, deep)
         np.clip(stars, 0, None, out=stars)
         stars[~sm] = 0
         stars = stars.astype(np.float32, copy=False)

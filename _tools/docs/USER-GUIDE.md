@@ -16,7 +16,7 @@ Choose **Help ▸ Try the sample…**, or **Try the sample** on the last step of
 
 | Sample | What is in it | Tool | Download |
 |---|---|---|---|
-| The Orion Nebula | 15 photos of 20 s, with darks, flats and bias frames, from a DSLR | Deep-sky processing | 24 MB |
+| The Whirlpool Galaxy (M51) | 24 photos of 5 minutes through red, green and blue filters, with a master dark and master flats, from a mono camera | Deep-sky processing | 28 MB |
 | Jupiter | 400 frames of video, from a colour planetary camera | Planetary processing | 23 MB |
 | The total solar eclipse of 8 April 2024 | 74 photos, from the first partial phases to the last, with darks, flats and bias frames, from a DSLR | Eclipse processing | 59 MB |
 | Comet C/2022 E3 (ZTF) | 30 photos of 60 s, with a master dark and a master flat, from a mono camera, so the pictures are grey | Comet processing | 51 MB |
@@ -27,13 +27,13 @@ and site are not touched: each set is kept in AstroProc's own folder, with the g
 
 - **The download** comes from AstroProc's releases on GitHub, is checked, and is needed only once. Without a connection, the
   synthetic sample is offered instead [[2](#ref-astrogui-real-samples)].
-- **The real photos** were taken through a telescope of 90 mm aperture, the comet's through one of 254 mm. They are cropped,
+- **Jupiter and the eclipse** were taken through a telescope of 90 mm aperture, the galaxy and the comet through one of 254 mm. They are cropped,
   and all but Jupiter's are also made smaller, so the results are smaller than your own will be.
-- **They are as they were taken,** so a run can warn about them. The nebula's flats are dim, and thin cloud
-  passed during the eclipse. The warnings say what they mean and what to do next time.
+- **They are as they were taken,** so a run can warn about them. Thin cloud passed during the eclipse, for one.
+  The warnings say what they mean and what to do next time. Only the galaxy's and the comet's hot pixels were taken out.
 - **The photos have a licence** that lets you share them, and pictures made from them, as long as you name the photographer.
   AstroProc marks the results **Sample photos** and puts the credit in the caption that **Export for posting…** writes.
-- **To finish the nebula yourself,** open its result in the **Finish** tab.
+- **To finish the galaxy yourself,** open its result in the **Finish** tab.
 
 ### The synthetic sample library
 
