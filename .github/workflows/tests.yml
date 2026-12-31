@@ -94,8 +94,8 @@ jobs:
         # Sundays: the full suite on 3.13 and the quick one on 3.14; full by hand: 3.13;
         # main and quick by hand: all three; other branches and pull requests: the two required checks
         python: ${{ fromJSON(github.event_name == 'schedule' && '["3.13", "3.14"]' || inputs.suite == 'full' && '["3.13"]' || (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && '["3.13", "3.11", "3.14"]' || '["3.13", "3.11"]') }}
-    # the quick suite takes 11 to 20 minutes here, by how fast a runner GitHub gives
-    timeout-minutes: ${{ (github.event_name == 'schedule' || inputs.suite == 'full') && 120 || 35 }}
+    # the quick suite takes 17 to 32 minutes here, by how fast a runner GitHub gives
+    timeout-minutes: ${{ (github.event_name == 'schedule' || inputs.suite == 'full') && 120 || 45 }}
     env:
       FULL: ${{ (github.event_name == 'schedule' && matrix.python == '3.13') || inputs.suite == 'full' }}
       ASTROPROC_GPU_REQUIRED: "1"     # the graphics card's tests have to run here, not be skipped
@@ -138,7 +138,8 @@ jobs:
     # Sundays (quick), or by hand with system "windows" or "both"
     if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.system != 'linux')
     runs-on: windows-latest
-    timeout-minutes: ${{ inputs.suite == 'full' && 180 || 30 }}
+    # the quick suite no longer ends in 30 minutes here (#1571)
+    timeout-minutes: ${{ inputs.suite == 'full' && 180 || 60 }}
     env:
       FULL: ${{ github.event_name == 'workflow_dispatch' && inputs.suite == 'full' }}
       PYTHONUTF8: "1"
