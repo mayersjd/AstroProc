@@ -11,7 +11,7 @@ authors = [{ name = "Joshua Mayersky" }]
 license = {text = "MIT"}                # the suite's LICENSE, at the root of the repository
 requires-python = ">=3.11"
 dependencies = [
-    "astrocore>=1.64.0",
+    "astrocore>=2.0.0",
     "numpy>=1.24",
     "pillow>=10.0",
     "reportlab>=4.0",

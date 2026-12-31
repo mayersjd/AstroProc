@@ -2,6 +2,26 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 2.0.0
+
+- **Breaking change:** eclipseproc needs Python 3.11 or newer ([#1267](https://github.com/mayersjd/AstroProc/issues/1267)); Python 3.10 no longer gets fixes. Setup uses Python 3.13, so this only touches a copy that was set up with 3.10: run setup again, and it makes the environment again by itself (or `--only eclipseproc --rebuild`). Results are unchanged.
+- **Breaking change:** `gear.json`, and `gear` in a session's `session.json`, now hold the gear setup and its numbers once, under `"groups"`. The copies of the one
+entry's keys beside it (`setup`, `how`, `camera`, `focal_mm`, `measured_scale_arcsec_px` and the rest), kept since the
+record got one layout, are gone, and the record's `format` is 2 ([#1295](https://github.com/mayersjd/AstroProc/issues/1295)).
+In a script, read `gear["groups"]["all frames"]["setup"]` where you read `gear["setup"]`. `choice`, `confirmed`, `paused_after`,
+`mismatches`, `file` and `note` stay at the top. Earlier runs open as before. Results are unchanged.
+- Photos in zip files ([#1511](https://github.com/mayersjd/AstroProc/issues/1511)): a zip with an eclipse or a part of one in it counts as a folder of that name. What a run needs is unpacked under `_processed/_unpacked` for one target at a time, and taken away again. Run setup again: there is a new library to install. Results are unchanged for photos in ordinary folders.
+- `info` lists the linear pictures that a run leaves for finishing by hand (`linear_files`), what has been done to each and what is left, and the README has them in a table ([#1539](https://github.com/mayersjd/AstroProc/issues/1539)). Results are unchanged.
+- **Fix** ([#1583](https://github.com/mayersjd/AstroProc/issues/1583)): a folder named `Eclipses` that holds one folder for each eclipse is a library, and each of them is processed by itself. It was taken for one eclipse with all the photos, and its results went beside it. A folder counts as such when its own name has no year, no photo lies in it directly, and an eclipse folder in it has a year or a date in its name.
+
+**Results change:** for such a folder only. Run again from **inventory**.
+- **Fix** ([#1624](https://github.com/mayersjd/AstroProc/issues/1624)): no more dark band parallel to the Moon's limb in the streamers look, nor its fainter copy in the gentle enhanced look. It came with a Sun off the frame's middle, or a frame that the corona fills. The corona's fall with distance was a median over the directions that still have data, and it moved as the frame's edge took directions away. It is followed from distance to distance now, each step from the directions that have data at both. Its smoothing no longer shifts it on a steep fall either, which also takes away a faint bright line along the limb in the enhanced look.
+
+**Results change:** the streamers and the gentle enhanced look; the natural look and the diamond-ring pictures by very little. Run again from the `hdr` stage.
+- **Fix** ([#1625](https://github.com/mayersjd/AstroProc/issues/1625)): the streamers look is no longer too bold and mottled away from the Moon. The faintest streamers were raised up to 60 times to the strength of those at the limb, so they came out as black gouges, bright stubs and patches, with the noise raised beside them. They still show, but fainter than those near the Moon (38 times at most), the filter that keeps the noise out no longer opens and closes from place to place, and the strongest detail levels off instead of being cut. `hdr.streamers_strength` works as before: 0.7 is gentler, 1.5 bolder.
+
+**Results change:** the streamers look. Run again from the `hdr` stage.
+
 ## 1.26.3
 
 - A mono camera's frames keep the sensor's full detail ([#1307](https://github.com/mayersjd/AstroProc/issues/1307)). **Results change:** pictures at full resolution from a mono camera's FITS or XISF frames, which were smoothed as if a colour camera had taken them. Run again from the first stage. Everything from colour cameras is unchanged.

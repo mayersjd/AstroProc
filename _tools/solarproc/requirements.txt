@@ -4,6 +4,6 @@ pillow>=10.0      # the time-lapse's animated GIF
 scipy>=1.10
 rawpy>=0.19
 exifread>=3.0
-# astrocore >= 1.61.0 is not installed from here: solarproc finds it next to itself in _tools
+# astrocore >= 2.0.0 is not installed from here: solarproc finds it next to itself in _tools
 # (..\astrocore), or in ASTROCORE_PATH. rawpy and exifread are astrocore's, for camera raw files.
 inflate64>=1.0     # photos in zip files that Windows packed with Deflate64 (read by astrocore)

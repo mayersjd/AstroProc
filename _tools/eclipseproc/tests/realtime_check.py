@@ -249,8 +249,11 @@ def together_check():
             files, stats = tl.write_videos(videos(folder), (160, 90), workers, tl.Reporter("t", stream_human=log))
             said[workers] = [(Path(f).name, Path(f).read_bytes()) for f in files], list(stats), log.getvalue().splitlines()
     check(said[1][:2] == said[3][:2], "three videos at once: the same files, in the same order, as one after another")
-    check(said[3][2][0] == "  writing the videos (stepping, smooth, realtime) 36/36"
-          and said[3][2][1:] == ["stepping written", "smooth written", "realtime written"], "one line of progress for them all")
+    # (one video can be written before the others' last frames, so the line may stand after its "written", #1651)
+    written = [ln for ln in said[3][2] if ln.endswith(" written")]
+    progress = [ln for ln in said[3][2] if "/36" in ln]
+    check(progress == ["  writing the videos (stepping, smooth, realtime) 36/36"]
+          and written == ["stepping written", "smooth written", "realtime written"], f"one line of progress for them all ({said[3][2]})")
 
 
 def video_check():

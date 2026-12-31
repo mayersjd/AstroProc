@@ -1,1 +1,0 @@
-New modules `live`, the part that every live command shares, and `adjust`, the live command that draws a finished picture's looks again with other settings (protocol `adjust/1`, [#1265](https://github.com/mayersjd/AstroProc/issues/1265)). `clitools.add_adjust_parser` adds it to a tool. Results are unchanged.

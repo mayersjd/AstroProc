@@ -1,1 +1,0 @@
-New command `adjust` ([#1265](https://github.com/mayersjd/AstroProc/issues/1265)): draws a finished comet's looks again with other settings of the brightness, colour, stars and coma, at half size and at once. It is for AstroProc's window and writes nothing. Results are unchanged.

@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.42.0
+
+- `finished/` has one more file, `adjust.npz` ([#1265](https://github.com/mayersjd/AstroProc/issues/1265)): half-size copies of the comet and the stars from before the stretch, about 4 MB per megapixel, so that the look can be changed at once. `finish.adjustable` on `false` leaves it out. Results are unchanged.
+- **Breaking change:** cometproc needs Python 3.11 or newer ([#1267](https://github.com/mayersjd/AstroProc/issues/1267)); Python 3.10 no longer gets fixes. Setup uses Python 3.13, so this only touches a copy that was set up with 3.10: run setup again, and it makes the environment again by itself (or `--only cometproc --rebuild`). Results are unchanged.
+- **Breaking change:** `gear.json`, and `gear` in a night's `session.json`, now hold the gear setup and its numbers once, under `"groups"`. The copies of the one
+entry's keys beside it (`setup`, `how`, `camera`, `focal_mm`, `measured_scale_arcsec_px` and the rest), kept since the
+record got one layout, are gone, and the record's `format` is 2 ([#1295](https://github.com/mayersjd/AstroProc/issues/1295)).
+In a script, read `gear["groups"]["all frames"]["setup"]` where you read `gear["setup"]`. `choice`, `confirmed`, `paused_after`,
+`mismatches`, `file` and `note` stay at the top. Earlier runs open as before. Results are unchanged.
+- Star holes are filled by astrocore's code, which was cometproc's own ([#1316](https://github.com/mayersjd/AstroProc/issues/1316)). Results are unchanged.
+- Photos in zip files ([#1511](https://github.com/mayersjd/AstroProc/issues/1511)): a zip with a comet, a night, or darks, flats and bias frames in it counts as a folder of that name. What a run needs is unpacked under `_processed/_unpacked` for one target at a time, and taken away again. Run setup again: there is a new library to install. Results are unchanged for photos in ordinary folders.
+- `info` lists the linear pictures that a run leaves for finishing by hand (`linear_files`), what has been done to each and what is left, and the README has them in a table ([#1539](https://github.com/mayersjd/AstroProc/issues/1539)). Results are unchanged.
+- The comet's own light and the sky are no longer taken for stars ([#1580](https://github.com/mayersjd/AstroProc/issues/1580)). Parts of the tail, rings round the coma and bright corners of the picture were left out of the comet's stack with the stars, which showed as dark bites, smooth patches and speckled areas. Stars that touch a streak along the picture's edge are found now.
+
+**Results change:** comet pictures. Run again from **stack**.
+- A comet folder's own `cometproc.json` now also decides how its photos are sorted into nights: `general.night_split_hour`, `general.min_session_files` and `general.small_sets` in it did nothing before ([#1591](https://github.com/mayersjd/AstroProc/issues/1591)). It helps with FITS files that hold no local time: they are sorted by UTC, and a night in the Americas can cross 12:00 UTC.
+
+**Results change:** only for a comet folder whose `cometproc.json` holds one of these three settings: its nights can be divided in another way. Run again from **inventory**.
+- **Fix** ([#1592](https://github.com/mayersjd/AstroProc/issues/1592)): on a night guided so well that the stars move by less than two pixels, the stars are kept. Nearly all of them were taken for warm pixels, because they stay at one place on the sensor; the frames then couldn't be lined up on them, and there was no star stack, or one with trails. A camera with large pixels or a short telescope makes this likely. Warm pixels are still left out where the field's small movement tells them from stars.
+
+**Results change:** comet pictures of such nights. Run again from **locate**.
+- Stars in the finished comet picture no longer have a grainy disc round them ([#1593](https://github.com/mayersjd/AstroProc/issues/1593)): where a star's light ends in the noise, its layer fades out.
+
+**Results change:** finished comet pictures. Run again from **finish**.
+- **Fix** ([#1626](https://github.com/mayersjd/AstroProc/issues/1626)): the chart and the tail model no longer show steps one brightness level apart in smooth parts, nor do the other JPEGs (see astrocore). Half a level of noise is added before the rounding to 8 bits.
+
+**Results change:** the finished JPEGs, by a level or two of 255. Run again from the **finish** stage.
+- New command `adjust` ([#1265](https://github.com/mayersjd/AstroProc/issues/1265)): draws a finished comet's looks again with other settings of the brightness, colour, stars and coma, at half size and at once. It is for AstroProc's window and writes nothing. Results are unchanged.
+- `adjust` has noise reduction among its edits ([#1265](https://github.com/mayersjd/AstroProc/issues/1265)). The half-size drawing doesn't show it; `refinish` uses it. Results are unchanged.
+- New command `refinish` ([#1265](https://github.com/mayersjd/AstroProc/issues/1265)): finishes an earlier run's pictures again from the stacks and with the settings of that run plus your `--set` changes, in a new run folder. Results are unchanged.
+- New option `run --no-finish` ([#1543](https://github.com/mayersjd/AstroProc/issues/1543)): every stage but the finish, for finishing the picture yourself. The run ends with each night's two stacks, linear, and `run --from finish` finishes them later in the same folder. **Fix:** `stack` on its own after a finish-only run gets a folder of its own; it wrote its stacks beside that run's pictures, which weren't made from them. Results are unchanged.
+
 ## 0.41.1
 
 - **Fix** ([#1494](https://github.com/mayersjd/AstroProc/issues/1494)): where stars were taken out of the comet's picture, and under the stars of the star layer, the filled places got a pattern of up to 1.4 of the camera's units, about as strong as a deep stack's noise, from the way OpenCV fills pictures of decimal numbers. They now look like the sky round them. **Results change:** the comet's pictures where stars were (on the sample night by up to 7 of 255 levels in the composite, and up to 38 in the strongly stretched tail picture), and with less of that pattern the noise reduction differs a little everywhere. Run again from the finish stage.
