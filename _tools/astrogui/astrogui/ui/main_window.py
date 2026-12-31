@@ -17,7 +17,7 @@ from ..core.dropped import folder_from_drop
 from ..core import jobs as jobs_mod
 from ..core.jobs import (SETUP_ALL, STATUS_PAUSED, UPDATE_TITLE, Job, offer_setup_all, update_clone_job,
                          window_setup)
-from ..core import (bundle, fingerprint, gearlib, releaseupdate, resultslink, runnotice, sitelib, suite, updatecheck,
+from ..core import (adjusting, bundle, fingerprint, gearlib, guide, linear, releaseupdate, resultslink, runnotice, sitelib, suite, updatecheck,
                     updating, usage)
 from ..core import tour as tour_core
 from ..core.paths import app_dir, default_tools_dir, is_frozen, processed_dir, sub_dir, translocated
@@ -154,6 +154,10 @@ class MainWindow(QMainWindow):
         self.run_panel = RunPanel(self.app_settings, self.settings_panel.config_for)
         self.run_panel.setting_up = self._setting_up
         self.run_panel.summary_provider = self.settings_panel.summary
+        self.run_panel.tools_provider = lambda: list(self.tools.values())
+        self.run_panel.tool_wanted.connect(self._pick_tool)
+        self.run_panel.jobs_provider = lambda: self.queue.jobs
+        self.run_panel.time_provider = self._run_time
         self.queue_panel = QueuePanel(self.queue)
         self.results_panel = ResultsPanel()
         self.results_panel.tools_dir = self.tools_dir
@@ -294,6 +298,8 @@ class MainWindow(QMainWindow):
         self.run_panel.readme_requested.connect(self.show_tool_readme)
         self.run_panel.library_requested.connect(self.ensure_library)
         self.run_panel.add_photos_requested.connect(self.add_photos)
+        self.run_panel.gear_requested.connect(lambda: self.tabs.setCurrentWidget(self.gear_panel))
+        self.run_panel.site_requested.connect(lambda: self.tabs.setCurrentWidget(self.site_panel))
         self.run_panel.options_folded.connect(lambda _on: self._give_log_room())
         self.help_panel.tour_requested.connect(lambda: self.start_tour())
         self.run_panel.edit_settings.connect(lambda: self.tabs.setCurrentWidget(self.settings_panel))
@@ -322,6 +328,7 @@ class MainWindow(QMainWindow):
         self.progress.hold_requested.connect(self._hold)
         self.queue.job_held.connect(lambda j, held: self.progress.set_held(held) if self.progress.job is j else None)
         self.progress.show_results.connect(self._show_results)
+        self.progress.finish_requested.connect(self.open_ending)
         self.progress.help_requested.connect(self.show_help)
         self.site_panel.help_requested.connect(self.show_help)
         self.progress.report_requested.connect(self.bug_report)
@@ -675,6 +682,17 @@ class MainWindow(QMainWindow):
         self.run_panel.refresh_settings_summary()
         self._apply_settings_tab()
         self._apply_planner_tab()
+
+    def _pick_tool(self, name: str) -> None:
+        """Another tool, picked under Guide me's What did you photograph?"""
+        for i in range(self.tool_list.count()):
+            if self.tool_list.item(i).data(Qt.ItemDataRole.UserRole) == name:
+                self.tool_list.setCurrentRow(i)
+
+    def _run_time(self, job: Job) -> str:
+        """How long a run should take, from the earlier runs in the list; "" with none to go by."""
+        s = runnotice.estimate(job, self.queue.jobs)
+        return f"Earlier runs say it takes {runnotice.about(s)}." if s else ""
 
     def _apply_planner_tab(self) -> None:
         """Grey the Planner tab unless the planner is the selected tool (#137): it plans with astroplan, so
@@ -1241,6 +1259,45 @@ class MainWindow(QMainWindow):
         QApplication.alert(self, 0)
         self._notify(job)
         self._show_job_results(job)
+        if guide.waits(job):
+            QTimer.singleShot(0, lambda: self._offer_ending(job))
+
+    def _offer_ending(self, job: Job) -> None:
+        """A run that you finish yourself has ended (#1543): its picture opens by itself, but never over another run, a queue that
+        goes on, a dialog, or a picture that is open in the Finish tab. Then the run says Ready to finish."""
+        busy = self.queue.running_job is not None or (self.queue.auto and bool(self.queue.queued()))
+        if busy or self.finish_panel.is_open() or QApplication.activeModalWidget() is not None or not self.open_ending(job):
+            self.statusBar().showMessage(f"{job.describe()}: {guide.READY.lower()}. Click the run in the Queue tab when you want to.", 0)
+            self.queue_panel.refresh()
+
+    def open_ending(self, job: Job) -> bool:
+        """The run's picture, opened for you to finish: in the Finish tab, or its linear files. Several targets: a list to choose
+        from. False when there is nothing to open."""
+        folders = guide.to_finish(job)
+        ok = self._finish_here(folders) if job.ending == guide.HERE else self._finish_elsewhere(folders)
+        if ok:
+            job.ending_shown = True
+            self.queue.job_changed()
+        return ok
+
+    def _finish_here(self, folders: list) -> bool:
+        can = [f for f in folders if adjusting.kept_folders(f)]
+        if not can:
+            return False
+        self._show_results(str(can[-1]))
+        if len(can) == 1:
+            self.adjust_run(str(can[0]))
+        else:
+            self.finish_panel.set_root(self.results_panel.root)
+            self.tabs.setCurrentWidget(self.finish_panel)
+        return True
+
+    def _finish_elsewhere(self, folders: list) -> bool:
+        can = [f for f in folders if linear.pictures(f, self.tools)]
+        if not can:
+            return False
+        self._show_results(str(can[-1]))
+        return self.results_panel.open_linear(can) is not None
 
     def _notify(self, job: Job) -> None:
         """A desktop notice for a run that ended while AstroProc wasn't in front (#1228): at the end of a queue
@@ -1484,6 +1541,8 @@ class MainWindow(QMainWindow):
             return self.progress_scroll, None
         if target == "run-buttons":                 # Run now and Add to queue, which the step names (#484)
             return self.run_panel.action_bar, None
+        if target == "guide-button":
+            return self.run_panel.guide_btn, None
         if target.startswith("tab:"):
             bar = self.tabs.tabBar()
             for i in range(self.tabs.count()):

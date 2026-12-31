@@ -146,6 +146,8 @@ SUITES = [
                               ("the results gallery (real Qt)", ["tests/gallery_check.py"], False, False),
                               ("adjust a finished picture (real Qt)", ["tests/adjust_check.py"], False, False),
                               ("linear pictures to finish by hand (real Qt)", ["tests/linear_check.py"], False, False),
+                              ("Guide me's questions (real Qt)", ["tests/guide_check.py"], False, False),
+                              ("what opens when a run ends (real Qt)", ["tests/ending_check.py"], False, False),
                               ("compare two runs (real Qt)", ["tests/compare_check.py"], False, False),
                               ("optics history (real Qt)", ["tests/history_check.py"], False, False),
                               ("one photo library (real Qt)", ["tests/library_check.py"], False, False),

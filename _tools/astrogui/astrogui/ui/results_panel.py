@@ -4,6 +4,7 @@ from __future__ import annotations
 import html
 import json
 import os
+from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import QDir, QSize, Qt, QThreadPool, Signal
@@ -257,6 +258,7 @@ class ResultsPanel(QWidget):
         self.adjust_btn.setToolTip("Change the look of this run's finished pictures with sliders, and see it at once. "
                                    "The pictures you have stay as they are.")
         self.adjust_btn.clicked.connect(lambda: self.request_adjust())
+        self.linear_dialog = None              # the newest Finish it yourself… dialog
         self.linear_btn = QPushButton("Finish it yourself…")
         self.linear_btn.setToolTip("Where this run's linear pictures are, for Siril, PixInsight, GIMP and the like, and what has been done to "
                                    "each already")
@@ -782,13 +784,16 @@ class ResultsPanel(QWidget):
         self.adjust_requested.emit(str(self._note_run))
         return str(self._note_run)
 
-    def open_linear(self):
-        """Finish it yourself…: the run's linear pictures (#1539); returns the dialog, or None when the run has none."""
+    def open_linear(self, folders: list | None = None):
+        """Finish it yourself…: the linear pictures of the run shown, or of these runs (#1539); returns the dialog, or None when there
+        are none."""
         from .linear_dialog import LinearDialog
-        run = runs.run_of(self._note_run, self.root) if self._note_run is not None else None
-        if run is None or not (pics := linear.pictures(run.path, self.tools)):
+        found = [r for f in (folders or [self._note_run]) if f is not None and (r := runs.run_of(Path(f), self.root)) is not None]
+        pics = [replace(p, where=" / ".join(w for w in (r.obj, p.where) if w)) if len(found) > 1 else p
+                for r in found for p in linear.pictures(r.path, self.tools)]
+        if not pics:
             return None
-        dlg = LinearDialog(run.short_label, pics, self)
+        dlg = self.linear_dialog = LinearDialog(found[0].short_label if len(found) == 1 else f"{len(found)} results", pics, self)
         dlg.show()
         return dlg
 

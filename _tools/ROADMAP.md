@@ -334,10 +334,7 @@ captures only so far.
   OpenAI-compatible local server; nothing bundled, nothing sent online) only phrases them, answers "why"
   questions about a run, or turns "warmer stars, darker sky" into `finish.*` settings shown before they
   are applied. Numbers always come from the tools; no step depends on it; tests use a stand-in server.
-- **a run wizard** (#1543), for 2.0.0: at a tool's first run, and from **Guide me**, it asks where the photos
-  are, whether you finish the picture in AstroProc, in another program or not at all, and whether to check the
-  frames first. It fills in the Run form.
-- **skipping the finish in every tool** (#1542), for 2.1.0: deepskyproc and cometproc can with the wizard;
+- **skipping the finish in every tool** (#1542), for 2.1.0: deepskyproc and cometproc can;
   planetproc, solarproc, lunarproc and eclipseproc follow.
 - **real sample photos** (#1540), for 2.0.0: **Try the sample**, the README and the guides show real, credited
   data, downloaded when asked for. The synthetic library stays for the tests. A front page that says what is

@@ -279,6 +279,11 @@ plain Qt widget wherever the text or the number of items can grow:
 - **Lists of tools** show the tool's icon at 32 px beside two lines: its title, then its folder name and
   version (or "needs attention").
 
+**Questions in place of a form** (the Run tab's *Guide me*, `ui/guide_page.py`): one scrolling page of numbered questions, each in a group box,
+with radio buttons and a muted line under each that says what comes of it. An answer goes into the form at once, so the form stays the
+one place that describes the run, and its own buttons start it. A choice with no right answer for everyone starts unchosen, and the
+main button waits for it, greyed with the reason. A last box says in words what will happen.
+
 ## Icons and pictures
 
 All pictures are SVG, in the app icon's family: navy, periwinkle and gold on dark. Load them with
