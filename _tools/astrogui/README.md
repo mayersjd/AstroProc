@@ -253,6 +253,16 @@ one you used last.
   kept in `starred.txt` in the run's folder, so it goes wherever the folder goes, and Latest runs marks the
   run. **Starred only** above Latest runs lists every starred run, however old; press **Starred** to take a
   star off.
+- **Adjust** beside the note opens the run's finished pictures on a page of their own, with sliders for what makes their
+  look: for deep-sky pictures the brightness, the colour and the local contrast, for a comet also its stars and its bright
+  coma. A change shows at once. The picture there is a preview at half size, drawn by the tool from the copy that the
+  finish kept (`adjust.npz`), so its finest detail and its noise can differ a little from the full picture's. The list at
+  the top picks the look, also one that the run didn't make. The wheel zooms, and a drag moves the picture. **Hold to
+  compare** shows the picture as the run made it for as long as you hold it. The round arrow beside a slider puts it back
+  to the run's value, and **Reset all** does that for every one. A slider that does nothing for the look shown, or with
+  the others as they are, is greyed and says why. Nothing on the page changes the pictures you have. **Adjust** is greyed
+  for other tools' runs and for pictures finished without that copy, which AstroProc 2.0 is the first to keep: run the
+  tool's finish stage again for those.
 - **Compare…** beside the note opens the run shown beside another run of the same target, in one window.
   On top are a picture of each, over each other with a line between them: drag the line, or the slider
   under it, to see more of one or the other. **Side by side** puts them next to each other instead. Each

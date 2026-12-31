@@ -40,6 +40,7 @@ come from the app icon.
 | Text | `#DEE2E8` | palette `Text`, `WindowText`, `ButtonText` |
 | Muted text: hints, sub-lines, empty views | `#9AA5B1` | `QLabel#muted`, `#empty` |
 | Disabled text | `#787D85` | palette, `Disabled` group |
+| The filled part of a disabled slider | `#454B55` | palette `Highlight`, `Disabled` group |
 | Placeholder text | `#828892` | palette `PlaceholderText` |
 
 ### Brand

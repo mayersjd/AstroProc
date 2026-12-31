@@ -1,0 +1,245 @@
+"""The Results tab's Adjust page (#1265), with real Qt (offscreen) and a small made-up tool in place of deepskyproc: it
+speaks "adjust/1" and paints a picture whose red is finish.level and whose blue is finish.glow.
+
+* the button is greyed, and says why, for a run whose pictures can't be adjusted;
+* the page shows the looks and the sliders that the tool names, with the run's own values, and a moved slider's picture;
+* many quick moves are few drawings, and the last one is what shows;
+* Hold to compare shows the run's own picture, Reset all goes back to it, and what does nothing for a look is greyed;
+* a picture that can't be drawn, and a tool that stops, are said, and Try again keeps the changes;
+* leaving the page ends the tool's process, and nothing is written in the run's folder.
+
+    python tests/adjust_check.py
+"""
+import json
+import os
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ["ASTROGUI_HOME"] = tempfile.mkdtemp(prefix="astrogui_home_")
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+try:
+    from PySide6.QtCore import QPointF
+    from PySide6.QtGui import QColor
+    from PySide6.QtWidgets import QApplication
+except ImportError:
+    print("SKIP: PySide6 is not installed")
+    sys.exit(0)
+
+from astrogui.core import adjusting  # noqa: E402
+from astrogui.core.discovery import Launcher, Tool  # noqa: E402
+from astrogui.ui.common import apply_dark_theme  # noqa: E402
+from astrogui.ui.results_panel import ResultsPanel  # noqa: E402
+
+fails = []
+
+
+def check(cond, what):
+    print(("ok   " if cond else "FAIL ") + what)
+    if not cond:
+        fails.append(what)
+
+
+TOOL = r'''
+import json, struct, sys, tempfile, zlib
+from pathlib import Path
+tmp, log = Path(tempfile.mkdtemp()), Path(sys.argv[1])
+SETTINGS = {"finish.level": 0.4, "finish.glow": 0.125, "finish.way": "b", "finish.method": "a"}
+
+def png(path, w, h, rgb):
+    def part(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    rows = (b"\0" + bytes(rgb) * w) * h
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+                     + part(b"IDAT", zlib.compress(rows)) + part(b"IEND", b""))
+
+def number(key, label, lo, hi, step, **more):
+    return {"key": key, "label": label, "help": "What it does", "type": "float", "min": lo, "max": hi, "step": step,
+            "value": SETTINGS[key], **more}
+
+def answer(req):
+    if req["op"] == "open":
+        way = {"key": "finish.way", "label": "Way", "help": "Which way", "type": "str", "choices": ["a", "b"],
+               "words": {"a": "This way", "b": "That way"}, "value": "b"}
+        return {"looks": [{"name": "red", "title": "Red", "made": True}, {"name": "blue", "title": "Blue", "made": False}],
+                "size": [800, 400], "scale": 0.5, "object": "M 0", "settings": SETTINGS,
+                "groups": [{"name": "one", "title": "Brightness", "text": "", "looks": [], "recipe": False,
+                            "edits": [number("finish.level", "Level", 0, 1, 0.05), way]},
+                           {"name": "two", "title": "Glow", "text": "From a guide", "looks": ["blue"], "recipe": True,
+                            "edits": [number("finish.glow", "Glow", 0, 0.1, 0.01)]}]}
+    v = {**SETTINGS, **req["set"]}
+    if v["finish.level"] == 0.95:
+        raise ValueError("too bright")
+    if v["finish.level"] == 0.9:
+        sys.stderr.write("out of memory\n")
+        sys.exit(7)
+    w = req["width"]
+    path = tmp / f"{req['id']}.png"
+    png(path, w, w // 2, [round(255 * v["finish.level"]), 0, round(255 * v["finish.glow"]) if req["look"] == "blue" else 0])
+    return {"image": str(path), "width": w, "height": w // 2}
+
+print(json.dumps({"event": "ready", "protocol": "adjust/1", "version": "1"}), flush=True)
+for line in sys.stdin:
+    req = json.loads(line)
+    with log.open("a") as f:
+        f.write(json.dumps(req) + "\n")
+    if req["op"] == "quit":
+        break
+    try:
+        said = {"id": req["id"], "ok": True, "result": answer(req)}
+    except ValueError as e:
+        said = {"id": req["id"], "ok": False, "error": str(e)}
+    print(json.dumps(said), flush=True)
+'''
+
+app = QApplication.instance() or QApplication([])
+apply_dark_theme(app)
+TOOLS = Path(__file__).resolve().parents[2]
+tmp = Path(tempfile.mkdtemp(prefix="adjustcheck_"))
+proc = tmp / "lib" / "_processed"
+(tmp / "tool.py").write_text(TOOL, encoding="utf-8")
+log = tmp / "asked.jsonl"
+
+
+def run(obj: str, tool: str, *kept: str) -> Path:
+    p = proc / obj / "combined_processed-20261205-2100_v1.5.0"
+    (p / "finished").mkdir(parents=True)
+    (p / "session.json").write_text(json.dumps({"tool": tool}))
+    for k in kept:
+        (p / k).mkdir(parents=True, exist_ok=True)
+        (p / k / "adjust.npz").write_bytes(b"x")
+    return p
+
+
+nebula = run("M42", "deepskyproc", "300mm/finished", "50mm/finished")
+planet, old, broken = run("Jupiter", "planetproc"), run("M31", "deepskyproc"), run("M33", "cometproc", "finished")
+info = {"title": "Deep-sky processing", "version": "1", "interactive": {"command": "adjust", "protocol": "adjust/1"}}
+launcher = Launcher([sys.executable, str(tmp / "tool.py"), str(log)], "python", "")
+panel = ResultsPanel()
+panel.tools_dir = TOOLS
+panel.tools = {"deepskyproc": Tool("deepskyproc", tmp, None, launcher, info),
+               "planetproc": Tool("planetproc", tmp, None, launcher, {"title": "Planets"}),
+               "cometproc": Tool("cometproc", tmp, None, None)}
+panel.resize(1100, 700)
+panel.show()
+panel.set_root(proc)
+page = panel.adjust_page
+
+
+def wait(cond, seconds=30) -> bool:
+    end = time.time() + seconds
+    while time.time() < end and not cond():
+        app.processEvents()
+        time.sleep(0.005)
+    return bool(cond())
+
+
+def settled() -> bool:
+    return bool(page.opened) and page.client is not None and page.waiting is None and not page.timer.isActive() \
+        and page.shown == (page.look(), page.changes(), page._width())
+
+
+def colour() -> tuple:
+    v = page.view
+    c = QColor(v.grab().toImage().pixel(v.mapFromScene(QPointF(400, 200))))
+    return c.red(), c.green(), c.blue()
+
+
+def near(got: tuple, want: tuple) -> bool:
+    return all(abs(a - b) <= 3 for a, b in zip(got, want, strict=True))
+
+
+def asked(op: str) -> list[dict]:
+    return [r for r in map(json.loads, log.read_text().splitlines()) if r["op"] == op]
+
+
+# ---- when it can't be used
+for folder, why in ((planet, "deep-sky and comet"), (old, "finish stage"), (broken, "Check setup")):
+    panel.select_folder(folder)
+    b = panel.adjust_btn
+    check(not b.isEnabled() and why in b.toolTip(), f"greyed, and says why: {b.toolTip()}")
+    check(panel.open_adjust() is None, "... and it opens nothing")
+
+# ---- opening
+before = sorted(p for p in proc.rglob("*"))
+panel.select_folder(nebula)
+check(panel.adjust_btn.isEnabled() and "sliders" in panel.adjust_btn.toolTip(), "a run with its copy can be adjusted")
+panel.adjust_btn.click()
+check(panel.main.currentWidget() is page and not page.look_box.isEnabled(), "the page shows at once, greyed until it is open")
+check(wait(settled), "the tool opens the run and draws it")
+level, way, glow = page.rows
+check([page.folder_box.itemText(i) for i in range(page.folder_box.count())] == ["300mm", "50mm"], "each of its picture folders")
+check([page.look_box.itemText(i) for i in range(2)] == ["Red", "Blue (not made by the run)"], "the looks by their titles")
+check(level.value() == 0.4 and way.choice.currentText() == "That way" and page.changes() == {}, "the run's own values")
+check(near(colour(), (102, 0, 0)), f"the run's own picture {colour()}")
+check(glow.value() == 0.125 and glow.slider.maximum() == 13, "a value outside the usual range widens its slider")
+check((adjusting.decimals(0.05, 0.25), adjusting.decimals(1.0, 12), adjusting.decimals(0.01, 1 / 3)) == (2, 0, 4),
+      "numbers show every decimal that they need, 4 at most")
+check(not page.reset_btn.isEnabled() and not level.reset.isEnabled(), "nothing to put back yet")
+check(not glow.isEnabled() and "Only for the look Blue" in glow.toolTip(), f"greyed for this look: {glow.toolTip()}")
+check(page.view.pixels() >= 400 and asked("draw")[-1]["width"] == 400, "drawn at half size at most")
+
+# ---- moving sliders
+n = len(asked("draw"))
+for i in range(9, 17):
+    level.slider.setValue(i)
+    app.processEvents()
+check(wait(settled) and page.changes() == {"finish.level": 0.8}, f"a slider moves its number {page.changes()}")
+check(near(colour(), (204, 0, 0)), f"... and the picture {colour()}")
+check(len(asked("draw")) - n <= 4, f"8 quick moves are {len(asked('draw')) - n} drawings")
+check(level.name.font().bold() and level.reset.isEnabled() and page.reset_btn.isEnabled(), "what changed stands out")
+page.before.pressed.emit()
+page.before.setDown(True)
+wait(lambda: page.waiting is None)
+check(near(colour(), (102, 0, 0)), f"Hold to compare shows the run's own {colour()}")
+page.before.setDown(False)
+page.before.released.emit()
+check(wait(settled) and near(colour(), (204, 0, 0)), f"... and letting go shows yours again {colour()}")
+page.look_box.setCurrentIndex(1)
+check(wait(settled) and near(colour(), (204, 0, 32)) and glow.isEnabled(), f"another look keeps the changes {colour()}")
+way.choice.setCurrentIndex(0)
+check(page.changes() == {"finish.level": 0.8, "finish.way": "a"}, "a choice is the setting's own value, not its words")
+page.reset_btn.click()
+check(wait(settled) and page.changes() == {} and near(colour(), (102, 0, 32)), f"Reset all {colour()}")
+
+# ---- a smaller window, and zoom
+panel.resize(480, 460)
+check(wait(lambda: settled() and page.shown[2] < 400), f"a small view gets a smaller drawing ({page.shown[2]} px)")
+check(page.minimumSizeHint().width() <= 700, f"it fits the smallest window ({page.minimumSizeHint().width()} px)")
+panel.resize(1100, 700)
+wait(settled)
+page.view.scale(3, 3)
+page.view.zoomed.emit()
+check(wait(settled) and page.shown[2] == 400, "zoomed in: never more than half size")
+page.fit_btn.click()
+
+# ---- when it goes wrong
+level.number.setValue(0.95)
+check(wait(lambda: page.failed.isVisible()) and "too bright" in page.failed_lab.text(), f"said: {page.failed_lab.text()}")
+level.number.setValue(0.6)
+check(wait(settled) and not page.failed.isVisible() and near(colour(), (153, 0, 32)), "the next one is drawn again")
+level.number.setValue(0.9)
+check(wait(lambda: page.client is None) and "out of memory" in page.failed_lab.text() and "Try again" in page.failed_lab.text(),
+      f"a tool that stops: {page.failed_lab.text()}")
+check(not page.scroll.isEnabled() and page.again.isEnabled(), "... greys the sliders")
+level.number.setValue(0.7)
+page.again.click()
+check(wait(settled) and page.changes() == {"finish.level": 0.7} and not page.failed.isVisible(), "Try again keeps the changes")
+check(near(colour(), (178, 0, 32)) or page.look() == "blue", f"... and draws them {colour()}")
+
+# ---- leaving
+p = page.client.proc
+page.back.click()
+check(panel.main.currentWidget() is panel.browser and p.poll() is not None, "Back to results ends the tool's process")
+check(sorted(proc.rglob("*")) == before, "nothing was written in the results")
+panel.open_adjust()
+panel.set_view("Gallery")
+check(panel.main.currentWidget() is panel.browser and page.client is None, "another view leaves the page too")
+panel.shutdown()
+check(not page.timer.isActive(), "closed")
+
+print("\nALL PASSED" if not fails else f"\n{len(fails)} FAILED: " + "; ".join(fails))
+sys.exit(1 if fails else 0)

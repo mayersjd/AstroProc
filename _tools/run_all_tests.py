@@ -142,6 +142,7 @@ SUITES = [
                               ("a downloaded release sets up its tools", ["tests/release_check.py"], False, False),
                               ("outputs easy to find", ["tests/results_check.py"], False, False),
                               ("the results gallery (real Qt)", ["tests/gallery_check.py"], False, False),
+                              ("adjust a finished picture (real Qt)", ["tests/adjust_check.py"], False, False),
                               ("compare two runs (real Qt)", ["tests/compare_check.py"], False, False),
                               ("optics history (real Qt)", ["tests/history_check.py"], False, False),
                               ("one photo library (real Qt)", ["tests/library_check.py"], False, False),
