@@ -266,3 +266,15 @@ def test_the_release_notes_link_each_download_at_the_top():
     assert '"$NAME.zip"' in wf and '"$NAME.tar.gz"' in wf
     notes = wf[wf.index("- name: Release notes"):]
     assert notes.index("| Windows |") < notes.index("Unpack the file"), "the table comes first"
+
+
+def test_the_first_run_check_is_told_that_it_was_called():
+    """#1643: github.event_name is the caller's in a called workflow, so a Release downloads run started by hand looked
+    like First run on Windows started by hand, and an older download was checked."""
+    folder = Path(__file__).resolve().parents[3] / ".github" / "workflows"
+    if not folder.is_dir():
+        pytest.skip("a release's download has no workflows")
+    steps = (folder / "first-run.yml").read_text(encoding="utf-8").split("\njobs:")[1]
+    assert "event_name" not in steps and steps.count("inputs.called") == 4
+    called = (folder / "release.yml").read_text(encoding="utf-8").split("uses: ./.github/workflows/first-run.yml")
+    assert len(called) == 2 and called[1].split()[:3] == ["with:", "called:", "true"]

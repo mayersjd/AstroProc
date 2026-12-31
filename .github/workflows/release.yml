@@ -178,6 +178,8 @@ jobs:
     # the Windows download alone is needed: a macOS or Linux build that fails or is cancelled doesn't hold it back
     if: ${{ !cancelled() }}
     uses: ./.github/workflows/first-run.yml
+    with:
+      called: true
     permissions:
       contents: read
       actions: read
