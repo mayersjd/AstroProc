@@ -87,7 +87,10 @@ def _tiff(path: Path, rgb: np.ndarray, exif: dict) -> None:
 
 def _fits(path: Path, mosaic: np.ndarray, kind: str, exif: dict, sim: Sim) -> None:
     from astrocore import readers as R
-    mono = (mosaic - BLACK) / GAIN[sim.cidx] * 0.5 + 300.0                # a mono sensor: no colour filters
+    # a mono sensor has no colour filters. In the simulation only the lights went through them: divided out of its flats
+    # too, they would leave a pattern there that no mono camera's flat has (#1597)
+    filters = GAIN[sim.cidx] if kind == "light" else 1.0
+    mono = (mosaic - BLACK) / filters * 0.5 + 300.0
     t_cam = dt.datetime.fromisoformat(exif["timestamp"]) - dt.timedelta(hours=TZ)   # its clock, in UTC
     R.write_fits(path, np.clip(mono, 0, 65535).astype(np.uint16),
                  {"IMAGETYP": KIND_TYPE[kind], "EXPTIME": float(exif["exposure_s"]), "GAIN": 120,
