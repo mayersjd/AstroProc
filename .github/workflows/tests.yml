@@ -5,55 +5,34 @@ on:
 permissions:
   contents: read
 jobs:
-  loop:
+  ordinary:
+    name: ${{ matrix.only }}
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 170
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2]
+        only: ["astrocore,astroplan,sample_data,dev,astrogui", "eclipseproc", "deepskyproc,cometproc,planetproc,solarproc,lunarproc"]
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
         with:
-          python-version: "3.13"
-      - run: python -m pip install -q -r _tools/astrogui/requirements.txt -r _tools/astrocore/requirements.txt
-      - run: python -u scratch/loop.py 25
-  fixes:
-    runs-on: windows-latest
-    timeout-minutes: 30
-    env:
-      PYTHONUTF8: "1"
-    defaults:
-      run:
-        shell: bash
-        working-directory: _tools
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.13"
-      - run: python -m pip install -q pytest $(for f in */requirements.txt; do echo "-r $f"; done)
-      - name: the runner's tests
-        if: always()
-        run: python -m pytest -q dev/tests/test_run_all_tests.py
-      - name: astrocore, from a folder with a space
-        if: always()
-        run: cd astrocore && mkdir -p "/d/Jane Doe" && python -m pytest -q tests/test_clitools.py tests/test_stardb.py --basetemp "D:/Jane Doe/t"
-      - name: the update check, with Windows' boxes on
-        if: always()
-        timeout-minutes: 5
-        run: cd astrogui && python -u tests/releaseupdate_check.py | tail -30
-      - name: eclipses in JPEG, TIFF and FITS
-        if: always()
-        run: cd eclipseproc && python tests/formats_check.py | grep -E "passed|clock"
-      - name: a step that hangs, through the runner itself
-        if: always()
+          fetch-depth: 0
+      - name: setup.bat, as a user runs it
+        shell: cmd
+        run: call Windows\setup.bat --no-launch --no-shortcut < NUL
+      - name: the full suite, each tool with its own .venv
+        shell: pwsh
         run: |
-          printf 'import subprocess,sys,time\nprint("said this")\nsubprocess.Popen([sys.executable,"-c","import time; time.sleep(300)"])\ntime.sleep(300)\n' > dev/hang.py
-          python - <<'P'
-          import sys; sys.path.insert(0, "."); import run_all_tests as r
-          r.unlisted_tests = lambda: []
-          r.SUITES[:] = [("dev", "dev", [("hangs", ["hang.py"], False, False), ("the next one", ["-c", "print('ALL OK')"], False, False)])]
-          print("verdict", r.main(["--python", sys.executable, "--limit", "0.2"]))
-          P
+          New-Item -ItemType Directory -Force "D:\Jane Doe\Temp" | Out-Null
+          $env:TEMP = "D:\Jane Doe\Temp"; $env:TMP = $env:TEMP
+          cd _tools
+          py -3 run_all_tests.py --only "${{ matrix.only }}"
+          $code = $LASTEXITCODE
+          Write-Output "LEFT IN THE TEMPORARY FOLDER:"
+          Get-ChildItem -Force $env:TEMP | ForEach-Object { "LEFT $($_.Name)" }
+          exit $code
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: logs-${{ strategy.job-index }}
+          path: _tools/_test_logs/
