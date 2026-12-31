@@ -32,8 +32,7 @@ section named.
 the maintainer doesn't have, which makes them the best place to help: a comet night from a colour camera (#309,
 *cometproc*), H-alpha and Ca-K (#36, *solarproc*), and other cameras' raw files (#34, *eclipseproc*).
 
-**2.0.0** comes after 1.9.0 and is led by the **finishing view** (#1265, *AstroProc*) and **GPU stacking** (#1266,
-*astrocore*). Its
+**2.0.0** comes after 1.9.0 and is led by the finishing view, AstroProc's Finish tab, and **GPU stacking** (#1266, *astrocore*). Its
 [milestone](https://github.com/mayersjd/AstroProc/milestone/2) has the rest.
 
 **After 2.0.0,** each release has a theme:
@@ -335,8 +334,6 @@ captures only so far.
   OpenAI-compatible local server; nothing bundled, nothing sent online) only phrases them, answers "why"
   questions about a run, or turns "warmer stars, darker sky" into `finish.*` settings shown before they
   are applied. Numbers always come from the tools; no step depends on it; tests use a stand-in server.
-- **a finishing view with live edits** (#1265), for 2.0.0. The aim is a basic photo editor made for
-  astrophotography, for every tool's results. The Finish tab does that for deep-sky and comet pictures. Left is noise reduction.
 - **a run wizard** (#1543), for 2.0.0: at a tool's first run, and from **Guide me**, it asks where the photos
   are, whether you finish the picture in AstroProc, in another program or not at all, and whether to check the
   frames first. It fills in the Run form.

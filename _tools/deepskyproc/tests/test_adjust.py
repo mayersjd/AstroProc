@@ -69,7 +69,7 @@ def check_the_edits(folder, only=None):
                     assert 0 < moved < 0.3, (look, moved)
                     continue
                 own_stars = look == "eye" and e["key"] in ("finish.star_colour", "finish.star_colour_amount")
-                if (g["looks"] and look not in g["looks"]) or own_stars:
+                if (g["looks"] and look not in g["looks"]) or own_stars or e.get("unseen"):
                     assert moved == 0, (e["key"], look)
                 else:
                     assert moved > 0.02, (e["key"], look, moved)
@@ -155,7 +155,8 @@ def test_a_look_is_kept_as_a_preset_and_put_on_another_picture(folder, tmp_path,
     assert found["mine"] == {"name": "mine", "builtin": False, "set": {**look, "finish.saturation": 1.6}, "unseen": []}
     strong = finish.STRETCH_PRESETS["strong"]
     assert found["stretch-strong"]["set"] == {f"finish.{k}": strong[k] for k in ("stretch_level", "sky_level", "shadows_mad")}
-    assert found["noise-strong"] == {"name": "noise-strong", "builtin": True, "set": {}, "unseen": ["finish.noise_reduction"]}
+    assert found["noise-strong"] == {"name": "noise-strong", "builtin": True, "set": {"finish.denoise": 1.7, "finish.colour_denoise": 2.2},
+                                     "unseen": []}
     over = cli_settings(["--preset", "mine"])["finish"]
     assert all(over[k.partition(".")[2]] == v for k, v in found["mine"]["set"].items()), "a run takes it too"
 

@@ -317,7 +317,8 @@ new picture; the ones you have stay as they are.
   is the first to keep it. The tab says how many runs were left out for want of it: run the tool's finish stage again for
   those. The other tools' pictures can't be changed here yet.
 - **The sliders:** for deep-sky pictures the brightness, the colour and the local contrast, for a comet also its stars and
-  its bright coma. One that does nothing for the look shown, or with the others as they are, is greyed and says why.
+  its bright coma. Noise reduction is there too, but shows only in the picture that you save: at half size, most of the noise is averaged
+  away. One that does nothing for the look shown, or with the others as they are, is greyed and says why.
 - **Recipes** stand under them: ways of working from processing guides, each with the few sliders that it needs. For
   deep-sky pictures there are *Faint detail*, *Bright cores*, *Nebula and stars apart* and *Smaller stars*, and *Narrowband colours*
   for a mono camera's narrowband pictures and a dual-band filter's. That filter's own picture of the two lines is in the list of looks.

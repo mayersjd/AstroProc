@@ -70,4 +70,4 @@ def test_every_edit_changes_the_looks_that_it_says_and_no_other(tmp_path, monkey
             far = e["max"] if e["max"] - e["value"] > e["value"] - e["min"] else e["min"]
             for look in tool.looks:
                 moved = np.abs(redraw.draw(look, {**fs, e["key"].partition(".")[2]: far}) - redraw.draw(look, fs)).mean() * 255
-                assert (moved > 0.02) == (not g["looks"] or look in g["looks"]), (e["key"], look, moved)
+                assert (moved > 0.02) == (not e.get("unseen") and (not g["looks"] or look in g["looks"])), (e["key"], look, moved)
