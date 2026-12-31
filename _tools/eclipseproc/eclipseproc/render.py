@@ -365,13 +365,46 @@ def _smooth_profile(u_bins, val, cnt, sig_small, sig_large, u_blend):
     return (1 - b) * out[0] + b * out[1]
 
 
-def nrgf_profile(e: np.ndarray, sel: np.ndarray, r: np.ndarray, r_moon: float, du: float = 0.004):
+SECTORS = 72                  # directions round the Sun (5 degrees each) that the fall with distance is followed in
+WHOLE = 0.98                  # this share of them with data counts as the whole circle
+
+
+def _fall_by_steps(e: np.ndarray, ub: np.ndarray, th: np.ndarray, r_moon: float, du: float, nb: int):
+    """The corona's fall with distance from steps between neighbouring distances, each step from the directions
+    that have data at both, and the share of all directions with data at each distance; per bin of du.
+
+    A mean over whatever directions have data moves when one drops out, though the corona doesn't (#1624).
+    e, ub, th: brightness, distance bin and direction (0 to 1 round the Sun) of the pixels."""
+    k = max(1, int(np.ceil(2.0 / (r_moon * du))))                      # bins at least 2 px deep on a small Moon
+    nc = nb // k + 1
+    cell = (ub // k) * SECTORS + np.minimum((th * SECTORS).astype(np.int64), SECTORS - 1)
+    n = np.bincount(cell, minlength=nc * SECTORS).reshape(nc, SECTORS)
+    v = np.bincount(cell, weights=e, minlength=nc * SECTORS).reshape(nc, SECTORS) / np.maximum(n, 1)
+    # a cell that the frame's edge cuts holds only a part of its directions: left out
+    edges = np.exp(np.arange(nc + 1) * k * du) * r_moon
+    has = n >= np.maximum(0.8 * np.pi * np.diff(edges ** 2) / SECTORS, 3)[:, None]
+    both = has[1:] & has[:-1]
+    d = np.sort(np.where(both, np.diff(v, axis=0), np.inf), axis=1)
+    m = both.sum(axis=1)
+    cut = (0.2 * m).astype(int)                                       # the middle 60 %: a prominence doesn't count
+    c = np.concatenate([np.zeros((nc - 1, 1)), np.cumsum(np.where(np.isfinite(d), d, 0), axis=1)], axis=1)
+    rows = np.arange(nc - 1)
+    step = (c[rows, m - cut] - c[rows, cut]) / np.maximum(m - 2 * cut, 1)
+    known = m >= 2
+    if not known.any():
+        return np.zeros(nb), np.zeros(nb)
+    step = np.interp(rows, rows[known], step[known])
+    at = (np.arange(nb) + 0.5) / k - 0.5                               # each fine bin's place among the wide ones
+    fall = np.interp(at, np.arange(nc), np.concatenate([[0.0], np.cumsum(step)]))
+    return fall, has.mean(axis=1)[np.arange(nb) // k]
+
+
+def nrgf_profile(e: np.ndarray, sel: np.ndarray, r: np.ndarray, r_moon: float, center, du: float = 0.004):
     """Robust, smooth radial mean and spread of e (median and IQR per log-radius bin).
 
-    The plain per-radius mean jumps wherever the frame edge cuts the annulus
-    (a different set of angles is averaged), which drew rings in the enhanced
-    look. Medians, wide smoothing in log radius and only well-exposed pixels
-    keep the profile smooth.
+    Where the frame's edge cuts the circles round the Sun, the directions that are left change with distance,
+    and their median with them: that drew a wide dark band parallel to the limb (#1624). From the last whole
+    circle outward the mean is followed in steps instead (_fall_by_steps).
     """
     u = np.log(np.maximum(r, 1e-3) / r_moon)
     ys, xs = np.nonzero(sel)
@@ -391,10 +424,22 @@ def nrgf_profile(e: np.ndarray, sel: np.ndarray, r: np.ndarray, r_moon: float, d
         return np.where(have, ev[idx] if len(ev) else 0.0, 0.0)
     med = q(0.5)
     iqr = (q(0.75) - q(0.25)) / 1.349
-    w = np.where(have, cnt, 0).astype(np.float64)
+    if have.any():
+        ys, xs = np.nonzero(sel)                                      # every pixel: the cells are small
+        th = np.arctan2(ys - float(center[1]), xs - float(center[0])) / (2 * np.pi) % 1.0
+        fall, share = _fall_by_steps(e[ys, xs], np.clip(np.floor(u[ys, xs] / du).astype(np.int64), 0, nb - 1), th,
+                                     r_moon, du, nb)
+        whole = np.nonzero(have & (share >= WHOLE))[0]
+        last = int(whole[-1]) if whole.size else int(np.argmax(np.where(have, share, -1)))
+        near = have & (np.abs(np.arange(nb) - last) * du <= 0.02) & (np.arange(nb) <= last)
+        out = np.arange(nb) > last
+        med = np.where(out, fall + np.median((med - fall)[near]), med)
     u_bins = (np.arange(nb) + 0.5) * du
-    mean = _smooth_profile(u_bins, med, w, 0.006, 0.05, 0.3)
-    spread = _smooth_profile(u_bins, iqr, w, 0.01, 0.06, 0.3)
+    # every distance counts the same: weighted by its pixels, a steep fall shifts toward the side with more of them
+    # (and the fall's overall shape is taken off first: at the limb, where the data starts, it would shift too)
+    trend = np.polyval(np.polyfit(u_bins[have], med[have], 3), u_bins) if have.sum() > 10 else np.zeros(nb)
+    mean = trend + _smooth_profile(u_bins, med - trend, have.astype(np.float64), 0.006, 0.05, 0.3)
+    spread = _smooth_profile(u_bins, iqr, np.where(have, cnt, 0).astype(np.float64), 0.01, 0.06, 0.3)
     spread = np.maximum(spread, 0.02)
     # between the bins' middles, not the nearest bin's value: the steps between bins drew rings next to the limb (#1192)
     at = lambda v: np.interp(u.ravel(), u_bins, v).reshape(u.shape).astype(np.float32)       # noqa: E731
@@ -451,7 +496,7 @@ def natural_local_contrast(rad_wb: np.ndarray, valid: np.ndarray, center, r_moon
     e = np.log(lum + floor).astype(np.float32)
     r = radius_map(lum.shape, center)
     w = (valid & (r > r_moon)).astype(np.float32) * np.maximum(alpha, 0.05)
-    mean, _ = nrgf_profile(e, good & (r > r_moon), r, r_moon)
+    mean, _ = nrgf_profile(e, good & (r > r_moon), r, r_moon, center)
     d = denoise_log(e - mean, w, qm["log_snr"], float(hs.get("enhanced_denoise", 0.0)))
     del mean
     sigma = max(2.0, float(hs.get("natural_local_contrast_scale", 0.15)) * r_moon)
@@ -611,7 +656,7 @@ def look_enhanced(rad_wb, valid, center, r_moon, hs, qm: dict | None = None,
     # radial normalisation (NRGF): subtract the typical brightness and divide by
     # its spread at each distance, so faint outer streamers and bright inner
     # loops share one scale (robust, smooth profiles: see nrgf_profile)
-    mean, spread = nrgf_profile(e, good & (r > 1.0 * r_moon), r, r_moon)
+    mean, spread = nrgf_profile(e, good & (r > 1.0 * r_moon), r, r_moon, center)
     mean = _profile_into_disk(mean, r, r_moon)
     nrgf = (e - mean) / spread
     e, w = _extend_into_disk(e, w, mean, r, r_moon)

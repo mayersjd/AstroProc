@@ -173,7 +173,7 @@ def look_streamers(rad_wb, valid, center, r_moon, hs, qm: dict | None = None, ra
     e = np.log(lum + floor).astype(np.float32)
     r = rd.radius_map(lum.shape, center).astype(np.float32)
     w = (valid & (r > r_moon)).astype(np.float32) * np.maximum(alpha, 0.05).astype(np.float32)
-    mean, spread = rd.nrgf_profile(e, good & (r > r_moon), r, r_moon)
+    mean, spread = rd.nrgf_profile(e, good & (r > r_moon), r, r_moon, center)
     mean = rd._profile_into_disk(mean, r, r_moon)
     e, w = rd._extend_into_disk(e, w, mean, r, r_moon)
     # (beyond the data the fall with distance is only carried on; nothing real is so far from it)
