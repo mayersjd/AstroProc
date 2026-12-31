@@ -350,13 +350,16 @@ def _change(kind: str, message: str, setting: str, now, to, **numbers) -> dict:
 
 
 def diagnose(lin: np.ndarray, look: np.ndarray, valid: np.ndarray, fs: dict, tool: str = "", look_name: str = "",
-             title: str = "") -> dict:
+             title: str = "", filled_by: str = "") -> dict:
     """The findings for one picture (look, 0..1) and the linear image it was stretched from. fs: the finish
-    settings that made it (resolved: presets filled in). Never raises: a rule that fails is left out and said."""
+    settings that made it (resolved: presets filled in). filled_by: the nebula or galaxy known to cover the whole
+    picture, if any. Never raises: a rule that fails is left out and said."""
     h, w = lin.shape[:2]
     findings: list[dict] = []
     not_judged: dict[str, str] = {}
     sky = sky_cells(lin, valid)
+    if filled_by:
+        sky.update(ok=False, why=f"{filled_by} covers the whole picture, so no part is plain sky")
     rules = [("black point", lambda: black_point(look, valid, sky, fs)),
              ("banding", lambda: banding(lin, valid, fs)),
              ("stars", lambda: stars(lin, look, valid, fs))]
@@ -433,13 +436,13 @@ def write(out_dir: Path, rep: dict) -> dict:
 
 
 def run(out_dir: Path, lin: np.ndarray, looks: dict, valid: np.ndarray, fs: dict, tool: str = "", title: str = "",
-        reporter=None) -> dict:
+        reporter=None, filled_by: str = "") -> dict:
     """Diagnose the natural look (else the first), write the files and log the findings; never fails the run."""
     if not looks:
         return {}
     name = next((n for n in ("natural", "composite") if n in looks), next(iter(looks)))
     try:
-        rep = diagnose(lin, looks[name], valid, fs, tool, name, title)
+        rep = diagnose(lin, looks[name], valid, fs, tool, name, title, filled_by)
         paths = write(out_dir, rep)
     except Exception as e:  # noqa: BLE001 - the pictures are made; the diagnosis is extra
         if reporter is not None:

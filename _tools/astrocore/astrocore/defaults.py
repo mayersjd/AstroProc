@@ -165,6 +165,8 @@ DEFAULTS: dict = {
         "crop_margin": 0.01,          # trim this fraction more on each side
         "background_degree": 3,       # built-in sky model: polynomial degree (1 plane .. 4); higher follows more,
                                       # but can eat faint nebulosity that fills the frame
+        "background_filled": True,    # when the nebula or galaxy the target folder is named after covers the whole
+                                      # picture, by its catalogued size: a plane under the darkest parts instead
         "background_cells": 32,       # sky sampled in about this many cells across
         "background_colour_detail": True,  # also remove a colour tint the polynomial can't follow (along an edge,
                                       # in a corner); the sky's brightness and the nebula's colour are left alone

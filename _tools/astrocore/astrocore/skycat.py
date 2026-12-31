@@ -5,6 +5,7 @@ see data/OPENNGC-LICENSE.txt).
 * find(name): the object a folder is named after ("M42 - Great Orion Nebula", "NGC 7000",
   "IC434", "Andromeda Galaxy") - its position is a plate solver's starting point.
 * in_field(wcs, shape): the objects in a plate-solved picture, for labelling a chart.
+* covers(object, width, height): how much of a picture centred on an object its glow takes up.
 """
 from __future__ import annotations
 
@@ -130,6 +131,25 @@ def find(name: str) -> SkyObject | None:
         if len(ck) >= 5 and ck in k:
             return o
     return None
+
+
+# What glows over all of its catalogued size. Not a supernova remnant, mostly threads with sky between them,
+# nor a cluster of stars alone.
+GLOWS = frozenset({"G", "HII", "EmN", "Neb", "RfN", "Cl+N"})
+
+
+def covers(o: SkyObject | None, w_arcmin: float, h_arcmin: float) -> float:
+    """The least share (0 to 1) of a picture this wide and high, centred on the object, that its catalogued
+    ellipse takes up, whichever way the camera was turned (0 for an object without a glow or a known size)."""
+    if o is None or o.type not in GLOWS or not (o.maj_arcmin > 0 and w_arcmin > 0 and h_arcmin > 0):
+        return 0.0
+    a = o.maj_arcmin / 2
+    b = o.min_arcmin / 2 if o.min_arcmin > 0 else a
+    y, x = np.mgrid[-0.5:0.5:41j, -0.5:0.5:41j]
+    x, y = x * w_arcmin, y * h_arcmin
+    turns = np.radians(np.arange(0, 180, 10))
+    return min(float(np.mean((x * math.cos(t) + y * math.sin(t)) ** 2 / a ** 2
+                             + (y * math.cos(t) - x * math.sin(t)) ** 2 / b ** 2 <= 1)) for t in turns)
 
 
 def _priority(o: SkyObject, scale_arcmin_px: float) -> tuple:
