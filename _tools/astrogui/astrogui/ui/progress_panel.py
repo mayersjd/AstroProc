@@ -26,7 +26,7 @@ CHIP_TIP = {"pending": "Not run (yet)", "running": "Running", "done": "Done", "s
             "failed": "Failed here", "cancelled": "Cancelled here"}
 LOG_MAX_LINES = 20000
 IDLE_TITLE = "No run yet"
-IDLE_HINT = "Pick a tool and press Run now: its stages, progress and log show here (earlier runs: Queue tab)."
+IDLE_HINT = "Pick a tool and start a run in the Run tab: its stages, progress and log show here (earlier runs: Queue tab)."
 
 WARN_COLOUR = STATUS_COLOUR["paused"]
 WARN_PREFIX = re.compile(r"^WARNING:?\s*")

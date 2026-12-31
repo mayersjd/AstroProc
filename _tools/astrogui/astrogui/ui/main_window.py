@@ -1673,7 +1673,7 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(why, 15000)
             return False
         self.tabs.setCurrentWidget(self.run_panel)
-        self.statusBar().showMessage(f"Folder to process: {folder}. Press Run now, or Add to queue.", 15000)
+        self.statusBar().showMessage(f"Folder to process: {folder}. Press {self.run_panel.run_btn.text()}, or Add to queue.", 15000)
         return True
 
     def closeEvent(self, ev) -> None:  # noqa: N802 (Qt name)

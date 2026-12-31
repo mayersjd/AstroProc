@@ -29,8 +29,11 @@ How each step works, with its sources and the tests that check it, is in
 
 ## Quick start
 
-**In AstroProc:** pick **Solar processing** on the left, keep **Pause at the review points** on, and press
-**Run now**. The run pauses after the scan so that you can check `catalog.csv`; then press **Continue**.
+**In AstroProc:** pick **Solar processing** on the left. The first time, the **Run** tab asks where your photos are, how you want to
+finish the picture, and whether to check the frames first: answer **Yes** to that one, and press **Start**. Later, or after
+**Show all options**, keep **Pause at the review points** on, and press **Run now**.
+
+The run pauses after the scan so that you can check `catalog.csv`; then press **Continue**.
 
 **From the command line**, in the `_tools/solarproc` folder:
 

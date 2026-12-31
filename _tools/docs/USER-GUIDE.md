@@ -67,8 +67,8 @@ ASTAP is installed, the run also finds where in the sky the picture is, and draw
 
 with the name of any tool. It makes the frames that tool uses in `_tools/sample_data/synthetic-sample` and runs the tool on
 them. Without `--only`, it does so for every tool. Once the frames are there, you can also pick the tool on the left,
-press **Browse…** next to **Folder** on the **Run** tab, choose `_tools/sample_data/synthetic-sample`, and press
-**Run now**.
+press **Browse…** on the **Run** tab, choose `_tools/sample_data/synthetic-sample`, and press **Start** (**Run now**, when the tab
+shows all its options).
 The sample's cameras are not in your gear, so the tool may pause at its gear check and say so.
 Press **Continue** to carry on.
 
@@ -242,7 +242,8 @@ star colour is a ready-made preset too, such as `stretch-gentle` or `noise-stron
 Planetary, solar and lunar processing can process a single video, or a burst of photos, from
 anywhere: it doesn't need to be in your photo library.
 
-1. Pick the tool, and on the **Run** tab choose **Other** and **Process one capture file**.
+1. Pick the tool. If the **Run** tab asks its three questions, press **Show all options**. Then choose **Other** and **Process one
+   capture file**.
 2. Under **Tool options**, press **Browse…** beside **Files** and choose the file. For a burst,
    choose all its photos at once. You can also type the paths, separated by `;`.
 3. Press **Run now**.
