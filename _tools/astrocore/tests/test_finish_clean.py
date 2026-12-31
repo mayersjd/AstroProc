@@ -629,3 +629,23 @@ def test_specks_in_a_bright_nebula_are_still_filled():
     out = F.denoise_builtin(stack, np.ones(truth.shape, bool), 1.0, 1.5)["rgb"].mean(axis=2)
     left = (truth[ys[at], xs[at]] - out[ys[at], xs[at]]) / noise
     assert np.median(np.abs(left)) < 3 and (left > 12).mean() < 0.15, np.sort(left)[-5:]
+
+
+def test_a_leftover_hot_pixel_in_the_dark_sky_goes():
+    """A hot pixel that rejection left is a bright point with a dark ring, from the frames' alignment. The ring's pixels are far
+    below the sky, and make their own surroundings busy: that must not save them."""
+    stack, truth, near, times = _busy_night(5)
+    sky = (times < 0.3) & ~near
+    noise = np.std(stack.mean(axis=2)[sky] - truth[sky])
+    yy, xx = np.mgrid[-3:4, -3:4]
+    r = np.hypot(yy, xx)
+    ring = np.where(r == 0, 60.0, -22 * np.exp(-((r - 2) / 0.8) ** 2)) * noise
+    rng = np.random.default_rng(2)
+    at = [(y, x) for y in range(20, truth.shape[0] - 20, 24) for x in range(20, truth.shape[1] - 20, 24)
+          if sky[y - 6:y + 7, x - 6:x + 7].all()]
+    assert len(at) > 20
+    for y, x in at:
+        stack[y - 3:y + 4, x - 3:x + 4] += (ring * rng.uniform(0.5, 1.2, (7, 7)))[..., None]
+    out = F.denoise_builtin(stack, np.ones(truth.shape, bool), 1.0, 1.5)["rgb"].mean(axis=2)
+    left = [np.abs(out - truth)[y - 3:y + 4, x - 3:x + 4].max() / noise for y, x in at]
+    assert np.median(left) < 4 and np.mean(np.array(left) > 10) <= 0.05, (len(at), np.sort(left)[-8:])
