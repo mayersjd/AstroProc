@@ -197,8 +197,9 @@ The full suites write several GB of temporary files. Check the free disk space f
   `SKIP:` or INCOMPLETE line has a reason that still holds.
 - **Each feature added since the last release** has a test on synthetic data with a known answer.
 - **Do the tests notice a fault?** In each module that computes a result and changed, make small faults in a scratch copy,
-  one at a time: turn a comparison round, swap a plus and a minus, change a constant by half. Run the module's tests
-  after each. A fault that no test notices, and that would change a result, is a missing test. Try at least ten in each
+  one at a time: turn a comparison round, swap a plus and a minus, change a constant by half. `python dev/small_faults.py
+  astrocore/astrocore/deconv.py` makes ten in that module, in a temporary copy, runs the module's tests after each, and lists
+  those that no test noticed. A listed fault that would change a result is a missing test. Try at least ten in each
   module, and check those that its own tests miss against the tool's slow end-to-end checks. Never do this in the working tree.
 - **Features that join two stages** have one test that runs both. A test that makes up the file which the stage before
   should have written passes even when that stage never writes it.
@@ -236,10 +237,10 @@ Also check:
 - **The front page against the release:** for each issue in the release's milestone, the top-level `README.md` doesn't still
   call what it adds missing or planned.
 - **READMEs against the program, both ways:** each option and command in a tool's README is in its `--help`, and each
-  one in `--help` is in the README (`dev/docs_audit.py` checks only the first).
-- **Passages lost in a merge:** a merge can drop a paragraph without a conflict. For each merge since the last release, look
-  in `git show --remerge-diff <merge>` for lines taken out of a doc that `main` no longer has. Changed citation numbers are
-  noise. `python dev/refs.py --unused` is a quick sign: a source that no page cites any more.
+  one in `--help` is in the README. `dev/docs_audit.py` checks both, and CI runs it on every pull request.
+- **Passages lost in a merge:** a merge can drop a paragraph without a conflict. `python dev/lost_passages.py --since <the last
+  release's tag>` lists the lines that a merge took out of a doc and that the docs no longer have. Read each: a line reworded
+  on purpose is listed too. A source that no page cites any more is another sign, and fails CI (`dev/refs.py --check --unused`).
 - **The user guide against the window:** every tab, button and setting it names still exists, and new
   ones are described. Screenshots are current.
 - **The interface document** matches the code (see area 3).

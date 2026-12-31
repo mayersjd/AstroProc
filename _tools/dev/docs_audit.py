@@ -1,7 +1,8 @@
 """The automated part of the documentation audit (_tools/docs/DOCS-AUDIT.md).
 
     python dev/docs_audit.py              # from _tools: every guide, with each tool's `info`
-    python dev/docs_audit.py --no-info    # without running the tools (no settings checks)
+    python dev/docs_audit.py --no-info    # without running the tools (no settings or --help checks)
+    python dev/docs_audit.py --no-citations   # without the citations, which need the git history (CI's lint job checks them)
     python dev/docs_audit.py --json       # the same, as JSON (the release audit's measurements)
 
 It checks what a script can check, and measures what the audit compares from one release to the next:
@@ -11,6 +12,7 @@ problems (exit 1 when there are any)
                     options, or the tool's own scripts) defines
   unknown key       a `section.key` in a tool's README or HOW-IT-WORKS page whose section is one of the tool's settings sections
                     but whose key isn't a setting (often a report.json field written like a setting)
+  not in the README a command or an option of the tool's `--help` that its README never names (--help and --version aside)
   no help           a setting whose `info` entry has no help text (the Settings tab's About column is blank)
   capture history   a line that reads like someone's own nights or gear ("on a real night", "my telescope",
                     "the 2024 data"): AGENTS.md, *Privacy*
@@ -34,6 +36,7 @@ import os
 import re
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 TOOLS_DIR = Path(__file__).resolve().parents[1]
@@ -167,15 +170,44 @@ def tool_python(tool: str, tools_dir: Path = TOOLS_DIR) -> str:
     return sys.executable
 
 
+def tool_says(tool: str, *args: str, tools_dir: Path = TOOLS_DIR) -> str:
+    """What `python -m <tool> <args>` prints; "" when it doesn't run."""
+    env = dict(os.environ, COLUMNS="200", PYTHONPATH=os.pathsep.join([str(tools_dir / tool), str(tools_dir / "astrocore")]))
+    try:
+        return subprocess.run([tool_python(tool, tools_dir), "-m", tool, *args], cwd=tools_dir / tool, env=env,
+                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
 def tool_info(tool: str, tools_dir: Path = TOOLS_DIR) -> dict | None:
     """The tool's `info`, or None when it doesn't run."""
-    env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(tools_dir / tool), str(tools_dir / "astrocore")]))
     try:
-        r = subprocess.run([tool_python(tool, tools_dir), "-m", tool, "info"], cwd=tools_dir / tool, env=env,
-                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
-        return json.loads(r.stdout)
-    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return json.loads(tool_says(tool, "info", tools_dir=tools_dir))
+    except ValueError:
         return None
+
+
+COMMANDS_IN_HELP = re.compile(r"^  \{([\w,-]+)\}", re.M)
+OPTION_IN_HELP = re.compile(r"^  (?:-\w(?: \S+)?, )?(--[a-z][\w-]*)", re.M)
+IN_EVERY_HELP = {"--help", "--version"}
+
+
+def tool_offers(tool: str, tools_dir: Path = TOOLS_DIR) -> dict[str, set[str]]:
+    """Each command of the tool's `--help` with its options."""
+    commands = COMMANDS_IN_HELP.search(tool_says(tool, "--help", tools_dir=tools_dir))
+    return {c: set(OPTION_IN_HELP.findall(tool_says(tool, c, "--help", tools_dir=tools_dir))) - IN_EVERY_HELP
+            for c in (commands.group(1).split(",") if commands else [])}
+
+
+def not_in_readme(offers: dict[str, set[str]], readme: str) -> list[str]:
+    """The commands and options that the README's code (blocks and `spans`) never names, an option with its commands."""
+    words = set(re.findall(r"(?<![\w-])[\w-]+", "\n".join([*FENCE.findall(readme), *INLINE_CODE.findall(FENCE.sub("", readme))])))
+    where: dict[str, list[str]] = {}
+    for command, options in offers.items():
+        for o in options - words:
+            where.setdefault(o, []).append(command)
+    return sorted(c for c in offers if c not in words) + [f"{o} ({', '.join(cs)})" for o, cs in sorted(where.items())]
 
 
 def repo_files(repo: Path) -> list[Path]:
@@ -205,6 +237,7 @@ def _tool_problems(rel: str, tool: str, entry: dict) -> list[str]:
     """The problems a tool's entry shows: unknown flags and settings in its guide, and settings with no help."""
     out = [f"{rel}: unknown flag {f}" for f in entry["unknown_flags"]]
     out += [f"{rel}: {k} is not a setting of {tool}" for k in entry.get("unknown_keys", [])]
+    out += [f"{rel}: doesn't name {x}, which is in {tool}'s --help" for x in entry.get("not_in_readme", [])]
     if entry.get("no_help"):
         out.append(f"{tool}: {len(entry['no_help'])} settings without help: "
                    + ", ".join(entry["no_help"][:8]) + (" ..." if len(entry["no_help"]) > 8 else ""))
@@ -212,8 +245,9 @@ def _tool_problems(rel: str, tool: str, entry: dict) -> list[str]:
 
 
 def _tool_entry(tool: str, tools_dir: Path, repo: Path, shared: set[str],
-                with_info: bool) -> tuple[dict | None, list[str]]:
-    """One tool's entry and its problems, or None for a tool with no guide."""
+                said: tuple[dict | None, dict] | None) -> tuple[dict | None, list[str]]:
+    """One tool's entry and its problems, or None for a tool with no guide. said: its info and its --help (tool_offers), None
+    when the tools aren't run."""
     readme = tools_dir / tool / "README.md"
     if not readme.is_file():
         return None, []
@@ -223,10 +257,12 @@ def _tool_entry(tool: str, tools_dir: Path, repo: Path, shared: set[str],
     defined = shared | code_flags(tools_dir / tool, *tools_dir.glob("*.py")) | {"--help"}
     entry: dict = {"unknown_flags": sorted(doc_flags(text) - defined)}
     problems = []
-    info = tool_info(tool, tools_dir) if with_info else None
+    info, offers = said or (None, {})
+    if offers:
+        entry["not_in_readme"] = not_in_readme(offers, readme.read_text(encoding="utf-8"))
     if info:
         entry.update(_settings_facts(info, text))
-    elif with_info:
+    elif said:
         problems.append(f"{tool}: `python -m {tool} info` didn't run, so its settings weren't checked")
     return entry, problems + _tool_problems(rel, tool, entry)
 
@@ -241,7 +277,7 @@ def _doc_pages(tools_dir: Path, repo: Path) -> list[Path]:
             if doc.name != "CLAUDE.md" and not any(part.startswith(".") for part in doc.relative_to(repo).parts)]
 
 
-def _doc_entry(doc: Path, repo: Path, known: set[str], code: str) -> tuple[str, dict, list[str]]:
+def _doc_entry(doc: Path, repo: Path, known: set[str], code: str, citations: bool = True) -> tuple[str, dict, list[str]]:
     """One page's path, its measures and its problems."""
     text = doc.read_text(encoding="utf-8")
     rel = doc.relative_to(repo).as_posix()
@@ -250,24 +286,27 @@ def _doc_entry(doc: Path, repo: Path, known: set[str], code: str) -> tuple[str, 
     m["missing_files"] = [] if doc.name == "ROADMAP.md" else missing_files(text, known, code)   # plans name files to come
     problems = [f"{rel}:{i}: reads like capture history: {line[:100]}" for i, line in m["capture_history"]]
     problems += [f"{rel}: `{name}` is no file in the repository" for name in m["missing_files"]]
-    m["citations"] = citation_problems(doc, repo)
+    m["citations"] = citation_problems(doc, repo) if citations else []
     return rel, m, problems + m["citations"]            # each citation problem starts with the page's path
 
 
-def audit(tools_dir: Path = TOOLS_DIR, repo: Path = REPO, with_info: bool = True) -> dict:
+def audit(tools_dir: Path = TOOLS_DIR, repo: Path = REPO, with_info: bool = True, citations: bool = True) -> dict:
     files = repo_files(repo)
     known = {p.name for p in files}
     code = "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in files
                      if p.suffix in (".py", ".spec", ".bat", ".sh", ".command", ".yml") and p.is_file())
     shared = code_flags(tools_dir / "astrocore" / "astrocore")
     result: dict = {"tools": {}, "docs": {}, "problems": []}
-    for tool in tools(tools_dir):
-        entry, problems = _tool_entry(tool, tools_dir, repo, shared, with_info)
+    names = tools(tools_dir)
+    with ThreadPoolExecutor() as pool:                      # each tool starts once for every command
+        said = dict(zip(names, pool.map(lambda t: (tool_info(t, tools_dir), tool_offers(t, tools_dir)), names), strict=True)) if with_info else {}
+    for tool in names:
+        entry, problems = _tool_entry(tool, tools_dir, repo, shared, said.get(tool))
         if entry is not None:
             result["tools"][tool] = entry
             result["problems"] += problems
     for doc in _doc_pages(tools_dir, repo):
-        rel, m, problems = _doc_entry(doc, repo, known, code)
+        rel, m, problems = _doc_entry(doc, repo, known, code, citations)
         result["docs"][rel] = m
         result["problems"] += problems
     return result
@@ -290,12 +329,13 @@ def report(result: dict) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--no-info", action="store_true", help="don't run each tool's info (no settings checks)")
+    ap.add_argument("--no-info", action="store_true", help="don't run the tools (no settings or --help checks)")
+    ap.add_argument("--no-citations", action="store_true", help="leave the citations to dev/refs.py --check")
     ap.add_argument("--json", action="store_true", help="print the result as JSON")
     a = ap.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):          # a Windows console in cp1252 can't print every doc line
         sys.stdout.reconfigure(errors="replace")
-    result = audit(with_info=not a.no_info)
+    result = audit(with_info=not a.no_info, citations=not a.no_citations)
     print(json.dumps(result, indent=1) if a.json else report(result))
     return 1 if result["problems"] else 0
 

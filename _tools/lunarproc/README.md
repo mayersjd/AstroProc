@@ -180,7 +180,8 @@ capture's log lines come when it is done.
   sharpening, terminator lift, contrast and gamma of lunarproc's own finish that come closest on the lit
   part of the disc. It writes them to `lunarproc_reference.json` next to the result (or `--out`), and adds
   the pair when the file is already there. `--light` says which kind of light the pair is
-  (`white-light`, `red` or `blue`). Set `finish.reference` to the file, and captures of that light start
+  (`white-light`, `red` or `blue`). `--noise` names the stack's noise image when it isn't the `noise_linear.tif`
+  beside it, and `--name` says in the file what the pair is. Set `finish.reference` to the file, and captures of that light start
   from its settings. A setting you give yourself still wins. A grey picture also sets a grey finish; a
   coloured one leaves `finish.colour` as it is.
 - **`earthshine RUN RUN…`** merges runs of one crescent taken at different exposures into one picture

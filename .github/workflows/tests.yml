@@ -68,11 +68,11 @@ jobs:
         run: python -m pip install ruff uv
       - name: Lint
         run: ruff check .
-      - name: Citations (dev/refs.py --check)
+      - name: Citations (dev/refs.py --check --unused)
         # every page's citations are keys in the reference library (_tools/docs/references), numbered and
-        # listed as dev/refs.py writes them; reads the pinned commits, hence the full history above
+        # listed as dev/refs.py writes them, and every key is cited; reads the pinned commits, hence the full history above
         working-directory: _tools
-        run: python dev/refs.py --check
+        run: python dev/refs.py --check --unused
       - name: Versions and changelog fragments (dev/bump.py --verify)
         # a tool whose code changed has a fragment in <tool>/changes/, or a raised version with its
         # CHANGELOG section; not on main itself, where every merge has been bumped already

@@ -4,7 +4,7 @@
     python dev/refs.py                  # renumber every page's citations and rewrite its References list
     python dev/refs.py --check          # exit 1 when a page is out of date or a citation is wrong (CI runs this)
     python dev/refs.py --only deepskyproc/HOW-IT-WORKS.md
-    python dev/refs.py --unused         # library entries that no page cites
+    python dev/refs.py --unused         # library entries that no page cites (a problem with --check, as CI runs it)
     python dev/refs.py --sort           # the library's entries put in key order (--check asks for it)
     python dev/refs.py --repin <commit> # pin the library's AstroProc code and tests to another commit
     python dev/refs.py --repin <commit> --key astrocore-inventory-classify_single   # or only some entries
@@ -792,12 +792,13 @@ def _number_pages(only, library, strings, check: bool) -> tuple[list, list, set]
     return problems, changed, cited
 
 
-def _say_unused(library, cited: set) -> None:
+def _say_unused(library, cited: set) -> list[str]:
     """The library entries that no page cites (an entry other entries cross-reference counts as cited)."""
     unused = sorted(set(library) - cited - {e.fields.get("crossref") for e in library.values()})
     say(f"{len(unused)} library entries no page cites" + (":" if unused else "."))
     for k in unused:
         say(f"  {k}  ({library[k].where})")
+    return unused
 
 
 def _outcome(check: bool, problems: list, changed: list) -> int:
@@ -832,8 +833,9 @@ def main(argv: list[str] | None = None) -> int:
     problems, changed, cited = _number_pages(a.only, library, strings, a.check)
     for line in problems:
         say(f"PROBLEM: {line}")
-    if a.unused:
-        _say_unused(library, cited)
+    if a.unused and _say_unused(library, cited) and a.check:
+        problems.append("the library has entries that no page cites: take them out, or cite them")
+        say(f"PROBLEM: {problems[-1]}")
     return _outcome(a.check, problems, changed)
 
 

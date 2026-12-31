@@ -144,6 +144,7 @@ for the shadow model used in lunar predictions.
 - **Annular and partial solar:** the filter never comes off.
 - **Lunar:** a frame every 10 minutes, with exposures following how deep the Moon is in the Earth's
   shadow, and totality bracketed around the brightness you expect (`--danjon`, 0 dark to 4 bright).
+- **Your exposures:** for the setup's focal ratio and ISO 100, or for the `--f-ratio` and `--iso` that you give.
 - **Your camera's clock:** with `--clock-offset` (camera minus true time), every time is also given as
   your camera will stamp it.
 
@@ -229,6 +230,7 @@ python -m astroplan moon --tonight --root "D:\Astrophotography"
   there (libration). For one of those it also lists the five nights with the best view.
 - **With no name, or `--tonight`:** the largest features on the Moon's day-night line when the Moon stands highest
   on the night of `--start`; `--count` sets how many (12 by default).
+- **For scripts,** `--feature NAME` is the same as the name on its own.
 
 `moon.png` is the Moon at the first of those times, north up, with the features marked. A star diagonal mirrors
 that view. It all works offline. See [how the times are worked out](HOW-IT-WORKS.md#the-moons-features).
@@ -379,6 +381,8 @@ the sky images.
 - **`update`** downloads the comet and asteroid orbit lists now.
 - **`serve`** is the live planner behind the Planner tab.
 - **`init-config FILE`** writes every setting with its default.
+- **`info`** describes the tool as JSON, for AstroProc.
+- **`run --from plan`** does what `run` does: planning is its only stage. Every tool's `run` has the option.
 
 Exit codes: 0 ok; 1 nothing to plan (an empty watch list); 2 bad arguments, an unknown target or no
 site; 4 a target failed, or `update` couldn't reach JPL, or something `prepare` asked for didn't come.

@@ -232,7 +232,8 @@ In AstroProc these are under **Other** on the Run tab.
   stacking again [[46](#ref-planetproc-synthetic_check-2)]. A stack with no noise image beside it is finished against noise
   estimated from the sky around the planet [[47](#ref-planetproc-stacknoise)].
 - **`fit`**, *Learn a look from a hand-made result*: measures one of your stacks and the picture you
-  made of it by hand, and writes a reference file [[38](#ref-planetproc-reference-2)].
+  made of it by hand, and writes a reference file [[38](#ref-planetproc-reference-2)]. `--name` says in it what the pair is, such as the
+  telescope and camera. Add `--lossy` when the stack is from a compressed capture (a phone or camera video, or JPGs).
 - **`nights`**, *Combine Mars across nights*: `planetproc nights RESULT RESULT…` puts results of Mars from
   several nights on the planet's longitude and combines them [[48](#ref-planetproc-nights)]. Give derotated
   results (each night's axis comes from its derotation; a night without one has its axis searched).

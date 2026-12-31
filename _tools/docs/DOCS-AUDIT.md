@@ -115,14 +115,18 @@ python dev/settings_tables.py --check
 
 The second command checks that each README's generated settings and options tables match the code.
 
-`dev/docs_audit.py` runs each tool's `info` from the tool's own `.venv`. With `--no-info` it skips the
-settings checks; with `--json` it prints everything for the measurements. It reports two kinds of output.
+CI runs both on every pull request, so they should find nothing here.
+
+`dev/docs_audit.py` runs each tool's `info` and `--help` from the tool's own `.venv`. With `--no-info` it skips the
+checks that need them; with `--no-citations` it leaves the citations to `dev/refs.py --check`, as CI does; with `--json` it
+prints everything for the measurements. It reports two kinds of output.
 
 **Problems** (exit code 1). Each one is a finding:
 
 | Problem | What it means |
 |---|---|
 | Unknown flag | A `--flag` in a tool's README that the tool doesn't define |
+| Not named | A command or an option of a tool's `--help` that no code in its README names |
 | Unknown key | A `section.key` in a tool's README that isn't one of its settings. Often a `report.json` field written like a setting |
 | No help | A setting whose `info` entry has no help text |
 | `info` didn't run | The tool's settings couldn't be checked |
@@ -147,7 +151,9 @@ and each tool's quick start say, exactly as written. Don't use anything you know
 - Record each step in a table: the doc and line, the instruction, what you ran, what the doc says should
   happen, and what happened.
 - Run each command that takes a folder twice: with a whole path, and with one relative to where you are
-  (`--root ../photos`). The results land in the same place.
+  (`--root ../photos`). The results land in the same place. `python dev/documented_commands.py` does this for every
+  command that the docs give for a tool, on copies of the sample library, and says which went wrong. It can't judge whether the
+  results are what the docs promise, so look at those.
 - Run the commands a pause message or an error message prints, as printed.
 - Start the release downloads (area 8 of the release audit builds them) on each system you can reach.
   Note the systems you couldn't try, and what you reasoned from the code instead.
