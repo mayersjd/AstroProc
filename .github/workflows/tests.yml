@@ -1,18 +1,18 @@
 # Runs every tool's tests with run_all_tests.py.
 #   Linux:
-#   - quick suite (a few minutes) on every push, to any branch
+#   - quick suite on every push, to any branch, on Python 3.13; on 3.11 a short set (below)
 #   - the same quick suite on pull requests from forks (a push to a fork doesn't run here); a pull
 #     request from a branch of this repository is covered by its push, so it isn't run twice
-#   - full suite (slow end-to-end runs too, ~45-60 min) every Sunday, with the quick suite on Python 3.14
+#   - full suite (slow end-to-end runs too) every Sunday, with the quick suite on Python 3.11 and 3.14
 #   Windows:
 #   - quick suite every Sunday
 #   - the full suite only by hand
 #   By hand: Actions tab -> Tests -> Run workflow -> suite (quick / full) and system
 #   (linux / windows / both).
-# Python 3.13 (what the tools use on Windows); the quick suite also runs on 3.11, the oldest that the
-# tools support. On 3.14, whose Linux workers start by forkserver, not fork (#116),
-# it runs on pushes to main, on Sundays and by hand, not on every branch: it isn't a required check,
-# and the jobs of a stack of pull requests wait for each other (#1025).
+# Python 3.13 is what the tools use on Windows. 3.11, the oldest that the tools support, compiles every file and runs
+# astrocore's and dev's tests on branches and pull requests (#1634). The whole quick suite runs on 3.11 and on 3.14, whose
+# Linux workers start by forkserver, not fork (#116), on pushes to main, on Sundays and by hand: the jobs of a stack of
+# pull requests wait for each other (#1025).
 # The runner runs the steps side by side, and pytest's tests within a step too (pytest-xdist, #1633).
 # All tools share one Python here; on your PC each tool uses its own .venv. The tools are in _tools/, so the test steps run there.
 name: Tests
@@ -90,13 +90,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Sundays: the full suite on 3.13 and the quick one on 3.14; full by hand: 3.13;
+        # Sundays: the full suite on 3.13 and the quick one on 3.11 and 3.14; full by hand: 3.13;
         # main and quick by hand: all three; other branches and pull requests: the two required checks
-        python: ${{ fromJSON(github.event_name == 'schedule' && '["3.13", "3.14"]' || inputs.suite == 'full' && '["3.13"]' || (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && '["3.13", "3.11", "3.14"]' || '["3.13", "3.11"]') }}
+        python: ${{ fromJSON(github.event_name == 'schedule' && '["3.13", "3.11", "3.14"]' || inputs.suite == 'full' && '["3.13"]' || (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && '["3.13", "3.11", "3.14"]' || '["3.13", "3.11"]') }}
     # the quick suite takes 17 to 32 minutes here, by how fast a runner GitHub gives
     timeout-minutes: ${{ (github.event_name == 'schedule' || inputs.suite == 'full') && 120 || 45 }}
     env:
       FULL: ${{ (github.event_name == 'schedule' && matrix.python == '3.13') || inputs.suite == 'full' }}
+      SHORT: ${{ matrix.python == '3.11' && github.ref != 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'pull_request') }}
       ASTROPROC_GPU_REQUIRED: "1"     # the graphics card's tests have to run here, not be skipped
     steps:
       - uses: actions/checkout@v7
@@ -118,9 +119,15 @@ jobs:
           # PyInstaller: exe_check.py runs the window's astropy hook with it, on the newest astropy (#945)
           python -m pip install pytest pytest-xdist pyinstaller $(for f in */requirements.txt; do echo "-r $f"; done) -r astrocore/requirements-gpu.txt
 
-      - name: Run the tests (${{ env.FULL == 'true' && 'full' || 'quick' }})
+      - name: Every file compiles
+        # what the short set doesn't run is at least read by the oldest Python
+        if: env.SHORT == 'true'
         working-directory: _tools
-        run: python run_all_tests.py --python "$(which python)" ${{ env.FULL != 'true' && '--quick' || '' }}
+        run: python -m compileall -q .
+
+      - name: Run the tests (${{ env.FULL == 'true' && 'full' || env.SHORT == 'true' && 'short set' || 'quick' }})
+        working-directory: _tools
+        run: python run_all_tests.py --python "$(which python)" ${{ env.FULL != 'true' && '--quick' || '' }} ${{ env.SHORT == 'true' && '--only astrocore,dev' || '' }}
 
       - name: Keep the logs
         if: always()
