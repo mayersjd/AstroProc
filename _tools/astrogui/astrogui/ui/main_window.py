@@ -30,6 +30,7 @@ from .addphotos_dialog import AddPhotosDialog
 from .dialogs import AboutDialog, AppSettingsDialog, ask_for_library, pictures_dir
 from .doctor_dialog import DoctorDialog
 from .nightmode import NightMode
+from .finish_panel import FinishPanel
 from .gear_panel import GearPanel
 from .help_panel import HelpPanel, HelpWindow
 from .planner_panel import PlannerPanel
@@ -160,6 +161,10 @@ class MainWindow(QMainWindow):
         self.results_panel.settings = self.app_settings      # the Gallery or Folders view, your covers (#80)
         self.results_panel.restore_view()
         self.results_panel.rerun_requested.connect(self.finish_again)
+        self.finish_panel = FinishPanel()
+        self.finish_panel.tools_dir = self.tools_dir
+        self.finish_panel.back_to_results.connect(lambda run: self._show_results(run))
+        self.results_panel.adjust_requested.connect(self.adjust_run)
         self.planner_panel = PlannerPanel(self.app_settings, self.settings_panel.config_for)
         self.gear_panel = GearPanel()
         self.site_panel = SitePanel()
@@ -173,6 +178,7 @@ class MainWindow(QMainWindow):
         self.tabs = ScrollTabs()
         for panel, title, art in ((self.run_panel, "Run", "run"), (self.settings_panel, "Settings", "sliders"),
                                   (self.queue_panel, "Queue", "queue"), (self.results_panel, "Results", "results"),
+                                  (self.finish_panel, "Finish", "finish"),
                                   (self.planner_panel, "Planner", "frame"), (self.gear_panel, "Gear", "camera"),
                                   (self.site_panel, "Site", "site")):
             i = self.tabs.addPanel(panel, title)
@@ -431,6 +437,7 @@ class MainWindow(QMainWindow):
             self.night = NightMode(QApplication.instance())
         self.night.set_on(on)
         self.results_panel.set_night(on)
+        self.finish_panel.set_night(on)
         self.statusBar().showMessage(f"Night mode: {NIGHT_SHORTCUT} turns it off." if on else
                                      "Night mode is off.", 8000)
 
@@ -472,9 +479,11 @@ class MainWindow(QMainWindow):
         self.planner_panel.set_library(self.library)
         if self.library:
             self.results_panel.set_root(processed_dir(Path(self.library)))
+            self.finish_panel.set_root(processed_dir(Path(self.library)))
             self._update_results_link()
         else:
             self.results_panel.set_no_library()
+            self.finish_panel.set_no_library()
 
     def ensure_library(self) -> bool:
         """True once a photo library is chosen. With none, ask for it (first start, and before a run)."""
@@ -526,7 +535,7 @@ class MainWindow(QMainWindow):
 
     def _fill_tools(self, tools: list[Tool], forced: bool) -> None:
         self.tools = {t.name: t for t in tools}
-        self.results_panel.tools = self.tools
+        self.results_panel.tools = self.finish_panel.tools = self.tools
         jobs_mod.TOOL_TITLES.clear()
         jobs_mod.TOOL_TITLES.update({t.name: tool_title(t) for t in tools})     # runs named as listed (set-up runs too)
         self.progress.input_hints = {t.name: (tool_title(t), ((t.info or {}).get("input") or {}).get("contains", ""))
@@ -725,6 +734,10 @@ class MainWindow(QMainWindow):
         self._fit_run_pane()
         if self.tabs.widget(idx) is self.results_panel and self.library:
             self.results_panel.set_root(processed_dir(Path(self.library)))
+        if self.tabs.widget(idx) is self.finish_panel:
+            if self.library and not self.finish_panel.is_open():     # (one that is open may be another library's: the sample's)
+                self.finish_panel.set_root(processed_dir(Path(self.library)))
+            self.finish_panel.refresh()
         if self.tabs.widget(idx) is self.run_panel:
             self.run_panel.refresh_settings_summary()
         if self.tabs.widget(idx) is self.planner_panel:
@@ -1068,7 +1081,7 @@ class MainWindow(QMainWindow):
         self.library = lib
         self.tools_dir = Path(td) if td else default_tools_dir()
         self.setWindowTitle(suite.name(self.tools_dir))
-        self.results_panel.tools_dir = self.tools_dir
+        self.results_panel.tools_dir = self.finish_panel.tools_dir = self.tools_dir
         self.app_settings.set("library", lib)
         self.app_settings.set("tools_dir", td)
         self.app_settings.set("python", overrides)
@@ -1279,6 +1292,8 @@ class MainWindow(QMainWindow):
             self.progress.show_job(job, None, self.tools[job.tool].stages if job.tool in self.tools else [])
         if self.tabs.currentWidget() is self.results_panel:
             self.results_panel.show_folder(self.results_panel.folder)
+        if self.tabs.currentWidget() is self.finish_panel:
+            self.finish_panel.refresh()
         if (job.id in self._sample_jobs or job.parent in self._sample_jobs) and folder and job.status == "done":
             self._sample_jobs.add(job.id)
             self._show_results(folder)          # the tour said the Results tab opens when it's done
@@ -1408,6 +1423,13 @@ class MainWindow(QMainWindow):
         if own is not None and own != self.results_panel.root:      # another library's results (the sample's)
             self.results_panel.set_root(own)
         self.results_panel.select_folder(folder)
+
+    def adjust_run(self, folder: str) -> None:
+        """Adjust in the Results tab: the run's finished picture and its sliders, in the Finish tab (#1265)."""
+        if self.results_panel.root is not None:
+            self.finish_panel.set_root(self.results_panel.root)
+        if self.finish_panel.open_run(folder, from_results=True) is not None:
+            self.tabs.setCurrentWidget(self.finish_panel)
 
     # ---------------------------------------------------------------- the tour
     def request_tour_on_start(self) -> None:
@@ -1569,4 +1591,5 @@ class MainWindow(QMainWindow):
         self.queue.shutdown()
         self.planner_panel.shutdown()
         self.results_panel.shutdown()
+        self.finish_panel.shutdown()
         ev.accept()

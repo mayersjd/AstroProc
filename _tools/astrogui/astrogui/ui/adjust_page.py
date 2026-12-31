@@ -1,4 +1,4 @@
-"""The Results tab's Adjust page: a finished picture and the settings that make its look, as sliders. The tool draws
+"""The Finish tab's page of sliders: a finished picture and the settings that make its look, as sliders. The tool draws
 the picture again from the half-size copy that its finish kept (its `adjust` command, through core/live.py), so a
 change shows at once and nothing in the library is written. Which sliders there are comes from the tool."""
 from __future__ import annotations
@@ -6,8 +6,8 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
-from PySide6.QtCore import QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QImage, QPixmap
+from PySide6.QtCore import QEvent, QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import QImage, QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFrame, QGraphicsScene, QGraphicsView, QGroupBox,
                                QHBoxLayout, QPushButton, QScrollArea, QSlider, QSplitter, QVBoxLayout, QWidget)
 
@@ -19,7 +19,9 @@ from .file_viewer import ZoomView
 from .settings_panel import setting_label
 
 WAIT_MS = 40              # a slider's moves within this time are drawn as one
+STEP_MS = 700             # ... and within this time of each other, one step for Undo
 OWN_VALUE = "This is the run's own value."
+UNDO_KEYS, REDO_KEYS = ("Ctrl+Z",), ("Ctrl+Shift+Z", "Ctrl+Y")
 PREVIEW = ("A preview at half the picture's size: its finest detail and its noise can differ a little from the full "
            "picture's. Your pictures stay as they are.")
 
@@ -73,6 +75,22 @@ class PictureView(ZoomView):
             self.fit()
 
 
+class NumberBox(QDoubleSpinBox):
+    """A number box that leaves Undo and Redo to the page: its own would only take back what was typed."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        for w in (self.lineEdit(), self):       # (the box hands the key to its line again)
+            w.installEventFilter(self)
+
+    def eventFilter(self, obj, ev) -> bool:  # noqa: N802 (Qt name)
+        if ev.type() == QEvent.Type.ShortcutOverride and \
+                (ev.matches(QKeySequence.StandardKey.Undo) or ev.matches(QKeySequence.StandardKey.Redo)):
+            ev.ignore()
+            return True
+        return super().eventFilter(obj, ev)
+
+
 class EditRow(QWidget):
     """One edit: its name, its value, a button back to the run's value and, for a number, a slider."""
     changed = Signal()
@@ -114,7 +132,7 @@ class EditRow(QWidget):
                 w.setToolTip(f"{edit['help']}.\nSetting: {self.key}")
         self.set_value(self.start, quiet=True)
 
-    def _number(self, lay: QVBoxLayout) -> QDoubleSpinBox:
+    def _number(self, lay: QVBoxLayout) -> NumberBox:
         self.lo, hi, self.step = adjusting.steps(self.edit)
         n = max(1, math.ceil((hi - self.lo) / self.step - 1e-6))        # (the last step may be a shorter one)
         self.slider = QSlider(Qt.Orientation.Horizontal)
@@ -122,7 +140,7 @@ class EditRow(QWidget):
         self.slider.setPageStep(max(1, n // 10))
         self.slider.valueChanged.connect(lambda i: self.number.setValue(min(hi, self.lo + i * self.step)))
         lay.addWidget(self.slider)
-        self.number = QDoubleSpinBox()
+        self.number = NumberBox()
         self.number.setDecimals(0 if self.edit["type"] == "int" else adjusting.decimals(self.step, self.start or 0))
         self.number.setRange(self.lo, hi)
         self.number.setSingleStep(self.step)
@@ -172,7 +190,7 @@ class EditRow(QWidget):
 
 
 class AdjustPage(QWidget):
-    closed = Signal()                         # Back to results
+    closed = Signal()                         # Back
     _message = Signal(object)
     _exited = Signal(int, str)
 
@@ -197,13 +215,19 @@ class AdjustPage(QWidget):
         self.timer.setSingleShot(True)
         self.timer.setInterval(WAIT_MS)
         self.timer.timeout.connect(self._draw)
+        self.history = adjusting.History()
+        self.moving = ""                      # the slider whose moves are one step so far, "" for none
+        self.step_timer = QTimer(self)
+        self.step_timer.setSingleShot(True)
+        self.step_timer.setInterval(STEP_MS)
+        self.step_timer.timeout.connect(self._step_ends)
 
         lay = QVBoxLayout(self)
         self.night_lab = muted(NIGHT_NOTE)
         self.night_lab.hide()
         lay.addWidget(self.night_lab)
         top = FlowLayout()
-        self.back = QPushButton("Back to results")
+        self.back = QPushButton("Back to the list")
         ic = look.icon("left")
         if ic is not None:
             self.back.setIcon(ic)
@@ -220,11 +244,19 @@ class AdjustPage(QWidget):
         self.look_box.setToolTip("Which look of the picture to see")
         self.look_box.currentIndexChanged.connect(lambda _i: self._look_changed())
         top.addWidget(self.look_box)
-        self.before = QPushButton("Hold to compare")
-        self.before.setToolTip("While you hold it, the picture shows as the run made it")
-        self.before.pressed.connect(self._show_before)
-        self.before.released.connect(self._show_now)
+        self.before = QPushButton("Show before")
+        self.before.setCheckable(True)
+        self.before.setToolTip("Show the picture as the run made it; press it again for yours")
+        self.before.toggled.connect(self._before_toggled)
         top.addWidget(self.before)
+        self.undo_btn, self.redo_btn = QPushButton("Undo"), QPushButton("Redo")
+        for b, fn, keys in ((self.undo_btn, self.undo, UNDO_KEYS), (self.redo_btn, self.redo, REDO_KEYS)):
+            b.clicked.connect(fn)
+            b.setToolTip(f"{'Take back your last change' if b is self.undo_btn else 'Make it again'} ({keys[0]})")
+            for k in keys:
+                sc = QShortcut(QKeySequence(k), self, context=Qt.ShortcutContext.WidgetWithChildrenShortcut)
+                sc.activated.connect(b.click)
+            top.addWidget(b)
         self.fit_btn = QPushButton("Fit")
         self.fit_btn.setToolTip("The whole picture in the room there is. The wheel zooms, and a drag moves it.")
         self.fit_btn.clicked.connect(lambda: self.view.fit())
@@ -274,10 +306,16 @@ class AdjustPage(QWidget):
             self.folder_box.addItem(adjusting.name_of(f, self.run_folder), str(f))
         self.folder_box.blockSignals(False)
         self.rows, self.groups, self.opened = [], [], {}
+        self._new_history()
         self.scroll.setWidget(QWidget())
         self.picture = QImage()
         self.view.show_picture(self.picture)        # (not the last run's while this one opens)
         self.start()
+
+    def _new_history(self) -> None:
+        self.history = adjusting.History()
+        self._step_over()
+        self.before.setChecked(False)
 
     def start(self) -> None:
         self.stop()
@@ -308,13 +346,15 @@ class AdjustPage(QWidget):
         self.waiting = self.shown = None
         self.runs_own = {}
         self.opened = {}
+        if not self.keep:
+            self._new_history()
         self._ready(False)
         self.opening = self.client.send("open", folder=folder)
 
     def _ready(self, on: bool) -> None:
         why = "" if on else "The picture isn't open yet."
         set_applies(self.folder_box, self.folder_box.count() > 1, "This run has pictures of one kind only.")
-        for w in (self.look_box, self.before, self.fit_btn, self.reset_btn, self.scroll):
+        for w in (self.look_box, self.before, self.fit_btn, self.reset_btn, self.undo_btn, self.redo_btn, self.scroll):
             set_applies(w, on, why)
 
     def _fill(self, res: dict) -> None:
@@ -337,7 +377,7 @@ class AdjustPage(QWidget):
                 gl.addWidget(muted(g["text"]))
             for e in g["edits"]:
                 row = EditRow(e)
-                row.changed.connect(self._edited)
+                row.changed.connect(lambda key=row.key: self._edited(key))
                 gl.addWidget(row)
                 self.rows.append(row)
             bl.addWidget(box)
@@ -364,12 +404,46 @@ class AdjustPage(QWidget):
     def look(self) -> str:
         return self.look_box.currentData() or ""
 
-    def reset(self) -> None:
+    def _set_changes(self, changes: dict) -> None:
+        """The run's own values, but for these."""
         for r in self.rows:
-            r.set_value(r.start, quiet=True)
+            r.set_value(changes.get(r.key, r.start), quiet=True)
+
+    def reset(self) -> None:
+        self._set_changes({})
         self._edited()
 
-    def _edited(self) -> None:
+    def undo(self) -> None:
+        self._go(self.history.undo)
+
+    def redo(self) -> None:
+        self._go(self.history.redo)
+
+    def _go(self, where) -> None:
+        self._step_over()
+        self._set_changes(where())
+        self._show_change()
+
+    def _step_ends(self) -> None:
+        """No move for a while: the next one is a new step, unless the slider is still held."""
+        if any(r.key == self.moving and r.slider is not None and r.slider.isSliderDown() for r in self.rows):
+            self.step_timer.start()
+        else:
+            self._step_over()
+
+    def _step_over(self) -> None:
+        self.step_timer.stop()
+        self.moving = ""
+
+    def _edited(self, key: str = "") -> None:
+        """Something moved: a step of its own for Undo, or more of the last one when its slider is still moving."""
+        self.history.record(self.changes(), join=bool(key) and key == self.moving)
+        self.moving = key
+        self._show_change()
+        self.step_timer.start()
+
+    def _show_change(self) -> None:
+        self.before.setChecked(False)               # (a change shows, also while the run's own was on show)
         self._grey()
         self.timer.start()
 
@@ -395,6 +469,8 @@ class AdjustPage(QWidget):
                 if not why:                         # (that gave the row's own button its first tooltip back)
                     set_applies(r.reset, r.value() != r.start, OWN_VALUE)
         set_applies(self.reset_btn, bool(self.changes()), "Every slider is where the run had it.")
+        set_applies(self.undo_btn, self.history.can_undo(), "Nothing to take back.")
+        set_applies(self.redo_btn, self.history.can_redo(), "Nothing to make again.")
 
     # ------------------------------------------------------------------ drawing
     def _width(self) -> int:
@@ -411,6 +487,12 @@ class AdjustPage(QWidget):
 
     def _send(self, lk: str, changes: dict, width: int, compare: bool = False) -> None:
         self.waiting = (self.client.send("draw", look=lk, set=changes, width=width), lk, changes, width, compare)
+
+    def _before_toggled(self, on: bool) -> None:
+        if on:
+            self._show_before()
+        else:
+            self._show_now()
 
     def _show_before(self) -> None:
         if not self.opened:
@@ -456,7 +538,7 @@ class AdjustPage(QWidget):
             self.runs_own = {**{k: v for k, v in self.runs_own.items() if k[1] == width}, (lk, width): img}
         if not compare:
             self.picture = img
-        held = self.before.isDown()
+        held = self.before.isChecked()
         if held == compare or (held and not changes):
             self.view.show_picture(img)
         if held:

@@ -1,4 +1,4 @@
-"""What the Results tab's Adjust page needs to know: which of a run's finished pictures can be drawn again with other
+"""What the Finish tab needs to know: which of a run's finished pictures can be drawn again with other
 settings, by which tool, and which settings differ from the run's. Qt-free. (The tool's `adjust` command, protocol
 "adjust/1", does the drawing: astro-pipeline-interface.md, *Changing a finished look*.)"""
 from __future__ import annotations
@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from . import runs
 from .live import interactive
 
 PROTOCOL = "adjust/1"
@@ -59,6 +60,19 @@ def why_not(run_folder: Path, tools: dict) -> str:
     return ""
 
 
+def runs_to_adjust(processed: Path, tools: dict) -> tuple[list[runs.Run], int]:
+    """(the runs whose pictures can be adjusted, newest first; how many deep-sky and comet runs can't, because their
+    finish kept no copy)."""
+    ready, without = [], 0
+    for r in runs.find_runs(Path(processed), None):
+        if can_adjust(tools.get(tool_of(r.path))):
+            if kept_folders(r.path):
+                ready.append(r)
+            else:
+                without += 1
+    return ready, without
+
+
 def name_of(folder: Path, run_folder: Path) -> str:
     """What to call one of a run's picture folders: its place in the run, without the `finished` that they all end in."""
     parts = [p for p in Path(folder).relative_to(run_folder).parts if p != "finished"]
@@ -83,3 +97,46 @@ def steps(edit: dict) -> tuple[float, float, float]:
 def decimals(*numbers: float, most: int = 4) -> int:
     """How many decimals show every one of these (a step, a value), at most `most`."""
     return max(len(f"{x:.{most}f}".rstrip("0").partition(".")[2]) for x in numbers)
+
+
+class History:
+    """The changes to a picture's settings, step by step, for Undo and Redo. A state is the settings that differ from
+    the run's (changes()), so the first one is {}: undoing every step gives the picture that was opened."""
+
+    def __init__(self, state: dict | None = None):
+        self.states = [dict(state or {})]
+        self.at = 0
+
+    @property
+    def now(self) -> dict:
+        return dict(self.states[self.at])
+
+    def record(self, state: dict, join: bool = False) -> bool:
+        """A new state. join: it goes on with the last step (the same slider, still moving). True when it is a new step."""
+        if state == self.states[self.at]:
+            return False
+        del self.states[self.at + 1:]
+        if join and self.at:
+            if state == self.states[self.at - 1]:       # moved back to where it began: no step at all
+                del self.states[self.at]
+                self.at -= 1
+            else:
+                self.states[self.at] = dict(state)
+            return False
+        self.states.append(dict(state))
+        self.at += 1
+        return True
+
+    def can_undo(self) -> bool:
+        return self.at > 0
+
+    def can_redo(self) -> bool:
+        return self.at < len(self.states) - 1
+
+    def undo(self) -> dict:
+        self.at = max(0, self.at - 1)
+        return self.now
+
+    def redo(self) -> dict:
+        self.at = min(len(self.states) - 1, self.at + 1)
+        return self.now
