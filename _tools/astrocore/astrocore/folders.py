@@ -6,12 +6,16 @@ runs for photos. os.walk doesn't go into symbolic links, but it does go into Win
 what the link is there (#1189).
 
 Links in general are left alone: a photo folder can be a junction to another drive.
+
+A zip file counts as a folder with the same photos in it (zips, #1511).
 """
 from __future__ import annotations
 
 import os
 import stat
 from pathlib import Path
+
+from . import zips
 
 RESULTS_LINK = "Results"             # astrogui's core/resultslink.NAME, beside its _tools folder
 TOOLS_FOLDER = "_tools"
@@ -42,8 +46,24 @@ def is_results_link(p) -> bool:
 
 
 def walk(top):
-    """os.walk(top), from the top down, without the links to results. As there, folders taken out of the second
-    list aren't gone into."""
+    """os.walk(top), from the top down, without the links to results, and into zip files: a zip is in the second list
+    with the folders. As there, folders taken out of the second list aren't gone into."""
+    if zips.split(top) is not None:
+        yield from zips.walk(top)
+        return
     for dirpath, dirs, files in os.walk(top):
         dirs[:] = [d for d in dirs if not is_results_link(os.path.join(dirpath, d))]
-        yield dirpath, dirs, files
+        packed = {f for f in files if f.lower().endswith(".zip")}
+        if not packed:
+            yield dirpath, dirs, files
+            continue
+        both = dirs + sorted(packed)
+        yield dirpath, both, [f for f in files if f not in packed]
+        # os.walk can't go into the zips, and what they hold belongs between the folders, in the order that `both` has now
+        dirs[:] = [] if any(d in packed for d in both) else both
+        for d in both if not dirs else ():
+            p = os.path.join(dirpath, d)
+            if d in packed:
+                yield from zips.walk(p)
+            elif not os.path.islink(p):
+                yield from walk(p)

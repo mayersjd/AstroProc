@@ -17,7 +17,8 @@ How each step works, with its sources and the tests that check it, is in
 - **Put each target's frames in a folder named after it,** starting with a catalogue designation, such
   as `M42 - Great Orion Nebula` or `NGC 7000`, anywhere in your photo library.
   [Library folders](../docs/LIBRARY.md#deep-sky-objects) gives the rules, and where darks, flats and
-  bias frames go.
+  bias frames go. A zip file with that name works too
+  ([Photos in zip files](../docs/LIBRARY.md#photos-in-zip-files)).
 - **Describe your gear** in AstroProc's **Gear** tab: the camera, the telescope or lens, and any
   reducer or Barlow lens, as a setup. Deep-sky processing takes the pixel size and the focal length
   from there [[1](#ref-deepskyproc-gearcheck)].

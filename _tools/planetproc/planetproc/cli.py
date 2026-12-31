@@ -30,7 +30,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from astrocore import clitools, linearfiles
+from astrocore import clitools, linearfiles, zips
 from astrocore.lucky import captures
 from .config import describe_settings, load_config, write_default_config
 from .events import TOOL, Reporter
@@ -418,7 +418,7 @@ def _cmd_list(args, cfg, rep: Reporter) -> int:
     """Every planet, date folder and capture a run would process, for AstroProc's Choose... dialog
     (an `items` event; the astro-pipeline interface's list command). Nothing is written."""
     root = cfg["general"].get("root")
-    if not root or not Path(root).is_dir():
+    if not root or not zips.is_dir(root):
         rep.error(f"folder not found: {root}" if root else "--root is required")
         rep.run_done("error", {})
         return EXIT_ARGS
@@ -442,9 +442,11 @@ def _list_catalog(cfg, root: Path, rep: Reporter) -> dict:
     cfg["general"]["root"] = str(library)
     out_root = catmod.out_root_of(cfg)
     cfg["general"]["output_dir"] = str(out_root)
+    zips.use(out_root, TOOL, root)
     rep.run_start(["list"], root, out_root, [])
     cat = catmod.scan(cfg, log=lambda *a, **k: None, progress=lambda d, t, m: rep.progress(d, t, m),
                       only=root if library != root else None)
+    zips.say(rep)
     catmod.apply_edits(cat, out_root, cfg["general"]["targets"])
     catmod.refresh_versions(cat)
     return cat
@@ -504,7 +506,7 @@ def _pipeline_root(cfg, rep: Reporter):
         rep.run_done("error", {})
         return None
     root = Path(os.path.abspath(root))
-    if not root.is_dir():
+    if not zips.is_dir(root):
         rep.error(f"folder not found: {root}")
         rep.run_done("error", {})
         return None
@@ -513,6 +515,7 @@ def _pipeline_root(cfg, rep: Reporter):
     cfg["general"]["root"] = str(library)
     out_root = catmod.out_root_of(cfg)
     cfg["general"]["output_dir"] = str(out_root)
+    zips.use(out_root, TOOL, root)
     return root, library, only, out_root
 
 

@@ -15,12 +15,14 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from . import zips
+
 
 def imread(path, flags: int = cv2.IMREAD_UNCHANGED):
     """``cv2.imread`` for any path: the picture, or None when the file is missing, empty or can't be
     decoded (as ``cv2.imread``)."""
     try:
-        data = np.fromfile(str(path), dtype=np.uint8)
+        data = np.fromfile(str(zips.local(path)), dtype=np.uint8)
     except OSError:
         return None
     if not data.size:

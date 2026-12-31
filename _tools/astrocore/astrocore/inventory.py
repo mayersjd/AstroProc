@@ -35,6 +35,7 @@ from .events import clean, write_json
 from .frames import JPEG_EXTS, Frame, process_file
 from . import program as _program
 from . import workers as _workers
+from . import zips
 
 CLASS_ORDER = ("light", "reject", "flat", "dark", "bias", "error", "skip")
 PLAN_ROLES = ("bias", "dark", "flat", "flat_dark", "flat_bias")
@@ -654,7 +655,7 @@ def pair_jpegs(session) -> list[tuple[Path, str]]:
     jpegs = {}
     for d in {p.parent for p in raws}:
         try:
-            for q in d.iterdir():
+            for q in (d / n for n in zips.listdir(d)):
                 if q.suffix.lower() in JPEG_EXTS:
                     jpegs[(str(q.parent).lower(), q.stem.lower())] = q
         except OSError:
@@ -679,7 +680,7 @@ def file_damage(path) -> str | None:
     that stopped half way). None when neither shows."""
     p = Path(path)
     try:
-        size = p.stat().st_size
+        size = zips.stat(p).st_size
     except OSError as e:
         return f"can't be opened: {e.strerror or e}"
     if size == 0:

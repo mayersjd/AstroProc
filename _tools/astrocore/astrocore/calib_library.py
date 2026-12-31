@@ -24,6 +24,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from . import frames as _frames
+from . import zips
 from .folders import walk
 
 CAL_KINDS = ("bias", "dark", "flat", "darkflat")
@@ -154,7 +155,7 @@ def _calibration_bases(library: Path, gen: dict) -> list[str]:
     if gen.get("calibration_auto_dirs", True) and library.is_dir():
         from .sessions import is_calibration_name, is_target_name
         for d in sorted(os.listdir(library)):
-            if (not d.startswith(("_", ".")) and (library / d).is_dir() and is_calibration_name(d)
+            if (not d.startswith(("_", ".")) and zips.is_dir(library / d) and is_calibration_name(d)
                     and not is_target_name(d, gen) and d.lower() not in {b.lower() for b in bases}):
                 bases.append(d)
     return bases
@@ -165,7 +166,9 @@ def _frame_folders(library: Path, bases: list[str]) -> dict[Path, list[Path]]:
     folders: dict[Path, list[Path]] = defaultdict(list)
     for name in bases:
         base = library / name
-        if not base.is_dir():
+        if not zips.is_dir(base) and zips.is_zip(library / f"{name}.zip"):
+            base = library / f"{name}.zip"
+        if not zips.is_dir(base):
             continue
         for dirpath, dirs, files in walk(base):
             dirs[:] = sorted(d for d in dirs if not d.startswith(("_", ".")))

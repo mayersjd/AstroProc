@@ -40,7 +40,7 @@ import json
 from pathlib import Path
 
 from . import __version__
-from astrocore import clitools, cover, linearfiles, refinish
+from astrocore import clitools, cover, linearfiles, refinish, zips
 from .config import DEFAULTS, describe_settings, load_config, write_default_config
 from astrocore.events import Reporter
 from astrocore.folders import is_results_link, walk
@@ -483,9 +483,9 @@ def _extract_videos(root: Path, out_base: Path, settings: dict, args, rep) -> No
     if args.command not in ("run", "inventory"):
         return
     gen = settings["general"]
-    cands = [root] if is_target_name(root.name, gen) else []
+    cands = [root] if is_target_name(zips.name_of(root), gen) else []
     if gen.get("target_mode") == "any":
-        cands += [p for p in sorted(root.iterdir()) if p.is_dir() and not p.name.startswith(("_", "."))
+        cands += [p for p in sorted(root / n for n in zips.listdir(root)) if zips.is_dir(p) and not p.name.startswith(("_", "."))
                   and not is_results_link(p) and p.name not in gen["calibration_dirs"]]
     for dirpath, dirs, _ in walk(root):
         dirs[:] = [d for d in dirs if not d.startswith(("_", ".")) and d not in gen["calibration_dirs"]]
@@ -766,6 +766,7 @@ def _find_sessions(args, settings, rep):
     from astrocore.exifcache import ExifCache
     lib0 = library_root(root, gen)
     cache = ExifCache(lib0 / gen["output_dirname"] / "_calibration" / TOOL / "exif_cache.json")
+    zips.use(lib0 / gen["output_dirname"], TOOL, root)
     _extract_videos(root, lib0 / gen["output_dirname"], settings, args, rep)
     try:
         library, sessions, combined = resolve_sessions(root, settings, cache, getattr(args, "out", None),
@@ -777,6 +778,7 @@ def _find_sessions(args, settings, rep):
         return EXIT_ARGS
     finally:
         cache.save()
+    zips.say(rep)
     if args.command in ("run", "list", "inventory") and not (args.target if hasattr(args, "target") else None) and not args.only:
         _say_passed_over(root, gen, rep)
     return library, sessions, combined, cache
@@ -805,6 +807,7 @@ def _scan_calibration_library(ctx, library, gen, cache, rep) -> None:
                                               progress=lambda d, t: rep.progress(d, t, "calibration library"))
     ctx["scanned"] = True
     cache.save()
+    zips.say(rep)
     for w in warns:
         rep.warning(w)
     rep.info(f"calibration library: {len(ctx['library_sets'])} sets in "
@@ -827,12 +830,17 @@ def _run_nights(sessions, night_stages, ctx, settings, rep, args, cache, outputs
                 rep.info(f"{sess.name}: already done up to {these[-1]} in {folders[-1].name}; skipped")
                 continue
         ran_nights.add(sess.name)
+        if not clitools.room_for(rep, sess.name, sess.files):
+            worst = EXIT_FAILED
+            continue
         _start_night(sess, these, missing, args.overwrite, rep)
         status, w = _run_night(sess, these, ctx, settings, rep, outputs, gear_pauses)
         worst = max(worst, w)
         if status == "ok":
             done_ok.append(sess)
         rep.session_done(status, sess.out)
+        if status != "paused" and not ctx["pausing"]:
+            zips.clear()
     return worst, done_ok, ran_nights
 
 
@@ -900,7 +908,8 @@ def main(argv: list[str] | None = None) -> int:
         return _nothing_to_do(args, root, gen, rep)
     night_stages = [s for s in first_pass if s in NIGHT_STAGES]
     ctx = {"library": library, "library_sets": [], "gear_setup": (args.gear_setup or "auto").strip() or "auto",
-           "gear_confirmed": bool(args.gear_confirmed), "no_finish": bool(getattr(args, "no_finish", False))}
+           "gear_confirmed": bool(args.gear_confirmed), "no_finish": bool(getattr(args, "no_finish", False)),
+           "pausing": pause_at is not None}
     resuming_confirmed = ctx["gear_confirmed"] and args.command == "run" and args.start != STAGES[0]
     gear_pauses: list = []                     # (night, last stage done, what disagrees)
     outputs: dict = {}

@@ -4,6 +4,8 @@ exifread==3.5.1
     # via -r requirements.txt
 imageio-ffmpeg==0.8.2
     # via -r requirements.txt
+inflate64==1.1.1
+    # via -r requirements.txt
 numpy==2.4.6 ; python_full_version < '3.12'
     # via
     #   -r requirements.txt

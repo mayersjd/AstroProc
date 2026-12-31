@@ -36,7 +36,7 @@ import json
 from pathlib import Path
 
 from . import __version__
-from astrocore import clitools, cover, linearfiles, refinish
+from astrocore import clitools, cover, linearfiles, refinish, zips
 from astrocore.folders import walk
 from astrocore.settings import apply_sets
 from .config import DEFAULTS, deepsky_settings, describe_settings, load_config, write_default_config
@@ -189,9 +189,10 @@ def folder_config(target: Path) -> dict | None:
     Gear (camera, optics) comes only from the shared gear file; such sections here are ignored."""
     from .config import strip_legacy
     p = Path(target) / FOLDER_CONFIG
-    if not p.exists():
+    if not zips.is_file(p):
         return None
-    return strip_legacy(json.loads(p.read_text(encoding="utf-8")), str(p))
+    with zips.open(p) as fh:
+        return strip_legacy(json.loads(fh.read().decode("utf-8")), str(p))
 
 
 PLAN_MOVED = ("cometproc plan has moved to astroplan (in _tools next to cometproc), which plans comets and every "
@@ -236,7 +237,7 @@ def _extract_videos(root: Path, dsk: dict, settings: dict, rep) -> None:
     from astrocore import readers
     from astrocore.sessions import is_target_name
     gen = settings["general"]
-    cands = [root] if is_target_name(root.name, dsk["general"]) else []
+    cands = [root] if is_target_name(zips.name_of(root), dsk["general"]) else []
     for dirpath, dirs, _ in walk(root):
         dirs[:] = [d for d in dirs if not d.startswith(("_", ".")) and d not in gen["calibration_dirs"]]
         cands += [Path(dirpath) / d for d in dirs if is_target_name(d, dsk["general"])]
@@ -352,6 +353,7 @@ def _library_loader(ctx: dict, library: Path, current: dict, cache, rep):
             ctx["library_sets"], warns = scan_library(library, current["dsk"]["general"], cache,
                                                       progress=lambda d, t: rep.progress(d, t, "calibration library"))
             cache.save()
+            zips.say(rep)
             for w in warns:
                 rep.warning(w)
             rep.info(f"calibration library: {len(ctx['library_sets'])} sets")
@@ -417,9 +419,11 @@ def _process(args, root: Path, settings: dict, dsk: dict, gen: dict, rep) -> int
     # videos in comet folders become frames (averaged) under _processed\<comet>\_video_frames\
     from astrocore import readers
     readers.VIDEO_ROOT = lib0 / gen["output_dirname"]
+    zips.use(lib0 / gen["output_dirname"], TOOL, root)
     if args.command in ("run", "inventory"):
         _extract_videos(root, dsk, settings, rep)
     found = _comet_sessions(args, root, dsk, cache, rep)
+    zips.say(rep)
     if found is None:
         return EXIT_ARGS
     library, sessions = found
@@ -460,11 +464,16 @@ def _process(args, root: Path, settings: dict, dsk: dict, gen: dict, rep) -> int
         mine = _session_stages(args, sess, todo, ctx, rep)
         if mine is None:
             continue
+        if not clitools.room_for(rep, sess.name, sess.files):
+            worst = EXIT_FAILED
+            continue
         out = _start_session(args, sess, mine, rep, settings)
         status, w = _run_stages(mine, sess, ctx, settings, current["dsk"], rep, library_sets, outputs,
                                 gear_pauses)
         worst = max(worst, w)
         rep.session_done(status, out)
+        if status != "paused" and pause_at is None:
+            zips.clear()
     return _end_of_run(args, rep, root, ctx, gen, settings, base_settings, sessions, stages, todo, pause_at,
                        gear_pauses, worst, outputs)
 
@@ -575,7 +584,7 @@ def _lightcurve_dirs(args, root: Path, settings: dict, dsk: dict):
     library = library_root(root, dsk["general"])
     only = list(args.only or [])
     if is_target_root(root, dsk["general"]) and not only:
-        only = [root.name]
+        only = [zips.name_of(root)]
     return library, only, comet_dirs(library, settings, only or None)
 
 

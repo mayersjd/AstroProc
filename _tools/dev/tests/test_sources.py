@@ -1,5 +1,6 @@
 r"""Every tracked Python file compiles without a SyntaxWarning (an invalid escape such as "\S" in a
 docstring warns on newer Pythons, and Python 3.14+ is heading towards making it an error)."""
+import re
 import subprocess
 import warnings
 from pathlib import Path
@@ -82,6 +83,23 @@ def test_the_photo_library_is_walked_through_astrocore():
             if "os.walk(" in line.split("#", 1)[0] and '"""' not in line:
                 bad.append(f"{rel}:{n}: {line.strip()}")
     assert not bad, "walk the photo library with astrocore.folders.walk():\n" + "\n".join(bad)
+
+
+def test_photos_are_opened_where_a_zip_can_be_read():
+    """A photo's path may lead into a zip file (astrocore.zips, #1511). In the modules that read photos, a plain open(), stat()
+    or exists() would fail there, and so would a library given such a path."""
+    core = ROOT / "_tools" / "astrocore" / "astrocore"
+    plain = re.compile(r"(?<![\w.])open\((?:self\.)?path, \"rb\"\)|(?:self\.)?path\.(?:stat|exists|is_file)\(|os\.(?:stat|path\.getsize|"
+                       r"path\.getmtime)\(|(?:rawpy\.imread|np\.fromfile)\((?!zips\.|str\(zips\.)")
+    # ser_frames works on the copy that it took first; an XISF file whose keywords are changed is a result
+    fine = {"readers.py": ("file_size = os.path.getsize(path)", 'with open(path, "rb") as fh:'),
+            "exifcache.py": ("if self.path and self.path.exists():",), "xisf.py": ('with open(path, "rb") as fh:',)}
+    bad = []
+    for name in ("readers.py", "frames.py", "xisf.py", "exifcache.py", "cvfiles.py", "lucky/sources.py", "lucky/captures.py"):
+        for n, line in enumerate((core / name).read_text(encoding="utf-8").splitlines(), 1):
+            if plain.search(line.split("#", 1)[0]) and line.strip() not in fine.get(name, ()):
+                bad.append(f"{name}:{n}: {line.strip()}")
+    assert not bad, "open photos with astrocore.zips:\n" + "\n".join(bad)
 
 
 def test_pictures_are_read_and_written_through_astrocore():

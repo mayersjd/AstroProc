@@ -154,6 +154,7 @@ SUITES = [
                               ("setup check (doctor)", ["tests/doctor_check.py"], False, False),
                               ("bug-report bundle", ["tests/bundle_check.py"], False, False),
                               ("free-space check before a run", ["tests/diskspace_check.py"], False, False),
+                              ("photos in zip files", ["tests/unpacked_check.py"], False, False),
                               ("a stage far longer than usual", ["tests/stagewatch_check.py"], False, False),
                               ("a notice when a run ends, and time estimates", ["tests/runnotice_check.py"], False, False),
                               ("export for posting", ["tests/postexport_check.py"], False, False),

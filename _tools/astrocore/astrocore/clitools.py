@@ -10,6 +10,8 @@ import os
 import sys
 from pathlib import Path
 
+from . import zips
+
 EXIT_OK, EXIT_NOTHING, EXIT_ARGS, EXIT_PAUSED, EXIT_FAILED = 0, 1, 2, 3, 4
 
 
@@ -235,7 +237,8 @@ def settings_or_error(rep, load, *a):
 
 
 def root_or_error(rep, root: Path) -> bool:
-    if not root.is_dir():
+    """Whether --root is a folder, or a zip, which counts as one (zips)."""
+    if not zips.is_dir(root):
         rep.error(f"folder not found: {root}")
         return False
     return True
@@ -251,9 +254,20 @@ def warn_ignored(rep, ignored, warned: set, message: str) -> list[str]:
     return new
 
 
+def room_for(rep, name: str, files) -> bool:
+    """Whether a target's photos that are in zip files can be unpacked; when there is no room, the error is said."""
+    try:
+        zips.check_room(files)
+    except zips.NoRoom as e:
+        rep.error(f"{name}: {e.strerror}")
+        return False
+    return True
+
+
 def paused(rep, message: str, outputs: dict, shown: dict | None = None) -> int:
     """The run stops for a review or a gear check: say what to do, and how to go on (with `shown`,
-    the outputs to look at, else all of them)."""
+    the outputs to look at, else all of them). Photos unpacked from zip files stay for the run that goes on."""
+    zips.keep()
     rep.review_needed(message, outputs if shown is None else shown)
     rep.run_done("paused", outputs)
     return EXIT_PAUSED

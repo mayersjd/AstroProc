@@ -18,6 +18,7 @@ dependencies = [
     "scipy>=1.10",
     "rawpy>=0.19",
     "exifread>=3.0",
+    "inflate64>=1.0",
 ]
 
 [project.optional-dependencies]

@@ -24,10 +24,10 @@ import collections
 import datetime as dt
 import json
 import math
-import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from astrocore import zips
 from astrocore.folders import walk
 
 
@@ -89,7 +89,7 @@ def _raw_files(folder: Path, limit: int | None = None, pictures: bool = False) -
 
 def find_sessions(root: Path, gen: dict) -> list[Path]:
     """Top-most folders under root matching the session name rules and holding raws, FITS or pictures."""
-    if _is_session_name(root.name, gen) and _raw_files(root, gen["min_session_files"], pictures=True):
+    if _is_session_name(zips.name_of(root), gen) and _raw_files(root, gen["min_session_files"], pictures=True):
         return [root]
     found = []
     for dirpath, dirs, _ in walk(root):
@@ -153,7 +153,7 @@ def lunar_session(folder: Path, gen: dict) -> dict | None:
 
 def _has_raws_here(folder: Path) -> bool:
     try:
-        return any(Path(f).suffix.lower() in _frame_exts() for f in os.listdir(folder))
+        return any(Path(f).suffix.lower() in _frame_exts() for f in zips.listdir(folder))
     except OSError:
         return False
 
@@ -170,13 +170,13 @@ def _date_candidate(folder: Path) -> bool:
     if _has_raws_here(folder):
         return True
     try:
-        subs = [d for d in os.listdir(folder) if (folder / d).is_dir() and not d.startswith(("_", "."))]
+        subs = [d for d in zips.listdir(folder) if zips.is_dir(folder / d) and not d.startswith(("_", "."))]
     except OSError:
         return False
-    with_raws = [d for d in subs if _has_raws_here(folder / d)]
-    return bool(with_raws) and all(d.lower().strip() in PART_NAMES for d in with_raws) \
-        and any(d.lower().strip() in ("light", "lights", "sun", "moon", "corona", "partial", "totality",
-                                       "contacts", "raw", "raws") for d in with_raws)
+    named = [zips.name_of(folder / d).lower().strip() for d in subs if _has_raws_here(folder / d)]
+    return bool(named) and all(d in PART_NAMES for d in named) \
+        and any(d in ("light", "lights", "sun", "moon", "corona", "partial", "totality", "contacts", "raw", "raws")
+                for d in named)
 
 
 _SOLAR_CACHE: dict[str, dict | None] = {}
@@ -360,10 +360,20 @@ def date_from_name(name: str) -> str | None:
     return _runs().date_from_name(name)
 
 
+def results_folder(root: Path, gen: dict) -> Path:
+    """Where the results will most likely go, before the sessions are known: the nearest results folder there is, else
+    the one that library_root gives."""
+    for p in (root, *root.parents):
+        if (p / gen["output_dirname"]).is_dir():
+            return p / gen["output_dirname"]
+    return library_root(root, gen) / gen["output_dirname"]
+
+
 def library_root(root: Path, gen: dict, root_is_session: bool = False) -> Path:
     outdir = gen["output_dirname"]
-    if not _is_session_name(root.name, gen) and not root_is_session:
-        return root                            # --root is the library itself
+    if not _is_session_name(zips.name_of(root), gen) and not root_is_session:
+        # --root is the library itself (or a zip of one)
+        return root if zips.split(root) is None else Path(zips.split(root)[0]).parent
     for parent in [root.parent, *root.parent.parents]:
         if (parent / outdir).is_dir():
             return parent
@@ -384,7 +394,7 @@ def resolve_sessions(root: Path, settings: dict, out_override: Path | None = Non
     lib = library_root(root, gen, root_is_session=any(Path(f).resolve() == root.resolve() for f, _ in folders))
     sessions = []
     for f, kind in folders:
-        sessions.append(Session(source=f, name=f.name, date=session_date(f), out=Path(), kind=kind))
+        sessions.append(Session(source=f, name=zips.name_of(f), date=session_date(f), out=Path(), kind=kind))
     by_date = collections.Counter((s.kind, s.date) for s in sessions)
     for s in sessions:
         base = lib / gen["output_dirname"] / (gen.get("lunar_object_name", "Lunar Eclipse") if s.kind == "lunar"
