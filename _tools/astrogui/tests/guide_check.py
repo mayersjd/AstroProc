@@ -30,7 +30,7 @@ except ImportError:
     sys.exit(0)
 
 from astrogui.core import guide  # noqa: E402
-from astrogui.core.discovery import Launcher, probe  # noqa: E402
+from astrogui.core.discovery import Launcher, probe, venv_python  # noqa: E402
 from astrogui.core.jobs import Job, build_args  # noqa: E402
 from astrogui.core.state import AppSettings  # noqa: E402
 from astrogui.ui.common import apply_dark_theme  # noqa: E402
@@ -50,9 +50,11 @@ NAMES = ("deepskyproc", "cometproc", "planetproc", "solarproc", "lunarproc", "ec
 tools = {}
 for name in NAMES:
     folder = TOOLS_DIR / name
-    t = probe(name, folder, name, Launcher([sys.executable, "-m", name], "python", "", python=[sys.executable]))
+    # each tool with its own .venv, as in the window; where there is none (CI has one Python for all), with this one (#1600)
+    py = str(venv_python(folder)) if venv_python(folder).exists() else sys.executable
+    t = probe(name, folder, name, Launcher([py, "-m", name], "python", "", python=[py]))
     if not t.ok:
-        print(f"SKIP: {name} doesn't run with this Python: {t.error}")
+        print(f"SKIP: {name} doesn't run here: {t.error}")
         continue
     tools[name] = t
 if len(tools) < 2:
