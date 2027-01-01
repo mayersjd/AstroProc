@@ -2882,8 +2882,8 @@
 }
 
 @misc{eclipseproc-composite-moon_direction,
-  text = {Code: [`eclipseproc/composite.py, moon_direction`](pin:eclipseproc/composite.py#moon_direction), which [`eclipseproc/hdr.py, _align_frames`](pin:eclipseproc/hdr.py#_align_frames) asks when the fitted speed is off.},
-  commit = {89d70fda26519f960a19843cafcd6d8bc7c14895},
+  text = {Code: [`eclipseproc/composite.py, moon_direction`](pin:eclipseproc/composite.py#moon_direction), which [`eclipseproc/hdr.py, _align_frames`](pin:eclipseproc/hdr.py#_align_frames) asks when the fitted speed is off, and [`choose_direction`](pin:eclipseproc/hdr.py#choose_direction) compares with the limb's.},
+  commit = {5ff52a984bd9ffee2f3db05026c5536a005aa239},
 }
 
 @misc{eclipseproc-composite-moons,
@@ -2954,6 +2954,11 @@
 @misc{eclipseproc-diamond_check,
   text = {Test: [`eclipseproc/tests/diamond_check.py`](pin:eclipseproc/tests/diamond_check.py).},
   commit = {5aa5c5692e2b06bce189dee7163e01a301762c0d},
+}
+
+@misc{eclipseproc-direction_choice_check,
+  text = {Test: [`eclipseproc/tests/direction_choice_check.py`](pin:eclipseproc/tests/direction_choice_check.py#check_limb_misled), and [`check_camera_turned`](pin:eclipseproc/tests/direction_choice_check.py#check_camera_turned).},
+  commit = {5ff52a984bd9ffee2f3db05026c5536a005aa239},
 }
 
 @misc{eclipseproc-doubtful_moon_check,
@@ -3034,6 +3039,11 @@
 @misc{eclipseproc-hdr-_stack_run,
   text = {Code: [`eclipseproc/hdr.py, _stack_run`](pin:eclipseproc/hdr.py#_stack_run).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+}
+
+@misc{eclipseproc-hdr-choose_direction,
+  text = {Code: [`eclipseproc/hdr.py, choose_direction`](pin:eclipseproc/hdr.py#choose_direction), and [`eclipseproc/drift.py, left`](pin:eclipseproc/drift.py#left). Test: [`eclipseproc/tests/direction_choice_check.py`](pin:eclipseproc/tests/direction_choice_check.py#main).},
+  commit = {5ff52a984bd9ffee2f3db05026c5536a005aa239},
 }
 
 @misc{eclipseproc-hdr-edge_feather,
