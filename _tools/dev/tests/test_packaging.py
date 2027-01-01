@@ -74,9 +74,29 @@ def test_setup_makes_an_environment_with_too_old_a_python_again(tmp_path, monkey
         assert python.exists() != again, name
 
 
+def test_setup_adds_the_graphics_card_package(tmp_path, monkeypatch, capsys):
+    """The tools with stack.graphics_card get it, and are set up all the same where it can't be had (#1719)."""
+    monkeypatch.syspath_prepend(str(TOOLS))
+    monkeypatch.syspath_prepend(str(TOOLS / "dev"))
+    import compare_runs
+    import setup_all
+    with_card = tuple(t for t in WITH_PYPROJECT if (TOOLS / t / t / "config.py").is_file()
+                      and '"stack.graphics_card"' in (TOOLS / t / t / "config.py").read_text(encoding="utf-8"))
+    assert with_card and setup_all.GRAPHICS_TOOLS == compare_runs.GRAPHICS_TOOLS == with_card
+    for works in (True, False):
+        ran = []
+        monkeypatch.setattr(setup_all, "run", lambda argv, cwd, ran=ran, works=works:
+                            ran.append(argv) or int(str(setup_all.GRAPHICS) in argv and not works))
+        for name in ("planetproc", with_card[0]):
+            ran.clear()
+            assert setup_all.setup_tool("uv", tmp_path / name, "3.13", rebuild=False, tests=False)
+            assert [str(setup_all.GRAPHICS) in argv for argv in ran] == [False, False] + [True] * (name in with_card), name
+        assert ("couldn't be added" in capsys.readouterr().out) is not works
+
+
 @pytest.mark.parametrize("site", ["Lib/site-packages", "lib/python3.13/site-packages"])
 def test_setup_keeps_the_graphics_card_package(tmp_path, monkeypatch, site):
-    """What `graphics --install` added stays at a setup, also one that makes the .venv again; nobody else gets it."""
+    """In another tool's .venv too, also when setup makes it again; the rest don't get it."""
     monkeypatch.syspath_prepend(str(TOOLS))
     import setup_all
     ran = []

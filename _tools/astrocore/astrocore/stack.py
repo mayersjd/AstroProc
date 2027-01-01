@@ -1770,12 +1770,15 @@ def _engine(ss: dict, group: str, method: str, dz, cfa, shape: tuple, rep) -> tu
         return None, None
     if asked != "auto":
         raise ValueError(f"stack.graphics_card: unknown {asked!r} (choose from off, auto)")
-    from . import gpu, gpustack
-    try:
-        why = gpustack.can_do(method, dz, ss["interpolation"], cfa, shape)
-        card = None if why else gpu.card()
-    except gpu.Unavailable as e:
-        card, why = None, str(e)
+    from . import gpu, gpucheck, gpustack
+    card, why = None, gpustack.can_do(method, dz, ss["interpolation"], cfa, shape)
+    if why is None:
+        not_added = gpucheck.provide(rep)               # its package, when setup hasn't added it (#1719)
+        try:
+            card = gpu.card()
+        except gpu.Unavailable as e:
+            why = f"{e}, and it couldn't be added ({not_added})" if not_added else str(e)
+            gpucheck.warn_unused(rep, why, missing=bool(not_added))
     if card is None:
         rep.info(f"{group}: stacked on the processor: {why}")
         return None, {"asked": asked, "used": "processor", "why": why}

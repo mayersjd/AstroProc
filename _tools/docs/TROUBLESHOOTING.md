@@ -112,6 +112,8 @@ from a star catalogue. Without them, they use the stars' own balance [[7](#ref-a
   [`astroplan prepare`](../astroplan/README.md#prepare-for-a-trip) fetches them ahead, with the positions and eclipses.
 - A chart's nebula lists come from VizieR and its asteroids and comets from JPL, once each, and are kept. Without them the
   chart has the NGC, IC and Messier objects and the named stars only, and the log says so. JPL's search can take a minute.
+- Stacking on a graphics card needs a package that setup adds. If it's missing, a deep-sky run with `stack.graphics_card` on `auto`
+  downloads it once. Without a connection, the processor makes the stacks, and a warning says so [@astrocore-gpucheck-provide].
 
 ## How a run ended
 

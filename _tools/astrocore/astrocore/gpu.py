@@ -7,9 +7,9 @@
     card.read(buffer, dtype)     a buffer back as a numpy array
 
 It goes through WebGPU (the `wgpu` package), which drives Direct3D 12 or Vulkan on Windows, Vulkan on Linux and
-Metal on macOS, so it isn't tied to one maker's cards. `wgpu` isn't one of a tool's ordinary requirements: a
-processing tool's `graphics --install` adds it. Without it, or without a card, card() raises Unavailable and the
-caller uses the processor.
+Metal on macOS, so it isn't tied to one maker's cards. `wgpu` isn't one of a tool's ordinary requirements, because a
+system that it has no package for must still get the tool: setup adds it where it can, and astrocore.gpucheck when a run
+needs it. Without it, or without a card, card() raises Unavailable and the caller uses the processor.
 
 A shader works in 32-bit floats. A long one is cut into strips of rows, each sent by itself, because Windows
 restarts a driver that is busy with one piece of work for about two seconds.

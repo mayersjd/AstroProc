@@ -427,19 +427,23 @@ stacked in bands of rows, which gives the same result and takes longer; the log 
 
 ### Stacking on a graphics card
 
-If the computer has a graphics card, the stack can be made on it. It is off until you turn it on:
+If the computer has a graphics card, the stack can be made on it. It is off until you turn it on: set `stack.graphics_card` to
+`auto`.
 
-1. In AstroProc, choose **Other** and **Graphics card** on the Run tab, tick **--install**, and press **Run now**. Or, in the
-   `_tools/deepskyproc` folder, run:
+This needs one more package, `wgpu`, in deepskyproc's own Python. Setup adds it. If it is missing all the same, or is another
+version than AstroProc uses, the next run with `auto` adds it, which needs an internet connection that once
+[@astrocore-gpucheck-provide]. When that fails, or no card can be used, the run goes on with the processor, and a warning says why.
 
-   | System | Command |
-   |---|---|
-   | Windows | `.venv\Scripts\python.exe -m deepskyproc graphics --install` |
-   | macOS and Linux | `.venv/bin/python -m deepskyproc graphics --install` |
+To try the card first, choose **Other** and **Graphics card** on the Run tab, and press **Run now**. Or, in the
+`_tools/deepskyproc` folder, run:
 
-   It adds the `wgpu` package to deepskyproc's own Python, then looks for your card, checks its answer against the processor's
-   and times it.
-2. Set `stack.graphics_card` to `auto`.
+| System | Command |
+|---|---|
+| Windows | `.venv\Scripts\python.exe -m deepskyproc graphics` |
+| macOS and Linux | `.venv/bin/python -m deepskyproc graphics` |
+
+It looks for your card, checks its answer against the processor's and times it. With `--install` it adds the package first, if
+it's missing.
 
 Each stack then says in the log, and in its `report.json` under `engine`, whether the card or the processor made it, and why. The
 processor still reads and calibrates every frame, so a fast card doesn't make a run many times faster. How much it saves depends on
