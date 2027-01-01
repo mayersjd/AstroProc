@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.42.1
+
+- **Fix** ([#1662](https://github.com/mayersjd/AstroProc/issues/1662)): `refinish` warns when `--set` names a setting of a stage before the finish, such as
+`stack.min_frames`, says which stage to run from instead, and doesn't record it. It changed nothing before either. Results are unchanged.
+- **Fix** ([#1679](https://github.com/mayersjd/AstroProc/issues/1679)): a folder that only holds comets is no longer taken for one comet because it has the word "comet" in
+its name, such as `Comet photos` with `C2022 E3` and `C2020 F3` in it. The nights of all its comets were mixed, and a comet's own
+`cometproc.json` wasn't read.
+
+**Results change:** for comets in such a folder only. Run again from **inventory**.
+- **Fix** ([#1681](https://github.com/mayersjd/AstroProc/issues/1681)): a good photo is no longer left out as "comet faint" because the comet's middle looks a pixel smaller in
+it. The photos of a night are compared by the comet's light within a circle of one size.
+
+**Results change:** which photos are left out for a faint comet, and how the others are ranked. Run again from **inventory**.
+- **Fix** ([#1693](https://github.com/mayersjd/AstroProc/issues/1693)): without a site, the line with the image scale from the comet's motion says that it can be a few per cent off for a near comet. Results are unchanged.
+- **Fix** ([#1694](https://github.com/mayersjd/AstroProc/issues/1694)): a star on the border of the area where the comet was left out is no longer cut off in a straight line in the star
+layer and the composite.
+
+**Results change:** the star layer and the composite, in such stars only. Run again from **finish**.
+- **Fix** ([#1701](https://github.com/mayersjd/AstroProc/issues/1701)): a full disk, a read-only folder, or a table that is open in another program ends a run with one line that says what to
+do, instead of a stack trace. So does Ctrl+C on a command line. What stops a run
+before its first stage is an `error` event and exit code 4 too; it was a bare stack trace and code 1. Results are unchanged.
+- **Results change:** with astrocore 2.0, which cometproc 0.42.0 already needs, and this changelog didn't say so
+([#1709](https://github.com/mayersjd/AstroProc/issues/1709)): noise reduction keeps the bright parts of a comet ([#1377](https://github.com/mayersjd/AstroProc/issues/1377)), and nights without darks or with an incomplete one
+lose their hot pixels ([#1594](https://github.com/mayersjd/AstroProc/issues/1594), [#1617](https://github.com/mayersjd/AstroProc/issues/1617)). Run again from **calibrate** for all of them, or from **finish** for the pictures alone.
+
 ## 0.42.0
 
 - `finished/` has one more file, `adjust.npz` ([#1265](https://github.com/mayersjd/AstroProc/issues/1265)): half-size copies of the comet and the stars from before the stretch, about 4 MB per megapixel, so that the look can be changed at once. `finish.adjustable` on `false` leaves it out. Results are unchanged.

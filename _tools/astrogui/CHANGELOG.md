@@ -2,6 +2,17 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 3.0.1
+
+- **Fix** ([#1659](https://github.com/mayersjd/AstroProc/issues/1659)): the **Finish** tab no longer counts a deep-sky night's own run among those "finished
+without the copy that the sliders need", and **Adjust** on such a run says that its pictures are in the target's combined run.
+Running the tool again, as both advised, changed nothing.
+- **Fix** ([#1660](https://github.com/mayersjd/AstroProc/issues/1660)): the tour, the empty Results and Progress tabs, and the line after you drop a folder name the
+button that the Run tab shows: **Start** while it asks its questions, **Run now** once it shows all its options.
+- **Fix** ([#1700](https://github.com/mayersjd/AstroProc/issues/1700)): **Tab** gets to every control of a page, in the order on the page: also to the sliders of the **Finish** tab, the values in
+**Settings**, a command's options in **Run** and the planner's lists. It goes on from an empty command line. A screen reader can name every
+text box, list and slider.
+
 ## 3.0.0
 
 - The **Finish** tab ([#1265](https://github.com/mayersjd/AstroProc/issues/1265)): change the look of a finished deep-sky or comet picture with sliders for its brightness, colour and contrast, and see it at once on a preview at half size. **Undo** and **Redo** go through your changes, and **Show before** shows the picture as the run made it. **Adjust** in the Results tab opens a run there. The pictures you have stay as they are. It needs a run finished with AstroProc 2.0 or later.
