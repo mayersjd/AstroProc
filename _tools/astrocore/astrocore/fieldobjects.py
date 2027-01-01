@@ -155,7 +155,7 @@ def _fetch(table: str, columns, timeout_s: float) -> list[dict]:
                 return rows
             why = "an empty table"
         except Exception as e:  # noqa: BLE001 - the next mirror
-            why = f"{type(e).__name__}: {getattr(e, 'reason', e)}"
+            why = gaia.why_not(e)
         gaia._DOWN.add(server)                             # the other lists ask it last
     raise OSError(f"VizieR's {table} didn't come ({why})")
 
@@ -266,6 +266,8 @@ def moving(ra: float, dec: float, half_ra: float, half_dec: float, t: dt.datetim
     ra, dec: the field's centre; half_ra, half_dec: half its size, in degrees of each coordinate."""
     import urllib.parse
     import urllib.request
+
+    from . import gaia
     if half_ra > MAX_HALF_DEG or half_dec > MAX_HALF_DEG:
         return [], "asteroids and comets not labelled: the picture is too wide for JPL's search"
     query = _nearby(ra, dec, half_ra, half_dec, t, site, mag)
@@ -281,7 +283,7 @@ def moving(ra: float, dec: float, half_ra: float, half_dec: float, t: dt.datetim
             with urllib.request.urlopen(f"{SB_IDENT}?{urllib.parse.urlencode(query)}", timeout=timeout_s) as r:
                 d = json.loads(r.read().decode("utf-8"))
         except Exception as e:  # noqa: BLE001 - offline, busy or a changed answer: a chart without them
-            return [], f"asteroids and comets not labelled: JPL's search didn't answer ({type(e).__name__}: {getattr(e, 'reason', e)})"
+            return [], f"asteroids and comets not labelled: JPL's search didn't answer ({gaia.why_not(e)})"
         d = {k: d.get(k) for k in ("fields_second", "data_second_pass", "warning", "message", "signature")}
         if path is not None and (d["data_second_pass"] or "no matching" in str(d["warning"])):
             _save(path, d)

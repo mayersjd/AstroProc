@@ -170,6 +170,11 @@ class _Failure(str):
     reached = False
 
 
+def why_not(e: Exception) -> str:
+    """What went wrong with a server, on one line: some of Python's texts have line breaks (#1778)."""
+    return " ".join(f"{type(e).__name__}: {getattr(e, 'reason', e)}".split())
+
+
 def _failure(text: str, reached: bool) -> _Failure:
     f = _Failure(text)
     f.reached = reached
@@ -190,7 +195,7 @@ def _ask(params: dict, timeout_s: float) -> tuple[str | None, list[_Failure], st
                 text = r.read().decode("utf-8", "replace")
         except Exception as e:  # noqa: BLE001 - try the next server
             _DOWN.add(server)
-            errors.append(_failure(f"{host}: {type(e).__name__}: {getattr(e, 'reason', e)}",
+            errors.append(_failure(f"{host}: {why_not(e)}",
                                    isinstance(e, urllib.error.HTTPError)))
             continue
         if server in ARCHIVES:
