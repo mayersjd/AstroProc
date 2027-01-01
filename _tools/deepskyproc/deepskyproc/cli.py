@@ -722,7 +722,7 @@ def _refinish(args) -> int:
                        settings=refinish.recorded(settings, DEFAULTS))
     try:
         code, res = stage_finish(comb, integrated, {"library": run.library(settings["general"]["output_dirname"])}, settings, rep, only)
-    except Exception as e:  # noqa: BLE001 - report any failure as an event
+    except (Exception, KeyboardInterrupt) as e:  # noqa: BLE001 - report any failure as an event
         return clitools.failed(rep, e, outputs)
     outputs[comb.name] = {"finish": {"out": str(comb.out), "images": res.get("images", [])}}
     status = "ok" if code == EXIT_OK else "nothing"
@@ -920,6 +920,6 @@ def main(argv: list[str] | None = None) -> int:
     try:
         worst, done_ok = _run_all(sessions, combined, night_stages, first_pass, ctx, settings, rep, args, cache,
                                   outputs, gear_pauses, resuming_confirmed)
-    except Exception as e:  # noqa: BLE001 - report any failure as an event
+    except (Exception, KeyboardInterrupt) as e:  # noqa: BLE001 - report any failure as an event
         return clitools.failed(rep, e, outputs)
     return _end_of_run(rep, root, ctx, gen, stages, pause_at, gear_pauses, worst, outputs, done_ok)
