@@ -338,6 +338,10 @@ def stage_scan(T: DiscTool, cfg, rep, only=None) -> dict:
              f"{len(cat['mosaics'])} mosaics, {sets}{len(cat['calibration'])} calibration captures, "
              f"{len(cat['ignored'])} ignored files; {done} already processed, {excluded} set to process = no.")
     _scan_warnings(T, gen, rep, ecl, errors)
+    if cfg["mosaic"]["enabled"]:
+        for where, n in captures.undated_close_ups(caps).items():
+            rep.warning(f"{where}: {n} close-ups don't say when they were taken, so they aren't joined into a mosaic "
+                        "(a time in the file names is enough, such as 20260501_093000)")
     summary = {"captures": len(caps), "frame_kinds": kinds, "mosaics": len(cat["mosaics"]),
                "calibration": len(cat["calibration"]), "ignored": len(cat["ignored"]), "already_processed": done,
                "excluded": excluded, "eclipse": len(ecl), "unreadable": len(errors)}
@@ -632,6 +636,9 @@ def process_capture(T: DiscTool, rec, cfg, calibration, prog, out, prev=None, ge
     site = T.site_of(cfg)
     result, gear = _new_result(T, rec, out, prev, gear)
     t_mid = capture_time(rec)
+    if t_mid is None and T.body == "sun":                  # (the Moon's report says the same of its own numbers)
+        result["warnings"].append("no capture time in the file or its name: whether the Sun was eclipsed, its size on "
+                                  "that day and the tilt of its axis aren't known")
     ecl = eclipse_of(T, rec, cfg)
     if ecl and _eclipse_handoff(T, ecl, cfg, result):
         return finish_result(T, result, out, t0, rec, cfg)
@@ -661,8 +668,8 @@ def process_capture(T: DiscTool, rec, cfg, calibration, prog, out, prev=None, ge
             return finish_result(T, result, out, t0, rec, cfg)
         img, noise, scale = stacked
         moon = _eclipse_moon(T, ecl, kind, img, r_hint, scale, t_mid, site, result)
-        T.finish(T, result, out, img, noise, scale, cfg, gear, kind == "disc", fs, t_mid, site, moon,
-                 r_hint * scale if r_hint else None, prog)
+        r_out = r_hint * scale if r_hint else _close_up_radius(T, gear, t_mid, scale, site)
+        T.finish(T, result, out, img, noise, scale, cfg, gear, kind == "disc", fs, t_mid, site, moon, r_out, prog)
         result["capture_advice"] = capture_advice(T, fs, result, rec, out, prog)
         if keep_panel:
             result["_panel"] = {"image": img, "noise": noise, "scale": scale}
@@ -708,16 +715,15 @@ def _eclipse_handoff(T: DiscTool, ecl, cfg, result) -> bool:
 
 def _open_capture(rec, result, prog):
     """The capture's frames, opened (its Bayer pattern from the scan when the file has none); a file
-    cut short is a warning."""
+    cut short, or read other than its header says, is a warning."""
     files = rec["files"]
     zips.check_room(files)
     src = sources.open_source(files if len(files) > 1 else files[0], bayer_hint=rec.get("bayer"))
     if src.bayer is None and src.channels == 1 and rec.get("bayer"):
         src.bayer = rec["bayer"]
-    short = sources.cut_short(src)
-    if short:
-        result["warnings"].append(short)
-        prog.log(f"    {short}")
+    for note in sources.reading_notes(src):
+        result["warnings"].append(note)
+        prog.log(f"    {note}")
     return src
 
 
@@ -859,8 +865,10 @@ def finish_result(T: DiscTool, result, out, t0, rec=None, cfg=None):
 
 
 # --------------------------------------------------------------------------- pieces of a finish
-def write_linear(result, out, img, noise, scale) -> float:
-    """stack_linear.tif and noise_linear.tif (32-bit float, the stack's 99.95th percentile at 1)."""
+def write_linear(result, out, img, noise, scale, fs=None) -> float:
+    """stack_linear.tif and noise_linear.tif (32-bit float, the stack's 99.95th percentile at 1). fs: as finish gets it;
+    what a mosaic's panels don't cover is 0."""
+    img = only_covered(img, fs)
     norm = float(np.percentile(img, 99.95)) or 1.0
     sources.imwrite(out / "stack_linear.tif", (img / norm).astype(np.float32))
     if noise is not None:
@@ -868,6 +876,20 @@ def write_linear(result, out, img, noise, scale) -> float:
     result["linear"] = {"stack": "stack_linear.tif", "noise": "noise_linear.tif" if noise is not None else None,
                         "scale": round(float(scale), 4), "normalised_by": norm}
     return norm
+
+
+def only_covered(pic, fs, fit=None, rotation_deg=None, margin=0.0):
+    """A mosaic's picture with what its panels don't cover set to 0: process_mosaic filled it for the finish. The picture as
+    it is for anything else (fs: what finish gets). fit, rotation_deg and margin: how the picture was turned and cropped
+    since (orient.rotate_crop), and the covered part with it."""
+    covered = getattr(fs, "covered", None)
+    if covered is None or pic is None:
+        return pic
+    m = covered
+    if fit is not None:
+        turned, _rep = orient.rotate_crop(covered.astype(np.float32), fit, rotation_deg, margin)
+        m = turned > 0.99                                   # (all of it: the turn mixed the outermost pixels with nothing)
+    return np.where(m[..., None] if np.ndim(pic) == 3 else m, pic, 0).astype(np.asarray(pic).dtype)
 
 
 def light_path(T: DiscTool, result, img, gear, r_hint) -> dict:
@@ -916,10 +938,14 @@ def rotation(T: DiscTool, result, how, fs, gear, fc, disc, t_mid, body_pa=None, 
 
 
 class _NoFrames:
-    """A stand-in FrameSet for a mosaic or a colour set: no drift to measure north from."""
+    """A stand-in FrameSet for a mosaic or a colour set: no drift to measure north from. covered: where a mosaic's panels
+    are (a mask), None when they cover all of it."""
     centres = None
     times = None
     ok = None
+
+    def __init__(self, covered=None):
+        self.covered = None if covered is None or covered.all() else covered
 
 
 # =========================================================================== mosaics
@@ -943,6 +969,13 @@ def _mosaic_expected_r(T: DiscTool, gear, t, scale, site):
         exp_r, _how = M.expected_radius_px(T.body, t, es / scale, site)
         return exp_r
     return None
+
+
+def _close_up_radius(T: DiscTool, gear, t, scale, site):
+    """The disc's radius (px of the stack) that a close-up's limb must have, when the gear says: from the image scale its
+    limb gave at the gear check, else the setup's. None without one, or when the limb disagreed with the setup: then
+    either may be wrong."""
+    return None if (gear or {}).get("mismatches") else _mosaic_expected_r(T, gear, t, scale, site)
 
 
 def _mosaic_warnings(result: dict, report: dict) -> dict:
@@ -983,9 +1016,9 @@ def process_mosaic(T: DiscTool, m, panels, cfg, prog, out, prev=None):
         result["mosaic"] = mos.report
         d = _mosaic_warnings(result, mos.report)
         out.mkdir(parents=True, exist_ok=True)
-        img = mos.image.astype(np.float32)
+        img = M.fill_outside(mos.image, mos.mask)
         r_hint = d.get("r") or exp_r
-        T.finish(T, result, out, img, None, scale, cfg, gear, False, _NoFrames(), t, site, None, r_hint, prog)
+        T.finish(T, result, out, img, None, scale, cfg, gear, False, _NoFrames(mos.mask), t, site, None, r_hint, prog)
         sources.imwrite(out / "coverage.png", to_uint8(np.clip(mos.coverage.astype(np.float32) /
                                                               max(1, int(mos.coverage.max())), 0, 1)))
         result["status"] = "ok"

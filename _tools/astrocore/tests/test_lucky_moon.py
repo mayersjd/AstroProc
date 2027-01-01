@@ -66,6 +66,46 @@ def test_north_from_the_lit_side():
     assert not orient.north_from_bright_limb(full > 0.1, f["cx"], f["cy"], f["r"], 0.0)["ok"]
 
 
+def _lit(im, r=300.0):
+    f = disks.fit_limb(im, r_range=(0.9 * r, 1.1 * r))
+    return f, cv2.GaussianBlur(im, (0, 0), 1.5) > f.get("sky", 0) + 0.2 * (f.get("level", 1) - f.get("sky", 0))
+
+
+@pytest.mark.parametrize("phase", [60, 90, 120, 145])
+def test_north_from_part_of_the_disc(phase):
+    """#1723: parts of the disc that hold limb and terminator: within 15 degrees, where the lit part's centroid was
+    tens of degrees off. Lit from the left at the start, the picture then turned."""
+    wrong = []
+    n = 0
+    for cam in (0.0, 130.0):
+        pa = 90.0 + cam
+        im = cv2.GaussianBlur(synthetic.moon(700, 700, 350, 350, 300, phase_deg=phase, bright_pa_deg=pa, seed=phase), (0, 0), 1.5)
+        for part in (np.s_[:400], np.s_[300:], np.s_[:, :400], np.s_[:, 300:], np.s_[:450, :450], np.s_[250:, 250:]):
+            f, lit = _lit(im[part])
+            if not f["ok"]:
+                continue
+            b = orient.north_from_lit_part(lit, f["cx"], f["cy"], f["r"], phase, 90.0)
+            old = orient.north_from_bright_limb(lit, f["cx"], f["cy"], f["r"], 90.0)
+            if b["ok"]:                                       # north is `cam` off: the rotation must undo it
+                n += 1
+                assert abs((b["rotation_deg"] + cam + 180) % 360 - 180) < 15, (phase, cam, part, b)
+                wrong.append(abs((old["rotation_deg"] + cam + 180) % 360 - 180))
+    assert n >= 2
+    assert max(wrong) > 20
+
+
+def test_no_north_from_a_part_that_doesnt_say():
+    im = synthetic.moon(700, 700, 350, 350, 300, phase_deg=50, bright_pa_deg=90.0, seed=2)
+    f, lit = _lit(im[200:500, :300])                          # lit all over, up to the limb
+    b = orient.north_from_lit_part(lit, f["cx"], f["cy"], f["r"], 50, 90.0)
+    assert f["ok"] and not b["ok"] and "alike" in b["reason"]
+    # the night side by earthshine: the whole disc looks lit, which a crescent's phase doesn't allow
+    night = synthetic.moon(700, 700, 350, 350, 300, phase_deg=0, seed=2)
+    f, lit = _lit(night[:400])
+    b = orient.north_from_lit_part(lit, f["cx"], f["cy"], f["r"], 125, 90.0)
+    assert f["ok"] and not b["ok"] and "night side" in b["reason"]
+
+
 def test_drift_offset_moon_and_sun():
     m = orient.drift_offset_deg("moon", T, SITE)
     s = orient.drift_offset_deg("sun", T, SITE)
