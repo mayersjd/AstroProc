@@ -135,7 +135,7 @@ def test_the_command_writes_the_picture_and_map(made, tmp_path):
     _M, folders = made
     out = tmp_path / "out"
     assert cli.main(["nights", *[str(f) for f in folders], "--out", str(out)]) == 0
-    for name in ("final.png", "final.tif", "stack_linear.tif", "map.png", "map_linear.tif", "report.json"):
+    for name in ("finished/final.png", "finished/final.tif", "linear/stack_linear.tif", "finished/map.png", "linear/map_linear.tif", "details/report.json"):
         assert (out / name).is_file(), name
     rep = json.loads(layout.at(out, "report.json").read_text())
     assert rep["command"] == "nights" and rep["nights"]["target"] == "night1"

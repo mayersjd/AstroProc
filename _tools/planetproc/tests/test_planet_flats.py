@@ -47,7 +47,7 @@ def _library(root: Path, with_flat: bool):
 def _run(root: Path) -> dict:
     assert cli.main(["run", "--root", str(root)]) == 0
     rep = next((root / "_processed" / "Jupiter").rglob("report.json"))
-    return json.loads(rep.read_text(encoding="utf-8")), rep.parent
+    return json.loads(rep.read_text(encoding="utf-8")), layout.result_of(rep)
 
 
 def test_scan_finds_the_flat(tmp_path):

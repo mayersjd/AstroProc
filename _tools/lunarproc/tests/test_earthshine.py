@@ -93,7 +93,7 @@ def test_the_command_writes_the_pictures_and_report(runs, tmp_path):
     out = tmp_path / "es"
     code = cli.main(["earthshine", *[str(f) for f in folders], "--out", str(out)])
     assert code == 0
-    for name in ("earthshine.jpg", "earthshine.png", "earthshine.tif", "earthshine_linear.tif", "report.json"):
+    for name in ("finished/earthshine.jpg", "finished/earthshine.png", "finished/earthshine.tif", "linear/earthshine_linear.tif", "details/report.json"):
         assert (out / name).is_file(), name
     rep = json.loads(layout.at(out, "report.json").read_text())
     assert rep["command"] == "earthshine" and len(rep["merge"]["runs"]) == 2
@@ -168,7 +168,7 @@ def test_a_run_merges_them_and_turns_the_picture_like_its_own(runs, tmp_path):
     assert any(i.endswith("earthshine.png") for i in made[0]["images"])
     assert all(Path(i).is_file() for i in made[0]["images"]), "the pictures are named by their full paths"
     # turned by the longest's angle: the crescent, lit on the scene's right, ends up at the top
-    pic = sources._imread(str(out / "earthshine.png"))
+    pic = sources._imread(str(out / "finished" / "earthshine.png"))
     lum = pic.mean(axis=2) if pic.ndim == 3 else pic
     h = lum.shape[0]
     assert lum[: h // 3].mean() > 2 * lum[2 * h // 3:].mean()

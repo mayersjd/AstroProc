@@ -100,8 +100,8 @@ def check_masters(tmp: Path) -> None:
     settings = load_config(overrides={"calibrate": {"workers": 2}})
     s = run_calibrate(tmp / "manifest.csv", tmp, settings,
                       reporter=__import__("astrocore.events", fromlist=["Reporter"]).Reporter("t", stream_human=io.StringIO()))
-    cal = tmp / "calibration"
-    idx = json.loads(layout.at(cal, "calibration.json").read_text())
+    cal = tmp / "details" / "calibration"
+    idx = json.loads((cal / "calibration.json").read_text())
     names = sorted(m["file"] for m in idx["masters"])
     print("masters:", names)
     assert s["by_kind"] == {"bias": 1, "dark": 2, "flat": 1}, s["by_kind"]
@@ -110,7 +110,7 @@ def check_masters(tmp: Path) -> None:
     print("calibration check:", [f["message"] for f in s["calibration_check"]])
     assert kinds == ["flat_clean"], kinds
 
-    bias = np.load(layout.at(cal, "bias_ISO100.npy"))
+    bias = np.load(cal / "bias_ISO100.npy")
     err_b = float(np.sqrt(np.mean((bias - BIAS) ** 2)))
     print(f"bias rms error {err_b:.2f} ADU (read noise 4/sqrt(30) = {4 / np.sqrt(30):.2f})")
     assert err_b < 1.2
@@ -121,7 +121,7 @@ def check_masters(tmp: Path) -> None:
           f"{np.mean(np.abs(dark1[hot] - 300) < 5) * 100:.0f}%")
     assert err_d < 1.5
 
-    mask = np.load(layout.at(cal, "flat_ISO100_mask.npy")).astype(bool)
+    mask = np.load(cal / "flat_ISO100_mask.npy").astype(bool)
     inside = CIRCLE > 0.5
     print(f"flat usable area {mask.mean() * 100:.0f}% (true circle with >50% light: {inside.mean() * 100:.0f}%)")
     print("hot pixels found:", next(m.get("hot_pixels") for m in idx["masters"] if m["file"] == "dark_ISO100_1s.npy"))

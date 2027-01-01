@@ -268,10 +268,10 @@ def test_files_that_only_moved_are_the_same_files(tmp_path, monkeypatch):
         (folder / names[0]).write_text('{"stack": 1}')
         (folder / names[1]).write_text(json.dumps({"made": [names[2]], "from": f"300mm/{names[0]}"}))
         (folder / names[2]).write_text("picture")
-    norm = CR.Norm({}, False)
-    assert CR.compare_trees(old.parent, new.parent, norm, norm)["only_old"], "without it they have moved"
-    monkeypatch.setattr(CR.Norm, "moved", True)
-    res = CR.compare_trees(old.parent, new.parent, norm, norm)
+    plain = C.Norm({}, False)
+    assert C.compare_trees(old.parent, new.parent, plain, plain)["only_old"], "without it they have moved"
+    monkeypatch.setattr(C.Norm, "moved", True)
+    res = C.compare_trees(old.parent, new.parent, plain, plain)
     assert len(res["identical"]) == 3 and not (res["differ"] or res["only_old"] or res["only_new"])
     (new / "details" / "report.json").write_text('{"stack": 2}')
-    assert CR.compare_trees(old.parent, new.parent, norm, norm)["differ"]
+    assert C.compare_trees(old.parent, new.parent, plain, plain)["differ"]

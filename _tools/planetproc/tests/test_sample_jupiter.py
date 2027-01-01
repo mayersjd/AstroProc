@@ -139,12 +139,12 @@ def test_keep_set_stacks_each_share_with_a_comparison_sheet(processed):
     rows = rep["keep_set"]
     assert [r["share"] for r in rows] == [0.25, 0.5] and all(r["status"] == "ok" for r in rows), rows
     for r in rows:
-        for f in ("final.png", "final.tif", "stack_linear.tif", "preview.jpg"):
+        for f in ("finished/final.png", "finished/final.tif", "linear/stack_linear.tif", "details/preview.jpg"):
             assert (processed / r["folder"] / f).is_file(), (r, f)
     assert rows[1]["frames_contributing"] >= rows[0]["frames_contributing"]
-    sheet = cv2.imread(str(processed / "keep_compare.jpg"))
+    sheet = cv2.imread(str(processed / "details" / "keep_compare.jpg"))
     assert sheet is not None and sheet.shape[1] > 1.8 * sheet.shape[0]       # two pictures side by side
-    assert str(processed / "keep_compare.jpg") in rep["images"]
+    assert str(processed / "details" / "keep_compare.jpg") in rep["images"]
     assert layout.at(processed, "final.png").is_file()
 
 
@@ -152,7 +152,7 @@ def test_one_keep_share_is_the_usual_single_stack(tmp_path, processed):
     """stack.keep_set with one share gives a single stack at that share, the same as the one at that share beside others."""
     one = _run(tmp_path / "one", "stack.keep_set=[25]")
     assert "keep_set" not in one and not (tmp_path / "one" / "keep").exists()
-    assert not (tmp_path / "one" / "keep_compare.jpg").exists()
+    assert not (tmp_path / "one" / "details" / "keep_compare.jpg").exists()
     assert one["stack"]["keep_fraction"] == 0.25 != _report(processed)["stack"]["keep_fraction"]
     beside = _report(processed)["keep_set"][0]
     assert one["stack"]["frames_contributing"] == beside["frames_contributing"]
@@ -222,7 +222,7 @@ def test_captures_side_by_side_give_the_same_results(tmp_path):
         assert not captures or [k.split("/")[-1] for k in captures[0]][:2] == names
     assert said[1] == said[2]
     for name in names:
-        for pic in ("final.png", "stack_linear.tif", "noise_linear.tif"):
+        for pic in ("finished/final.png", "linear/stack_linear.tif", "details/noise_linear.tif"):
             assert (made[1][name] / pic).read_bytes() == (made[2][name] / pic).read_bytes(), (name, pic)
 
 

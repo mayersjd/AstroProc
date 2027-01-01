@@ -237,7 +237,7 @@ def test_captures_side_by_side_give_the_same_results(tmp_path, sample_ser):
         assert not last or [Path(k).name for k in last[0]["outputs"]["captures"]][:2] == ["a_1400", "b_1410"]
     assert said[1] == said[2]
     for cap in made[1]:
-        for name in ("final.png", "stack_linear.tif", "noise_linear.tif"):
+        for name in ("finished/final.png", "linear/stack_linear.tif", "details/noise_linear.tif"):
             assert (made[1][cap] / name).read_bytes() == (made[2][cap] / name).read_bytes(), (cap, name)
 
 

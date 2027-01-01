@@ -51,7 +51,7 @@ def test_no_rim_where_the_panels_end_on_the_surface(tmp_path, light, turn):
     assert (linear > 0).mean() == pytest.approx(share, abs=0.02)            # outside them, the stack is still empty
     pictures = ["final.png"] + (["final_inverted.png"] if light else [])
     for name in pictures:
-        pic = cv2.imread(str(out / name), cv2.IMREAD_UNCHANGED).astype(np.float32)
+        pic = cv2.imread(str(layout.at(out, name)), cv2.IMREAD_UNCHANGED).astype(np.float32)
         pic = pic if pic.ndim == 2 else pic.mean(-1)
         covered, _rep = orient.rotate_crop((linear > 0).astype(np.float32), {"ok": False}, turn, 0.0)
         depth = cv2.distanceTransform(cv2.copyMakeBorder((covered > 0.99).astype(np.uint8), 1, 1, 1, 1, cv2.BORDER_CONSTANT),

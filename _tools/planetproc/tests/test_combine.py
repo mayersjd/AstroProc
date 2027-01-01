@@ -349,7 +349,7 @@ def test_run_combines_across_image_scales():
         assert 0.8 < coarse["gain"][0] < 1.25 and coarse["registered"] and coarse["match"] > 0.9
         assert abs(abs(coarse["rotation_deg"]) - 30.0) < 1.0, coarse
         for f in ("final.png", "stack_linear.tif", "noise_linear.tif", "session.json"):
-            assert (found[0] / f).exists(), f
+            assert layout.at(found[0], f).exists(), f
         assert rep["members"] == ids
         assert set(fine["rgb_shift_native_px"]) >= {"R", "B"} and "rgb_shift_before" not in rep
         assert rep["linear"]["rgb_shift_before"] == fine["rgb_shift_native_px"], rep["linear"]
