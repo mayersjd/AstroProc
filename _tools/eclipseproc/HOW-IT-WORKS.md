@@ -170,6 +170,7 @@ a neighbour's position is refined the same way: it is a short exposure, so it ne
 give an edge, they scatter by under 0.6 % of the radius, and the centre moves by under 3 % of it. Every
 fitted frame of a run then moves by the run's median refinement, when at least half of the run's frames
 were refined [[39](#ref-eclipseproc-hdr-refine_moon_centre)].
+
 **Why.** The coarse fit runs on a grid 4 to 8 times coarser than the frame, where a bright chromosphere
 on one side pulls the circle toward it. A centre a few pixels off puts the dark edge farther out than
 fitted on one side and closer in on the other, so the Moon masks and the correction for the blurred
@@ -355,6 +356,7 @@ out one by one, scattered as clipping leaves them, hardly shift the window's cen
 is still measured. In the test, a clean run next to its moving Moon read 2.2 times its noise model at
 the Moon's edge when lopsided windows were counted, and 1.0 without them
 [[72](#ref-eclipseproc-noisy_run_check-moving_moon)].
+
 **Why.** Speckle that the noise model doesn't know about gets too much weight in the merge, and the enhanced look
 then shows it above the limb. The test leaves out 6 % of a long
 run's frames pixel by pixel where they compress: the merged corona there drops from 0.40 % to 0.32 %
