@@ -88,10 +88,10 @@ def test_crop_rotation_and_colour_modes():
     assert mono.ndim == 2 and r["colour"] == "mono"
 
 
-def test_close_up_takes_an_assumed_blur():
+def test_close_up_measures_its_blur_from_its_detail():
     t = synthetic.moon(600, 600, 300, 300, 700, phase_deg=40, seed=3)[150:350, 150:350]
     f, rep, _ = F.finish_stack(t, None, _fc())
-    assert rep["blur"].startswith("assumed") and f.shape == t.shape
+    assert rep["blur"].startswith("measured from the detail") and f.shape == t.shape
 
 
 def test_moon_report_and_phase_names():
