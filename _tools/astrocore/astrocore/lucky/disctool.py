@@ -338,6 +338,10 @@ def stage_scan(T: DiscTool, cfg, rep, only=None) -> dict:
              f"{len(cat['mosaics'])} mosaics, {sets}{len(cat['calibration'])} calibration captures, "
              f"{len(cat['ignored'])} ignored files; {done} already processed, {excluded} set to process = no.")
     _scan_warnings(T, gen, rep, ecl, errors)
+    if cfg["mosaic"]["enabled"]:
+        for where, n in captures.undated_close_ups(caps).items():
+            rep.warning(f"{where}: {n} close-ups don't say when they were taken, so they aren't joined into a mosaic "
+                        "(a time in the file names is enough, such as 20260501_093000)")
     summary = {"captures": len(caps), "frame_kinds": kinds, "mosaics": len(cat["mosaics"]),
                "calibration": len(cat["calibration"]), "ignored": len(cat["ignored"]), "already_processed": done,
                "excluded": excluded, "eclipse": len(ecl), "unreadable": len(errors)}
@@ -632,6 +636,9 @@ def process_capture(T: DiscTool, rec, cfg, calibration, prog, out, prev=None, ge
     site = T.site_of(cfg)
     result, gear = _new_result(T, rec, out, prev, gear)
     t_mid = capture_time(rec)
+    if t_mid is None and T.body == "sun":                  # (the Moon's report says the same of its own numbers)
+        result["warnings"].append("no capture time in the file or its name: whether the Sun was eclipsed, its size on "
+                                  "that day and the tilt of its axis aren't known")
     ecl = eclipse_of(T, rec, cfg)
     if ecl and _eclipse_handoff(T, ecl, cfg, result):
         return finish_result(T, result, out, t0, rec, cfg)

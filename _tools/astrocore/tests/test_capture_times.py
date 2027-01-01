@@ -1,5 +1,5 @@
-"""When a photo was taken (#983): its EXIF time, else the time in its name, and only then the file's date,
-which is when it was copied. Photos copied together, taken minutes apart, were joined into one burst."""
+"""When a photo was taken (#983): its EXIF time or a FITS header's, else the time in its name. The file's own date,
+which is when it was copied, only groups photos that say nothing else into bursts: it never dates them (#1728)."""
 from __future__ import annotations
 
 import datetime as dt
@@ -33,13 +33,13 @@ def _jpeg(path: Path, taken: dt.datetime | None = None):
 def test_the_exif_time_comes_first(tmp_path):
     taken = dt.datetime(2026, 1, 10, 3, 0, 5)
     p = _jpeg(tmp_path / "20260110_040000.jpg", taken)
-    assert captures._file_time(p, "images") == taken.timestamp()
+    assert captures._taken_time(p, "images") == taken.timestamp()
 
 
-def test_then_the_name_and_only_then_the_files_date(tmp_path):
+def test_then_the_name_and_never_the_files_date(tmp_path):
     p = _jpeg(tmp_path / "20260110_030005.jpg")
-    assert captures._file_time(p, "images") == dt.datetime(2026, 1, 10, 3, 0, 5).timestamp()
-    assert captures._file_time(_jpeg(tmp_path / "IMG_0001.jpg"), "images") == COPIED
+    assert captures._taken_time(p, "images") == dt.datetime(2026, 1, 10, 3, 0, 5).timestamp()
+    assert captures._taken_time(_jpeg(tmp_path / "IMG_0001.jpg"), "images") is None
 
 
 def test_the_reader_says_when_the_time_is_the_files_date(tmp_path):
@@ -109,3 +109,33 @@ def test_a_fits_cube_without_an_end_time_keeps_its_start(tmp_path):
     assert all(c["frame_kind"] == "surface" for c in got.values())
     groups = captures.mosaic_groups(cat["captures"])
     assert [[Path(c["id"]).name for c in g] for g in groups] == [["b", "c"]]
+
+
+def test_files_that_dont_say_when_are_undated(tmp_path):
+    """#1728: no date in the header, the EXIF data or the name: a burst is still a burst, its files being written
+    together, but it gets no start time, so the Moon's phase isn't worked out for the day it was copied."""
+    _cube(tmp_path / "Moon" / "cube.fits")
+    for i in range(3):
+        _cube(tmp_path / "Moon" / "stills" / f"m{i}.fits", n=1)
+        _jpeg(tmp_path / "Moon" / "2026-05-01" / f"IMG_{i}.jpg")
+    cat = captures.scan(tmp_path, {"Moon": []}, probe_frames=False)
+    got = {c["id"]: c for c in cat["captures"]}
+    assert {k: (c["n_frames"], c["start_utc"], c["duration_s"], c["date"]) for k, c in got.items()} == {
+        "Moon/cube": (4, None, None, None), "Moon/stills/m0_burst3": (3, None, None, None),
+        "Moon/2026-05-01/IMG_0_burst3": (3, None, None, "2026-05-01")}        # (its folder gives the day)
+
+
+def test_a_burst_with_one_silent_photo_keeps_its_start(tmp_path):
+    t = dt.datetime.fromtimestamp(COPIED)
+    for i in range(3):
+        _jpeg(tmp_path / "Moon" / f"IMG_{i}.jpg", None if i == 1 else t + dt.timedelta(seconds=i))
+    (c,) = captures.scan(tmp_path, {"Moon": []}, probe_frames=False)["captures"]
+    assert (c["n_frames"], c["start_utc"], c["duration_s"]) == (3, captures.fmt_utc(COPIED), None)
+
+
+def test_undated_close_ups_are_counted_for_the_warning():
+    def cap(name, **kw):
+        return {"id": f"Sun/a/{name}", "frame_kind": "surface", "start_utc": None, **kw}
+    caps = [cap("1"), cap("2"), cap("3", process="no"), cap("4", frame_kind="disc"), cap("5", start_utc="2026-05-01T09:00:00Z"),
+            {**cap("x"), "id": "Sun/b/1"}]
+    assert captures.undated_close_ups(caps) == {"Sun/a": 2}

@@ -751,10 +751,12 @@ class RawSource:
         return self._exif[p]
 
     def timestamps(self):
-        """Each file's EXIF time (the camera's clock, taken as this computer's zone), else its name."""
+        """Each file's EXIF time (the camera's clock, taken as this computer's zone), else its name; None when a
+        file has neither (its own date, which the EXIF reader falls back to, is when it was written)."""
         out = []
         for p in self.paths:
-            ts = self.exif(p).get("timestamp")
+            ex = self.exif(p)
+            ts = ex.get("timestamp") if ex.get("timestamp_from") != "file date" else None
             t = local_time_to_unix(ts) if ts else None
             if t is None:
                 t = filename_time(p)
