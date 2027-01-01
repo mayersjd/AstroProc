@@ -128,7 +128,8 @@ name, so `Jupiter/2026-01-10/Saturn_0300.ser` is a Jupiter capture. The tool's *
 
 Eclipse processing finds an eclipse in two ways:
 
-- **By name**: a folder whose name contains "eclipse" and holds raw photos is a solar eclipse. A folder for several,
+- **By name**: a folder whose name contains "eclipse", but not "lunar", and that holds photos (raw, FITS, TIFF, JPEG or
+  PNG) is a solar eclipse. A folder for several,
   such as `Eclipses` with `Solar eclipse 2017` and `Solar eclipse 2024` in it, isn't taken for one, as long as its own
   name has no year [[30](#ref-eclipseproc-sessions-holds)].
 - **By date**: a folder whose photos were taken during a solar eclipse, and show the Sun, is one too,
