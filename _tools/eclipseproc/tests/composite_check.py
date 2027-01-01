@@ -38,7 +38,7 @@ from astrocore import disks  # noqa: E402
 from astrocore import sunmoon as ephem  # noqa: E402
 from eclipseproc import frames as F  # noqa: E402
 from eclipseproc.calibrate import run_calibrate  # noqa: E402
-from eclipseproc.composite import run_composite  # noqa: E402
+from eclipseproc.composite import moon_direction, run_composite  # noqa: E402
 from eclipseproc.config import load_config  # noqa: E402
 from astrocore.events import Reporter  # noqa: E402
 
@@ -157,6 +157,32 @@ def build(tmp: Path) -> Path:
     return sess
 
 
+def moon_on_picture(t_utc: dt.datetime) -> np.ndarray:
+    """Where frame() draws the Moon's middle from the Sun's (px, x right, y down)."""
+    c = ephem.circumstances(t_utc, LAT, LON, HGT)
+    psi, pa = math.radians(PSI0 + DRIFT * (t_utc - C["C1"]).total_seconds() / 3600), math.radians(c["pa_deg"])
+    sep = c["sep_deg"] / c["sd_sun_deg"] * R_SUN
+    return sep * np.array([-math.sin(pa + psi), -math.cos(pa + psi)])
+
+
+def check_direction(sess: Path, settings: dict) -> None:
+    """For the HDR stage (#1686): the Moon's direction through totality, from the partial phases alone."""
+    with open(sess / "manifest.csv", newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    cs = settings["calibrate"]
+    cal = (str(sess / "calibration"), cs["flat_iso_match"], float(settings["hdr"]["min_flat"]), cs["dark_exposure_tolerance"])
+    got = moon_direction(sess, rows, settings, cal, 100.0)
+    assert got and got["clear"] and got["t0"] == 100.0, got
+    mid = C["C2"] + (C["C3"] - C["C2"]) / 2
+    way = moon_on_picture(mid + dt.timedelta(seconds=60)) - moon_on_picture(mid - dt.timedelta(seconds=60))
+    off = (got["angle_deg"] - math.degrees(math.atan2(way[1], way[0])) + 180) % 360 - 180
+    print(f"the Moon's direction in totality, from {got['phases']} partial phases: {off:+.2f} deg off; the picture turns "
+          f"{got['rot_deg_s'] * 3600:+.2f} deg/h ({-DRIFT:+.2f})")
+    assert abs(off) < 0.3 and abs(got["rot_deg_s"] * 3600 + DRIFT) < 0.3, got
+    without = {**settings, "general": {**settings["general"], "site_lat": None, "site_lon": None}}
+    assert moon_direction(sess, rows, without, cal, 100.0) is None
+
+
 def main() -> int:
     F.read_mosaic = fake_read_mosaic
     with tempfile.TemporaryDirectory() as td:
@@ -165,6 +191,8 @@ def main() -> int:
         settings = load_config(overrides={"calibrate": {"workers": 2}, "composite": {"workers": 2},
                                           "general": {"site_lat": LAT, "site_lon": LON, "site_height_m": HGT}})
         run_calibrate(sess / "manifest.csv", sess, settings, reporter=Reporter("t", stream_human=io.StringIO()))
+        if not SMALL:
+            check_direction(sess, settings)
         log = io.StringIO()
         rep = run_composite(sess, settings, reporter=Reporter("t", stream_human=log))
         print(log.getvalue().strip().replace("\n", "\n  | "))

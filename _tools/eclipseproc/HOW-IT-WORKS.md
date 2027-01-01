@@ -109,8 +109,10 @@ time the detail just outside the limb, out to 1.12 lunar radii, is correlated be
 each frame's brightness over its own smoothed surroundings, which leaves prominences and the inner corona's
 fine structure. The best direction is refined together with the field's rotation. It is used only when it
 stands clearly above every direction more than 25° away; then each frame whose Moon is fitted is placed by
-that track [[30](#ref-eclipseproc-align-limb_direction)]. Without it, the direction is fitted to the aligned frames,
-and the log warns when their speed is more than 15 % off the ephemeris.
+that track [[30](#ref-eclipseproc-align-limb_direction)]. Without it, the direction is fitted to the aligned frames.
+When their speed is more than 15 % off the ephemeris, their direction can't be trusted either, and it comes from the
+partial phases: the Moon's place beside the Sun in six of them gives the camera's angle on the sky, and the ephemeris
+the way the Moon goes [@eclipseproc-composite-moon_direction]. The log warns when that can't be had.
 
 **Why.** The frames aligned well on the corona can span a small part of totality, and then the direction
 fitted to them is loose. Every run placed by the track drifts off the Sun with it, by more the further it is
@@ -118,8 +120,10 @@ in time, which doubles prominences and leaves arcs where runs hand over. Alignin
 directly doesn't settle it, since they share only the smooth corona. Detail at the limb stands still on the
 Sun and shows in most exposures, and with the speed known only the direction is left to find. In the test, features
 at the limb wander by up to 6.7 px between runs with the direction 30° off, and by up to 0.55 px with the
-one found; in a corona without detail, none is claimed [[31](#ref-eclipseproc-moon_direction_check)]. The camera's
-angle on the sky would give the direction too, but it is known only after the partial phases are measured.
+one found; in a corona without detail, none is claimed [[31](#ref-eclipseproc-moon_direction_check)]. The
+camera's angle on the sky gives the direction too, within 0.3° in the test [@eclipseproc-composite_check-3], but
+it takes the time to read the partial phases, and a tripod or a mount moved between them and totality spoils it. So it
+comes second.
 
 The Moon's radius hardly changes during totality, so a limb fit whose radius is more than 1 % off the
 median of the others has found something other than the limb. It is refitted with that radius, from

@@ -786,9 +786,11 @@ def _limb_track(limb: dict, r0: dict, moon_speed: float, t_mid: float, fit_x, fi
     vel = moon_speed * np.array([math.cos(ang), math.sin(ang)])
     at_mid = np.array([r0["moon"]["cx"], r0["moon"]["cy"]]) + vel * (t_mid - r0["t"])
     was = math.degrees(math.atan2(fit_y[1], fit_x[1]))
-    say(f"the Moon's direction from the detail next to the limb in {limb['runs']} runs: {limb['angle_deg']:.1f} deg "
-        f"on the picture (agreement {limb['score']:.2f}, next best {limb['rival']:.2f}); the aligned frames alone "
-        f"gave {was:.1f} deg")
+    how = (f"the detail next to the limb in {limb['runs']} runs: {limb['angle_deg']:.1f} deg on the picture (agreement "
+           f"{limb['score']:.2f}, next best {limb['rival']:.2f})" if "runs" in limb else
+           f"{limb['phases']} partial phases, which show the camera's angle on the sky, and the ephemeris: "
+           f"{limb['angle_deg']:.1f} deg on the picture (the phases agree to {limb['rms_deg']:.2f} deg)")
+    say(f"the Moon's direction from {how}; the aligned frames alone gave {was:.1f} deg")
     return np.array([at_mid[0], vel[0]]), np.array([at_mid[1], vel[1]])
 
 
@@ -808,7 +810,7 @@ def solve(frames: list[dict], min_cc: float = 0.5, moon_tol: float = 1.5, log=No
             "method": {id: str}, "moon_track": (p0, v, t_mid), "rot_track":
             (theta0, rate), "ref": id, "report": {...}}. moon_speed (px/s on the
             work grid), when known, sets the speed of the Moon's track (_track). limb
-    (limb_direction), when clear, sets its direction and the field's rotation:
+    (limb_direction, or composite.moon_direction), when clear, sets its direction and the field's rotation:
     every frame whose Moon is fitted is then placed by that track.
     """
     say = log or (lambda *_: None)
@@ -857,7 +859,8 @@ def solve(frames: list[dict], min_cc: float = 0.5, moon_tol: float = 1.5, log=No
            "within_run_rejected": ctx.get("within_rejected", []),
            "moon_velocity_px_s": [float(cx[1]), float(cy[1])],
            "moon_speed_fitted_px_s": speed_fit, "moon_speed_ephemeris_px_s": moon_speed or None,
-           "moon_direction_from_limb": limb,
+           "moon_direction_from_limb": limb if limb and "runs" in limb else None,
+           "moon_direction_from_phases": limb if limb and "runs" not in limb else None,
            "trusted_span_s": [float(ts.min()), float(ts.max())],
            **_moon_run_report(frames, maps, method, byid, outliers),
            "moon_track_rms_px": float(np.sqrt(np.mean(np.r_[rx, ry] ** 2))),
