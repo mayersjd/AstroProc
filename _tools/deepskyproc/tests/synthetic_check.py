@@ -352,7 +352,7 @@ def main() -> int:
                 parts = ln.split(",")
                 parts[ci] = "skip"
                 lines[k] = ",".join(parts)
-        (n1 / "manifest.csv").write_text("\n".join(lines) + "\n")
+        layout.at(n1, "manifest.csv").write_text("\n".join(lines) + "\n")
 
         code = run_cli(["run", *base, "--from", "calibrate", "--review"])
         check(code == 3, f"run --from calibrate --review pauses after stacking (exit {code})")
@@ -412,7 +412,7 @@ def main() -> int:
                                        f"(pixel noise ~{noise4:.2f}; the trail is ~1200 ADU in its frame)")
         # fixed sensor pattern measured from the drifting night-1 lights
         rep30 = json.loads(layout.at(n1 / "stacks" / "300mm_ISO800_30s", "report.json").read_text())
-        pf = n1 / "stacks" / "300mm_ISO800_30s" / "pattern.npy"
+        pf = n1 / "stacks" / "300mm_ISO800_30s" / "details" / "pattern.npy"
         if pf.exists():
             pat = np.load(pf).astype(np.float32)
             truth_p = FPN / VIG["right"]                # in flat-fielded units, as the pattern is
@@ -435,7 +435,7 @@ def main() -> int:
               f"calibration check: the flat's age against the lights, in the inventory and with the dust "
               f"({[f['message'] for f in age]})")
         check(bool(near) and len(spots) == 1 and near[0]["where"] == "bottom-centre" and dust[0]["level"] == "warning"
-              and (n1 / "stacks" / "300mm_ISO800_30s" / "calibration_check.jpg").exists(),
+              and (n1 / "stacks" / "300mm_ISO800_30s" / "details" / "calibration_check.jpg").exists(),
               f"calibration check: the dust shadow the flat misses is found where it is, nothing else "
               f"(the nebula's core is left out) "
               f"({[(sp['where'], sp['x'], sp['y'], sp['depth']) for sp in spots]})")
@@ -516,7 +516,7 @@ def main() -> int:
               f"calibration check: the flat's age against the lights, in the inventory and with the dust "
               f"({[f['message'] for f in age]})")
         check(bool(near) and len(spots) == 1 and near[0]["where"] == "bottom-centre" and dust[0]["level"] == "warning"
-              and (n1 / "stacks" / "300mm_ISO800_30s" / "calibration_check.jpg").exists(),
+              and (n1 / "stacks" / "300mm_ISO800_30s" / "details" / "calibration_check.jpg").exists(),
               f"calibration check: the dust shadow the flat misses is found where it is, nothing else "
               f"(the nebula's core is left out) "
               f"({[(sp['where'], sp['x'], sp['y'], sp['depth']) for sp in spots]})")
@@ -554,17 +554,17 @@ def main() -> int:
               "integrate.outputs.xisf: combined.xisf for PixInsight, the same pixels (stacks keep the default, no XISF)")
 
         # ---- finish (ran after integrate in the same run)
-        fdir = cdir / "finished"
-        frep = json.loads(layout.at(fdir, "report.json").read_text())
+        fdir = cdir
+        frep = json.loads(layout.at(fdir, "finish/report.json").read_text())
         check(frep["chromatic_aberration"].get("applied") is False,
               f"no colour-fringe correction where there are no fringes ({frep['chromatic_aberration']})")
-        check(all((fdir / f).exists() for f in ("natural.jpg", "hdr.jpg", "enhanced.jpg", "natural.tif",
+        check(all(layout.at(fdir, f"finish/{f}").exists() for f in ("natural.jpg", "hdr.jpg", "enhanced.jpg", "natural.tif",
                                                "linear_calibrated_float32.tif", "compare.jpg",
                                                "background_model.jpg")) and layout.at(cdir.parent, "finish.json").exists(),
               "finish outputs: natural, hdr, enhanced, linear calibrated, diagnostics")
         from astrocore import xmp
         for f, look in (("natural.jpg", "natural"), ("natural.tif", "natural"), ("hdr.jpg", "hdr")):
-            hx = xmp.read(fdir / f) or {}
+            hx = xmp.read(layout.at(fdir, f"finish/{f}")) or {}
             check(hx.get("tool") == "deepskyproc" and hx.get("step") == "finish" and hx.get("look") == look
                   and hx.get("inputs", [""])[0] == "combined_float32.tif" and len(hx.get("inputs", [])) > 1
                   and hx.get("options", {}).get("stretch"),
@@ -576,7 +576,7 @@ def main() -> int:
         check(wmap.shape == comb.shape[:2] and float(np.percentile(inside_w, 0.5)) >= 0.25,
               f"crop keeps only well-covered sky (weight map; lowest kept depth "
               f"{float(np.percentile(inside_w, 0.5)):.2f} of full)")
-        lin = read_float(layout.at(fdir, "linear_calibrated_float32.tif"))
+        lin = read_float(layout.at(fdir, "finish/linear_calibrated_float32.tif"))
         ncx, ncy = cx - c0, cy - r0
 
         def sky_cells(img, ox, oy):
@@ -611,8 +611,8 @@ def main() -> int:
               f"star balance {frep['colour']['star_gains']})")
         # stars in their true colour (the natural look's default, and the 'eye' look): each star
         # recoloured from its temperature; hotter (bluer) stars must come out hotter
-        sc_rows = list(csv.DictReader(open(layout.at(fdir, "star_colours.csv"), encoding="utf-8"))) \
-            if layout.at(fdir, "star_colours.csv").exists() else []
+        sc_rows = list(csv.DictReader(open(layout.at(fdir, "finish/star_colours.csv"), encoding="utf-8"))) \
+            if layout.at(fdir, "finish/star_colours.csv").exists() else []
         pts_c = pts[:, :2] - [c0, r0]
         tt, ci_true = [], []
         for row in sc_rows:
@@ -626,7 +626,7 @@ def main() -> int:
         check(rho > 0.8,
               f"true star colours: star temperatures follow the true star colours (correlation {rho:.2f}, {len(tt)} stars; "
               f"{frep['star_colour'].get('temperature_k')})")
-        nat = read_float(layout.at(fdir, "natural.tif")) / 65535.0
+        nat = read_float(layout.at(fdir, "finish/natural.tif")) / 65535.0
         if True:
             skyv = float(np.median(nat.mean(axis=2)))
             core = float(nat[int(round(ncy)), int(round(ncx))].mean())
@@ -758,9 +758,9 @@ def main() -> int:
 
         # sorting again goes to a new folder and keeps the hand edits
         newest2 = runs_of(b2)[-1]
-        mf = newest2 / "manifest.csv"
+        mf = layout.at(newest2, "manifest.csv")
         if not mf.exists():
-            mf = n2 / "manifest.csv"
+            mf = layout.at(n2, "manifest.csv")
         rows = list(csv.DictReader(open(mf, encoding="utf-8")))
         target = next(r for r in rows if r["cls"] == "light")
         target["cls"] = "skip"
@@ -816,7 +816,7 @@ def main() -> int:
         check(tr4.get("frames_with_trails") == 1 and hit == [Path(sat_path).name] and tr4.get("masked_fraction"),
               f"trail found in the 3-frame stack and masked ({hit}, masked {tr4.get('masked_fraction')})")
         if rep4:
-            st5 = read_float(layout.at(rep4.parent, "stack_float32.tif"))
+            st5 = read_float(layout.at(layout.result_of(rep4), "stack_float32.tif"))
             diff5 = trail_residual(st5, truth4[r4["reference"]][1], truth4[sat_path][1])
             noise5 = float(np.median(r4["stack_noise_rgb_8px"])) * 8
             check(abs(diff5) < 3 * noise5, f"satellite trail removed (3 frames, no clipping): on-trail minus beside = "

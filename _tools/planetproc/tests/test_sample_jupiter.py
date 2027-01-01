@@ -23,6 +23,7 @@ TOOL = HERE.parent
 SAMPLES = TOOL.parent / "sample_data"
 sys.path.insert(0, str(SAMPLES))
 from run_samples import python_for  # noqa: E402
+sys.path.insert(0, str(TOOL.parent / "astrocore"))
 from astrocore import layout  # noqa: E402
 
 SER = SAMPLES / "synthetic-sample" / "Jupiter" / "2026-01-10" / "2026-01-10-0300_0_.ser"     # made below
@@ -184,7 +185,7 @@ def test_best_frames_written_as_a_ser(processed):
     assert rep["best_frames"] == {"file": "best_frames.ser", "frames": 20, "of": 80, "timestamps": True}, rep
     sys.path.insert(0, str(TOOL.parent / "astrocore"))
     from astrocore.lucky import sources
-    src = sources.open_source(processed / "best_frames.ser")
+    src = sources.open_source(processed / "linear" / "best_frames.ser")
     t = src.timestamps()
     assert src.n_frames == 20 and src.width == src.height and src.bayer == "RGGB"
     assert t is not None and list(t) == sorted(t)

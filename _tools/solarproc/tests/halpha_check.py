@@ -113,7 +113,7 @@ def main() -> int:
     check(abs(ratio - 1) < 0.05, f"the flat evens the etalon's field: right over left {ratio:.3f} (a third uneven "
           "before)")
     final = cv2.imread(str(layout.at(out, "final.png")))
-    inv = out / "final_inverted.png"
+    inv = layout.at(out, "final_inverted.png")
     check(final is not None and inv.is_file(), "final.png and final_inverted.png written")
     if final is not None:
         b, g, rr = (float(final[..., k].mean()) for k in range(3))

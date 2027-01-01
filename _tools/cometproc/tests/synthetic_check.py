@@ -481,7 +481,7 @@ def main(fmt: str = "raw") -> int:
               fails)
         sj = json.loads(layout.at(night / "stacks", "stacks.json").read_text())
         mf = (sj.get("trails") or {}).get("masked_fraction") or {}
-        check(bool(mf.get("stars")) and bool(mf.get("comet")) and (night / "trails.jpg").exists(),
+        check(bool(mf.get("stars")) and bool(mf.get("comet")) and layout.at(night, "trails.jpg").exists(),
               f"trail masked in both stacks ({mf}), trails.jpg drawn", fails)
         a_s = np.vstack([mref, [0, 0, 1]]) @ np.linalg.inv(np.vstack([np.asarray(truth["frames"][sat_p]["m"]), [0, 0, 1]]))
         xs_ = np.arange(60, W - 60, 7.0)
@@ -499,10 +499,10 @@ def main(fmt: str = "raw") -> int:
               f"comet left out of the star stack ({at_comet:.1f} ADU above sky there)", fails)
         fin = night / "finished"
         for name in ("composite.jpg", "comet.jpg", "hdr.jpg", "structure_ls.jpg", "structure_rho.jpg",
-                     "structure_radial.jpg", "composite_chart.jpg", "animation.gif", "comet_linear_float32.tif",
-                     "stars_linear_float32.tif"):
+                     "structure_radial.jpg", "animation.gif"):
             check((fin / name).exists(), f"finished/{name}", fails)
-        check((fin / "science.txt").exists(), "finished/science.txt", fails)
+        for name in ("linear/comet_linear_float32.tif", "linear/stars_linear_float32.tif", "details/finish/composite_chart.jpg", "details/finish/science.txt"):
+            check((night / name).exists(), name, fails)
         from cometproc.cli import tool_info
         check(all((night / f).is_file() for e in tool_info()["linear_files"] for f in e["files"]),
               "the linear pictures that info lists are in the run", fails)

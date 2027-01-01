@@ -137,7 +137,7 @@ def main():
     out = Path(caps[sid]["output"])
     rep = _gear_flat(json.loads(layout.at(out, "report.json").read_text()))
     from solarproc.cli import tool_info
-    for f in ("final.png", "final.tif", "final.jpg", "noise_linear.tif", "session.json",
+    for f in ("finished/final.png", "finished/final.tif", "finished/final.jpg", "details/noise_linear.tif", "session.json",
               *(f for e in tool_info()["linear_files"] for f in e["files"])):
         check((out / f).is_file(), f"{f} written")
     check(out.name.startswith("sun_1400_processed-") and out.parent.name == "2026-05-01"
@@ -246,7 +246,7 @@ def main():
     if tl:
         tdir = Path(tl[0])
         trep = json.loads(layout.at(tdir, "report.json").read_text())
-        frames_ = sorted((tdir / "frames").glob("frame_*.png"))
+        frames_ = sorted((tdir / "details" / "frames").glob("frame_*.png"))
         check(tdir.name.startswith("timelapse_processed-") and tdir.parent.name == "2026-05-02"
               and layout.at(tdir, "timelapse.gif").is_file() and len(frames_) == 3,
               f"timelapse.gif and its 3 frames beside the captures ({tdir.relative_to(lib2)})")
@@ -276,7 +276,7 @@ def main():
     if rot:
         rdir = Path(rot[0])
         rrep = json.loads(layout.at(rdir, "report.json").read_text())
-        check(rdir.parent.name == "Sun" and len(list((rdir / "frames").glob("frame_*.png"))) == 3
+        check(rdir.parent.name == "Sun" and len(list((rdir / "details" / "frames").glob("frame_*.png"))) == 3
               and [c["date"] for c in rrep["captures"]] == ["2026-05-03", "2026-05-04", "2026-05-05"]
               and rrep["span_days"] == 2.0, f"its 3 frames, a day apart, beside the date folders ({rdir.name})")
 

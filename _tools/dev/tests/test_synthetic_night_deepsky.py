@@ -268,10 +268,10 @@ def test_the_stack_is_placed_on_the_sky(tmp_path):
     stack = next((tmp_path / "library" / "_processed").rglob("stacks/*/linear/stack.fits"))
     img, hdr = R.read_fits_data(stack)
     assert np.array_equal(np.moveaxis(np.asarray(img, np.float32), 0, -1),
-                          np.nan_to_num(read_float(layout.at(stack.parent, "stack_float32.tif"))))      # the pixels as written
+                          np.nan_to_num(read_float(stack.parent / "stack_float32.tif")))      # the pixels as written
     w = wcs_from_keys(hdr)
     assert w is not None and hdr.get("CTYPE1", "").strip() == "RA---TAN", hdr
-    report = json.loads(layout.at(stack.parent, "report.json").read_text())
+    report = json.loads(layout.at(layout.result_of(stack), "report.json").read_text())
     assert report["sky"]["wcs"]["crval"] == pytest.approx(w.as_dict()["crval"])
     fr = next(f for f in t["frames"] if f["file"] == ref)
     xs, ys = S.transform(sx, sy, {"dx": fr["dx"], "dy": fr["dy"], "rot": fr["rot_deg"]}, pt)

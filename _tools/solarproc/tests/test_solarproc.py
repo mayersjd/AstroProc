@@ -216,7 +216,7 @@ def test_best_frames_written_as_a_ser(tmp_path, sample_ser):
     report = json.loads(layout.at(out, "report.json").read_text(encoding="utf-8"))
     assert report["best_frames"]["frames"] == 10 and report["best_frames"]["file"] == "best_frames.ser", report
     from astrocore.lucky import sources
-    src = sources.open_source(out / "best_frames.ser")
+    src = sources.open_source(out / "linear" / "best_frames.ser")
     t = src.timestamps()
     assert src.n_frames == 10 and t is not None and list(t) == sorted(t)
     assert src.width == src.height                                  # the square crop that follows the disc
