@@ -53,7 +53,7 @@ object and date:
 
 A **result folder** is a run's folder, or a folder inside it for each part that has pictures of its own: `<optics>\` in a deep-sky
 combined run, `stacks\<group>\` in a night's run (and `stacks\` itself, for the night's lists), `panels\<panel>\`, `all_optics\`, `keep\<share>pct\`
-(planetproc). Its files are in three folders (`astrocore.layout`, #1757) [@astrocore-layout]:
+(planetproc). Its files are in three folders (`astrocore.layout`, #1757) [[1](#ref-astrocore-layout)]:
 
 ```
 <result folder>\
@@ -649,3 +649,7 @@ What each tool reports in `info`, checked against the tools themselves (`python 
 - **Tests:** `run_all_tests.py` runs every tool's tests, each with its own Python; eclipseproc's
   `tests/interface_check.py` checks this interface end to end.
 - **An open idea:** one gallery (`index.html`) covering every tool's results.
+
+## References
+
+1. <a id="ref-astrocore-layout"></a>Code: [`astrocore/layout.py, group`](https://github.com/mayersjd/AstroProc/blob/5f598158aa01f1cd5a990a55eb6fdaa455ff144f/_tools/astrocore/astrocore/layout.py#L45) and [`at`](https://github.com/mayersjd/AstroProc/blob/5f598158aa01f1cd5a990a55eb6fdaa455ff144f/_tools/astrocore/astrocore/layout.py#L75). Test: [`astrocore/tests/test_layout.py`](https://github.com/mayersjd/AstroProc/blob/5f598158aa01f1cd5a990a55eb6fdaa455ff144f/_tools/astrocore/tests/test_layout.py).
