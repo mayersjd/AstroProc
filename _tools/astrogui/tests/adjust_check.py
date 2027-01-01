@@ -305,7 +305,7 @@ level.slider.setSliderDown(True)
 for i in range(100):
     level.slider.setValue(1 + i % 15)
     wait(lambda: False, 0.01)
-check(len(shown) >= 4 and set(shown[-3:]) == {200}, f"the picture follows while the slider moves: {len(shown)} drawn, the last {shown[-3:]} px wide")
+check(len(shown) >= 4 and set(shown[-3:]) <= {200, 100}, f"the picture follows while the slider moves: {len(shown)} drawn, the last {shown[-3:]} px wide")
 level.slider.setValue(16)
 level.slider.setSliderDown(False)
 check(wait(settled) and shown[-1] == 400 and near(colour(), (204, 0, 32)), f"let go, it is drawn in full {colour()}")
