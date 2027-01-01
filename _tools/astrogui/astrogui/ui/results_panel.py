@@ -17,6 +17,7 @@ from ..core import adjusting, diagnosis, framebrowser, gallery, gearinfo, linear
 from . import look
 from .file_viewer import FileViewer, PictureView
 from .gallery_view import GalleryView
+from .overflow_row import OverflowRow
 from .thumbs import THUMB, ThumbJob, ThumbSignals
 from .common import (MUTED, NIGHT_NOTE, STATUS_COLOUR, SURFACE, ElidedLabel, EmptyOverlay, FlowLayout, WrapLabel, copy_path,
                      copy_picture, muted, open_path, set_applies, show_in_folder)
@@ -190,7 +191,7 @@ class ResultsPanel(QWidget):
         # the runs you starred as keepers, however old (#220)
         self.starred_cb = QCheckBox("Starred only")
         self.starred_cb.setToolTip("List only the runs you starred, from every night and every tool. Star a run "
-                                   "with Star run beside its note.")
+                                   "with Star run above its pictures.")
         self.starred_cb.toggled.connect(lambda _on: self.refresh_latest())
         head.addWidget(self.starred_cb)
         ll.addLayout(head)
@@ -264,17 +265,11 @@ class ResultsPanel(QWidget):
         self.linear_btn.setToolTip("Where this run's linear pictures are, for Siril, PixInsight, GIMP and the like, and what has been done to "
                                    "each already")
         self.linear_btn.clicked.connect(lambda: self.open_linear())
-        nbtn = QVBoxLayout()
-        nbtn.addWidget(self.adjust_btn)
-        nbtn.addWidget(self.linear_btn)
-        nbtn.addWidget(self.star_btn)
-        nbtn.addWidget(self.note_btn)
-        nbtn.addWidget(self.compare_btn)
-        nbtn.addWidget(self.frames_btn)
-        nbtn.addWidget(self.overtime_btn)
-        nbtn.addWidget(self.stages_btn)
-        nbtn.addStretch(1)
-        nbl.addLayout(nbtn)
+        # what you can do with the run, the most used first: in a narrow window the last ones go into More (#1754)
+        self.run_row = OverflowRow(self.adjust_btn, self.linear_btn, self.compare_btn, self.star_btn, self.note_btn, self.frames_btn,
+                                   self.stages_btn, self.overtime_btn)
+        self.run_row.hide()
+        trl.addWidget(self.run_row)
         self.note_box.hide()
         self._note_run: Path | None = None
         trl.addWidget(self.note_box)
@@ -387,6 +382,7 @@ class ResultsPanel(QWidget):
         self.diag_box.hide()
         self._diag = []
         self.note_box.hide()
+        self.run_row.hide()
         self._note_run = None
         self.tree.hide()
         self.note.setText("")
@@ -672,7 +668,7 @@ class ResultsPanel(QWidget):
         if found:
             self.latest_empty.set_text("")
         elif only:
-            self.latest_empty.set_text("No starred runs yet: show a run and press Star run beside its note.")
+            self.latest_empty.set_text("No starred runs yet: show a run and press Star run above its pictures.")
         else:
             self.latest_empty.set_text("No runs yet: each tool's newest runs appear here.")
 
@@ -706,9 +702,10 @@ class ResultsPanel(QWidget):
         self.sum_lab.show()
 
     def _show_note(self, folder: Path) -> None:
-        """The note on the run this folder is (or is in), with Add note… or Edit note…; hidden outside a run."""
+        """What you can do with the run this folder is (or is in), and your note on it when there is one; both hidden outside a run."""
         run = runs.run_of(Path(folder), self.root)
         self._note_run = run.path if run else None
+        self.run_row.setVisible(run is not None)
         if run is None:
             self.note_box.hide()
             return
@@ -716,9 +713,9 @@ class ResultsPanel(QWidget):
         set_applies(self.adjust_btn, not why, why)
         why = linear.why_none(run.path, self.tools)
         set_applies(self.linear_btn, not why, why)
-        self.frames_btn.setVisible(framebrowser.has_frames(run.path))
-        self.stages_btn.setVisible(bool(runs.stages_of(run.path)))
-        self.overtime_btn.setVisible(bool(run.obj) and len(overtime.nights_of(self.root, run.obj)) > 1)
+        self.run_row.offer(self.frames_btn, framebrowser.has_frames(run.path))
+        self.run_row.offer(self.stages_btn, bool(runs.stages_of(run.path)))
+        self.run_row.offer(self.overtime_btn, bool(run.obj) and len(overtime.nights_of(self.root, run.obj)) > 1)
         self.star_btn.blockSignals(True)
         self.star_btn.setChecked(runs.is_starred(run.path))
         self.star_btn.setText("Starred" if self.star_btn.isChecked() else "Star run")
@@ -728,9 +725,10 @@ class ResultsPanel(QWidget):
             self.note_lab.setText("<b>Your note</b><br>" + html.escape(text, quote=False).replace("\n", "<br>"))
             self.note_btn.setText("Edit note…")
         else:
-            self.note_lab.setText(f"<span style='color:{MUTED}'>No note on this run yet.</span>")
+            self.note_lab.setText("")
             self.note_btn.setText("Add note…")
-        self.note_box.show()
+        self.note_box.setVisible(bool(text))
+        self.run_row.arrange()
 
     def set_star(self, on: bool) -> bool:
         """Star the run shown, or take its star off (#220). True when that was saved."""

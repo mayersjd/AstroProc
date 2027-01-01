@@ -206,7 +206,7 @@ else:
     check(not panel.sum_lab.isHidden() and "This run produced" in txt and "3 pictures, 2 of them finished" in txt,
           "the run summary is shown above the pictures")
     from PySide6.QtWidgets import QInputDialog
-    check(not panel.note_box.isHidden() and panel.note_btn.text() == "Add note…" and "No note" in panel.note_lab.text(),
+    check(not panel.run_row.isHidden() and panel.note_box.isHidden() and panel.note_btn.text() == "Add note…",
           "a run shows Add note… when it has none")
     QInputDialog.getMultiLineText = staticmethod(lambda *a, **k: ("Clouds after 23:00 & <rings> blurred.", True))
     check(panel.edit_note() and runs.read_note(run_a) == "Clouds after 23:00 & <rings> blurred.",
@@ -240,14 +240,14 @@ else:
     panel.starred_cb.setChecked(False)
     check(panel.latest.count() == 4 and "Latest runs" in panel.latest_lab.text(), "and Latest runs again")
     panel.select_folder(str(proc / "Jupiter"))
-    check(panel.note_box.isHidden() and not panel.edit_note(), "a folder that isn't a run has no note")
+    check(panel.run_row.isHidden() and panel.note_box.isHidden() and not panel.edit_note(), "a folder that isn't a run has no note")
     check(not panel.set_star(True), "nor a star")
     empty = tmp / "lib" / "_processed" / "Empty"
     empty.mkdir()
     panel.select_folder(str(empty))
     check("Nothing produced" in panel.sum_lab.text(), "an empty folder says nothing was produced")
     panel.set_root(tmp / "gone" / "_processed")
-    check(panel.latest.count() == 0 and panel.sum_lab.isHidden() and panel.note_box.isHidden(),
+    check(panel.latest.count() == 0 and panel.sum_lab.isHidden() and panel.note_box.isHidden() and panel.run_row.isHidden(),
           "no _processed: no list, no summary, no note")
 
     j = Job(tool="fakeproc", title="x")
@@ -299,8 +299,7 @@ else:
     panel.tools_dir = TOOLS
     panel.set_root(proc2)
     panel.select_folder(str(cmp_a / "optics1" / "finished"))
-    check(not panel.compare_btn.isHidden() and panel.compare_btn.isVisibleTo(panel.note_box),
-          "a run shows Compare… beside its note")
+    check(panel.run_row.offers(panel.compare_btn), "a run offers Compare…")
     QInputDialog.getItem = staticmethod(lambda *a, **k: (a[3][0], True))
     dlg = panel.compare_settings()
     check(dlg is not None and dlg.table.rowCount() == 2 and dlg.table.item(1, 0).text() == "finish.stretch"
@@ -415,7 +414,7 @@ else:
     panel = ResultsPanel()
     panel.set_root(proc4)
     panel.select_folder(str(srun))
-    check(not panel.stages_btn.isHidden(), "a run with a stage gallery has Stages…")
+    check(panel.run_row.offers(panel.stages_btn), "a run with a stage gallery has Stages…")
     dlg = panel.open_stages()
     check(dlg is not None and dlg.list.count() == 4 and dlg.list.item(0).text().startswith("1. inventory"),
           "Stages… lists the run's stages in order")
@@ -434,7 +433,7 @@ else:
     lone4 = proc4 / "M31" / "2026-12-02_processed-20261202-2000_v1.0.0"
     touch(lone4 / "final.jpg")
     panel.select_folder(str(lone4))
-    check(panel.stages_btn.isHidden() and panel.open_stages() is None, "a run with no stage gallery has no Stages…")
+    check(not panel.run_row.offers(panel.stages_btn) and panel.open_stages() is None, "a run with no stage gallery has no Stages…")
     panel.shutdown()
 
 print()
