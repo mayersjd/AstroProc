@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 
 from astrocore.adjust import NOISE, Adjustable, group
+from astrocore.again import Again, Recent
 
 from .config import DEFAULTS, describe_settings
 from .finish import draw_look
@@ -31,14 +32,19 @@ class Redraw:
 
     def __init__(self, kept):
         self.kept = kept
+        self._steps, self._together = Again(), Recent()
+
+    def _composite(self, amount: float) -> tuple[np.ndarray, np.ndarray]:
+        """The comet with this much of the stars, and its levels."""
+        k = self.kept
+        return (k.pictures["comet"] + amount * k.pictures["stars"], k.levels["comet"] + amount * k.levels["stars"])
 
     def draw(self, look: str, fs: dict) -> np.ndarray:
         k = self.kept
         x, levels = k.pictures["comet"], k.levels["comet"]
         if look != "comet" and "stars" in k.pictures:
-            x = x + fs["stars"] * k.pictures["stars"]
-            levels = levels + fs["stars"] * k.levels["stars"]
-        y = draw_look(x, k.valid, k.noise, fs, look == "hdr", k.px, lambda before, after: k.after(levels, before, after))
+            x, levels = self._together.get((), (fs["stars"],), lambda: self._composite(fs["stars"]))
+        y = draw_look(x, k.valid, k.noise, fs, look == "hdr", k.px, lambda before, after: k.after(levels, before, after), self._steps)
         y[~k.valid] = 0
         return y
 

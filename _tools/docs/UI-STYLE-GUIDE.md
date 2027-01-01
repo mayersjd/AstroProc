@@ -290,6 +290,11 @@ plain Qt widget wherever the text or the number of items can grow:
 - **Lists of tools** show the tool's icon at 32 px beside two lines: its title, then its folder name and
   version (or "needs attention").
 
+**A slider that is the main way to change something** is an `EditSlider` (`ui/edit_slider.py`), as in the Finish tab: 28 px high, with a
+20 px periwinkle handle, its way so far in the selection colour and the rest in the group box border's. A click moves the handle there, and the
+value takes the setting's steps while the handle stays under the mouse. `set_mark()` shows the value that it began with. Greyed, its handle
+has the disabled text's colour. A slider beside something else, such as the Planner's time, stays the system's.
+
 **Questions in place of a form** (the Run tab's *Guide me*, `ui/guide_page.py`): one scrolling page of numbered questions, each in a group box,
 with radio buttons and a muted line under each that says what comes of it. An answer goes into the form at once, so the form stays the
 one place that describes the run, and its own buttons start it. A choice with no right answer for everyone starts unchosen, and the

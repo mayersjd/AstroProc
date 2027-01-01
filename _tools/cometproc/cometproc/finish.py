@@ -47,6 +47,7 @@ from astrocore import finish as _dfin
 from astrocore import frames as _frames
 from astrocore import keep as _keep
 from astrocore import stars as _stars
+from astrocore.again import WHOLE
 from astrocore.events import clean, write_json
 from astrocore import xmp as _xmp
 from astrocore.render import load_npz, read_float, write_float, write_jpeg, write_tiff16
@@ -549,12 +550,13 @@ def _stretched_looks(composite, comet, valid, noise, fs) -> dict:
 LOOKS = ("composite", "comet", "hdr")
 
 
-def draw_look(x, valid, noise, fs, hdr=False, px=1.0, levels=None):
+def draw_look(x, valid, noise, fs, hdr=False, px=1.0, levels=None, steps=WHOLE):
     """One look (0..1) from its linear picture; hdr: with the bright coma compressed first. px, levels: for a
     smaller copy (astrocore.keep), its size against the full picture's, and a function that gives the full picture's
-    brightness from the picture before and after the compression."""
-    y = _dfin.hdr_compress(x, valid, noise, fs, px)[0] if hdr else x
-    return _dfin.stretch_natural(y, valid, noise, fs, levels=levels and levels(x, y))[0]
+    brightness from the picture before and after the compression. steps: what takes the steps, with the same numbers
+    either way (astrocore.again)."""
+    y = steps.compress(x, valid, noise, fs, px)[0] if hdr else x
+    return steps.stretch(y, valid, noise, fs, levels=levels and steps.levels(levels, x, y))[0]
 
 
 def _look_files(fdir, name: str, img, fs) -> list:

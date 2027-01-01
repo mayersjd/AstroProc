@@ -348,7 +348,8 @@ new picture; the ones you have stay as they are.
   other tools' pictures can't be changed here yet.
 - **The sliders:** for deep-sky pictures the brightness, the colour and the local contrast, for a comet also its stars and
   its bright coma. Noise reduction is there too, but shows only in the picture that you save: at half size, most of the noise is averaged
-  away. One that does nothing for the look shown, or with the others as they are, is greyed and says why.
+  away. One that does nothing for the look shown, or with the others as they are, is greyed and says why. Click on a slider to move its
+  handle there, or drag it; the arrow keys go by one step. The small mark shows the run's own value.
 - **Recipes** stand under them: ways of working from processing guides, each with the few sliders that it needs. For
   deep-sky pictures there are *Faint detail*, *Bright cores*, *Nebula and stars apart* and *Smaller stars*, and *Narrowband colours*
   for a mono camera's narrowband pictures and a dual-band filter's. That filter's own picture of the two lines is in the list of looks.
@@ -357,7 +358,8 @@ new picture; the ones you have stay as they are.
   **Reset all**, which puts every slider back to the run's value. The round arrow beside a slider does that for one.
 - **Show before** shows the picture as the run made it, until you press it again or change something.
 - **The preview** is drawn by the tool at half the picture's size, so its finest detail and its noise can differ a little
-  from the full picture's. The wheel zooms, and a drag moves the picture. The list at the top picks the look, also one that
+  from the full picture's. While a slider moves, it can be smaller and softer for a moment, so that it keeps up; it is drawn in full
+  once the slider rests. The wheel zooms, and a drag moves the picture. The list at the top picks the look, also one that
   the run didn't make.
 - **Save picture** makes the picture on show at full size with your changes, in a run folder of its own. The tool finishes it again from
   the stack that this run was finished from, so it takes about as long as the finish stage; the **Queue** tab shows how far it is,
