@@ -132,11 +132,16 @@ def colourise(y, light: str, how: str, as_shot=None):
     return np.clip(np.dstack([y ** e for e in ramp]), 0, 1).astype(np.float32)
 
 
+def margin_of(fc, nb: dict) -> float:
+    """The margin round a whole disc (a share of its diameter): finish.margin, or more to hold the prominences."""
+    return max(float(fc["margin"]), float(nb["prominence_extent"]))
+
+
 def finish_stack(stack_img, noise, fc, nb: dict, light: str, r_hint=None, rotation_deg=None, scale=1.0):
     """All the steps. Returns (final 0..1, inverted 0..1 or None, report, geometry)."""
     img = np.asarray(stack_img, np.float32)
     lum = to_lum(img)
-    margin = max(float(fc["margin"]), float(nb["prominence_extent"]))   # room for the prominences
+    margin = margin_of(fc, nb)
     geo = F.measure(lum, r_hint)
     fit = geo["fit"]
     sharp, rs = F.sharpen(img, noise, fc, geo, None, scale)

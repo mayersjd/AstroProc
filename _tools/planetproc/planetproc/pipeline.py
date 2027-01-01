@@ -202,12 +202,11 @@ def _open_source(rec, threads=None):
 
 def _open_capture(rec, result, prog):
     """The capture's frames, opened (its Bayer pattern from the scan when the file has none); a file
-    cut short is a warning."""
+    cut short, or read other than its header says, is a warning."""
     src = _open_source(rec)
-    short = sources.cut_short(src)
-    if short:
-        result["warnings"].append(short)
-        prog.log(f"    {short}")
+    for note in sources.reading_notes(src):
+        result["warnings"].append(note)
+        prog.log(f"    {note}")
     return src
 
 

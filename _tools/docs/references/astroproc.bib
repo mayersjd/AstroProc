@@ -156,14 +156,14 @@
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
 }
 
-@misc{astrocore-captures-_file_time,
-  text = {Code: [`astrocore/lucky/captures.py`, `_file_time`](pin:astrocore/lucky/captures.py#_file_time). Test: [`astrocore/tests/test_capture_times.py`](pin:astrocore/tests/test_capture_times.py).},
-  commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
-}
-
 @misc{astrocore-captures-_skip_dir,
   text = {Code: [`astrocore/lucky/captures.py`, `_skip_dir`](pin:astrocore/lucky/captures.py#_skip_dir+4) and [`astrocore/sessions.py`, `_skip_dir`](pin:astrocore/sessions.py#_skip_dir+3). Test: [`planetproc/tests/test_scan_underscore_dirs.py`](pin:planetproc/tests/test_scan_underscore_dirs.py#test_skip_dir_underscore_prefix).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+}
+
+@misc{astrocore-captures-_taken_time,
+  text = {Code: [`astrocore/lucky/captures.py, _taken_time`](pin:astrocore/lucky/captures.py#_taken_time) and [`undated_close_ups`](pin:astrocore/lucky/captures.py#undated_close_ups). Tests: [`astrocore/tests/test_capture_times.py, test_then_the_name_and_never_the_files_date`](pin:astrocore/tests/test_capture_times.py#test_then_the_name_and_never_the_files_date) and [`test_files_that_dont_say_when_are_undated`](pin:astrocore/tests/test_capture_times.py#test_files_that_dont_say_when_are_undated).},
+  commit = {0cd0ff4ee39dde1c1f08c8c772903ba12bedca88},
 }
 
 @misc{astrocore-captures-_video_span,
@@ -329,6 +329,11 @@
 @misc{astrocore-disks-limb_darkening,
   text = {Code: [`astrocore/disks.py, limb_darkening`](pin:astrocore/disks.py#limb_darkening) and [`solarproc/finish.py, tone`](pin:solarproc/finish.py#tone).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+}
+
+@misc{astrocore-disks-limb_edge_share,
+  text = {Code: [`astrocore/disks.py, limb_edge_share`](pin:astrocore/disks.py#limb_edge_share) and [`astrocore/lucky/disctool.py, _close_up_radius`](pin:astrocore/lucky/disctool.py#_close_up_radius).},
+  commit = {0379a70b9e7065422d35fb31750658b2a0ffa0d1},
 }
 
 @misc{astrocore-dither,
@@ -831,6 +836,16 @@
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
 }
 
+@misc{astrocore-mosaic-fill_outside,
+  text = {Code: [`astrocore/mosaic.py, fill_outside`](pin:astrocore/mosaic.py#fill_outside) and [`astrocore/lucky/disctool.py, only_covered`](pin:astrocore/lucky/disctool.py#only_covered). Test: [`solarproc/tests/test_mosaic_edge.py`](pin:solarproc/tests/test_mosaic_edge.py#test_no_rim_where_the_panels_end_on_the_surface).},
+  commit = {8c099a31c762bef6b998422ab41533dab28ecc00},
+}
+
+@misc{astrocore-mosaic-pair_gain,
+  text = {Code: [`astrocore/mosaic.py, pair_gain`](pin:astrocore/mosaic.py#pair_gain). Tests: [`astrocore/tests/test_mosaic.py, test_a_panel_keeps_its_contrast_when_the_detail_differs`](pin:astrocore/tests/test_mosaic.py#test_a_panel_keeps_its_contrast_when_the_detail_differs) and [`test_an_offset_is_told_from_a_gain_where_the_panels_match`](pin:astrocore/tests/test_mosaic.py#test_an_offset_is_told_from_a_gain_where_the_panels_match).},
+  commit = {e82c5a89b7ae889d3663c283ef51e09034149fd5},
+}
+
 @misc{astrocore-no-finish,
   text = {Code: [`astrocore/clitools.py, run_stages`](pin:astrocore/clitools.py#run_stages). Tests: [`astrocore/tests/test_clitools.py, test_no_finish_leaves_out_the_finish_and_nothing_else`](pin:astrocore/tests/test_clitools.py#test_no_finish_leaves_out_the_finish_and_nothing_else), [`deepskyproc/tests/synthetic_check.py`](pin:deepskyproc/tests/synthetic_check.py) and [`cometproc/tests/synthetic_check.py`](pin:cometproc/tests/synthetic_check.py).},
   commit = {858b7ce042b8ab91409aba3d04c0fad879b4d3d6},
@@ -849,6 +864,11 @@
 @misc{astrocore-orient-north_from_bright_limb,
   text = {Code: [`astrocore/lucky/orient.py, north_from_bright_limb`](pin:astrocore/lucky/orient.py#north_from_bright_limb).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+}
+
+@misc{astrocore-orient-north_from_lit_part,
+  text = {Code: [`astrocore/lucky/orient.py, north_from_lit_part`](pin:astrocore/lucky/orient.py#north_from_lit_part). Tests: [`astrocore/tests/test_lucky_moon.py, test_north_from_part_of_the_disc`](pin:astrocore/tests/test_lucky_moon.py#test_north_from_part_of_the_disc) and [`test_no_north_from_a_part_that_doesnt_say`](pin:astrocore/tests/test_lucky_moon.py#test_no_north_from_a_part_that_doesnt_say).},
+  commit = {e3ae7e82b3224caf63ea94162e46cbfb17bfdc77},
 }
 
 @misc{astrocore-palettes,
@@ -1039,6 +1059,11 @@
 @misc{astrocore-settings,
   text = {[`astrocore/settings.py`, `merge`](pin:astrocore/settings.py#L18). Test: [`astroplan/tests/test_plan.py`](<pin:astroplan/tests/test_plan.py#'with pytest.raises(ValueError, match="Unknown setting'>).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+}
+
+@misc{astrocore-sharpen-blur_from_detail,
+  text = {Code: [`astrocore/lucky/sharpen.py, blur_from_detail`](pin:astrocore/lucky/sharpen.py#blur_from_detail). Tests: [`astrocore/tests/test_limb_or_surface.py, test_the_blur_is_measured_from_the_detail`](pin:astrocore/tests/test_limb_or_surface.py#test_the_blur_is_measured_from_the_detail); [`astrocore/tests/test_limb_or_surface.py, test_no_blur_is_read_from_noise`](pin:astrocore/tests/test_limb_or_surface.py#test_no_blur_is_read_from_noise).},
+  commit = {0379a70b9e7065422d35fb31750658b2a0ffa0d1},
 }
 
 @misc{astrocore-sharpen-estimate_psf_sigma,
@@ -1339,6 +1364,16 @@
 @misc{astrocore-test_frame_deband-test_banding_removed,
   text = {Tests: [`astrocore/tests/test_frame_deband.py`](pin:astrocore/tests/test_frame_deband.py#test_banding_removed+9).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+}
+
+@misc{astrocore-test_limb_or_surface-surface,
+  text = {Tests: [`astrocore/tests/test_limb_or_surface.py, test_a_surface_has_no_limb`](pin:astrocore/tests/test_limb_or_surface.py#test_a_surface_has_no_limb); [`astrocore/tests/test_limb_or_surface.py, test_a_real_limb_is_kept_in_any_haze`](pin:astrocore/tests/test_limb_or_surface.py#test_a_real_limb_is_kept_in_any_haze).},
+  commit = {0379a70b9e7065422d35fb31750658b2a0ffa0d1},
+}
+
+@misc{astrocore-test_limb_or_surface-uneven,
+  text = {Tests: [`astrocore/tests/test_limb_or_surface.py, test_an_uneven_limb_gets_no_small_circle`](pin:astrocore/tests/test_limb_or_surface.py#test_an_uneven_limb_gets_no_small_circle); [`astrocore/tests/test_limb_or_surface.py, test_an_uneven_limb_isnt_oversharpened`](pin:astrocore/tests/test_limb_or_surface.py#test_an_uneven_limb_isnt_oversharpened).},
+  commit = {0379a70b9e7065422d35fb31750658b2a0ffa0d1},
 }
 
 @misc{astrocore-test_lucky-test_pool_and_saving,
@@ -4328,11 +4363,6 @@
 
 @misc{solarproc-test_solarproc-test_blur_measured_without_the_limb_darkening,
   text = {Test: [`solarproc/tests/test_solarproc.py, test_blur_measured_without_the_limb_darkening`](pin:solarproc/tests/test_solarproc.py#test_blur_measured_without_the_limb_darkening).},
-  commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
-}
-
-@misc{solarproc-test_solarproc-test_close_up_takes_an_assumed_blur,
-  text = {Test: [`solarproc/tests/test_solarproc.py, test_close_up_takes_an_assumed_blur`](pin:solarproc/tests/test_solarproc.py#test_close_up_takes_an_assumed_blur).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
 }
 

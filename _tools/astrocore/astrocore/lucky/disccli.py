@@ -451,7 +451,7 @@ def _capture_record(paths: list[Path]) -> tuple[dict | None, str]:
         return None, f"cannot read {first}: {bad[0]['reason'] if bad else 'not a capture'}"
     g = groups[0]
     return {**g["meta"], "files": g["files"], "kind": "burst" if len(g["files"]) > 1 else "single",
-            "start_utc": captures.fmt_utc(min(g["times"])), "n_frames": len(g["files"]) if not g["cube"] else
+            "start_utc": captures.fmt_utc(captures.taken_span(g)[0]), "n_frames": len(g["files"]) if not g["cube"] else
             g["meta"].get("n_frames")}, ""
 
 

@@ -751,10 +751,12 @@ class RawSource:
         return self._exif[p]
 
     def timestamps(self):
-        """Each file's EXIF time (the camera's clock, taken as this computer's zone), else its name."""
+        """Each file's EXIF time (the camera's clock, taken as this computer's zone), else its name; None when a
+        file has neither (its own date, which the EXIF reader falls back to, is when it was written)."""
         out = []
         for p in self.paths:
-            ts = self.exif(p).get("timestamp")
+            ex = self.exif(p)
+            ts = ex.get("timestamp") if ex.get("timestamp_from") != "file date" else None
             t = local_time_to_unix(ts) if ts else None
             if t is None:
                 t = filename_time(p)
@@ -790,6 +792,10 @@ class RawSource:
 
 
 # --------------------------------------------------------------------------- FITS
+NO_BZERO_BELOW = -1000         # a 16-bit FITS file without BZERO: values this far below 0 ...
+NO_BZERO_SHARE = 0.01          # ... in at least this share of the pixels are unsigned ones stored less 32768
+
+
 def _header_text(value) -> str | None:
     """A FITS header value as trimmed text, or None when it is empty."""
     return str(value or "").strip() or None
@@ -826,7 +832,8 @@ class FitsSource:
     behind a solar or narrowband filter: the FILTER header goes to `meta`); a Bayer pattern comes
     from BAYERPAT (and the BAYOFFSET keys, ROWORDER BOTTOM-UP read as flipped); three planes are
     colour. Integer data keep their values (BZERO 32768 -> 0..65535); floating-point data are rounded
-    and clipped to 0..65535. Frames of another size are skipped."""
+    and clipped to 0..65535. Frames of another size are skipped. A 16-bit file whose header leaves out
+    the BZERO of its unsigned values (stored less 32768, as FITS asks) gets it back: `notes` says so."""
     kind = "fits"
 
     def __init__(self, paths):
@@ -849,7 +856,30 @@ class FitsSource:
         self.n_frames = len(self._index)
         self.path = self.paths[0]
         self.fps = None
+        self.start_utc = parse_iso_utc(str(hdr0.get("DATE-OBS") or ""))      # known without a DATE-END too (#1727)
         self.meta = self._meta(hdr0)
+        self._offset = self._missing_bzero()
+        self.notes = [] if not self._offset else [
+            "the FITS header has no BZERO, though the 16-bit values were stored less 32768: 32768 is added back "
+            "(without it, every dark pixel would be black)"]
+
+    def _missing_bzero(self) -> float:
+        """What to add to 16-bit values whose header lacks the BZERO of unsigned data (32768), else 0. Programs that
+        leave it out store a camera's 0 as -32768, so dark pixels lie far below zero. In a picture with its dark taken
+        off, only noise does, by a few hundred at most. Decided once for the whole capture, from its first, middle and
+        last frame, so that all its frames are read alike."""
+        if any(int(h["BITPIX"]) != 16 or "BZERO" in h or float(h.get("BSCALE", 1.0)) != 1.0 for h, *_ in self._hdrs):
+            return 0.0
+        n = len(self._index)
+        for i in sorted({0, n // 2, n - 1}):
+            k, plane = self._index[i]
+            try:
+                data = self._map(k)
+            except (OSError, ValueError):       # a file that ends early: reading its frames says so
+                continue
+            if float(np.mean(np.asarray(data[plane] if plane is not None else data) < NO_BZERO_BELOW)) >= NO_BZERO_SHARE:
+                return 32768.0
+        return 0.0
 
     def _read_headers(self) -> tuple[int, int, bool]:
         """Every file's header, and the frames it holds (a cube's planes) in self._index; files of
@@ -900,7 +930,7 @@ class FitsSource:
         hdr, _, _, colour, _ = self._hdrs[k]
         data = self._map(k)
         arr = np.asarray(data[plane] if plane is not None else data)
-        bscale, bzero = float(hdr.get("BSCALE", 1.0)), float(hdr.get("BZERO", 0.0))
+        bscale, bzero = float(hdr.get("BSCALE", 1.0)), float(hdr.get("BZERO", self._offset))
         if arr.dtype.kind == "f":
             arr = np.clip(np.rint(arr * bscale + bzero), 0, 65535).astype(np.uint16)
         elif int(hdr["BITPIX"]) != 8:
@@ -916,7 +946,8 @@ class FitsSource:
 
     def timestamps(self):
         """DATE-OBS (UTC) of each file; a cube's frames are spread from DATE-OBS to DATE-END, and
-        None when the cube has no end time."""
+        None when the cube has no end time (its start is in start_utc). An exposure in the header doesn't
+        give the frames' times: a camera may wait between them, and some headers have it in other units."""
         out = []
         for k, (hdr, _, _dims, _, _) in enumerate(self._hdrs):
             t0 = parse_iso_utc(str(hdr.get("DATE-OBS") or ""))
@@ -962,6 +993,13 @@ def cut_short(src) -> str | None:
     if said > src.n_frames:
         return f"capture cut short: {src.n_frames} of {said} frames (the file ends early; the {src.n_frames} are stacked)"
     return None
+
+
+def reading_notes(src) -> list[str]:
+    """What the report should say about how a capture was read: frames missing at its end (cut_short), and what the
+    source put right itself (its `notes`)."""
+    short = cut_short(src)
+    return ([short] if short else []) + list(getattr(src, "notes", None) or [])
 
 
 def _open_sequence(paths: list, bayer_hint, **video):
