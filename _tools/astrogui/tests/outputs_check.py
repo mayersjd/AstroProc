@@ -51,7 +51,8 @@ FILES = [*((f"details/{n}" if n != "session.json" else n, n, r) for n, r in RECO
          ("300mm/details/finish/report.json", "300mm/finished/report.json", FINISH),
          ("300mm/details/finish/adjust.npz", "300mm/finished/adjust.npz", b"x"),
          ("300mm/details/finish/background_model.jpg", "300mm/finished/background_model.jpg", ONE),
-         ("300mm/details/finish/diagnosis.json", "300mm/finished/diagnosis.json", DIAGNOSIS)]
+         ("300mm/details/finish/diagnosis.json", "300mm/finished/diagnosis.json", DIAGNOSIS),
+         ("details/locate.json", "locate.json", {"frame_list": [{"exposure_s": 30.0}, {"exposure_s": 30.0}]})]
 proc = Path(tempfile.mkdtemp(prefix="outputs_")) / "_processed"
 
 
@@ -90,10 +91,17 @@ for run, what, at in ((now, "a run", 0), (before, "a run from before", 1)):
     check([(p.of, p.where, p.files) for p in linear.pictures(run, TOOL)] == [
         ("All nights", "300mm", (run / FILES[12][at],)), ("Ready", "300mm", (run / FILES[13][at],))], f"{what}: its linear pictures")
     check([r.get("look") for r in postexport._reports(pic, run)] == ["natural", None], f"{what}: the reports behind a picture")
+    check(postexport._frame_list(run) == {"frames": 2, "total_exposure_s": 60.0}, f"{what}: a comet's frames and exposure, for a post")
     seen: dict = {}
     bundle._walk(seen, run, 0, 0.0)
     check(len(seen) == 2, f"{what}: its reports for a bug report")
 
+deep = proc / "Jupiter" / "2026-12-01" / "first" / "one_processed-20261201-2200_v2.0.0" / "derotated" / "details" / "report.json"
+deep.parent.mkdir(parents=True)
+deep.write_text("{}")
+seen = {}
+bundle._walk(seen, proc / "Jupiter", 0, 0.0)
+check(list(seen.values()) == [deep], "a bug report finds a result's own report below its target's folder")
 plan = [str(proc / "_plans" / n) for n in ("best_night.png", "map.png")]
 check(outputs.grouped(plan, proc / "_plans", TOOLS) == {}, "a plan has no groups")
 check(outputs.grouped([str(now / "300mm/finished/hdr.jpg")], now / "300mm/finished", TOOLS) == {}, "one group alone has nothing to tell apart")
@@ -109,6 +117,7 @@ try:
 except ImportError:
     print("SKIP: PySide6 is not installed")
 else:
+    from astrogui.ui.frames_dialog import FramesDialog
     from astrogui.ui.results_panel import ResultsPanel
     app = QApplication.instance() or QApplication([])
     panel = ResultsPanel()
@@ -126,6 +135,8 @@ else:
     def names():
         return {Path(panel.files.item(i).data(0x0100)).name for i in range(panel.files.count())}
     for run in (now, before):
+        title = FramesDialog(framebrowser.manifest_of(run)).windowTitle()
+        check(title == f"Frames of {run.name}", f"the frame browser names the run ({title})")
         panel.select_folder(str(run))
         check(tabs()[:2] == ["Finished (3)", "Linear (2)"] and tabs()[2].startswith("Details (") and tabs()[3].startswith("Everything (")
               and not panel.group_row.isHidden(), f"a tab for each group, and one for everything ({tabs()})")
