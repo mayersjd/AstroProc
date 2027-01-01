@@ -20,6 +20,8 @@ os.environ["ASTROGUI_HOME"] = tempfile.mkdtemp(prefix="astrogui_home_")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 try:
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication
 except ImportError:
     print("SKIP: PySide6 is not installed")
@@ -28,6 +30,7 @@ except ImportError:
 from astrogui.core import linear  # noqa: E402
 from astrogui.core.discovery import Launcher, Tool  # noqa: E402
 from astrogui.ui.common import apply_dark_theme  # noqa: E402
+from astrogui.ui.cards import GAP, PAD  # noqa: E402
 from astrogui.ui.linear_dialog import LinearDialog  # noqa: E402
 from astrogui.ui.results_panel import ResultsPanel  # noqa: E402
 
@@ -110,11 +113,40 @@ panel.show_folder(full)
 check(panel.linear_btn.isEnabled(), "the Results tab's button is on for a run that has them")
 dlg = panel.open_linear()
 check(isinstance(dlg, LinearDialog) and dlg.list.count() == 3 and "combined.fits" in dlg.list.item(0).text()
-      and "All nights together (untouched), 300mm" in dlg.list.item(0).text() and "2 KB as FITS" in dlg.list.item(0).text().replace("2.0", "2"),
+      and "All nights together, 300mm (1 of 3, untouched)" in dlg.list.item(0).text()
+      and "combined.fits (FITS, 2 KB) or combined_float32.tif (TIFF, 2 KB)" in dlg.list.item(1).text().replace("2.0", "2"),
       f"it lists them, with their sizes: {dlg.list.item(0).text()!r}" if dlg else "the dialog opens")
 shown = []
 dlg.show_file = lambda path, parent=None: shown.append(path)
 check(dlg.show_btn.isEnabled() and "All nights together left" in dlg.list.item(0).text(), "the first is chosen, and each says what is left to do")
+# each picture is a card of its own, with a gap to the next (#1756)
+check("3 pictures to choose from" in dlg.head.text() and "more done" not in dlg.head.text(), f"it says how many there are: {dlg.head.text()!r}")
+steps = LinearDialog("x", [linear.pictures(full, tools)[0], linear.pictures(full, tools)[2]])
+one = LinearDialog("x", linear.pictures(full, tools)[:1])
+check("more done" in steps.head.text() and one.head.isHidden(), "and that they are steps of one picture only when they are; one alone needs no count")
+
+
+def cards() -> list:
+    app.processEvents()
+    return [dlg.list.visualItemRect(dlg.list.item(i)) for i in range(3)]
+
+
+for width in (1100, 720, 420):
+    dlg.resize(width, 900)
+    rects = cards()
+    im = dlg.list.viewport().grab().toImage()
+    between = [im.pixelColor(rects[0].center().x(), r.bottom() - GAP // 2) for r in rects[:2]]
+    inside = im.pixelColor(rects[1].right() - 20, rects[1].bottom() - GAP - 6)
+    check(all(c == dlg.list.palette().base().color() for c in between) and inside != between[0], f"{width} px wide: the list shows between two cards")
+    check(all(r.width() <= dlg.list.viewport().width() for r in rects), "and no card is wider than the list")
+    heights = [r.height() for r in rects] if width == 1100 else heights
+check(cards()[1].height() > heights[1], "a card grows when its lines wrap")
+dlg.list.setFocus()
+QTest.keyClick(dlg.list, Qt.Key.Key_Down)
+check(dlg.chosen().where == "50mm", "the arrow keys choose the next card")
+im = dlg.list.viewport().grab().toImage()
+dots = [im.pixelColor(r.left() + 1 + PAD + 6, r.top() + 1 + PAD + 8) for r in cards()]
+check(dots[1] != dots[0] and dots[0] == dots[2], "the chosen card has a dot in its ring, so it doesn't rest on the colour")
 dlg.list.setCurrentRow(2)
 dlg.show_btn.click()
 dlg.copy_btn.click()

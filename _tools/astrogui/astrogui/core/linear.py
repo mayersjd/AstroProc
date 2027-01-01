@@ -20,10 +20,9 @@ class Picture:
     untouched: bool
 
     @property
-    def label(self) -> str:
-        """"All nights together (untouched), 550mm: combined.fits or combined_float32.tif"."""
-        head = f"{self.of} (untouched)" if self.untouched else self.of
-        return f"{head}{f', {self.where}' if self.where else ''}: " + " or ".join(f.name for f in self.files)
+    def title(self) -> str:
+        """"All nights together, 550mm"."""
+        return f"{self.of}, {self.where}" if self.where else self.of
 
 
 def _info(folder: Path) -> dict:
