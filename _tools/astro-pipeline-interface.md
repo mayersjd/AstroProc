@@ -312,7 +312,7 @@ One JSON object per line on stdout. Every event has `event`, `tool` and `time`
 | `run_done` | `status` (`ok`, `paused`, `nothing` or `error`), `outputs` |
 | `items` | `root`, `items`: the `list` command's tree (see *Choosing what to process*) |
 | `presets` | `items`: the presets that `preset --json` listed, saved, imported or deleted (deepskyproc) |
-| `error` | `message`, `stage`; an unexpected error (a crash) adds `traceback`, its stack trace, and `crash_file`, where it was saved (`Reporter.crash(e)`, or `Reporter.crashed(message, trace)` for a trace caught in a worker) |
+| `error` | `message`, `stage`; an unexpected error (a crash) adds `traceback`, its stack trace, and `crash_file`, where it was saved (`Reporter.crash(e)`, or `Reporter.crashed(message, trace)` for a trace caught in a worker). A full disk, and a file or folder that can't be written or read, are no crash: the message says what to do, and there is no trace (`events.disk_trouble`) |
 
 Tools may add their own events, e.g. planetproc's `capture_done`, or
 eclipseproc's and deepskyproc's `session_start` (`source`, `out`, `date`) and

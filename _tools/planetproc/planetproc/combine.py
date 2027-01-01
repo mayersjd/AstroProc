@@ -25,12 +25,12 @@ import datetime as dt
 import math
 import shutil
 import time
-import traceback
 from pathlib import Path
 
 import numpy as np
 
 from . import __version__, ephem, stack
+from astrocore.events import failure
 from astrocore.lucky import disctool as D
 from astrocore.lucky import sources
 from .config import planet_profile
@@ -189,7 +189,7 @@ def run(members, cfg, out, prog, write_outputs, reused=None, prev=None):
         result["status"] = "ok"
         prog.log(f"    combined {', '.join(f'{int(n)}' for n in per)} frames in {time.time() - t0:.0f}s -> {out}")
     except Exception as e:  # noqa: BLE001 - a failed combination must not stop the run
-        result.update(status="failed", reason=f"{type(e).__name__}: {e}", traceback=traceback.format_exc())
+        result.update(failure(e))
     finally:
         for f in fsets:
             D.release(f)

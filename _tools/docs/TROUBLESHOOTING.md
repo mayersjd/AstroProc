@@ -27,6 +27,12 @@ The photos don't match the gear setup the tool would use: another camera, anothe
 an image scale that the photos themselves contradict. Fix or add the setup in the **Gear** tab and run
 again. If the setup is right after all, press **Continue** to use it anyway.
 
+**"the disk is full, writing …"** or **"… can't be written: its folder is read-only …"** [@astrocore-events-disk_trouble]
+
+The run stopped because it couldn't write a result. Your photos and earlier results stay as they are. Make room on that disk, or
+make the folder writable, and press **Run again**. On Windows, a table that is open in a spreadsheet can't be written either:
+close it first. To keep the results on another disk, run the tool from a command line with `--out` and a folder there.
+
 **"ASTAP not found: no plate solve …"** [[5](#ref-astrocore-platesolve-msg)]
 
 ASTAP, the plate solver, is not installed. It's optional: the tools still work. Without it,

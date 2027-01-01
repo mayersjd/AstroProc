@@ -43,7 +43,6 @@ import copy
 import datetime as dt
 import math
 import time
-import traceback
 from pathlib import Path
 
 import cv2
@@ -53,6 +52,7 @@ from . import __version__, combine_scales, ephem, gearcheck, identify
 from . import _lucky  # noqa: F401  (astrocore found, or a clear error)
 from astrocore import planets
 from astrocore import scales as S
+from astrocore.events import failure
 from astrocore.lucky import sources
 from .config import planet_profile
 from .events import TOOL
@@ -504,7 +504,7 @@ def run(chosen, all_stacks, cfg, out, prog, write_outputs, finish_frame, prev=No
             result["status"] = "ok"
             prog.log(f"    derotated {n} stacks in {time.time() - t0:.0f}s -> {out}")
     except Exception as e:  # noqa: BLE001 - a failed derotation must not stop the run
-        result.update(status="failed", reason=f"{type(e).__name__}: {e}", traceback=traceback.format_exc())
+        result.update(failure(e))
     if result["status"] != "nothing":              # (nothing: _derotate said so, with the reason)
         result["elapsed_s"] = round(time.time() - t0, 1)
     return rec, result

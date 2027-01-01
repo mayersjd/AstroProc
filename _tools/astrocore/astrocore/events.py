@@ -26,8 +26,11 @@ output folder as cover.json (astrocore.cover).
 """
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
+import errno
 import json
+import os
 import re
 import sys
 import time
@@ -235,8 +238,12 @@ class Reporter:
     def crash(self, e: BaseException, text: str | None = None) -> Path | None:
         """An unexpected error (a fault in the tool, not a problem with the inputs), as crashed()
         with its stack trace. Call it in the except block that caught `e`."""
+        what, said = f"{type(e).__name__}: {e}", disk_trouble(e)
+        if said:                                        # no fault in the tool: no trace, and nothing to report
+            self.error((text or what).replace(what, said))
+            return None
         trace = "".join(_traceback.format_exception(type(e), e, e.__traceback__))
-        return self.crashed(text or f"{type(e).__name__}: {e}", trace)
+        return self.crashed(text or what, trace)
 
     def crashed(self, message: str, trace: str) -> Path | None:
         """A crash whose stack trace is already text (one caught in a worker process): the error
@@ -252,6 +259,43 @@ class Reporter:
             if saved:
                 print(f"(saved in {saved})", file=self.human, flush=True)
         return saved
+
+
+def disk_trouble(e: BaseException) -> str | None:
+    """What to say, and what to do, when `e` is a full disk, or a file or folder that can't be written or read (#1701);
+    None for any other error."""
+    if not isinstance(e, OSError):
+        return disk_trouble(e.__cause__) if e.__cause__ is not None else None
+    path = Path(os.fsdecode(e.filename)) if isinstance(e.filename, (str, bytes, os.PathLike)) else None
+    # (NumPy gives a write that was cut short no number, only these words)
+    if e.errno in (errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC)) or (e.errno is None and re.search(r"\d+ requested and \d+ written", str(e))):
+        return (f"the disk is full{f', writing {path}' if path else ''}. Make room on the disk that holds the results, then "
+                "run it again: your photos and earlier results are as they were")
+    if e.errno not in (errno.EROFS, errno.EACCES, errno.EPERM):
+        return None
+    if path is not None and path.is_file() and not os.access(path, os.R_OK):
+        return f"{path} can't be read: this account has no permission for it"
+    return (f"{path or 'a file'} can't be written: its folder is read-only, or the file is open in another program. Close that "
+            "program or make the folder writable, then run it again; --out sends the results to another folder")
+
+
+def failure(e: BaseException) -> dict:
+    """For one capture of several: {"status", "reason", and for a fault in the tool its "traceback"}. Call it in the except
+    block that caught `e`."""
+    said = disk_trouble(e)
+    return {"status": "failed", "reason": said} if said else \
+        {"status": "failed", "reason": f"{type(e).__name__}: {e}", "traceback": _traceback.format_exc()}
+
+
+@contextlib.contextmanager
+def recorded(result: dict):
+    """Around the writing of a capture's report: a full disk there makes the capture a failed one, as it does earlier, and
+    doesn't stop the run. One that had failed already keeps its reason."""
+    try:
+        yield
+    except OSError as e:
+        if result.get("status") != "failed":
+            result.update(failure(e))
 
 
 def duration_text(seconds: float) -> str:

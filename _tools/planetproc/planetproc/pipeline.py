@@ -10,7 +10,6 @@ import shutil
 import subprocess
 import tempfile
 import time
-import traceback
 import uuid
 from pathlib import Path
 
@@ -23,7 +22,7 @@ from . import catalog as catmod
 from . import combine, combine_scales, derotate, dispersion, ephem, gearcheck, identify, post, reference, report, runs, stack
 from . import moons, stacknoise, trust
 from astrocore import cover, gearrecord, zips
-from astrocore.events import began_at
+from astrocore.events import began_at, failure, recorded
 from astrocore.lucky import disctool as D
 from astrocore.lucky import sidebyside, sources
 from astrocore.resources import cores_to_use
@@ -81,7 +80,7 @@ def process_capture(rec, cfg, calibration=(), prog=None, keep_work=False, out=No
         if early is not None:
             return early
     except Exception as e:  # noqa: BLE001 - one bad capture must not stop the batch
-        result.update(status="failed", reason=f"{type(e).__name__}: {e}", traceback=traceback.format_exc())
+        result.update(failure(e))
     finally:
         _release_capture(held, work, keep_work, combine_dir)
         zips.drop(rec["files"])
@@ -545,13 +544,14 @@ def _finish(result, out, t0, rec=None, cfg=None, reused=None):
     result.pop("_image", None)
     result["images"] = [str(Path(out) / f) for f in IMAGE_FILES if (Path(out) / f).exists()]
     disk = gearrecord.on_disk(result, TOOL)
-    write_json(Path(out) / "report.json", disk)
-    if rec is not None:
-        extra = {"status": result.get("status"), "previous": result.get("previous"),
-                 "settings": non_defaults(cfg) if cfg else {}}
-        if disk.get("gear") is not None:
-            extra["gear"] = disk["gear"]
-        runs.write_session_info(out, rec, TOOL, __version__, ["process"], reused, extra)
+    with recorded(result):
+        write_json(Path(out) / "report.json", disk)
+        if rec is not None:
+            extra = {"status": result.get("status"), "previous": result.get("previous"),
+                     "settings": non_defaults(cfg) if cfg else {}}
+            if disk.get("gear") is not None:
+                extra["gear"] = disk["gear"]
+            runs.write_session_info(out, rec, TOOL, __version__, ["process"], reused, extra)
     return result
 
 
