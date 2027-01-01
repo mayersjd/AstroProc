@@ -444,6 +444,7 @@ def fit_limb(lum: np.ndarray, r: float | None = None, r_range=None, smooth: floa
     ys, xs = np.nonzero(comp)
     pick = rng.choice(len(xs), min(600, len(xs)), replace=False)
     lit = np.column_stack([xs[pick], ys[pick]]).astype(np.float64)
+    asked = r_range
     if r is None and r_range is None:
         r_range = (0.05 * min(h, w), 3.0 * max(h, w))
     scale = r or float(np.mean(r_range))
@@ -452,6 +453,8 @@ def fit_limb(lum: np.ndarray, r: float | None = None, r_range=None, smooth: floa
     if fit is None or fit["span_deg"] < 20:
         return {"ok": False, "reason": "limb not found"}
     out = _limb_result(lum, fit, comp, sky, level)
+    if asked and not 0.98 * asked[0] <= out["r"] <= 1.02 * asked[1]:          # (refined away from the size asked for)
+        return {"ok": False, "reason": "no limb of the size expected"}
     out["edge_share"] = round(limb_edge_share(l, out, frac), 3)
     if out["edge_share"] < LIMB_EDGE_SHARE:
         return {"ok": False, "reason": "no limb in the frame (the surface goes on beyond the roundest edge in it)",

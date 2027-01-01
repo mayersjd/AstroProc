@@ -13,7 +13,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from astrocore import disks  # noqa: E402
-from astrocore.lucky import disctool, sharpen  # noqa: E402
+from astrocore.lucky import disctool, sharpen, synthetic  # noqa: E402
 
 
 def _texture(shape, g, sx, sy=None):
@@ -83,6 +83,14 @@ def test_a_real_limb_is_kept_in_any_haze(kind):
             im, r = _disc(seed, kind, haze)
             f = disks.fit_limb(im)
             assert f["ok"] and f["r"] == pytest.approx(r, rel=0.1) and f["edge_share"] > 0.97, (kind, haze, seed, f)
+
+
+def test_a_refined_limb_keeps_to_the_size_asked_for():
+    """The arc at the tip of a crescent, 22 degrees of it: refined, it went from 270 px or more to 207."""
+    im = synthetic.moon(700, 700, 350, 350, 300, phase_deg=145, bright_pa_deg=90.0, seed=145)
+    im = cv2.GaussianBlur(im, (0, 0), 1.5)[250:, 250:]
+    f = disks.fit_limb(im, r_range=(270, 330))
+    assert not f["ok"] or 264 <= f["r"] <= 337
 
 
 def test_prominences_dont_hide_the_limb():
