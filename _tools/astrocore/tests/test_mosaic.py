@@ -263,3 +263,68 @@ def test_one_panel_and_bad_input():
         mosaic.assemble([p], masks=[np.ones((10, 10), bool)])
     with pytest.raises(ValueError):
         mosaic.assemble([])
+
+
+# --------------------------------------------------------------------------- the panels' gains (#1725)
+def _detail(n, g, s):
+    x = cv2.GaussianBlur(g.normal(size=(n, n)).astype(np.float32), (0, 0), s)
+    return x / x.std()
+
+
+def _two_panels(seed, unshared=0.02, gain=1.0, offset=0.0, blur=0.0):
+    """Two panels of a surface with 3 % contrast, with detail of their own; the second through `gain` and `offset`."""
+    g = np.random.default_rng(seed)
+    scene = 1 + 0.03 * _detail(420, g, 5)
+    a, b = scene[:300, :300] + unshared * _detail(300, g, 5), scene[:300, 100:400]
+    if blur:
+        b = cv2.GaussianBlur(b, (0, 0), blur)
+    b = (b + unshared * _detail(300, g, 5) + offset) / gain
+    return [a.astype(np.float32), b.astype(np.float32)]
+
+
+@pytest.mark.parametrize("case", [{"unshared": 0.01}, {"unshared": 0.02}, {"unshared": 0.03}, {"gain": 2.0},
+                                  {"gain": 1.25}, {"unshared": 0.01, "blur": 4.0}])
+@pytest.mark.parametrize("model", ["gain_offset", "gradient"])
+def test_a_panel_keeps_its_contrast_when_the_detail_differs(case, model):
+    """#1725: with detail of their own of 3 %, a panel came out with half its contrast."""
+    for seed in range(4):
+        res = mosaic.assemble(_two_panels(seed, **case), brightness=model)
+        p = res.report["panels"]
+        ref = next(k for k, q in enumerate(p) if q["brightness"]["gain"][0] == 1.0)
+        got = p[1]["brightness"]["gain"][0] if ref == 0 else 1 / p[0]["brightness"]["gain"][0]
+        # (a panel much softer than the other isn't the other with noise: the bounds shift a little)
+        assert got == pytest.approx(case.get("gain", 1.0), rel=0.1 if "blur" in case else 0.05), (case, seed)
+        assert not res.report["seams_flagged"]
+
+
+def test_an_offset_is_told_from_a_gain_where_the_panels_match():
+    g = np.random.default_rng(3)
+    a = 0.2 + 0.1 * _detail(200, g, 6).ravel()
+    for gain, off in ((1.0, 0.05), (1.4, 0.0), (0.7, -0.03)):
+        b = (a - off) / gain + 0.001 * g.normal(size=a.size)
+        assert mosaic.pair_gain(a, b) == pytest.approx(gain, rel=0.02)
+    # a cloud over a tenth of the overlap doesn't count
+    b = a / 1.4
+    b[:a.size // 10] *= 0.5
+    assert mosaic.pair_gain(a, b) == pytest.approx(1.4, rel=0.03)
+
+
+def test_gains_agree_round_a_ring_of_panels():
+    g = np.random.default_rng(5)
+    scene = 1 + 0.03 * _detail(500, g, 5)
+    gains = (1.0, 1.3, 0.8, 1.1)
+    panels = [((scene[y:y + 300, x:x + 300] + 0.02 * _detail(300, g, 5)) / k).astype(np.float32)
+              for (y, x), k in zip(((0, 0), (0, 200), (200, 0), (200, 200)), gains, strict=True)]
+    res = mosaic.assemble(panels)
+    got = np.array([p["brightness"]["gain"][0] for p in res.report["panels"]])
+    assert np.allclose(got / got[0], np.array(gains) / gains[0], rtol=0.05)
+
+
+def test_gains_from_levels_are_asked_for():
+    """match_brightness fits the gains unless told otherwise: deepskyproc's panels are on their stars' scale already, over
+    a sky level that isn't 0."""
+    import inspect
+    assert inspect.signature(mosaic.match_brightness).parameters["gains"].default == "fitted"
+    two = {k: {"img": np.ones((4, 4), np.float32)} for k in (0, 1)}
+    with pytest.raises(ValueError, match="gains"):
+        mosaic.match_brightness(two, (4, 4), 0, gains="other")

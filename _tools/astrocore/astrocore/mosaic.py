@@ -21,7 +21,8 @@ solve_poses    every panel's angle and place from all pairs at once (weighted le
                dropped; a panel joined to no other is left out, by name.
 match_brightness
                a gain and an offset per panel and colour (and optionally a gradient), fitted on all
-               overlaps at once with robust clipping, one panel fixed.
+               overlaps at once with robust clipping, one panel fixed. assemble takes the gains from the
+               overlaps' levels (pair_gain): a fitted gain is too small where the panels' detail differs.
 blend          feathered by the distance to each panel's edge, or multi-band (Laplacian pyramid,
                each pixel's own panel at the fine scales, a wide blend at the coarse ones), so a
                seam between panels of different sharpness or noise doesn't show.
@@ -49,6 +50,7 @@ MIN_OVERLAP = 0.03         # share of the smaller panel's valid area
 COMPRESS = 6.0            # the coarse search's detail squeezed beyond this many spreads
 MIN_NCC = 0.3              # normalised correlation of the high-passed overlap
 EDGE = 3                   # px kept off each panel's edge when sampling (interpolation)
+HOLD_GAIN = 1e3            # match_brightness: how firmly gains that are given keep their value in the fit of the rest
 SEAM_WARN = 0.01           # a seam step above this share of the mosaic's range is flagged
 DISC_TOL = 0.02            # check_disc: radius against the expected
 
@@ -576,11 +578,68 @@ def _samples(placed, shape, max_per_pair=4000, smooth=2.0, seed=0):
     return out
 
 
-def match_brightness(placed, shape, ref, *, model="gain_offset", saturation=None, ridge=1e-2, log=None):
+def pair_gain(a: np.ndarray, b: np.ndarray) -> float:
+    """What to multiply panel b by so that it has panel a's scale, from their samples in the overlap.
+
+    Least squares gives too small a gain when the two don't share all their detail (noise, seeing, changes between
+    them): the slope of a on b falls with their correlation, and the panel comes out flat (#1725). The true gain lies
+    between that slope and the one of b on a, turned round. Within those two, the ratio of the levels decides, which
+    small differences in detail hardly move. So panels that match well get the fitted gain, also when one of them has
+    an offset, and panels that match badly get the one that their levels give."""
+    a, b = np.asarray(a, np.float64), np.asarray(b, np.float64)
+    keep = np.ones(len(a), bool)
+    gain = 1.0
+    for _ in range(3):
+        x, y = a[keep], b[keep]
+        sx, sy, mx, my = float(x.std()), float(y.std()), float(x.mean()), float(y.mean())
+        level = mx / my if mx > 0 and my > 0 else None
+        if sx <= 0 or sy <= 0:
+            return level or 1.0
+        r = float(np.mean((x - mx) * (y - my)) / (sx * sy))
+        gain = level if level is not None else sx / sy
+        if r > 0.05:
+            gain = float(np.clip(gain, r * sx / sy, sx / (sy * r)))
+        res = a - gain * b
+        med = float(np.median(res[keep]))
+        mad = 1.4826 * float(np.median(np.abs(res[keep] - med)))
+        new = np.abs(res - med) <= max(4 * mad, 1e-4 * sx)          # a cloud, a sunspot changed between the panels
+        if new.sum() < 8:
+            break
+        keep = new
+    return gain
+
+
+def _level_gains(S, c: int, layout: tuple, saturation) -> dict:
+    """Colour c's gain of each panel but the reference from pair_gain on every overlap, brought together by least
+    squares of their logarithms (1 for a panel that no overlap joins)."""
+    ref, col, _npar = layout
+    A, y, w = [], [], []
+    for i, j, vi, vj, _u, _v in S:
+        a, b = vi[:, c], vj[:, c]
+        ok = np.ones(len(a), bool) if saturation is None else (a < saturation) & (b < saturation)
+        if ok.sum() < 8:
+            continue
+        row = np.zeros(len(col))
+        for k, sign in ((j, 1.0), (i, -1.0)):
+            if k != ref:
+                row[col[k]] += sign
+        A.append(row)
+        y.append(math.log(max(pair_gain(a[ok], b[ok]), 1e-6)))
+        w.append(math.sqrt(ok.sum()))
+    if not A:
+        return dict.fromkeys(col, 1.0)
+    w = np.array(w)
+    sol, *_ = np.linalg.lstsq(np.array(A) * w[:, None], np.array(y) * w, rcond=None)
+    return {k: float(math.exp(sol[n])) for k, n in col.items()}
+
+
+def match_brightness(placed, shape, ref, *, model="gain_offset", saturation=None, ridge=1e-2, gains="fitted", log=None):
     """A gain and offset per panel and colour (model "gain_offset"), plus a gradient ("gradient"),
     or nothing ("none"), fitted on every overlap at once so the panels agree; ref is kept as it is.
     Three robust passes (samples off by more than 4 MADs of their pair dropped: a moving cloud, a
-    sunspot changed between panels). saturation: samples at or above it are not used.
+    sunspot changed between panels). saturation: samples at or above it are not used. gains: "fitted"
+    with the rest by least squares, or "levels": from pair_gain first, and only the rest is fitted. That needs pictures
+    whose black is 0, and is for panels with little contrast beside their level, such as the Sun's surface.
 
     Returns {panel: {"gain": [per colour], "offset": [...], "grad_u": [...], "grad_v": [...]}}."""
     keys = sorted(placed)
@@ -590,6 +649,8 @@ def match_brightness(placed, shape, ref, *, model="gain_offset", saturation=None
         return ident
     if model not in ("gain_offset", "gradient"):
         raise ValueError(f"brightness model {model!r}: gain_offset, gradient or none")
+    if gains not in ("fitted", "levels"):
+        raise ValueError(f"gains {gains!r}: fitted or levels")
     S = _samples(placed, shape)
     if not S:
         return ident
@@ -599,7 +660,8 @@ def match_brightness(placed, shape, ref, *, model="gain_offset", saturation=None
     out = _unchanged(keys, nc)
     for c in range(nc):
         scale = _colour_scale(S, c)
-        fitted = _fit_colour(S, c, scale, (ref, col, npar), saturation, ridge)
+        known = _level_gains(S, c, (ref, col, npar), saturation) if gains == "levels" else None
+        fitted = _fit_colour(S, c, scale, (ref, col, npar), saturation, ridge, known)
         if fitted is not None:
             sol = fitted          # a colour with no usable overlap keeps the previous colour's fit
         _store_colour(out, sol, c, scale, (ref, col, npar))
@@ -637,17 +699,18 @@ def _log_brightness(out: dict, others: list, log) -> None:
             f"{np.mean(out[k]['offset']):+.4g}")
 
 
-def _fit_colour(S, c: int, scale: float, layout: tuple, saturation, ridge: float):
-    """Colour c's parameters (gain, offset and the gradient per panel but `ref`, in `layout` = (ref,
-    column of each panel, parameters per panel)) over three robust passes; the last pass with any usable
-    pair's solution, or None when the first has none."""
+def _fit_colour(S, c: int, scale: float, layout: tuple, saturation, ridge: float, known: dict | None = None):
+    """Colour c's parameters (gain, offset and the gradient per panel but `ref`, in `layout` = (ref, column of each
+    panel, parameters per panel)) over three robust passes; the last pass with any usable pair's solution, or None
+    when the first has none. With `known` (panel -> gain) those gains are kept, and only the rest is fitted."""
     keep = [np.ones(len(s[4]), bool) for s in S]
     sol = None
     for _ in range(3):
         rows, rhs, wts = _pair_rows(S, keep, c, scale, layout, saturation)
         if not rows:
             break
-        sol = _ridge_solve(rows, rhs, wts, ridge, layout[2])
+        gain = None if known is None else [known[k] for k in layout[1]]
+        sol = _ridge_solve(rows, rhs, wts, ridge, layout[2], gain)
         keep = _robust_keep(S, keep, sol, c, scale, layout)
     return sol
 
@@ -685,18 +748,21 @@ def _pair_rows(S, keep: list, c: int, scale: float, layout: tuple, saturation) -
     return rows, rhs, wts
 
 
-def _ridge_solve(rows: list, rhs: list, wts: list, ridge: float, npar: int) -> np.ndarray:
+def _ridge_solve(rows: list, rhs: list, wts: list, ridge: float, npar: int, gains: list | None = None) -> np.ndarray:
     """The weighted least-squares solution of the stacked equations with a ridge towards "unchanged"
     (gain 1, no offset or gradient): it settles what the overlaps can't (an overlap all at one level
-    can't tell a gain from an offset)."""
+    can't tell a gain from an offset). gains: each panel's gain, when it is known: held there."""
     A = np.vstack(rows)
     y = np.concatenate(rhs)
     w = np.concatenate(wts)
     lam = ridge * math.sqrt(len(rows))       # each pair weighs about 1 in all
     prior = np.zeros(A.shape[1])
-    prior[0::npar] = 1.0
-    Ar = np.vstack([A * w[:, None], lam * np.eye(A.shape[1])])
-    yr = np.r_[y * w, lam * prior]
+    prior[0::npar] = 1.0 if gains is None else gains
+    hold = np.full(A.shape[1], lam)
+    if gains is not None:
+        hold[0::npar] = HOLD_GAIN * math.sqrt(len(rows))
+    Ar = np.vstack([A * w[:, None], np.diag(hold)])
+    yr = np.r_[y * w, hold * prior]
     sol, *_ = np.linalg.lstsq(Ar, yr, rcond=None)
     return sol
 
@@ -1021,7 +1087,8 @@ def assemble(panels, masks=None, weights=None, *, hints=None, hint_tol=None, rot
     levels = _blend_levels(P, sol, blend_method)
     placed, shape, (ox, oy) = _place(P, sol["poses"], sol["used"], align=1 << (levels or 0))
     seams_before = seam_report(placed, shape, warn=seam_warn)
-    bright = match_brightness(placed, shape, sol["reference"], model=brightness, saturation=saturation, log=log)
+    bright = match_brightness(placed, shape, sol["reference"], model=brightness, saturation=saturation,
+                              gains="levels", log=log)
     _apply_brightness(placed, shape, bright)
     seams = seam_report(placed, shape, warn=seam_warn, scale=_seam_scale(placed, shape, seams_before))
     img, covered = blend(placed, shape, method=blend_method, feather=feather,
