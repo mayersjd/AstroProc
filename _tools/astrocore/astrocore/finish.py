@@ -2277,6 +2277,9 @@ def _report_star_colours(rep, fs, key, vinfo) -> None:
             "measured": "in their measured colour"}[key[0]]
     amt = f" x{key[1]:g}" if key[0] != "white" and key[1] != 1.0 else ""
     tk = vinfo.get("temperature_k")
+    if tk and tk["p10"] == tk["p90"]:                        # one filter: the three colours are one picture
+        rep.info(f"stars stay white: {vinfo['stars_recoloured']} stars, and no colour in this picture to measure")
+        return
     rep.info(f"stars {what}{amt}: {vinfo['stars_recoloured']} stars"
              + (f", {tk['p10']}-{tk['p90']} K (a star made white taken as {fs['eye_reference_k']} K)"
                 if key[0] == "true" and tk else ""))

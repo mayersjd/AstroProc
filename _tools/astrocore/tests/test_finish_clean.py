@@ -334,6 +334,17 @@ def test_an_out_of_focus_star_stays_one():
     assert m["n"] == len(at) == m["starlike"].sum(), (m["n"], len(at))
 
 
+def test_a_grey_picture_has_no_star_temperatures():
+    """A picture through one filter: its stars stay white, and the log doesn't call that their true colour (#1693)."""
+    at = [(y, x) for y in range(40, 560, 50) for x in range(40, 860, 50)]
+    img = np.repeat(_fringed_stars(at, [20] * len(at), 600, 900)[..., 1:2], 3, axis=2)
+    fs, valid, said = F.resolve_options(DEFAULTS["finish"]), np.ones(img.shape[:2], bool), []
+    _, _, info, _ = recolour_stars(img, valid, None, fs, measured=measure_stars(img, valid, None, noise=0.02))
+    rep = type("Rep", (), {"warning": lambda self, t: said.append("! " + t), "info": lambda self, t: said.append(t)})()
+    F._report_star_colours(rep, fs, ("true", 1.0), info)
+    assert said == [f"stars stay white: {len(at)} stars, and no colour in this picture to measure"]
+
+
 # ---- the widest star and the edge (#1692)
 def _spot(img, y, x, light):
     """Adds `light` (an odd square), its middle at (y, x), as much of it as the picture holds."""
