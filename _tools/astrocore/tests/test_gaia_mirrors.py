@@ -27,6 +27,7 @@ def fresh_run(monkeypatch):
     """Each test starts as a new run does: no server known to answer, none known to be down."""
     monkeypatch.setattr(gaia, "_OFFLINE", "")
     monkeypatch.setattr(gaia, "_ANSWERED", "")
+    monkeypatch.setattr(gaia, "_DOWN", set())
 
 
 def test_next_mirror_when_one_fails(monkeypatch, tmp_path):

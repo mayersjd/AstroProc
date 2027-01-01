@@ -33,6 +33,7 @@ ARCHIVES = {"https://gea.esac.esa.int/tap-server/tap/sync": ("gaiadr3.gaia_sourc
 SERVERS = [*MIRRORS[:2], *ARCHIVES, *MIRRORS[2:]]
 _OFFLINE = ""          # set once no server answered: later fields in the same run don't wait again
 _ANSWERED = ""         # the server that answered last: asked first from then on
+_DOWN: set[str] = set()  # the servers whose last answer was none: asked last from then on
 AT_ONCE = 4            # cones asked for at the same time (few, to go easy on a free service)
 MAX_ROWS = 20000       # stars at most in one answer; one that has as many was cut off there
 
@@ -117,8 +118,9 @@ def _cones(ra: float, dec: float, radius_deg: float) -> tuple[list[tuple[float, 
 
 
 def _servers(servers: list[str] | None = None) -> list[str]:
-    """Servers in the order to ask them (Gaia's unless others are given): the one that answered last, then the others."""
-    return sorted(SERVERS if servers is None else servers, key=lambda s: s != _ANSWERED)
+    """Servers in the order to ask them (Gaia's unless others are given): the one that answered last, then
+    the others, those that failed in this run at the end."""
+    return sorted(SERVERS if servers is None else servers, key=lambda s: (s != _ANSWERED, s in _DOWN))
 
 
 def _url(server: str, params: dict) -> str:
@@ -187,15 +189,18 @@ def _ask(params: dict, timeout_s: float) -> tuple[str | None, list[_Failure], st
             with urllib.request.urlopen(_url(server, params), timeout=timeout_s) as r:
                 text = r.read().decode("utf-8", "replace")
         except Exception as e:  # noqa: BLE001 - try the next server
+            _DOWN.add(server)
             errors.append(_failure(f"{host}: {type(e).__name__}: {getattr(e, 'reason', e)}",
                                    isinstance(e, urllib.error.HTTPError)))
             continue
         if server in ARCHIVES:
             text = _as_vizier(text)
         if not _has_table(text):
+            _DOWN.add(server)
             errors.append(_failure(f"{host}: no Gaia stars in the answer", True))
             continue
         _ANSWERED = server
+        _DOWN.discard(server)
         return text, errors, host
     return None, errors, ""
 

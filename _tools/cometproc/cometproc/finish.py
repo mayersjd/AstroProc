@@ -602,7 +602,8 @@ def _known_objects(loc: dict, sky: dict, crop: tuple[int, int], shape: tuple[int
     library = _library_of(out, settings)
     cache = (library / settings["general"]["output_dirname"] / "_calibration" / SHARED_CALIBRATION_DIR if library else
              out) / "sky_lists"
-    extra, missing = FO.gather(wcs, shape, kinds, cache, when, why, settings["site"], float(fs.get("chart_moving_mag", 16.0)))
+    extra, missing = FO.gather(wcs, shape, kinds, cache, when, why, settings["site"], float(fs.get("chart_moving_mag", 16.0)),
+                               say=lambda text: rep.info(f"chart: {text}"))
     notes += [f"chart: {m}" for m in missing]
     return FO.in_field(wcs, shape, extra, most)
 
