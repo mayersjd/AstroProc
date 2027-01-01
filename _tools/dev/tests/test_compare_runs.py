@@ -242,7 +242,7 @@ def test_graphics_judges_the_stacks_and_lists_the_rest(tmp_path, monkeypatch, ca
 
     def pair(cos, tool, *a, also=None, **kw):
         given.update(also)
-        d = tmp_path / "new" / tool / "M 1" / "stacks" / "g"
+        d = tmp_path / "new" / tool / "M 1" / "stacks" / "g" / "details"
         d.mkdir(parents=True, exist_ok=True)
         (d / "report.json").write_text(json.dumps({"engine": {"used": given["used"]}}), encoding="utf-8")
         return {"identical": [], "within": [], "only_old": [], "only_new": [], "failed": [],

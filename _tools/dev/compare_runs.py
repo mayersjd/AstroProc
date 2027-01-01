@@ -841,7 +841,7 @@ def _compare_graphics(a, cos, gear, site, keep, tmp) -> dict | None:
             print(f"  not judged  {d['file']}: {d.get('how') or d}")
         results.append(r)
         used = [json.loads(p.read_text(encoding="utf-8")).get("engine", {}).get("used")
-                for p in sorted((keep / "new" / tool).rglob("stacks/*/report.json"))]
+                for p in sorted((keep / "new" / tool).rglob("stacks/*/details/report.json"))]
         print(f"  {tool}: {used.count('graphics card')} of {len(used)} stacks made by the graphics card")
         if "graphics card" not in used:
             results.append({"failed": [f"{tool}: the graphics card made no stack"]})

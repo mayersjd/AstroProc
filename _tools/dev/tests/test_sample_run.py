@@ -18,6 +18,7 @@ import pytest
 TOOLS = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(TOOLS), str(TOOLS / "astrogui"), str(TOOLS / "astrocore")]
 
+from astrocore import layout  # noqa: E402
 from astrogui.core import tour  # noqa: E402
 from run_all_tests import offline  # noqa: E402
 
@@ -127,9 +128,9 @@ def test_the_sample_eclipse_finds_the_moon(tmp_path):
                              timeout=900)
         assert out.returncode == 0, stage + out.stderr[-2000:] + out.stdout[-2000:]
     session = next((lib / "_processed" / "Solar Eclipse").glob("*_processed-*"))
-    scale = json.loads((session / "summary.json").read_text(encoding="utf-8"))["plate_scale"]
+    scale = json.loads(layout.at(session, "summary.json").read_text(encoding="utf-8"))["plate_scale"]
     assert scale["body"] == "sun" and 0.97 < scale["moon_radius_px"] / scale["sun_radius_px"] < 1.08, scale
-    report = json.loads((session / "hdr" / "report.json").read_text(encoding="utf-8"))
+    report = json.loads(layout.at(session, "hdr/report.json").read_text(encoding="utf-8"))
     assert report["alignment"].get("moon_track_rms_px"), "the Moon's track wasn't fitted"
     messages = [json.loads(line).get("message", "") for line in out.stdout.splitlines() if line.startswith("{")]
     found = [m for m in messages if m.startswith("Moon limb fitted in ")]

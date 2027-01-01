@@ -195,14 +195,16 @@ RUN_RECORDS = ("manifest|summary|gear|locate|stacks|cover|stages|stage_times|foc
 
 
 def test_a_runs_records_are_found_through_the_layout():
-    """A tool finds a run's records with astrocore.layout (#1757): they are in its details folder, or beside it in a run from before
-    AstroProc 2.0. `out / "manifest.csv"` isn't there any more, and a test whether it exists then skips what it guards without a word."""
+    """A tool finds a run's records with astrocore.layout, the window with its core/outputs.py (#1757): they are in its details folder, or
+    beside it in a run from before AstroProc 2.0. `out / "manifest.csv"` isn't there any more, and a
+    test whether it exists then skips what it guards without a word."""
     direct = re.compile(rf'/ f?"(?:{RUN_RECORDS})\.(?:json|csv|md)"')
     bad = []
-    for f in sorted(p for pattern in ("astrocore/astrocore/**/*.py", "*proc/*proc/*.py") for p in (ROOT / "_tools").glob(pattern)):
+    code = ("astrocore/astrocore/**/*.py", "*proc/*proc/*.py", "astrogui/astrogui/**/*.py")
+    for f in sorted(p for pattern in code for p in (ROOT / "_tools").glob(pattern)):
         bad += [f"{f.relative_to(ROOT).as_posix()}:{n}: {line.strip()}" for n, line in enumerate(f.read_text(encoding="utf-8").split("\n"), 1)
                 if f.name != "layout.py" and direct.search(line.split("#")[0])]
-    assert not bad, "use layout.at(folder, name), or layout.to to write:\n" + "\n".join(bad)
+    assert not bad, "use layout.at(folder, name), layout.to to write, or outputs.find in the window:\n" + "\n".join(bad)
 
 
 def _clicks_that_give_a_method_something(text: str) -> list[str]:
