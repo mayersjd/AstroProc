@@ -307,6 +307,13 @@ else:
           and dlg.table.item(1, 2).text() == "gentle" and "2 settings differ" in dlg.settings_head.text(),
           "Compare… lists the settings that differ from the run picked")
     dlg.close()
+    from astrogui.ui.compare_dialog import CompareDialog
+    open_before = {d for d in panel.findChildren(CompareDialog) if d.isVisible()}
+    panel.compare_btn.click()                   # Qt tells a clicked button's method whether it is checked (#1753)
+    pressed = [d for d in panel.findChildren(CompareDialog) if d.isVisible() and d not in open_before]
+    check(len(pressed) == 1 and pressed[0].table.rowCount() == 2, "pressing Compare… opens the same comparison")
+    for d in pressed:
+        d.close()
     same = panel.compare_settings(cmp_a)
     check(same is not None and same.table.isHidden() and "same recorded settings" in same.settings_head.text(),
           "a run compared with itself: the same settings")

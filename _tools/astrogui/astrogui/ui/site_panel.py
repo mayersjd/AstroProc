@@ -136,7 +136,7 @@ class SitePanel(QWidget):
         self.import_btn = QPushButton("Import…")
         self.import_btn.setToolTip("Read a horizon file written by another program (N.I.N.A. .hrz, Stellarium, "
                                    "Cartes du Ciel or APT: one azimuth and altitude a line)")
-        self.import_btn.clicked.connect(self.import_horizon)
+        self.import_btn.clicked.connect(lambda: self.import_horizon())
         self.horizon_summary = muted()
         row.addWidget(self.import_btn)
         row.addWidget(self.horizon_summary, 1)

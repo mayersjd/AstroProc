@@ -1,5 +1,6 @@
 r"""Every tracked Python file compiles without a SyntaxWarning (an invalid escape such as "\S" in a
 docstring warns on newer Pythons, and Python 3.14+ is heading towards making it an error)."""
+import ast
 import re
 import subprocess
 import warnings
@@ -176,8 +177,6 @@ def test_no_leftovers_are_committed():
 def test_messages_name_folders_the_same_way_on_every_system():
     r"""The texts of a tool's info, help and pauses are printed as they are on every system, so a folder in them is
     written with /, never as Windows does (#1183). Only cli.py, args.py and config.py: they hold those texts."""
-    import ast
-    import re
     windows_path = re.compile(r"[A-Za-z_>]\\(?=[A-Za-z_<,;) ]|$)")
     bad = []
     for name in ("cli.py", "args.py", "config.py"):
@@ -189,3 +188,27 @@ def test_messages_name_folders_the_same_way_on_every_system():
                     if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docs
                     and windows_path.search(n.value) and not re.search(r"\\[bdsw]", n.value)]
     assert not bad, "\n".join(bad)
+
+
+def _clicks_that_give_a_method_something(text: str) -> list[str]:
+    """Where `text` connects clicked or triggered straight to a method of the class that takes an argument."""
+    found = []
+    for cls in (n for n in ast.walk(ast.parse(text)) if isinstance(n, ast.ClassDef)):
+        takes = {d.name: bool(d.args.args[1:] or d.args.vararg) for d in cls.body if isinstance(d, ast.FunctionDef)}
+        for call in (n for n in ast.walk(cls) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)):
+            signal = call.func.value
+            if (call.func.attr == "connect" and isinstance(signal, ast.Attribute) and signal.attr in ("clicked", "triggered")
+                    and call.args and isinstance(call.args[0], ast.Attribute) and takes.get(call.args[0].attr)):
+                found.append(f"{call.lineno}: {call.args[0].attr}")
+    return found
+
+
+def test_a_click_gives_a_method_nothing():
+    """Qt tells the method that a clicked button or menu item is connected to whether it is checked. A method whose
+    argument means something else takes that False for its value: Compare… opened an error window (#1753)."""
+    fault = "class P:\n def a(self, other=None): ...\n def b(self): ...\n def c(self):\n  self.x.clicked.connect(self.%s)\n"
+    assert _clicks_that_give_a_method_something(fault % "a") == ["5: a"]
+    assert not _clicks_that_give_a_method_something(fault % "b")
+    bad = {p.name: f for p in (ROOT / "_tools" / "astrogui" / "astrogui").rglob("*.py")
+           if (f := _clicks_that_give_a_method_something(p.read_text(encoding="utf-8")))}
+    assert not bad, f"connect these through a lambda: {bad}"
