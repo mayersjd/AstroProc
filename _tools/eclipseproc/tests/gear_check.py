@@ -82,7 +82,7 @@ def messages(ev, level="warning"):
 
 
 def set_manifest_focal(out: Path, focal: float | None) -> None:
-    p = out / "manifest.csv"
+    p = layout.at(out, "manifest.csv")
     with open(p, newline="", encoding="utf-8") as fh:
         rows = list(csv.DictReader(fh))
     for r in rows:

@@ -188,7 +188,7 @@ def main():
         import csv
         rows_list = list(csv.DictReader(open(layout.at(out, "manifest.csv"))))
         rows_list[0]["cls"] = "totality"
-        with open(out / "manifest.csv", "w", newline="") as fh:
+        with open(layout.at(out, "manifest.csv"), "w", newline="") as fh:
             w = csv.DictWriter(fh, fieldnames=rows_list[0].keys()); w.writeheader(); w.writerows(rows_list)
         s2 = I.run_inventory(I.InventoryConfig(source=src, out=out, workers=4, folder_hints=HINTS, reporter=Reporter("t", stream_human=open(os.devnull, "w"))))
         assert s2["hand_overrides"] == 1

@@ -190,6 +190,21 @@ def test_messages_name_folders_the_same_way_on_every_system():
     assert not bad, "\n".join(bad)
 
 
+RUN_RECORDS = ("manifest|summary|gear|locate|stacks|cover|stages|stage_times|focal_lengths|calibration_plan|calibration_sets|"
+               "integrate|finish|session_health|capture_advice|optics_history|diagnosis")
+
+
+def test_a_runs_records_are_found_through_the_layout():
+    """A tool finds a run's records with astrocore.layout (#1757): they are in its details folder, or beside it in a run from before
+    AstroProc 2.0. `out / "manifest.csv"` isn't there any more, and a test whether it exists then skips what it guards without a word."""
+    direct = re.compile(rf'/ f?"(?:{RUN_RECORDS})\.(?:json|csv|md)"')
+    bad = []
+    for f in sorted(p for pattern in ("astrocore/astrocore/**/*.py", "*proc/*proc/*.py") for p in (ROOT / "_tools").glob(pattern)):
+        bad += [f"{f.relative_to(ROOT).as_posix()}:{n}: {line.strip()}" for n, line in enumerate(f.read_text(encoding="utf-8").split("\n"), 1)
+                if f.name != "layout.py" and direct.search(line.split("#")[0])]
+    assert not bad, "use layout.at(folder, name), or layout.to to write:\n" + "\n".join(bad)
+
+
 def _clicks_that_give_a_method_something(text: str) -> list[str]:
     """Where `text` connects clicked or triggered straight to a method of the class that takes an argument."""
     found = []

@@ -590,7 +590,7 @@ def _run_session(sess, mine: list[str], ctx, s_set, rep, outputs: dict, gear_pau
     """Run the session's stages; returns (status, worst exit code so far)."""
     from . import gearcheck
     for i, st in enumerate(mine):
-        if i == 0 and st != "inventory" and (sess.out / "manifest.csv").exists():
+        if i == 0 and st != "inventory" and _layout.at(sess.out, "manifest.csv").exists():
             new = _gear_again(sess, ctx, s_set, rep)
             if new:
                 gear_pauses.append((sess.name, STAGES[STAGES.index(st) - 1], new))
@@ -602,7 +602,7 @@ def _run_session(sess, mine: list[str], ctx, s_set, rep, outputs: dict, gear_pau
         write_session_info(sess, TOOL, __version__, None, [st])
         msgs = _gear_after(st, sess, ctx, s_set, rep)
         if msgs and not ctx["confirmed"]:
-            outputs[sess.name][st] = {**outputs[sess.name][st], "gear": str(sess.out / gearcheck.GEAR_JSON)}
+            outputs[sess.name][st] = {**outputs[sess.name][st], "gear": str(_layout.at(sess.out, gearcheck.GEAR_JSON))}
             gear_pauses.append((sess.name, st, msgs))
             return "paused", worst
     return "ok", worst
