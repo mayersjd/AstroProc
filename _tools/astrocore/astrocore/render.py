@@ -20,6 +20,7 @@ import numpy as np
 
 from . import stars as _stars
 from . import xmp as _xmp
+from .readers import fits_text
 
 
 # --------------------------------------------------------------------------- writers
@@ -130,8 +131,7 @@ def _fits_card(k, v, c="") -> str:
     elif isinstance(v, (float, np.floating)):
         val = f"{float(v):>20.10G}"
     else:
-        s = str(v).replace("'", "''")[:68]
-        val = f"'{s:<8}'"
+        val = f"'{fits_text(v):<8}'"
     txt = f"{k:<8}= {val}" + (f" / {c}" if c else "")
     return txt[:80].ljust(80)
 
@@ -144,7 +144,7 @@ def add_fits_keywords(path: Path, keys: dict, drop: tuple = ()) -> str:
     names = {k.upper()[:8] for k in keys} | {k.upper()[:8] for k in drop}
     cards = []
     for i in range(0, start, 80):
-        c = raw[i:i + 80].decode("ascii", "replace")
+        c = raw[i:i + 80].decode("latin-1")             # (each byte as it is: another program may have put any there)
         key = c[:8].strip()
         if key == "END":
             break
@@ -158,7 +158,7 @@ def add_fits_keywords(path: Path, keys: dict, drop: tuple = ()) -> str:
     hdr += " " * ((2880 - len(hdr) % 2880) % 2880)
     tmp = Path(str(path) + ".part")
     with open(tmp, "wb") as fh:
-        fh.write(hdr.encode("ascii"))
+        fh.write(hdr.encode("latin-1"))
         fh.write(raw[start:])
     os.replace(tmp, path)
     return str(path)
