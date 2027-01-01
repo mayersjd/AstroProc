@@ -400,6 +400,8 @@ def limb_circle(lum: np.ndarray, cx: float, cy: float, r: float, n_wedge: int = 
 LIMB_LIT_SHARE = 0.5       # fit_limb: a direction counts when its limb is at least this lit (limb_circle)
 LIMB_GUARD = 2             # ... and this many directions on each side of it count too (not the cusps)
 LIMB_WEDGES_ON_ARC = 30    # ... with at least about this many directions over the limb's arc
+LIMB_EDGE_SHARE = 0.93     # fit_limb: at least this share of the circle in the frame divides surface from sky (the rest
+                           # may be prominences, say)
 
 
 def fit_limb(lum: np.ndarray, r: float | None = None, r_range=None, smooth: float = 2.0, seed: int = 0,
@@ -412,8 +414,12 @@ def fit_limb(lum: np.ndarray, r: float | None = None, r_range=None, smooth: floa
     itself is lit and in the frame. r or r_range (px) narrow the search; by default from a twentieth
     of the frame to three times its size.
 
+    The circle has to be the edge of something: along it, the surface lies inside and the sky outside
+    (limb_edge_share). A close-up has sharp edges too, such as bright plage or the shadows of mountains, and a
+    circle can be found on them, but the surface goes on beyond it.
+
     Returns {"ok", "cx", "cy", "r", "span_deg", "rms", "whole_disc" (all of it in the frame),
-    "lit_fraction" (of the disc's area in the frame), "sky", "level", "reason"}."""
+    "lit_fraction" (of the disc's area in the frame), "sky", "level", "edge_share", "reason"}."""
     l = cv2.GaussianBlur(lum.astype(np.float32), (0, 0), smooth) if smooth > 0 else lum.astype(np.float32)
     h, w = l.shape
     sky = float(np.percentile(l, 1.0))
@@ -445,7 +451,41 @@ def fit_limb(lum: np.ndarray, r: float | None = None, r_range=None, smooth: floa
     fit = _ransac(pts, lit, True, r=r, r_range=r_range, tol=tol, iters=800, rng=rng)
     if fit is None or fit["span_deg"] < 20:
         return {"ok": False, "reason": "limb not found"}
-    return _limb_result(lum, fit, comp, sky, level)
+    out = _limb_result(lum, fit, comp, sky, level)
+    out["edge_share"] = round(limb_edge_share(l, out, frac), 3)
+    if out["edge_share"] < LIMB_EDGE_SHARE:
+        return {"ok": False, "reason": "no limb in the frame (the surface goes on beyond the roundest edge in it)",
+                "edge_share": out["edge_share"]}
+    return out
+
+
+def limb_edge_share(l: np.ndarray, fit: dict, frac: float = 0.3) -> float:
+    """How much of a fitted circle (its part in the frame) is a limb: the share of directions with the lit surface just
+    inside and the sky just outside, among those with something lit on either side. Lit is above `frac` of the way
+    from the fit's sky to its level, so a bright sky (haze) doesn't matter. The Moon's dark limb, and the Sun's behind
+    the Moon, are lit on neither side and don't count. l: the picture, smoothed a little."""
+    h, w = l.shape
+    r, cx, cy = fit["r"], fit["cx"], fit["cy"]
+    n = int(np.clip(round(2 * math.pi * r / 4), 90, 7200))                       # every 4 px along the circle
+    a = np.arange(n) * 2 * math.pi / n
+    pad = float(np.clip(0.04 * r, 6.0, 20.0))
+
+    def levels(radii):
+        """The picture along circles of these radii: (values, which directions are in the frame on all)."""
+        x = cx + np.outer(radii, np.cos(a))
+        y = cy + np.outer(radii, np.sin(a))
+        inside = ((x >= 0) & (y >= 0) & (x <= w - 1) & (y <= h - 1)).all(0)
+        return cv2.remap(l, x.astype(np.float32), y.astype(np.float32), cv2.INTER_LINEAR,
+                         borderMode=cv2.BORDER_REPLICATE), inside
+
+    inner, ok_in = levels([r - 1.5 * pad, r - pad, r - 0.5 * pad])
+    outer, ok_out = levels([r + pad, r + 1.5 * pad])
+    thr = fit["sky"] + frac * (fit["level"] - fit["sky"])
+    ok = ok_in & ok_out
+    surface = ok & (np.median(inner, 0) > thr)
+    beyond = ok & (outer.max(0) > thr)
+    lit = int((surface | beyond).sum())
+    return float((surface & ~beyond).sum() / lit) if lit else 0.0
 
 
 def _edge_points(l: np.ndarray, comp: np.ndarray, sky: float, level: float) -> np.ndarray:
