@@ -100,7 +100,7 @@ class CalSet:
     last: str = ""
     optics: str = ""                # from EXIF focal length (flats)
     tags: dict = field(default_factory=dict)
-    source: str = "library"         # library | session
+    source: str = "library"         # session (the night's own) | target (a master in its folder, of another date) | library
     folder: str = ""
     master: dict | None = None      # a ready-made master's readers.master_info: its one file is used as it is
 
@@ -313,16 +313,20 @@ def _camera_from_path(rel: str) -> str:
 
 
 def session_sets(frames: list, night: str) -> list[CalSet]:
-    """Calibration sets from frames classified bias/dark/flat in one night's own folder."""
+    """Calibration sets from frames classified bias/dark/flat among one night's own. A ready-made master of another
+    date, which its place in the target's folder gives to this night (sessions._share_masters), is of source "target"."""
     from . import readers
     frames = [f for f in frames if f.cls in CAL_KINDS]
     out, ready = [], set()
     for f in frames:
         if (m := readers.master_info(Path(f.path))) is not None:
             ready.add(f.path)
-            out.append(_master_set(Path(f.path), f"night {night}/{Path(f.path).name}", f.cls,
-                                   {**_frames.read_exif(Path(f.path)), "master": m}, "", tags_from_text(f.path), "session", night))
-            out[-1].optics = "" if "focal length" in m["missing"] else f.optics
+            s = _master_set(Path(f.path), "", f.cls, {**_frames.read_exif(Path(f.path)), "master": m}, "", tags_from_text(f.path), "")
+            s.source = "session" if _days(s.date, night) <= 1 else "target"
+            s.id = _own_name(f"night {night}" if s.source == "session" else "target", Path(f.path), {o.id for o in out})
+            if "focal length" not in m["missing"]:
+                s.optics = f.optics                      # else _master_set's, which still has a flat's filter
+            out.append(s)
     frames = [f for f in frames if f.path not in ready]
     groups: dict[tuple, list] = defaultdict(list)
     clusters = cluster_exposures([f.exposure_s for f in frames])
@@ -341,7 +345,23 @@ def session_sets(frames: list, night: str) -> list[CalSet]:
     return out
 
 
+def _own_name(where: str, p: Path, taken: set[str]) -> str:
+    """A master's id: where it comes from and its file name, with its folder's name too when another has that id."""
+    sid, n = f"{where}/{p.name}", 2
+    if sid in taken:
+        sid = f"{where}/{p.parent.name}/{p.name}"
+    while sid in taken:
+        sid, n = f"{where}/{p.parent.name}/{p.name}#{n}", n + 1
+    return sid
+
+
 # --------------------------------------------------------------------------- matching
+
+def nearness(s: CalSet) -> int:
+    """Which sets come first when several fit: the night's own, then the target folder's masters, then the library's."""
+    return {"session": 0, "target": 1}.get(s.source, 2)
+
+
 
 def _days(a: str, b: str) -> float:
     try:
@@ -414,7 +434,7 @@ def candidates(sets: list[CalSet], role: str, camera: str, iso: int, exposure_s:
         if role in ("dark", "flat_dark") and math.isfinite(s.exposure_s) and exposure_s > 0:
             exp_diff = abs(math.log(max(s.exposure_s, 1e-6) / exposure_s))
         # a set of only one or two frames makes a noisy master: last resort; then a master that says less
-        return (role == "flat" and guessed_filter(s, optics), s.averaged < MIN_SET_FRAMES, len(s.unsaid), s.source != "session", _days(s.date, night), exp_diff,
+        return (role == "flat" and guessed_filter(s, optics), s.averaged < MIN_SET_FRAMES, len(s.unsaid), nearness(s), _days(s.date, night), exp_diff,
                 -s.averaged)
 
     return sorted(out, key=key)
@@ -455,6 +475,6 @@ def nearest_dark_for_scaling(sets: list[CalSet], camera: str, iso: int, exposure
     def key(s: CalSet):
         noise = scaled_noise(s, exposure_s)
         return (s.averaged < max(min_frames, MIN_SET_FRAMES), noise if noise > LOW_SCALED_NOISE else 0.0,
-                s.source != "session", abs(math.log(s.exposure_s / exposure_s)), _days(s.date, night))
+                nearness(s), abs(math.log(s.exposure_s / exposure_s)), _days(s.date, night))
     return min((s for s in darks_to_scale(sets, camera, iso, size) if scaled_noise(s, exposure_s) <= MAX_SCALED_NOISE),
                key=key, default=None)

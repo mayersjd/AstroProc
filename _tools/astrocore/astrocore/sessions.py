@@ -331,18 +331,58 @@ def _unique_targets(targets: list[Path], warn) -> list[Path]:
     return [t for t in targets if by_name.get(zips.name_of(t).lower()) == t]
 
 
+def _named_calibration(p: Path, t: Path) -> bool:
+    """Whether a frame is a dark, flat or bias by its folders' names below the target, or by what it says itself."""
+    from .calib_library import CAL_KINDS, kind_from_text
+    return bool(kind_from_text(" / ".join(p.relative_to(t).parts[:-1]))) or _frames.declared_frame_type(p) in CAL_KINDS
+
+
+def _nights_of_masters(t: Path, masters: list[str], nights: dict[str, list[str]]) -> dict[str, list[str]]:
+    """The nights that each ready-made master in a target's folder is for: those of the photos lying nearest to it.
+    That is its own folder's, else the one above's, and so on up to the target's, which has every night. So
+    `<target>/Masters.zip` serves the whole target, and `<target>/2026-01-10/Masters` that folder's night. When the
+    masters were made doesn't matter: often months before (#1734)."""
+    below: dict[Path, list[str]] = {}
+
+    def lit(folder: Path) -> list[str]:
+        """The nights with a light somewhere under a folder."""
+        if folder not in below:
+            below[folder] = [n for n, fs in sorted(nights.items())
+                             if any(folder in Path(f).parents and not _named_calibration(Path(f), t) for f in fs)]
+        return below[folder]
+    out = {}
+    for m in masters:
+        up = [d for d in Path(m).parents if d == t or t in d.parents]
+        out[m] = next((ns for d in up if (ns := lit(d))), [])
+    return out
+
+
+def _share_masters(t: Path, nights: dict[str, list[str]], exif: dict[str, dict]) -> dict[str, list[str]]:
+    """The nights with a target's ready-made masters in each night that they are for, instead of in the night of
+    their own date. A master that no light is near stays where its date puts it."""
+    masters = [f for fs in nights.values() for f in fs if exif.get(f, {}).get("master")]
+    if not masters:
+        return nights
+    made = set(masters)
+    own = {n: [f for f in fs if f not in made] for n, fs in nights.items()}
+    serve = _nights_of_masters(t, masters, {n: fs for n, fs in own.items() if fs})
+    return {n: fs for n in nights if (fs := own[n] + [m for m in masters if n in serve[m] or (not serve[m] and m in nights[n])])}
+
+
 def _target_sessions(t: Path, gen: dict, out_base: Path, cache, progress) -> list[Session]:
     """Every night of one target that is big enough to process, as sessions."""
     files = raw_files(t, exclude=out_base.resolve())
     exif = cache.get_many(files, progress)
-    nights = split_nights(files, exif, gen["night_split_hour"])
+    dated = split_nights(files, exif, gen["night_split_hour"])
+    nights = _share_masters(t, dated, exif)
+    size = {n: len(dated[n]) for n in nights}                # a night isn't bigger for masters of another date
     # a target with no full-size night (a handful of frames, or one quick shot) is still
     # processed when general.small_sets is on: every night it has, with relaxed minimums
     small = (bool(nights) and gen.get("small_sets", True)
-             and all(len(fs) < gen["min_session_files"] for fs in nights.values()))
+             and all(k < gen["min_session_files"] for k in size.values()))
     every, name = [], zips.name_of(t)
     for night, fs in sorted(nights.items()):
-        if len(fs) < gen["min_session_files"] and not small:
+        if size[night] < gen["min_session_files"] and not small:
             continue
         s = Session(target=t, object=name, night=night, files=sorted(fs), small=small)
         s.out = s.base = out_base / name / night

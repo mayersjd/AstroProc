@@ -419,7 +419,7 @@ def _best_flat(row: dict, notes: list, ranked: list[CL.CalSet], scores: dict, ni
     time; fills the row's flat score and alternatives, and notes when no flat at all fits as well."""
     best = scores[ranked[0].id]
     close = [s for s in ranked if scores[s.id] <= best * 1.15]
-    chosen = min(close, key=lambda s: (s.source != "session", CL._days(s.date, night)))
+    chosen = min(close, key=lambda s: (CL.nearness(s), CL._days(s.date, night)))
     row["flat_score"] = f"{scores[chosen.id]:.4f}"
     alts = [f"{s.id} ({scores[s.id]:.4f})" for s in ranked if s is not chosen]
     alts.append(f"no flat ({scores['none']:.4f})")
@@ -899,7 +899,7 @@ def write_records(frames: list[Frame], plan: list[dict], sets: list, library_set
     write_manifest(frames, manifest_path)
     write_plan(plan, out / "calibration_plan.csv")
     used = {row[r] for row in plan for r in PLAN_ROLES}
-    write_json(out / "calibration_sets.json", {"sets": [s.as_dict() for s in sets if s.id in used or s.source == "session"],
+    write_json(out / "calibration_sets.json", {"sets": [s.as_dict() for s in sets if s.id in used or s.source != "library"],
                                                 "library_sets": len(library_sets)})
     return write_contact_sheets(frames, smalls, out / "contact_sheets") if inv["contact_sheets"] else []
 
@@ -912,8 +912,10 @@ def counts_and_span(frames: list[Frame]) -> dict:
 
 
 def time_span(frames: list[Frame]) -> dict:
-    return {"first": min((f.timestamp for f in frames if f.timestamp), default=None),
-            "last": max((f.timestamp for f in frames if f.timestamp), default=None),
+    """When the night's first and last frame were taken. Calibration masters of another date don't count."""
+    lights = [f.timestamp for f in frames if f.timestamp and f.cls in ("light", "reject")]
+    times = [f.timestamp for f in frames if f.timestamp and (not lights or CL._days(f.timestamp, min(lights)) <= 1)]
+    return {"first": min(times, default=None), "last": max(times, default=None),
             "clock": "camera clock, not corrected"}
 
 
