@@ -126,6 +126,11 @@
   commit = {7ca4c6ca8ec63a815eff3dec0341ec0f69e013ff},
 }
 
+@misc{astrocore-calibrate-master_dest,
+  text = {Code: [`astrocore/calibrate.py, _master_dest`](pin:astrocore/calibrate.py#_master_dest). Test: [`astrocore/tests/test_calibration_dates.py, test_their_master_is_built_once_for_all_nights`](pin:astrocore/tests/test_calibration_dates.py#test_their_master_is_built_once_for_all_nights).},
+  commit = {6d1cc9c377646057b79797006ea8f22b0890d2c5},
+}
+
 @misc{astrocore-calibrate-master_key,
   text = {Code: [`astrocore/calibrate.py, master_key`](pin:astrocore/calibrate.py#master_key).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
@@ -1051,9 +1056,9 @@
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
 }
 
-@misc{astrocore-sessions-nights_of_masters,
-  text = {Code: [`astrocore/sessions.py, _nights_of_masters`](pin:astrocore/sessions.py#_nights_of_masters) and [`astrocore/calib_library.py, nearness`](pin:astrocore/calib_library.py#nearness). Tests: [`astrocore/tests/test_ready_made_masters.py, test_masters_in_a_targets_folder_serve_all_its_nights`](pin:astrocore/tests/test_ready_made_masters.py#test_masters_in_a_targets_folder_serve_all_its_nights) and [`test_masters_beside_one_nights_lights_stay_that_nights`](pin:astrocore/tests/test_ready_made_masters.py#test_masters_beside_one_nights_lights_stay_that_nights).},
-  commit = {a2084fd382d76bb270a8074deeaa826b41478dd8},
+@misc{astrocore-sessions-nights_near,
+  text = {Code: [`astrocore/sessions.py, _share_calibration`](pin:astrocore/sessions.py#_share_calibration) and [`_nights_near`](pin:astrocore/sessions.py#_nights_near), and [`astrocore/calib_library.py, nearness`](pin:astrocore/calib_library.py#nearness). Tests: [`astrocore/tests/test_calibration_dates.py, test_every_night_gets_the_later_darks_and_flats`](pin:astrocore/tests/test_calibration_dates.py#test_every_night_gets_the_later_darks_and_flats), [`test_a_nights_own_come_first_and_stay_its_own`](pin:astrocore/tests/test_calibration_dates.py#test_a_nights_own_come_first_and_stay_its_own) and [`test_frames_in_one_nights_folder_are_that_nights`](pin:astrocore/tests/test_calibration_dates.py#test_frames_in_one_nights_folder_are_that_nights), and [`astrocore/tests/test_ready_made_masters.py, test_masters_in_a_targets_folder_serve_all_its_nights`](pin:astrocore/tests/test_ready_made_masters.py#test_masters_in_a_targets_folder_serve_all_its_nights).},
+  commit = {6d1cc9c377646057b79797006ea8f22b0890d2c5},
 }
 
 @misc{astrocore-sessions-plan_run_folder,
