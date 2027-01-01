@@ -103,3 +103,24 @@ def test_only_the_last_answers_pictures_are_kept(server):
     ask(srv, op="open", folder=str(folder))
     made = [Path(srv.handle({"id": i, "op": "draw", "look": "plain"})["result"]["image"]) for i in range(live.Server.KEEP + 2)]
     assert [p.exists() for p in made] == [False, False] + [True] * live.Server.KEEP
+
+
+def test_a_bmp_holds_the_same_picture(server):
+    srv, folder = server
+    ask(srv, op="open", folder=str(folder))
+    png, bmp = (ask(srv, op="draw", look="plain", **more)["result"]["image"] for more in ({}, {"format": "bmp"}))
+    assert png.endswith(".png") and bmp.endswith(".bmp")
+    assert np.array_equal(np.asarray(Image.open(png)), np.asarray(Image.open(bmp)))
+    assert "no format" in ask(srv, op="draw", look="plain", format="gif")["error"]
+
+
+def test_a_draft_is_told_what_draws_the_picture_at_rest(server, monkeypatch):
+    srv, folder = server
+    told = []
+    monkeypatch.setattr(Flat, "draft", lambda self, look, fs, rest: told.append((self, rest)) or self.draw(look, fs), raising=False)
+    ask(srv, op="open", folder=str(folder))
+    ask(srv, op="draw", look="plain")
+    full = srv.sizes[1]
+    ask(srv, op="draw", look="plain", width=W // 4, draft=True)
+    ask(srv, op="draw", look="plain", width=W // 8, draft=True)
+    assert told == [(srv.sizes[2], full), (srv.sizes[4], full)]         # (and both sizes are kept)

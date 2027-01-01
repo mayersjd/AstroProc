@@ -420,6 +420,21 @@ def star_colour_mode(value) -> str:
     return "true" if v == "eye" else (v if v in STAR_COLOURS else "measured")
 
 
+def ring_medians(e: np.ndarray, ring: np.ndarray, n: int) -> np.ndarray:
+    """The median of e in each ring 0..n-1 (0 for an empty one): np.median's numbers, from one sort for all rings."""
+    if not np.isfinite(e).all():
+        return np.array([np.median(e[ring == k]) if (ring == k).any() else 0.0 for k in range(n)])
+    ring, e = ring.ravel(), e.ravel()
+    count = np.bincount(ring, minlength=n)[:n]
+    v = e[np.lexsort((e, ring))]
+    first = np.cumsum(count) - count
+    some = count > 0
+    lo, hi = v[(first + (count - 1) // 2)[some]], v[(first + count // 2)[some]]
+    out = np.zeros(n, e.dtype if some.all() else np.float64)       # (as np.array() has it: an empty ring's 0.0 is a double)
+    out[some] = np.where(count[some] % 2, lo, (lo + hi) / 2)
+    return out
+
+
 def _paint_star(out: np.ndarray, share: np.ndarray, shape, m: dict, i: int, f_i: np.ndarray, temp_i: float,
                 mode: str, amount: float, core_r: float) -> None:
     """Give star i's light its colour in `out` (in place: its share of the light above the local
@@ -438,7 +453,7 @@ def _paint_star(out: np.ndarray, share: np.ndarray, shape, m: dict, i: int, f_i:
     # the star's own light is round: at each radius no more than the ring's median
     # (a nebula filament crossing the star stands above it and keeps its colour)
     rb = np.minimum(d.astype(np.int32), R + 2)
-    med = np.array([np.median(e[rb == k]) if (rb == k).any() else 0.0 for k in range(R + 3)])
+    med = ring_medians(e, rb, R + 3)
     e_star = np.clip(np.minimum(e, 1.15 * np.clip(med, 0, None)[rb]), 0, None) * taper
     # beyond the core, light only counts as the star's glow where it has the star's colour:
     # scattered starlight does, a nebula's glow around the star (pink hydrogen) doesn't

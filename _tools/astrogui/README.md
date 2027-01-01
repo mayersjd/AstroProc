@@ -357,7 +357,8 @@ new picture; the ones you have stay as they are.
   **Reset all**, which puts every slider back to the run's value. The round arrow beside a slider does that for one.
 - **Show before** shows the picture as the run made it, until you press it again or change something.
 - **The preview** is drawn by the tool at half the picture's size, so its finest detail and its noise can differ a little
-  from the full picture's. The wheel zooms, and a drag moves the picture. The list at the top picks the look, also one that
+  from the full picture's. While a slider moves, it can be smaller and softer for a moment, so that it keeps up; it is drawn in full
+  once the slider rests. The wheel zooms, and a drag moves the picture. The list at the top picks the look, also one that
   the run didn't make.
 - **Save picture** makes the picture on show at full size with your changes, in a run folder of its own. The tool finishes it again from
   the stack that this run was finished from, so it takes about as long as the finish stage; the **Queue** tab shows how far it is,

@@ -4,6 +4,7 @@ settings, by which tool, and which settings differ from the run's. Qt-free. (The
 from __future__ import annotations
 
 import json
+from functools import lru_cache
 from pathlib import Path
 
 from . import runs
@@ -91,14 +92,24 @@ def runs_to_adjust(processed: Path, tools: dict) -> tuple[list[runs.Run], int]:
 AGAIN = "refinish"               # the tool's command that finishes an earlier run again, with changes
 
 
+@lru_cache(maxsize=8)
+def _says_settings(session: Path, _changed: int, _size: int) -> bool:
+    """Whether a run's session.json has its finish settings. Read once for each state of the file: the sliders ask often."""
+    try:
+        return isinstance(json.loads(session.read_text(encoding="utf-8"))["settings"]["finish"], dict)
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
 def why_not_again(run_folder: Path, tool) -> str:
     """Why the run can't be finished again with other settings, "" when it can."""
     if not tool.supports(AGAIN, "--set"):
         return "This tool can't finish an earlier run again: update it."
+    session = Path(run_folder) / "session.json"
     try:
-        info = json.loads((Path(run_folder) / "session.json").read_text(encoding="utf-8"))
-        known = isinstance(info["settings"]["finish"], dict)
-    except (OSError, ValueError, KeyError, TypeError):
+        st = session.stat()
+        known = _says_settings(session, st.st_mtime_ns, st.st_size)
+    except OSError:
         known = False
     return "" if known else ("This run doesn't say which settings it was finished with. Run the tool once more from its finish stage.")
 

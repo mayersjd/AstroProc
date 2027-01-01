@@ -5,6 +5,7 @@ speaks "adjust/1" and paints a picture whose red is finish.level and whose blue 
 * the Results tab's button is greyed, and says why, for a run whose pictures can't be adjusted;
 * the page shows the looks and the sliders that the tool names, with the run's own values, and a moved slider's picture;
 * many quick moves are few drawings, and the last one is what shows;
+* the picture follows a slider while it moves, smaller when the tool can't keep up, and is drawn in full once it is let go;
 * Show before shows the run's own picture, Reset all goes back to it, and what does nothing for a look is greyed;
 * a slow setting waits for Apply;
 * Undo takes back one move of a slider, one choice or one Reset all; undoing everything gives the run's own values;
@@ -41,6 +42,7 @@ from astrogui.core import adjusting  # noqa: E402
 from astrogui.core.discovery import Launcher, Tool  # noqa: E402
 from astrogui.core.helpparse import OptionSpec  # noqa: E402
 from astrogui.core.jobs import build_args  # noqa: E402
+from astrogui.core.pace import Pace  # noqa: E402
 from astrogui.ui.common import WrapLabel, apply_dark_theme  # noqa: E402
 from astrogui.ui.finish_panel import FinishPanel  # noqa: E402
 from astrogui.ui.results_panel import ResultsPanel  # noqa: E402
@@ -106,6 +108,8 @@ def answer(req):
         sys.stderr.write("out of memory\n")
         sys.exit(7)
     w = req["width"]
+    if (log.parent / "takes_time").exists():
+        time.sleep(0.3 * (w / 400) ** 2)
     path = tmp / f"{req['id']}.png"
     png(path, w, w // 2, [round(255 * v["finish.level"]), 90 * v["finish.slow"], round(255 * v["finish.glow"]) if req["look"] == "blue" else 0])
     return {"image": str(path), "width": w, "height": w // 2}
@@ -278,6 +282,41 @@ level.slider.setValue(5)
 check(len(page.history.states) == 4, "a move after a pause is a step of its own")
 level.slider.setValue(3)
 check(len(page.history.states) == 3, "a slider moved back to where it began is no step")
+page.reset_btn.click()
+wait(settled)
+
+# ---- while a slider moves
+pace = Pace()
+check(pace.width(1000) == 1000, "before anything is known, the full preview")
+pace.drawn(1000, 0.3)
+check(pace.width(1000) == 500, "a size that takes too long gives way to half of it, by its area")
+pace.drawn(500, 0.3)
+check(pace.width(1000) == 250, "... or a quarter")
+pace.drawn(500, 0.03)
+pace.drawn(500, 0.03)
+check(pace.width(1000) == 500, "a single slow one doesn't count for long")
+(tmp / "takes_time").touch()
+page.view.zoomed.emit()
+level.number.setValue(0.5)
+wait(settled)
+n, shown, show = len(asked("draw")), [], page.view.show_picture
+page.view.show_picture = lambda img: shown.append(img.width()) or show(img)
+level.slider.setSliderDown(True)
+for i in range(100):
+    level.slider.setValue(1 + i % 15)
+    wait(lambda: False, 0.01)
+check(len(shown) >= 4 and set(shown[-3:]) == {200}, f"the picture follows while the slider moves: {len(shown)} drawn, the last {shown[-3:]} px wide")
+level.slider.setValue(16)
+level.slider.setSliderDown(False)
+check(wait(settled) and shown[-1] == 400 and near(colour(), (204, 0, 32)), f"let go, it is drawn in full {colour()}")
+said = asked("draw")[n:]
+check([r["draft"] for r in said] == [True] * (len(said) - 1) + [False], "only that one isn't a draft")
+level.slider.setSliderDown(True)
+level.slider.setValue(10)
+check(wait(settled) and shown[-1] == 400, "held still, it is drawn in full too")
+level.slider.setSliderDown(False)
+page.view.show_picture = show
+(tmp / "takes_time").unlink()
 page.reset_btn.click()
 wait(settled)
 
