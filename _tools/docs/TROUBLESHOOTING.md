@@ -103,7 +103,7 @@ The tools work offline. A few steps use online services, and fall back when they
 
 - Planet sizes come from JPL Horizons; offline, planetary processing uses its built-in ephemeris [[18](#ref-planetproc-config-4)].
 - Comet and asteroid orbits need JPL's Small-Body Database. A comet's positions are downloaded once and kept [[19](#ref-astrocore-horizons-2)].
-- Deep-sky and comet processing need a plate solve and Gaia star colours (from VizieR) for colour
+- Deep-sky and comet processing need a plate solve and Gaia star colours (from VizieR, ESA's archive or GAVO's, whichever answers) for colour
 from a star catalogue. Without them, they use the stars' own balance [[7](#ref-astrocore-finish)].
   A field's Gaia stars are downloaded once and kept: a later run of the same target needs no download,
   also when its plate solve moves a little [[20](#ref-astrocore-gaia-cache)]. The first time, a wide field (a 200 mm

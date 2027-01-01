@@ -1,8 +1,10 @@
-"""Gaia download: VizieR's mirrors are tried in turn, an offline run stops asking, a wide field is covered
+"""Gaia download: VizieR's mirrors and the archives are tried in turn, an offline run stops asking, a wide field is covered
 without gaps, and a field once downloaded isn't downloaded again."""
 import math
 import random
+import re
 import threading
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -49,9 +51,9 @@ def test_offline_gives_up_once(monkeypatch, tmp_path):
         raise OSError("no route")
     monkeypatch.setattr(urllib.request, "urlopen", fake)
     r = gaia.fetch_catalog(83.8, -5.4, 0.5, 14, tmp_path)
-    assert not r["ok"] and "firewall" in r["error"] and len(asked) == len(gaia.MIRRORS)
+    assert not r["ok"] and "firewall" in r["error"] and len(asked) == len(gaia.SERVERS)
     r2 = gaia.fetch_catalog(10.0, 41.0, 0.5, 14, tmp_path)
-    assert not r2["ok"] and len(asked) == len(gaia.MIRRORS)          # no new attempts
+    assert not r2["ok"] and len(asked) == len(gaia.SERVERS)          # no new attempts
 
 
 def test_wide_field_asked_in_small_cones(monkeypatch, tmp_path):
@@ -71,16 +73,23 @@ def test_wide_field_asked_in_small_cones(monkeypatch, tmp_path):
 # --------------------------------------------------------------------------- a stand-in for VizieR with a sky of its own
 
 class Sky:
-    """Answers each query with the stars of its cone, as VizieR does. `down`: hosts that fail; `fail_once`:
-    cones (by number) whose first request fails on every server."""
+    """Answers each query with the stars of its cone, as VizieR and the archives do. `down`: hosts that fail;
+    `fail_once`: cones (by number) whose first request fails on every server; `errors`: hosts that answer with
+    that HTTP error; `no_table`: mirrors without Gaia's table, which repeat the question and give no rows."""
 
-    def __init__(self, stars, down=(), fail_once=()):
+    def __init__(self, stars, down=(), fail_once=(), errors=None, no_table=()):
         self.stars, self.down, self.fail_once = stars, down, set(fail_once)
+        self.errors, self.no_table = errors or {}, no_table
         self.hosts, self.cones, self.failed, self.lock = [], [], set(), threading.Lock()
 
     def __call__(self, url, timeout=0):
         u = urllib.parse.urlparse(url)
         q = dict(urllib.parse.parse_qsl(u.query))
+        archive = "QUERY" in q
+        if archive:
+            a, d, rad = re.search(r"CIRCLE\('ICRS', ([\d.]+), ([-\d.]+), ([\d.]+)\)", q["QUERY"]).groups()
+            q = {"-c": f"{float(a):.5f} {float(d):+.5f}", "-c.rd": rad, "Gmag": "<" + q["QUERY"].split("phot_g_mean_mag < ")[1],
+                 "-out.max": q["MAXREC"]}
         with self.lock:
             self.hosts.append(u.netloc)
             if q["-c"] not in self.cones:
@@ -90,10 +99,18 @@ class Sky:
                 self.failed.add((n, u.netloc))
                 raise OSError("busy")
         if any(d in u.netloc for d in self.down):
-            raise OSError("404")
+            raise OSError("no route")
+        for host, code in self.errors.items():
+            if host in u.netloc:
+                raise urllib.error.HTTPError(url, code, "unavailable", {}, None)
+        if any(h in u.netloc for h in self.no_table):
+            return _Resp(f"#\n#INFO request={url}&-out=RA_ICRS,DE_ICRS\n#\n\n")
         ra, dec = map(float, q["-c"].split())
         rows = [s for s in self.stars if s[2] < float(q["Gmag"][1:])
                 and gaia._separation(ra, dec, s[0], s[1]) <= float(q["-c.rd"])][:int(q["-out.max"])]
+        if archive:                                     # more decimals than VizieR gives, as the archives send
+            return _Resp("ra,dec,phot_g_mean_mag,bp_rp\r\n"
+                         + "".join(f"{a + 4e-13!r},{d + 4e-13!r},{g + 4e-8!r},0.80000001\r\n" for a, d, g in rows))
         return _Resp("#\nRA_ICRS\tDE_ICRS\tGmag\tBP-RP\ndeg\tdeg\tmag\tmag\n"
                      + "\n".join(f"{a:.6f}\t{d:.6f}\t{g:.3f}\t0.8" for a, d, g in rows))
 
@@ -231,8 +248,76 @@ def test_a_cone_that_fails_once_is_asked_for_again(monkeypatch):
 
 
 def test_offline_wide_field_stops_early(monkeypatch):
-    sky = Sky([], down=("vizier",))
+    sky = Sky([], down=("",))
     monkeypatch.setattr(urllib.request, "urlopen", sky)
     r = gaia.fetch_catalog(150, 30, 3.55, 12, None)
     assert not r["ok"] and "firewall" in r["error"]
-    assert len(sky.hosts) <= 2 * gaia.AT_ONCE * len(gaia.MIRRORS) < 19 * len(gaia.MIRRORS)
+    assert len(sky.hosts) <= 2 * gaia.AT_ONCE * len(gaia.SERVERS) < 19 * len(gaia.SERVERS)
+
+
+# --------------------------------------------------------------------------- servers that aren't VizieR's (#1731)
+@pytest.mark.parametrize("server", gaia.SERVERS)
+@pytest.mark.parametrize("ra, dec, radius", [(150.0, -30.0, 0.5), (0.2, 41.0, 3.0)])
+def test_every_server_alone_gives_the_same_stars(monkeypatch, server, ra, dec, radius):
+    """Whichever one is left, its stars are the ones that VizieR gives, to the last decimal."""
+    stars = sky_around(ra, dec, radius + 2)
+    host = urllib.parse.urlparse(server).netloc
+    monkeypatch.setattr(urllib.request, "urlopen", Sky(stars))
+    vizier = gaia.fetch_catalog(ra, dec, radius, 12, None)["stars"]
+    monkeypatch.setattr(gaia, "_ANSWERED", "")
+    monkeypatch.setattr(urllib.request, "urlopen", Sky(stars, errors={
+        urllib.parse.urlparse(s).netloc: 503 for s in gaia.SERVERS if s != server}))
+    r = gaia.fetch_catalog(ra, dec, radius, 12, None)
+    assert host in r["source"] and r["stars"] == vizier and len(vizier) > 20
+
+
+def test_all_of_vizier_out_of_service(monkeypatch, tmp_path):
+    """An outage of every VizieR server: the archives answer, and the answer is kept like any other."""
+    stars = sky_around(83.8, -5.4, 2)
+    sky = Sky(stars, errors={"vizier": 404})
+    monkeypatch.setattr(urllib.request, "urlopen", sky)
+    r = gaia.fetch_catalog(83.8, -5.4, 0.5, 12, tmp_path)
+    assert sorted(found(r)) == truth(stars, 83.8, -5.4, 0.5, 12) and "vizier" not in r["source"]
+    asked = len(sky.hosts)
+    again = gaia.fetch_catalog(83.8, -5.4, 0.49, 12, tmp_path)
+    assert again["source"].startswith("cache") and len(sky.hosts) == asked
+
+
+def test_a_mirror_without_gaias_table_is_passed_over(monkeypatch):
+    """Its answer repeats the question, column names and all, and has no rows."""
+    stars = sky_around(83.8, -5.4, 2)
+    sky = Sky(stars, no_table=("unistra", "harvard"))
+    monkeypatch.setattr(urllib.request, "urlopen", sky)
+    assert sorted(found(gaia.fetch_catalog(83.8, -5.4, 0.5, 12, None))) == truth(stars, 83.8, -5.4, 0.5, 12)
+    assert len(sky.hosts) == 3
+
+
+@pytest.mark.parametrize("sky", [Sky([], errors={"unistra": 404}, down=("",)), Sky([], errors={"": 503}), Sky([], no_table=("",))])
+def test_no_firewall_advice_when_a_server_answered(monkeypatch, sky):
+    """An error from one server shows that the computer gets through, also when the others don't answer."""
+    if sky.errors.get("unistra"):
+        sky.down = tuple(urllib.parse.urlparse(s).netloc for s in gaia.SERVERS if "unistra" not in s)
+    monkeypatch.setattr(urllib.request, "urlopen", sky)
+    error = gaia.fetch_catalog(83.8, -5.4, 0.5, 12, None)["error"]
+    assert "firewall" not in error and "try again later" in error and "vizier.cds.unistra.fr" in error
+
+
+def test_the_setup_check_asks_the_same_servers(monkeypatch):
+    """doctor.py runs without astrocore, so it has its own list: the same servers in the same order."""
+    from pathlib import Path
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2]))
+    import doctor
+
+    def hosts(urls):
+        return [urllib.parse.urlparse(u).netloc for u in urls]
+    rows = {s.key: hosts(s.urls) for s in doctor.SERVICES}
+    assert rows["gaia-deepskyproc"] == rows["gaia-cometproc"] == hosts(gaia.SERVERS)
+    assert rows["vizier"] == hosts(gaia.TABLE_MIRRORS)
+
+
+def test_an_archives_star_without_a_colour():
+    text = gaia._as_vizier("ra,dec,phot_g_mean_mag,bp_rp\r\n83.8,-5.4,7.8,\r\n83.9,-5.3,null,0.5\r\n84.0,-5.2,9.1,-0.25\r\n")
+    a, b = gaia.parse_vizier(text)                       # the one without a magnitude is left out
+    assert (a["ra"], a["g"]) == (83.8, 7.8) and math.isnan(a["bprp"]) and b["bprp"] == -0.25
+    assert gaia._has_table(gaia._as_vizier("ra,dec,phot_g_mean_mag,bp_rp\r\n"))          # a cone without stars is an answer
+    assert not gaia._has_table(gaia._as_vizier("<html><body>busy</body></html>"))     # a page isn't

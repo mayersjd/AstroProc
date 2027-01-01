@@ -13,7 +13,7 @@ import urllib.parse
 import numpy as np
 import pytest
 
-from astrocore import chart, fieldobjects as FO, skycat
+from astrocore import chart, fieldobjects as FO, gaia, skycat
 from astrocore import site as site_file
 from astrocore.platesolve import WCS
 
@@ -145,8 +145,16 @@ def test_offline_leaves_them_out_with_a_note(monkeypatch, tmp_path):
     extra, notes = FO.gather(wcs, shape, FO.KINDS, tmp_path, WHEN)
     assert {o.source for o in extra} == {FO.STARS}                              # the star names come with astrocore
     assert len(notes) == 2 and "sharpless, barnard, ldn, abell not labelled" in notes[0] and "asteroids and comets" in notes[1]
-    assert sum("vizier" in h for h, _ in net.asked) <= 4                        # one table on each mirror, not all of them
+    assert sum("vizier" in h for h, _ in net.asked) <= len(gaia.TABLE_MIRRORS)  # one table on each mirror, not all of them
     assert list(tmp_path.iterdir()) == []                                       # and no failure is kept
+
+
+def test_a_mirror_without_gaia_has_the_lists(monkeypatch, tmp_path):
+    """Only Beijing's mirror left: the charts get their nebulae, though it has no stars of Gaia's (#1731)."""
+    net = Net(down=tuple(urllib.parse.urlparse(m).netloc for m in gaia.MIRRORS))
+    monkeypatch.setattr("urllib.request.urlopen", net)
+    objects, missing = FO.nebulae(tmp_path)
+    assert {o.source for o in objects} == set(FO.NEBULAE) and missing == ""
 
 
 def test_what_jpl_is_asked(net, tmp_path):

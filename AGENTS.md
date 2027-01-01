@@ -116,7 +116,7 @@ ruff check .                              # lint (rules in ruff.toml)
 - **The AstroProc window's checks** use real Qt. Without a display, set `QT_QPA_PLATFORM=offscreen`.
 - **The tools run with no network,** but some steps use online services and degrade gracefully:
   - JPL Horizons for comet and asteroid positions;
-  - VizieR/Gaia for photometric colour;
+  - VizieR, or ESA's or GAVO's archive, for Gaia's stars (photometric colour);
   - SkyView and hips2fits for the planner's sky images.
 
   A test never asks them: `run_all_tests.py` sends every web request to a dead address. Bring a stand-in for the answer.

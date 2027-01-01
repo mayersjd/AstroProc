@@ -17,7 +17,7 @@ AstroProc runs on your own computer, on your own files. Things worth reporting:
 
 - a crafted image, video, FITS, SER or settings file that makes a tool run code, write outside its
   results folder, or overwrite or delete your files (the tools are meant to only read originals);
-- anything in the downloads (Gaia through VizieR, JPL, catalogue and map downloads) that skips
+- anything in the downloads (Gaia through VizieR and two archives, JPL, catalogue and map downloads) that skips
   certificate checks, follows a redirect to another host, or writes outside the cache;
 - the setup scripts or the build scripts doing something other than what they say (setup fetches
   [uv](https://docs.astral.sh/uv) and Python; read `_tools/setup_all.py` and the scripts if you prefer to
