@@ -64,7 +64,7 @@ def measure_file(path_str: str, jpeg_pair: str, star_sigma: float, sat_level: fl
             hal = r.get("halo_rgb") or [float("nan")] * 3
             cm.update(found=True, x=2 * r["x"] + 0.5, y=2 * r["y"] + 0.5, snr=r["snr"], peak_snr=r["peak_snr"],
                       r_half=2 * r["r_half"], r_coma=2 * r["r_coma"], fwhm=2 * r["fwhm"], elong=r["elong"],
-                      angle=r["angle"], flux=r["flux"], slope=r["slope"], star_like=r["star_like"],
+                      angle=r["angle"], flux=r["flux"], fluxes=r["fluxes"], slope=r["slope"], star_like=r["star_like"],
                       halo_r_g=hal[0], halo_b_g=hal[2], candidates=len(r.get("candidates", [])),
                       sat_px=_comet.saturated_core(sat, r["x"], r["y"], r["r_half"], r["r_coma"])[0])
     except Exception as e:  # noqa: BLE001
@@ -95,6 +95,16 @@ def _group_medians(good: list[Frame], cs: dict[str, dict]) -> dict:
             "flux": _median(cs[f.path].get("flux", float("nan")) for f in good),
             "sky": _median(f.sky for f in good), "stars": _median(f.stars for f in good),
             "star_elong": _median(f.elong for f in good if f.stars >= 5)}
+
+
+def _one_aperture(cs: dict[str, dict]) -> None:
+    """The comet's flux of each of a group's frames through the same aperture, the one that fits the group's typical comet.
+    r_half comes in whole pixels, and a step from 2 to 1 alone halves the flux of a small bright middle (#1681)."""
+    found = [c for c in cs.values() if c.get("fluxes")]
+    r = round(_median(c["r_half"] for c in found) / 2) if found else 0                     # (r_half is in full-size pixels here)
+    if r < len(_comet.FLUX_RADII):                                                          # a wider one: a step matters little
+        for c in found:
+            c["flux"] = c["fluxes"][max(r, 1) - 1]
 
 
 def _comet_problems(c: dict, m: dict, inv: dict, relative: bool) -> list[str]:
@@ -178,6 +188,7 @@ def grade(groups: dict[str, list[Frame]], comets: dict[str, dict], inv: dict) ->
         if not good:
             continue
         cs = {f.path: comets.get(f.path, {}) for f in good}
+        _one_aperture(cs)
         m = medians[name] = _group_medians(good, cs)
         relative = len(good) >= 3
         for f in good:
