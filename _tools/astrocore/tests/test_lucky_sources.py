@@ -135,6 +135,45 @@ def test_fits_rgb_planes_come_out_bgr(tmp_path):
     assert np.array_equal(fr[..., 0], planes[2].astype(np.uint16))
 
 
+def _no_bzero(path, stored, **cards):
+    """A 16-bit FITS cube as stored (signed values), with no BZERO in its header."""
+    a = np.asarray(stored, ">i2")
+    hdr = {"SIMPLE": "T", "BITPIX": 16, "NAXIS": a.ndim, **{f"NAXIS{i}": n for i, n in enumerate(a.shape[::-1], 1)}, **cards}
+    text = "".join(f"{k:<8}= {v:>20}".ljust(80) for k, v in hdr.items()) + "END".ljust(80)
+    text += " " * (-len(text) % 2880)
+    path.write_bytes(text.encode("ascii") + a.tobytes() + b"\0" * (-a.nbytes % 2880))
+    return path
+
+
+def test_fits_without_the_bzero_of_unsigned_values_gets_it_back(tmp_path):
+    """#1729: a camera's unsigned values stored less 32768, and no BZERO: once read as black frames."""
+    cube = np.stack([_scene(i, hi=60000) for i in range(5)]).astype(np.uint16)
+    src = S.open_source(_no_bzero(tmp_path / "a.fits", cube.astype(np.int32) - 32768))
+    assert np.array_equal(np.stack([f for _, f in src.iter_frames()]), cube)
+    assert len(src.notes) == 1 and "BZERO" in src.notes[0] and S.reading_notes(src) == src.notes
+    src.close()
+    # the same file with BZERO: the same frames, nothing to say
+    good = S.open_source(_cube(tmp_path / "b.fits", cube))
+    assert np.array_equal(np.stack([f for _, f in good.iter_frames()]), cube) and S.reading_notes(good) == []
+    good.close()
+    # the single files of a burst are read alike, whichever of them is bright
+    bright = np.full((H, W), 50000, np.int32) - 32768
+    src = S.open_source([_no_bzero(tmp_path / f"s{i}.fits", x) for i, x in enumerate((bright, cube[1].astype(np.int32) - 32768, bright))])
+    assert src.notes and dict(src.iter_frames([0]))[0].max() == 50000
+    src.close()
+
+
+def test_fits_with_its_dark_taken_off_keeps_its_values(tmp_path):
+    """Negative noise about a sky of 0 isn't the missing BZERO: read as before, cut at 0."""
+    stored = np.clip(np.rint(np.random.default_rng(4).normal(0, 120, (4, H, W))), -32768, 32767)
+    stored[:, :4, :4] = 20000
+    stored[0, 10, 10] = -9000                                       # one pixel hotter in the dark than in the light
+    src = S.open_source(_no_bzero(tmp_path / "d.fits", stored))
+    assert src.notes == []
+    assert np.array_equal(dict(src.iter_frames([1]))[1], np.clip(stored[1], 0, None).astype(np.uint16))
+    src.close()
+
+
 def test_fits_cube_and_end_time(tmp_path):
     cube = np.stack([_scene(i, hi=60000) for i in range(5)])
     p = _cube(tmp_path / "cube.fits", cube, **{"DATE-OBS": "2026-11-17T14:00:00", "DATE-END": "2026-11-17T14:00:04"})
