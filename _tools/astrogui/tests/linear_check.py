@@ -131,6 +131,7 @@ def cards() -> list:
     return [dlg.list.visualItemRect(dlg.list.item(i)) for i in range(3)]
 
 
+heights = []              # at the widest
 for width in (1100, 720, 420):
     dlg.resize(width, 900)
     rects = cards()
@@ -139,7 +140,7 @@ for width in (1100, 720, 420):
     inside = im.pixelColor(rects[1].right() - 20, rects[1].bottom() - GAP - 6)
     check(all(c == dlg.list.palette().base().color() for c in between) and inside != between[0], f"{width} px wide: the list shows between two cards")
     check(all(r.width() <= dlg.list.viewport().width() for r in rects), "and no card is wider than the list")
-    heights = [r.height() for r in rects] if width == 1100 else heights
+    heights = heights or [r.height() for r in rects]
 check(cards()[1].height() > heights[1], "a card grows when its lines wrap")
 dlg.list.setFocus()
 QTest.keyClick(dlg.list, Qt.Key.Key_Down)
