@@ -18,7 +18,7 @@ PLACES = {
     "finished/moon_totality_natural.jpg",
     "stack.fits": "linear/stack.fits", "stack_float32.tif": "linear/stack_float32.tif", "combined.xisf": "linear/combined.xisf",
     "finish/linear_prepared.fits": "linear/linear_prepared.fits", "finish/h_alpha.fits": "linear/h_alpha.fits",
-    "finish/comet_linear_float32.tif": "linear/comet_linear_float32.tif", "stack_linear.tif": "linear/stack_linear.tif",
+    "finish/comet_linear_float32.tif": "linear/comet_linear_float32.tif", "stack_linear.tif": "linear/stack_linear.tif", "best_frames.ser": "linear/best_frames.ser",
     "hdr/corona_linear_float32.tif": "linear/corona_linear_float32.tif", "lunar/moon_totality_linear.tif": "linear/moon_totality_linear.tif",
     "noise_linear.tif": "details/noise_linear.tif", "preview.jpg": "details/preview.jpg", "preview.tif": "details/preview.tif",
     "report.json": "details/report.json", "finish/report.json": "details/finish/report.json", "hdr/report.json": "details/hdr/report.json",

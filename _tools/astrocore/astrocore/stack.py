@@ -43,7 +43,7 @@ For every light group with at least stack.min_frames usable frames:
    With stack.drizzle (astrocore.drizzle) the stack is Bayer drizzled on a finer grid instead: each
    raw sample keeps its colour and lands where it falls, with the weights kept per colour.
 
-Outputs per group, in stacks/<group>/:
+Outputs per group, in stacks/<group>/ (the stacks in its linear folder, the rest in its details folder: layout.py):
   stack_float32.tif, stack.fits   linear RGB (ADU of the reference frame) for further processing
   preview.jpg/.tif, preview_hdr.jpg  automatic stretches for a first look
   maps.npz                        coverage, saturated fraction, rejected fraction, optical throughput
@@ -57,7 +57,7 @@ Outputs per group, in stacks/<group>/:
                                   (astrocore.flatness, also in report.json), and the corners, edges and centre
                                   at full size
   report.json                     frames used/left out, alignment, photometry, weights, noise, trails
-stacks/stacks.csv lists the groups; set `use` to "no" to leave a stack out of the integrate stage.
+stacks/details/stacks.csv lists the groups; set `use` to "no" to leave a stack out of the integrate stage.
 """
 from __future__ import annotations
 

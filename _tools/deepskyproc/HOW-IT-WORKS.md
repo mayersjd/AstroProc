@@ -678,7 +678,7 @@ neither [[118](#ref-burt1983)].
 
 A target taken through more than one optics, such as a short lens and a telescope, ends as one result per
 optics. With `integrate.across_optics` set to `align`, each is then lined up on the one with the widest field,
-the base, and the figures go to `all_optics/report.json` [[121](#ref-deepskyproc-across)]:
+the base, and the figures go to `all_optics/details/report.json` [[121](#ref-deepskyproc-across)]:
 
 1. **Image scale** from each integration's reference stack: its plate solve, or else the scale its gear and
    EXIF give.
@@ -1250,7 +1250,7 @@ each lens, focal length and focus, needs a library of profiles, and the picture'
 
 ### Why the picture looks like this
 
-After the looks are made, `finished/diagnosis.md` (and `.json`) says what the natural picture shows that a
+After the looks are made, `details/finish/diagnosis.md` (and `.json`) says what the natural picture shows that a
 `finish` setting could change, how strongly, and to what. It changes nothing in the picture
 [[234](#ref-astrocore-diagnose)]. The rules:
 

@@ -2,7 +2,7 @@
 
 Scans a folder of camera files, measures every raw frame, sorts frames into
 classes, finds the totality exposure runs (HDR series), checks which calibration frames match
-which lights, and writes:
+which lights, and writes, in the details folder:
 
   manifest.csv          one row per raw frame (edit the `cls` column to override)
   summary.json          machine-readable summary for a wrapper program

@@ -278,14 +278,25 @@ _processed/
 
 An eclipse's results go under `Solar Eclipse` or `Lunar Eclipse`, whatever its own folder is called [[15](#ref-eclipseproc-sessions-base-2)].
 
-The pictures to look at first:
+The files of each result are in three folders [@astrocore-layout]:
+
+| Folder | What is in it |
+|---|---|
+| `finished` | The pictures and videos to keep and share |
+| `linear` | The stacks before any stretch, to finish yourself in another program |
+| `details` | For checking how it went: previews, charts, calibration, contact sheets, the lists you can edit and the reports |
+
+The **Results** tab shows the same three, each on a tab of its own, with what each picture is under it; **Everything** shows
+them together. A deep-sky target has the three folders in one for each focal length or telescope.
+
+The pictures to look at first, in `finished`:
 
 | Tool | Finished pictures |
 |---|---|
-| Deep-sky | `combined_…/<optics>/finished/`: `enhanced.jpg`, `hdr.jpg`, and 16-bit TIFF copies |
+| Deep-sky | `natural.jpg`, `enhanced.jpg`, `hdr.jpg`, and 16-bit TIFF copies, in `combined_…/<optics>/finished/` |
 | Planets, Sun, Moon | `final.png` and `final.tif` (and `final.jpg` for the Sun and Moon) |
-| Eclipse | `hdr/` (the corona) and `composite/` (the phases) |
-| Comet | `finished/`: `composite.jpg` (sharp stars and a sharp comet), `comet.jpg`, `hdr.jpg` |
+| Eclipse | `corona_natural_black-moon.jpg` and the other looks of the corona, `phases_sky.jpg`, and the videos |
+| Comet | `composite.jpg` (sharp stars and a sharp comet), `comet.jpg`, `hdr.jpg` |
 
 The deep-sky and comet pictures also carry how they were made, inside the file: the tool and its
 version, the look, the finish options and the stacks they came from (by name, never your folders).
@@ -295,8 +306,8 @@ Photo editors such as Lightroom, darktable and digiKam show it with the picture'
 Each tool also picks the one picture that best shows what a run made, its cover. The **Results** tab
 shows it first among a run's pictures, marked *(cover)*.
 
-The result folders also hold the stack before any stretching, as a linear TIFF or FITS file (deep-sky processing writes an XISF
-copy for PixInsight too when `stack.outputs` or `integrate.outputs` has `"xisf": true`), and `report.json` files with everything the
+The `linear` folder holds the stack before any stretching, as a TIFF or FITS file (deep-sky processing writes an XISF
+copy for PixInsight too when `stack.outputs` or `integrate.outputs` has `"xisf": true`). The `report.json` files in `details` have everything the
 tool measured and chose. To finish a picture in another program, choose its run in the **Results** tab and press **Finish it
 yourself…**: it lists the run's linear pictures, says what has been done to each and what is left, and shows the one you choose in its
 folder. For a deep-sky target there are three: the untouched stack; one that is cropped, with the gradient removed and the colour
@@ -324,7 +335,7 @@ cover picture. Double-click a night to show that run.
 
 ### The reports
 
-Each run also writes short reports in plain words, beside its results and in the log. They only
+Each run also writes short reports in plain words, in its `details` folder and in the log. They only
 report: they never change a picture [[17](#ref-astrocore-health-2)].
 
 | Report | What it tells you |

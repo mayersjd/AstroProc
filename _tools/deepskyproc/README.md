@@ -111,19 +111,19 @@ With **Pause at the review points** on, the run stops twice.
 
 **After the inventory**, in each night's folder:
 
-- `contact_sheets/` shows every frame with its time, exposure, star size and star count, and the
+- `details/contact_sheets/` shows every frame with its time, exposure, star size and star count, and the
   rejected frames with the reason in red.
 - Groups with fewer than `stack.min_frames` frames, test exposures mostly, aren't stacked. One line in the
   log names them; the warnings about darks and flats are for the groups that count.
-- In `manifest.csv`, change a frame's `cls` column to `light`, `reject`, `skip`, `bias`, `dark` or
+- In `details/manifest.csv`, change a frame's `cls` column to `light`, `reject`, `skip`, `bias`, `dark` or
   `flat` to correct it.
-- In `calibration_plan.csv`, change a light group's `bias`, `dark` or `flat` to another set's id (from
+- In `details/calibration_plan.csv`, change a light group's `bias`, `dark` or `flat` to another set's id (from
   `calibration_sets.json` or the `flat_alternatives` column), or to `none`.
 
 Hand edits in both files survive later inventories [[17](#ref-astrocore-inventory-load_overrides)].
 
-**After stacking**, look at each `stacks/<group>/preview.jpg`. To leave a stack out of the combined
-image, set `use` to `no` in `stacks/stacks.csv` [[18](#ref-astrocore-stack-load_use_flags)].
+**After stacking**, look at each `stacks/<group>/details/preview.jpg`. To leave a stack out of the combined
+image, set `use` to `no` in `stacks/details/stacks.csv` [[18](#ref-astrocore-stack-load_use_flags)].
 
 Then press **Continue**, or run the command the pause printed.
 
@@ -151,7 +151,7 @@ The gear is checked, and the run **pauses** even without review points when it d
 
 At a gear pause, fix the setup in the Gear tab and run again, or continue with the command it prints,
 which ends in `--gear-confirmed` [[20](#ref-deepskyproc-gear_check)]. Each frame's own focal length, from how much its stars
-had to be scaled, goes in `stacks/focal_lengths.csv`; a change of more than 1 % over the night gives a
+had to be scaled, goes in `stacks/details/focal_lengths.csv`; a change of more than 1 % over the night gives a
 warning [[22](#ref-deepskyproc-gearcheck-frame_focal)].
 
 With no gear setups at all, the focal length comes from EXIF and the pixel size from the built-in
@@ -159,39 +159,43 @@ camera list, and nothing pauses [[23](#ref-deepskyproc-gear_check-2)].
 
 ## What it makes
 
+The files of each result are in three folders: `finished/`, the pictures to keep and share; `linear/`, the
+stacks before any stretch, to finish in another program; and `details/`, for checking how it went:
+previews, charts, calibration, reports and the lists you can edit [@astrocore-layout].
+
 Each night's folder, `_processed/<target>/<date>_processed-<date and time>_v<version>/`, holds [[2](#ref-deepskyproc-cli)]:
 
 | File | What it is |
 |---|---|
-| `manifest.csv` | One row per frame: its measurements, class, grade and notes. You can edit it. |
-| `calibration_plan.csv` | Each light group's bias, dark and flat. You can edit it. |
-| `contact_sheets/` | Thumbnails of every frame, by class, and `tiles.json`: where each frame is on its sheet (AstroProc shows why a frame was rejected on hover) |
-| `session_health.md` | What happened during the night, as a timeline, and how often to refocus (star size against time and temperature, charted in `session_health_focus.png`) |
-| `capture_advice.md` | What to change next time: sub length, dithering, sampling |
-| `stacks/<group>/stack_float32.tif`, `stack.fits` | Each light group's linear stack. With a plate solve, `stack.fits` (and stack.xisf) carry its sky coordinates, so Siril, PixInsight or GraXpert open it placed on the sky |
-| `stacks/<group>/preview.jpg` | A first look at the stack |
-| `stacks/<group>/sky_cells.npz`, `flat_edges.json` | Some frames' skies in coarse cells, and the light that the flat left along the edges according to them. Combining the nights uses both |
-| `stacks/<group>/flatness.png`, `flatness_corners.jpg` | How evenly sharp the stars are across the field, with tilt or field curvature named, and the corners, edges and centre at full size |
-| `stacks/stacks.csv` | One row per stack; set `use` to `no` to leave one out |
+| `details/manifest.csv` | One row per frame: its measurements, class, grade and notes. You can edit it. |
+| `details/calibration_plan.csv` | Each light group's bias, dark and flat. You can edit it. |
+| `details/contact_sheets/` | Thumbnails of every frame, by class, and `tiles.json`: where each frame is on its sheet (AstroProc shows why a frame was rejected on hover) |
+| `details/session_health.md` | What happened during the night, as a timeline, and how often to refocus (star size against time and temperature, charted in `session_health_focus.png`) |
+| `details/capture_advice.md` | What to change next time: sub length, dithering, sampling |
+| `stacks/<group>/details/linear/stack_float32.tif`, `linear/stack.fits` | Each light group's linear stack. With a plate solve, `stack.fits` (and stack.xisf) carry its sky coordinates, so Siril, PixInsight or GraXpert open it placed on the sky |
+| `stacks/<group>/details/preview.jpg` | A first look at the stack |
+| `stacks/<group>/details/sky_cells.npz`, `details/flat_edges.json` | Some frames' skies in coarse cells, and the light that the flat left along the edges according to them. Combining the nights uses both |
+| `stacks/<group>/details/flatness.png`, `details/flatness_corners.jpg` | How evenly sharp the stars are across the field, with tilt or field curvature named, and the corners, edges and centre at full size |
+| `stacks/details/stacks.csv` | One row per stack; set `use` to `no` to leave one out |
 
 The combined folder, `_processed/<target>/combined_processed-<date and time>_v<version>/<optics>/`,
 holds [[2](#ref-deepskyproc-cli)]:
 
 | File | What it is |
 |---|---|
-| `combined_float32.tif`, `combined.fits` | All nights combined, linear and untouched: start here to finish it all by hand (*Finishing it yourself*, below). With the reference stack plate-solved, `combined.fits` (and `combined.xisf`) carry its sky coordinates |
-| `contribution.jpg` | Which night's stack dominates where |
-| `finished/natural.jpg`, `hdr.jpg`, `enhanced.jpg` | The finished pictures, and 16-bit TIFF copies. Each carries its processing history as XMP: deepskyproc's version, the look, the finish options and the night stacks behind it, by name only; and an sRGB colour profile [[24](#ref-iec61966)], so other programs show its colours as meant [[25](#ref-astrocore-colourprofile)] |
-| `finished/linear_calibrated_float32.tif`, `.fits` | Cropped, gradient removed, colour calibrated and noise reduced, still linear |
-| `finished/linear_prepared.fits` | The same before the noise reduction, linear |
-| `finished/adjust.npz` | A half-size copy of the picture from before the stretch, so that its look can be changed at once. It can be deleted: the next finish makes it again. `finish.adjustable` on `false` leaves it out |
-| `finished/adjust_lines.npz` | Behind a dual-band filter: the same for the picture of its two lines, `hoo.jpg` |
-| `finished/h_alpha.fits`, `oiii.fits`, `hoo.jpg` | Behind a dual-band filter: its two lines apart, and a picture of them (*Dual-band filters*, below) |
-| `finished/chart.jpg` | With a plate solve: a sky grid and what is in the field: NGC, IC and Messier objects, named stars, the Sharpless, Barnard, Lynds and Abell nebulae, and, for a picture from one night, the asteroids and comets that were passing |
-| `finished/colour_calibration.jpg` | With photometric colour: each matched star's measured against expected colour |
-| `finished/diagnosis.md`, `.json` | Why the natural picture looks the way it does: a clipped black point, a gradient or banding left, a colour cast in the sky, bloated or soft stars, each with how strong it is and the `finish` setting to change, to what. It changes nothing in the picture; see [How it works](HOW-IT-WORKS.md#why-the-picture-looks-like-this) |
+| `linear/combined_float32.tif`, `linear/combined.fits` | All nights combined, linear and untouched: start here to finish it all by hand (*Finishing it yourself*, below). With the reference stack plate-solved, `combined.fits` (and `combined.xisf`) carry its sky coordinates |
+| `details/contribution.jpg` | Which night's stack dominates where |
+| `finished/natural.jpg`, `finished/hdr.jpg`, `finished/enhanced.jpg` | The finished pictures, and 16-bit TIFF copies. Each carries its processing history as XMP: deepskyproc's version, the look, the finish options and the night stacks behind it, by name only; and an sRGB colour profile [[24](#ref-iec61966)], so other programs show its colours as meant [[25](#ref-astrocore-colourprofile)] |
+| `linear/linear_calibrated_float32.tif`, `.fits` | Cropped, gradient removed, colour calibrated and noise reduced, still linear |
+| `linear/linear_prepared.fits` | The same before the noise reduction, linear |
+| `details/finish/adjust.npz` | A half-size copy of the picture from before the stretch, so that its look can be changed at once. It can be deleted: the next finish makes it again. `finish.adjustable` on `false` leaves it out |
+| `details/finish/adjust_lines.npz` | Behind a dual-band filter: the same for the picture of its two lines, `hoo.jpg` |
+| `linear/h_alpha.fits`, `linear/oiii.fits`, `finished/hoo.jpg` | Behind a dual-band filter: its two lines apart, and a picture of them (*Dual-band filters*, below) |
+| `details/finish/chart.jpg` | With a plate solve: a sky grid and what is in the field: NGC, IC and Messier objects, named stars, the Sharpless, Barnard, Lynds and Abell nebulae, and, for a picture from one night, the asteroids and comets that were passing |
+| `details/finish/colour_calibration.jpg` | With photometric colour: each matched star's measured against expected colour |
+| `details/finish/diagnosis.md`, `.json` | Why the natural picture looks the way it does: a clipped black point, a gradient or banding left, a colour cast in the sky, bloated or soft stars, each with how strong it is and the `finish` setting to change, to what. It changes nothing in the picture; see [How it works](HOW-IT-WORKS.md#why-the-picture-looks-like-this) |
 
-The stack and combined previews are only a first look; the `finished` pictures are the result.
+The stack and combined previews are only a first look; the pictures in `finished/` are the result.
 
 **A target taken through more than one optics,** such as a short lens and a telescope, gives one combined
 folder per optics. The setting `integrate.across_optics` can also bring them together, in a folder of its own,
@@ -200,7 +204,7 @@ folder per optics. The setting `integrate.across_optics` can also bring them tog
 | Setting | What it makes | When to use it |
 |---|---|---|
 | `"off"` (the default) | One result per optics, as always | When the fields are separate pictures |
-| `"align"` | Only `all_optics/report.json`: where each field sits on the widest one, and how bright it is | To check that the fields line up, before choosing |
+| `"align"` | Only `all_optics/details/report.json`: where each field sits on the widest one, and how bright it is | To check that the fields line up, before choosing |
 | `"one_scale"` | One picture at the widest field's image scale, with every field's sky in it | When the fields overlap and the wide view is the picture: the narrow field's depth lowers the noise where it covers |
 | `"inset"` | The widest field, with the narrower ones blended in where they cover it | A wide view with a close-up of its main object inside it. With `integrate.inset_scale = "finest"`, at the close-up's image scale, so its detail is kept |
 
@@ -224,10 +228,10 @@ its folder. To start from nothing but the stack, take the untouched one [[28](#r
 <!-- linear files: start -->
 | Picture | File in the run's folder | What has been done to it | What is left |
 |---|---|---|---|
-| All nights together (untouched) | `*/combined.fits`, `*/combined_float32.tif`, `*/combined.xisf` | Calibrated, lined up and stacked, each stack brought to the same brightness and gradient | Cropping, removing the gradient, colour calibration, noise reduction and the stretch |
-| Ready for noise reduction | `*/finished/linear_prepared.fits` | Cropped, banding and colour fringes corrected where there were any, the gradient removed and the colour calibrated | Noise reduction, the colour in the middles of overexposed stars, and the stretch |
-| Ready to stretch | `*/finished/linear_calibrated.fits`, `*/finished/linear_calibrated_float32.tif` | As the one before, with the noise reduced, colour blotches in the empty sky evened out and the middles of overexposed stars made grey | The stretch |
-| One night (untouched) | `stacks/*/stack.fits`, `stacks/*/stack_float32.tif`, `stacks/*/stack.xisf` | Calibrated, lined up and stacked: one night, camera and exposure time | Cropping, removing the gradient, colour calibration, noise reduction and the stretch |
+| All nights together (untouched) | `*/linear/combined.fits`, `*/linear/combined_float32.tif`, `*/linear/combined.xisf` | Calibrated, lined up and stacked, each stack brought to the same brightness and gradient | Cropping, removing the gradient, colour calibration, noise reduction and the stretch |
+| Ready for noise reduction | `*/linear/linear_prepared.fits` | Cropped, banding and colour fringes corrected where there were any, the gradient removed and the colour calibrated | Noise reduction, the colour in the middles of overexposed stars, and the stretch |
+| Ready to stretch | `*/linear/linear_calibrated.fits`, `*/linear/linear_calibrated_float32.tif` | As the one before, with the noise reduced, colour blotches in the empty sky evened out and the middles of overexposed stars made grey | The stretch |
+| One night (untouched) | `stacks/*/linear/stack.fits`, `stacks/*/linear/stack_float32.tif`, `stacks/*/linear/stack.xisf` | Calibrated, lined up and stacked: one night, camera and exposure time | Cropping, removing the gradient, colour calibration, noise reduction and the stretch |
 <!-- linear files: end -->
 
 **To skip the finish,** run with `--no-finish`: the run ends with the nights stacked together, and no finished pictures are made. `run --from finish` finishes
@@ -289,7 +293,7 @@ warns when the photometric colour can't be done; `matrix` always uses the stars'
 **A light-pollution filter** changes colours in a way that no balance undoes. Put the filter in the gear setup
 (AstroProc's **Gear** tab), and the camera's colour matrix is adjusted by the filter's light curve, so that star
 colours come out closer to those without it [[35](#ref-astrocore-filtercolour)]. This happens only when the stars in the picture show that the
-filter was in use, so an outdated setup seldom does harm; the log and `finished/report.json` (`colour`, `photometric`,
+filter was in use, so an outdated setup seldom does harm; the log and `details/finish/report.json` (`colour`, `photometric`,
 `filter`) say what was done and why. It works with photometric colour, for raw frames of a colour camera and a
 filter of moderate strength with a known curve, such as Optolong's L-Pro or a CLS filter. Dual-band and UHC filters
 leave too little starlight to do it safely. The setup is read at the finish: after adding a filter, run again from
@@ -300,10 +304,10 @@ turns this off.
 
 A dual-band filter, such as Optolong's L-eXtreme, lets through the light of glowing hydrogen (H-alpha, deep red) and of
 doubly ionised oxygen (OIII, blue-green), and little else. Put it in the gear setup (AstroProc's **Gear** tab), and
-`finished/` gets three more files beside the usual pictures [[36](#ref-astrocore-dualband)]:
+the result gets three more files beside the usual ones [[36](#ref-astrocore-dualband)]:
 
-- **`h_alpha.fits` and `oiii.fits`:** each line by itself, linear, with the background removed, for editing elsewhere;
-- **`hoo.jpg` and `hoo.tif`:** a picture of the two, H-alpha in red and OIII in green and blue together, which is teal. The
+- **`h_alpha.fits` and `oiii.fits`**, in `linear/`: each line by itself, linear, with the background removed, for editing elsewhere;
+- **`hoo.jpg` and `hoo.tif`**, in `finished/`: a picture of the two, H-alpha in red and OIII in green and blue together, which is teal. The
   stars have the colours of the natural look. OIII is mostly much fainter than H-alpha, so it is strengthened until it
   shows beside it; `finish.dualband_oiii` sets by how much, and `report.json` (`dual_band`) says what was used.
 
@@ -378,7 +382,7 @@ It has been tried on synthetic nights and on one public set of raw frames. To pl
 
 ## Reports about the night
 
-After stacking, three reports sit beside `manifest.csv`. They change no result [[47](#ref-astrocore-health)]:
+After stacking, three reports are in the night's `details/`. They change no result [[47](#ref-astrocore-health)]:
 
 - **Session health** tells the night as a timeline: cloud or haze, trailing, soft stars, a brightening
   sky, cooling optics, focus drift, gaps, and drift without dithering. It also says how often to refocus,
@@ -625,7 +629,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `integrate.edge_feather_px` | `null` | Each stack's weight fades in over this distance from the edge of its field (None = 8% of the width) |
 | `integrate.outputs` | `{"tiff16": true, "float32": true, "fits": true, "xisf": false}` | The preview JPEGs are always written; xisf: the linear integration for PixInsight too (combined.xisf) |
 | `integrate.jpeg_quality` | `95` | JPEG quality of the integration's preview pictures (1-100). Usually 1 to 100. |
-| `integrate.across_optics` | `"off"` | A target taken through more than one optics: "off" (a result per optics), "align" (also line each up on the widest field and match its brightness: all_optics/report.json, no new picture), "one_scale" (also one picture from every optics at the widest field's image scale, in all_optics), "inset" (also the widest field with the others blended in, in all_optics). Choices: `"off"`, `"align"`, `"one_scale"`, `"inset"`. |
+| `integrate.across_optics` | `"off"` | A target taken through more than one optics: "off" (a result per optics), "align" (also line each up on the widest field and match its brightness: all_optics/details/report.json, no new picture), "one_scale" (also one picture from every optics at the widest field's image scale, in all_optics), "inset" (also the widest field with the others blended in, in all_optics). Choices: `"off"`, `"align"`, `"one_scale"`, `"inset"`. |
 | `integrate.mosaic` | `"off"` | "on": frames that point at different places are panels of one large picture: each panel is stacked by itself, and they are joined into one. Choices: `"off"`, `"on"`. |
 | `integrate.inset_scale` | `"base"` | The inset's image scale: "base" (the widest field's) or "finest" (the finest field's, when it fits in memory: pixels grow with the ratio squared). Choices: `"base"`, `"finest"`. Only when `integrate.across_optics` is `"inset"`. |
 

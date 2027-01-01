@@ -302,19 +302,24 @@ one you used last.
   run makes a new run folder, from the same integration, and leaves the pictures you have as they are.
   **Open report** opens `diagnosis.md`. How the check decides is in
   [deepskyproc's How it works](../deepskyproc/HOW-IT-WORKS.md#why-the-picture-looks-like-this).
-- **Stages…** shows the run stage by stage, from the `stages.json` the tool kept in the run
-  folder: the picture after each stage in the order they ran, with a line on what the stage did, and the
+- **Stages…** shows the run stage by stage, from the record the tool kept of
+  them: the picture after each stage in the order they ran, with a line on what the stage did, and the
   chosen stage's before and after side by side. A stage that made no picture says so. Double-click a stage
   to open its picture.
-- **Thumbnails** show every picture in the folder and below it, `finished` first. The run's cover, the
-  picture the tool chose to show what it made (`cover.json` in the run folder), comes before them all,
+- **Finished, Linear, Details and Everything:** a run's files in three groups, as its folders have them: the
+  pictures to keep and share; the stacks before any stretch, to finish yourself; and what is there for checking how it went, such as
+  previews, plots, calibration and reports. Each tab says how many it has, and the one you choose stays for the next run. An older run,
+  which has no such folders, is sorted by its files' names and stays as it is on the disk [@astrogui-outputs].
+- **Thumbnails** show every picture of the group in the folder and below it, with what it is, its file name, and which focal length or run
+  it is from when there are several. The run's cover, the
+  picture the tool chose to show what it made, comes first,
   marked *(cover)*. Double-click one to
   view it in the file viewer: the mouse wheel zooms, and the arrow keys step through the pictures. On a
   contact sheet, pointing at a frame shows its class and why it was rejected, from the run's
   `manifest.csv`, so a class you changed there shows as it now is. On a finished deep-sky or comet picture with a plate
   solve, a click on an object rings it and says what it is: its name, type, size and magnitude, and its place in the
   sky [[19](#ref-astrogui-chartobjects)].
-- **Other files**, under the thumbnails, lists the files that aren't pictures, with an icon for each kind. Double-click one,
+- **Other files**, under the thumbnails, lists the group's files that aren't pictures, with an icon for each kind and what it is. Double-click one,
   or choose it and press Enter or **Open**, and it opens in the file viewer. **Show in folder** shows it in your file manager.
   A right-click has both, and **Copy path**.
 - **The file viewer** opens pictures and other files in one window, with a tab for each file [[20](#ref-astrogui-file_viewer)]. A 16-bit or 32-bit TIFF and a FITS picture

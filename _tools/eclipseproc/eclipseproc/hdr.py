@@ -12,8 +12,8 @@
   5. render    natural and structure-enhanced looks, black or earthshine Moon,
                plus the contact (diamond ring / beads) images (render.py)
 
-Outputs go to <session>/hdr/. Run stacks are temporary (hdr/_work) unless
-hdr.keep_work is set.
+The pictures go to the session's finished folder, the linear ones to linear and the records to
+details/hdr (astrocore.layout). Run stacks are temporary (details/hdr/_work) unless hdr.keep_work is set.
 """
 from __future__ import annotations
 

@@ -26,7 +26,7 @@ STAGES = ("finish", "hdr", "ring", "lunar", "composite", "timelapse")    # a sta
 OLD = {"finish": "finished"}                                # what a stage's folder was called before 2.0, where that differs
 
 _LINEAR = re.compile(r"(stack|combined|linear_(prepared|calibrated))(_float32)?\.(tif|fits|xisf)"      # stacks, and the finish's own
-                     r"|(stack|map|earthshine)_linear\.tif|.*_linear(_float32)?\.tif|.*_(stack|flattened)_float32\.tif|.*\.(fits|xisf)")
+                     r"|(stack|map|earthshine)_linear\.tif|.*_linear(_float32)?\.tif|.*_(stack|flattened)_float32\.tif|.*\.(fits|xisf)|best_frames\.ser")
 _NOT_LINEAR = re.compile(r"noise_linear\.tif")              # a map of the noise, not a picture
 _FINISHED = re.compile(r"(natural|hdr|enhanced|eye|hoo|starless|stars|composite|comet|structure_\w+|tail|tail_sun_right)\.(jpg|tif)"     # deep sky, comets
                        r"|(animation|tail_series|tail_changes)\.(mp4|gif)|lightcurve\.png"

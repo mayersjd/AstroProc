@@ -127,19 +127,23 @@ With **Pause at the review points** on, the run stops twice.
 
 **After the inventory**, in the night's folder:
 
-- `contact_sheets/` shows every frame, and `reject.jpg` the rejected ones.
-- In `manifest.csv`, change a frame's `cls` to `light`, `reject` or `skip` to correct it.
-- `comet.csv` lists each frame's comet: its position, size, elongation and saturated pixels.
+- `details/contact_sheets/` shows every frame, and `reject.jpg` the rejected ones.
+- In `details/manifest.csv`, change a frame's `cls` to `light`, `reject` or `skip` to correct it.
+- `details/comet.csv` lists each frame's comet: its position, size, elongation and saturated pixels.
 
 Frames whose stars trailed but whose comet is fine stay lights, for the comet stack only.
 
-**After locate**, look at `track.jpg`: the reference frame with where the comet sat against the stars in
+**After locate**, look at `details/track.jpg`: the reference frame with where the comet sat against the stars in
 every frame (green: aligned on the stars; orange: placed from the comet's path) and the fitted path.
-`track.csv` lists each frame's method, matched stars and weight.
+`details/track.csv` lists each frame's method, matched stars and weight.
 
 Then press **Continue**, or run the command the pause printed [[14](#ref-cometproc-synthetic_check-7)].
 
 ## What it makes
+
+The files of each result are in three folders: `finished/`, the pictures to keep and share; `linear/`, the
+stacks before any stretch, to finish in another program; and `details/`, for checking how it went:
+previews, charts, calibration, measurements and the lists you can edit [@astrocore-layout].
 
 Each night's folder, `_processed/<comet>/<date>_processed-<date and time>_v<version>/`, holds [[2](#ref-cometproc-cli)]:
 
@@ -148,21 +152,21 @@ Each night's folder, `_processed/<comet>/<date>_processed-<date and time>_v<vers
 | `finished/composite.jpg` | Sharp stars and a sharp comet together |
 | `finished/comet.jpg` | The comet without stars |
 | `finished/hdr.jpg` | The bright coma compressed, so it keeps its structure |
-| `finished/composite_chart.jpg` | North, east, the comet's motion and the direction of the Sun. With a plate solve, also the known objects in the field: deep-sky objects, named stars, and other comets and asteroids |
-| `finished/diagnosis.md`, `.json` | Why the composite looks the way it does, and the `finish` setting to change, to what, as deepskyproc's [picture diagnosis](../deepskyproc/HOW-IT-WORKS.md#why-the-picture-looks-like-this). It changes nothing in the picture |
+| `details/finish/composite_chart.jpg` | North, east, the comet's motion and the direction of the Sun. With a plate solve, also the known objects in the field: deep-sky objects, named stars, and other comets and asteroids |
+| `details/finish/diagnosis.md`, `.json` | Why the composite looks the way it does, and the `finish` setting to change, to what, as deepskyproc's [picture diagnosis](../deepskyproc/HOW-IT-WORKS.md#why-the-picture-looks-like-this). It changes nothing in the picture |
 | (in each picture) | The processing history as XMP: cometproc's version, the look, the finish options and the stacks it came from, by name only |
-| `finished/structure_ls.jpg`, `structure_rho.jpg`, `structure_radial.jpg` | The coma's structure, three ways |
-| `finished/tail.jpg`, `tail_sun_right.jpg` | The faint tail, as is and turned so the direction away from the Sun points right |
+| `finished/structure_ls.jpg`, `finished/structure_rho.jpg`, `finished/structure_radial.jpg` | The coma's structure, three ways |
+| `finished/tail.jpg`, `finished/tail_sun_right.jpg` | The faint tail, as is and turned so the direction away from the Sun points right |
 | `finished/animation.gif`, `.mp4` | The comet moving against the stars |
-| `finished/tail_series.gif`, `tail_changes.gif` | The tail through the night, and its changes |
-| `finished/tail_model.jpg` | Dust-tail lines over the composite (with Horizons) |
-| `finished/science.txt`, `photometry_comet.csv` | Magnitudes and Afρ (with a plate solve and Gaia) |
-| `finished/*_linear_float32.tif` | The comet, the stars and the composite, linear, for your own processing |
-| `finished/adjust.npz` | A half-size copy of the comet and the stars from before the stretch, so that the look can be changed at once. It can be deleted: the next finish makes it again. `finish.adjustable` on `false` leaves it out |
-| `stacks/stars/`, `stacks/comet/` (`stack_float32.tif`, `stack.fits`) | The stacks aligned on the stars and on the comet, linear. With a plate solve, the star stack's `stack.fits` carries the reference frame's sky coordinates; the comet stack's has none, since it is on the sky only at the reference time |
-| `track.jpg`, `track.csv`, `locate.json` | Where the comet was in every frame, and how each was aligned |
-| `gear.json`, `focal_lengths.csv` | The gear check and each frame's focal length |
-| `session_health.md`, `capture_advice.md` | What happened during the night, with how often to refocus (`session_health_focus.png`); what to change next time |
+| `finished/tail_series.gif`, `finished/tail_changes.gif` | The tail through the night, and its changes |
+| `details/finish/tail_model.jpg` | Dust-tail lines over the composite (with Horizons) |
+| `details/finish/science.txt`, `details/finish/photometry_comet.csv` | Magnitudes and Afρ (with a plate solve and Gaia) |
+| `linear/*_linear_float32.tif` | The comet, the stars and the composite, linear, for your own processing |
+| `details/finish/adjust.npz` | A half-size copy of the comet and the stars from before the stretch, so that the look can be changed at once. It can be deleted: the next finish makes it again. `finish.adjustable` on `false` leaves it out |
+| `stacks/stars/`, `stacks/comet/` (`linear/stack_float32.tif`, `linear/stack.fits`) | The stacks aligned on the stars and on the comet, linear. With a plate solve, the star stack's `stack.fits` carries the reference frame's sky coordinates; the comet stack's has none, since it is on the sky only at the reference time |
+| `details/track.jpg`, `details/track.csv`, `details/locate.json` | Where the comet was in every frame, and how each was aligned |
+| `details/gear.json`, `details/focal_lengths.csv` | The gear check and each frame's focal length |
+| `details/session_health.md`, `details/capture_advice.md` | What happened during the night, with how often to refocus (`session_health_focus.png`); what to change next time |
 
 The finished JPEG, PNG and 16-bit TIFF pictures carry an sRGB colour profile, so other programs show their colours
 as meant; the linear files carry none [[15](#ref-astrocore-colourprofile)].
@@ -179,24 +183,24 @@ its folder. To start from nothing but the stack, take the untouched one [[17](#r
 <!-- linear files: start -->
 | Picture | File in the run's folder | What has been done to it | What is left |
 |---|---|---|---|
-| The comet (untouched) | `stacks/comet/stack.fits`, `stacks/comet/stack_float32.tif` | Calibrated, lined up on the comet and stacked with the stars left out | Cropping, filling the stars' holes, removing the gradient, colour calibration, noise reduction and the stretch |
-| The stars (untouched) | `stacks/stars/stack.fits`, `stacks/stars/stack_float32.tif` | Calibrated, lined up on the stars and stacked with the comet left out | Cropping, removing the gradient, colour calibration, noise reduction and the stretch |
-| Ready to stretch | `finished/composite_linear_float32.tif`, `finished/comet_linear_float32.tif`, `finished/stars_linear_float32.tif` | Cropped, the gradient removed, the colour calibrated and the comet's holes filled and noise reduced. The comet with the stars, the comet and the stars, each in a file | The stretch |
+| The comet (untouched) | `stacks/comet/linear/stack.fits`, `stacks/comet/linear/stack_float32.tif` | Calibrated, lined up on the comet and stacked with the stars left out | Cropping, filling the stars' holes, removing the gradient, colour calibration, noise reduction and the stretch |
+| The stars (untouched) | `stacks/stars/linear/stack.fits`, `stacks/stars/linear/stack_float32.tif` | Calibrated, lined up on the stars and stacked with the comet left out | Cropping, removing the gradient, colour calibration, noise reduction and the stretch |
+| Ready to stretch | `linear/composite_linear_float32.tif`, `linear/comet_linear_float32.tif`, `linear/stars_linear_float32.tif` | Cropped, the gradient removed, the colour calibrated and the comet's holes filled and noise reduced. The comet with the stars, the comet and the stars, each in a file | The stretch |
 <!-- linear files: end -->
 
 **To skip the finish,** run with `--no-finish`: the run ends with each night's two stacks, and no finished pictures are made. `run --from finish` finishes
 it later, in the same folder and with the same pictures as a run in one go [[18](#ref-astrocore-no-finish)].
 
-A comet moves against the stars, so its two stacks are lined up differently, and joining them by hand is the hard part. The finished folder has
-them joined and still linear.
+A comet moves against the stars, so its two stacks are lined up differently, and joining them by hand is the hard part. The `linear/` folder has
+them joined.
 
 ## The light curve across nights
 
 Each night is stacked on its own, since the comet changes, but its magnitudes and Afρ can be followed
 from night to night. `cometproc lightcurve --root DIR` (AstroProc: **Other** → **Light curve across
 nights**) takes each night's newest results and writes
-`_processed/<comet>/lightcurve_processed-<date and time>_v<version>/` with `lightcurve.png`, `.csv`,
-`.txt` and `.json` [[19](#ref-cometproc-lightcurve-build)]. A `run` makes it by itself once 2 or more nights have magnitudes
+`_processed/<comet>/lightcurve_processed-<date and time>_v<version>/` with `finished/lightcurve.png`, and
+`lightcurve.csv`, `.txt` and `.json` in `details/` [[19](#ref-cometproc-lightcurve-build)]. A `run` makes it by itself once 2 or more nights have magnitudes
 (`lightcurve.min_nights`). Nights without magnitudes are listed with the reason.
 
 The phase angle comes from JPL Horizons and needs internet access [[9](#ref-cometproc-ephem)].

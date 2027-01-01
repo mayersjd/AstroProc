@@ -262,7 +262,7 @@ def main() -> int:
             else Path(loose[0]) if (loose := [a for a in sys.argv[1:] if not a.startswith("--")]) else None)
         if keep:                                     # copied before the checks, for inspection on failure
             import shutil
-            shutil.copytree(sess / "timelapse", keep, dirs_exist_ok=True)
+            shutil.copytree(sess / "finished", keep, dirs_exist_ok=True)
         print("videos:", rep["videos"])
         names = sorted(Path(f).name for f in rep["files"])
         assert names == ["eclipse_timelapse_smooth.gif", "eclipse_timelapse_smooth.mp4",

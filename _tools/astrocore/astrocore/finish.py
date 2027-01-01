@@ -31,7 +31,7 @@ For every <object>\\combined\\<optics>\\combined_float32.tif (stage 4):
              space), so a bright core (the Trapezium) and the faint outskirts both show
    enhanced  hdr plus local contrast and stronger colour
 
-Outputs in <combined>\\<optics>\\finished\\:
+Outputs in <combined>\\<optics>\\ (the looks in finished, the linear pictures in linear, the rest in details/finish: layout.py):
   natural.jpg/.tif, hdr.jpg/.tif, enhanced.jpg/.tif   16-bit TIFF and JPEG
   linear_calibrated_float32.tif, .fits                  background-removed, colour-calibrated,
                                                         denoised linear data (for your own processing)

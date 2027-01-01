@@ -40,8 +40,8 @@ found (see [Checking the catalogue](#checking-the-catalogue)); then press **Cont
 | macOS and Linux | `.venv/bin/python -m planetproc run --root /data/astro --review`, then the command the pause prints |
 
 **When it has worked**, each capture has a folder of its own under `_processed`, such as
-`_processed/Jupiter/2026-01-10/<capture>_processed-<date and time>_v<version>/`, with `final.png` in
-it, and `_processed/index.html` shows every result as a gallery [[2](#ref-planetproc-pipeline-write_outputs)].
+`_processed/Jupiter/2026-01-10/<capture>_processed-<date and time>_v<version>/`, with the picture in
+`finished/final.png`, and `_processed/index.html` shows every result as a gallery [[2](#ref-planetproc-pipeline-write_outputs)].
 
 ## What it reads
 
@@ -122,23 +122,27 @@ so [[21](#ref-planetproc-test_planet_gear-test_no_gear_file_carries_on)].
 
 ## What it makes
 
+Its files are in three folders: `finished/`, the pictures to keep and share; `linear/`, the
+stacks before any stretch, to finish in another program; and `details/`, for checking how it went:
+previews, plots, labelled pictures and reports [@astrocore-layout].
+
 Each capture's folder holds [[2](#ref-planetproc-pipeline-write_outputs)]:
 
 | File | What it is |
 |---|---|
-| `final.png`, `final.tif` | The finished picture, 8-bit and 16-bit, with an sRGB colour profile [[22](#ref-astrocore-colourprofile)] |
-| `stack_linear.tif` | The stack before any sharpening or stretching, for your own finishing (*Finishing it yourself*, below) or for WinJUPOS |
-| `noise_linear.tif` | The stack's noise, measured from two half-stacks, in the same units |
-| `preview.jpg` | The best single frame, the stack and the finished picture side by side |
-| `moons_labelled.jpg` | Jupiter: its moons and their shadows by name, with north and east, when they are found in the picture [[23](#ref-planetproc-moons)] |
-| `reliable_detail.jpg` | Which detail to trust: the finest reliable size, and in amber where the noise wins at that size. The same sentence is in the index and in `report.json` (`detail`) [[24](#ref-planetproc-trust)] |
-| `quality.png` | Each frame's sharpness grade through the capture: the frames used, the ones left out, and the ones rejected as broken [[25](#ref-planetproc-report-quality_plot)] |
-| `report.json` | Everything measured and decided: the gear, the frames kept, the finish's settings, warnings, and the central meridian longitudes [[26](#ref-astrocore-planets-central_meridian)] |
+| `finished/final.png`, `finished/final.tif` | The finished picture, 8-bit and 16-bit, with an sRGB colour profile [[22](#ref-astrocore-colourprofile)] |
+| `linear/stack_linear.tif` | The stack before any sharpening or stretching, for your own finishing (*Finishing it yourself*, below) or for WinJUPOS |
+| `details/noise_linear.tif` | The stack's noise, measured from two half-stacks, in the same units |
+| `details/preview.jpg` | The best single frame, the stack and the finished picture side by side |
+| `details/moons_labelled.jpg` | Jupiter: its moons and their shadows by name, with north and east, when they are found in the picture [[23](#ref-planetproc-moons)] |
+| `details/reliable_detail.jpg` | Which detail to trust: the finest reliable size, and in amber where the noise wins at that size. The same sentence is in the index and in `report.json` (`detail`) [[24](#ref-planetproc-trust)] |
+| `details/quality.png` | Each frame's sharpness grade through the capture: the frames used, the ones left out, and the ones rejected as broken [[25](#ref-planetproc-report-quality_plot)] |
+| `details/report.json` | Everything measured and decided: the gear, the frames kept, the finish's settings, warnings, and the central meridian longitudes [[26](#ref-astrocore-planets-central_meridian)] |
 | `session.json` | Where the capture came from, the version, and the settings that differed from the defaults |
-| `session_health.md` | What happened during the capture: cloud, the planet lost or drifting, the seeing changing [[27](#ref-astrocore-health-3)] |
-| `capture_advice.md` | What to change next time: the focal ratio for your pixel size, exposure, frame count, length [[28](#ref-astrocore-advisor-capture_advice-2)] |
+| `details/session_health.md` | What happened during the capture: cloud, the planet lost or drifting, the seeing changing [[27](#ref-astrocore-health-3)] |
+| `details/capture_advice.md` | What to change next time: the focal ratio for your pixel size, exposure, frame count, length [[28](#ref-astrocore-advisor-capture_advice-2)] |
 | `best_frames.ser` | With `stack.best_frames` (a share such as `0.25` or `"25%"`, or a number of frames such as `500`): the best frames, cropped and centred on the planet and calibrated but not debayered, in time order with each frame's time, for AutoStakkert!, RegiStax or WinJUPOS. A capture with no frame times (a raw AVI) gets times spread over its length |
-| `keep/<share>pct/`, `keep_compare.jpg` | With `stack.keep_set` (for example `[10, 25, 50]`): the capture stacked and finished again keeping the best 10, 25 and 50 % of the frames, each in its own folder, and their finished pictures side by side, labelled with the frames each kept. `stack.min_frames` still sets the fewest frames a stack takes. One share in the list works like `stack.keep_fraction` |
+| `keep/<share>pct/`, `details/keep_compare.jpg` | With `stack.keep_set` (for example `[10, 25, 50]`): the capture stacked and finished again keeping the best 10, 25 and 50 % of the frames, each in its own folder, and their finished pictures side by side, labelled with the frames each kept. `stack.min_frames` still sets the fewest frames a stack takes. One share in the list works like `stack.keep_fraction` |
 
 `_processed/index.html` shows each capture's newest result, with links to its earlier runs [[2](#ref-planetproc-pipeline-write_outputs)]. It lists them by
 planet and night, and an overexposed capture after the others of its night, marked **Overexposed** with
@@ -180,10 +184,10 @@ its folder. To start from nothing but the stack, take the untouched one [[35](#r
 <!-- linear files: start -->
 | Picture | File in the run's folder | What has been done to it | What is left |
 |---|---|---|---|
-| The stack (untouched) | `stack_linear.tif` | The best frames, calibrated, aligned and stacked. Brightness scaled to fit the file | Sharpening, colour balance and the stretch |
+| The stack (untouched) | `linear/stack_linear.tif` | The best frames, calibrated, aligned and stacked. Brightness scaled to fit the file | Sharpening, colour balance and the stretch |
 <!-- linear files: end -->
 
-`noise_linear.tif` beside it is the stack's own noise, in the same units. The stack is 16-bit, scaled so that
+`details/noise_linear.tif` is the stack's own noise, in the same units. The stack is 16-bit, scaled so that
 99.95% of its pixels are below 90% of white; a point far brighter than the rest can be cut off.
 
 ## The finish
@@ -386,7 +390,7 @@ in a settings file (`init-config FILE` writes one with every default), or in Ast
 | `derotate.max_turn_deg` | `30.0` | Stacks whose planet turned more than this from the target's time are left out of the derotated result (Jupiter: 50 min; Mars: 2 h). Usually 1 to 90 deg. Only when `derotate.enabled` is `true`. |
 | `derotate.min_turn_blur` | `1.0` | ...and none is written when no stack turned more than this many blurs (sigma) at the disc's centre, unless the rotation made the combined result leave frames out (otherwise that result covers it). Only when `derotate.enabled` is `true`. |
 | `derotate.residual` | `0.1` | What derotation leaves of a turn (the globe's shape, the period, the axis), counted as a blur against a stack's fine detail. Usually 0 to 1. Only when `derotate.enabled` is `true`. |
-| `derotate.timelapse` | `true` | Also a rotation timelapse (timelapse.gif, timelapse/frame_NNN.png). Only when `derotate.enabled` is `true`. |
+| `derotate.timelapse` | `true` | Also a rotation timelapse (finished/timelapse.gif). Only when `derotate.enabled` is `true`. |
 | `derotate.timelapse_step_deg` | `3.0` | A frame every this many degrees of the planet's rotation. Usually 0.5 to 30 deg. Only when `derotate.enabled` is `true`; and `derotate.timelapse` is `true`. |
 | `derotate.timelapse_max_frames` | `60` | At most this many timelapse frames. Only when `derotate.enabled` is `true`; and `derotate.timelapse` is `true`. |
 | `derotate.timelapse_fps` | `8.0` | Timelapse.gif's frames per second. Usually 1 to 30 frames/s. Only when `derotate.enabled` is `true`; and `derotate.timelapse` is `true`. |

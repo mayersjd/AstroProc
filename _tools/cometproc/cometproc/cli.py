@@ -299,8 +299,8 @@ def _review_pause_note(root: Path, ctx: dict, stages: list[str], pause_at: str) 
     and the command that goes on."""
     nxt = stages[stages.index(pause_at) + 1]
     cmd = f'{clitools.command(TOOL)} run --root "{root}" --from {nxt} --review{_left_out(ctx)}'
-    what = {"inventory": "check contact_sheets, manifest.csv (cls) and calibration_plan.csv",
-            "locate": "check track.jpg (the comet's path against the stars) and track.csv"
+    what = {"inventory": "in the details folder, check contact_sheets, manifest.csv (cls) and calibration_plan.csv",
+            "locate": "check details/track.jpg (the comet's path against the stars) and track.csv"
             }.get(pause_at, f"check the results of the {pause_at} stage")
     cc = ctx.get("calcheck", {}) if pause_at == "inventory" else {}
     if cc:

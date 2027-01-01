@@ -100,8 +100,8 @@ def model_check(out: Path, tl: dict) -> None:
     assert rep["shadow_model"] and 0.3 * len(tl["smooth"]) < n_r < 0.95 * len(tl["smooth"]), n_r
     assert not any(e["rendered"] for e in tl["stepping"])
     ldir, cdir = resolve_lunar(out), resolve_composite(out)
-    lrep = json.loads(layout.at(ldir, "report.json").read_text())
-    comp = json.loads(layout.at(cdir, "report.json").read_text())
+    lrep = json.loads((ldir / "report.json").read_text())
+    comp = json.loads((cdir / "report.json").read_text())
     offset = dt.timedelta(seconds=comp["clock"]["camera_minus_utc_s"])
     cam = LT._camera_angle(comp)
     moms = LT._moments(lrep, comp, ldir, offset)
@@ -189,7 +189,7 @@ def main() -> None:
         assert set(lr["picks"]) == {"partial", "totality"}
         for name in ("moon_partial_natural.jpg", "moon_partial_enhanced.jpg", "moon_totality_natural.jpg",
                      "moon_totality_enhanced.jpg"):
-            assert (out / "lunar" / name).exists(), name
+            assert layout.at(out, f"lunar/{name}").exists(), name
         img = cv2.imread(str(layout.at(out, "lunar/moon_partial_natural.jpg"))).astype(np.float32)
         h, w = img.shape[:2]
         yy, xx = np.indices((h, w))
@@ -213,10 +213,10 @@ def main() -> None:
                                                                 "phases_sky.jpg", "phases_sky.tif"]
         shadow_check(layout.at(out, "composite/phases_shadow.tif"), comp["layouts"]["shadow"])
         # timelapse: Moon held still, labels in daylight time
-        tdir = out / "timelapse"
-        tl = json.loads(layout.at(tdir, "timeline.json").read_text())
+        tdir = out / "details" / "timelapse"
+        tl = json.loads((tdir / "timeline.json").read_text())
         for version in ("stepping", "smooth"):
-            cap = cv2.VideoCapture(str(tdir / f"lunar_timelapse_{version}.mp4"))
+            cap = cv2.VideoCapture(str(out / "finished" / f"lunar_timelapse_{version}.mp4"))
             cs_, rs_ = [], []
             k = 0
             while True:

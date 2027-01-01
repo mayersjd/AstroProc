@@ -240,7 +240,7 @@ def check_lunar(td: Path) -> None:
     from lunar_sim import LunarSim
     dallas = (32.7767, -96.7970, 131.0)
     sim = LunarSim(dt.datetime(2022, 5, 15, 12, tzinfo=U), *dallas, camera_utc_offset_h=-6, mirrored=True)
-    lib = layout.at(td, "lunar/Astrophotography")
+    lib = td / "lunar" / "Astrophotography"
     src = lib / "Moon" / "2022-05-15"
     tmp = td / "lunar_shoot"
     sim.shoot(tmp, every_s=1200.0)

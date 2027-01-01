@@ -40,8 +40,8 @@ The run stops after sorting so that you can check it (see [Review](#review)); pr
 | macOS and Linux | `.venv/bin/python -m eclipseproc run --root /data/astro` |
 
 **When it has worked**, each eclipse has a folder such as
-`_processed/Solar Eclipse/2024-04-08_processed-<date and time>_v<version>/`, with `hdr/`, `composite/`
-and `timelapse/` inside [[2](#ref-eclipseproc-cli)].
+`_processed/Solar Eclipse/2024-04-08_processed-<date and time>_v<version>/`, with its pictures and videos
+in `finished/` [[2](#ref-eclipseproc-cli)].
 
 ## What it finds
 
@@ -133,43 +133,47 @@ change of more than 1 % over the session gives a warning [[17](#ref-eclipseproc-
 ## Review
 
 With `--review`, or **Pause at the review points** in AstroProc, the run stops after sorting. Look at
-`contact_sheets/` in the eclipse's folder. To correct a frame, change its `cls` cell in `manifest.csv`;
+`details/contact_sheets/` in the eclipse's folder. To correct a frame, change its `cls` cell in `details/manifest.csv`;
 `skip` leaves it out. Then press **Continue**, or run the command the pause printed. Hand edits survive
 sorting again [[18](#ref-eclipseproc-inventory-load_overrides)].
 
 ## What it makes
+
+Its files are in three folders: `finished/`, the pictures to keep and share; `linear/`, the
+stacks before any stretch, to finish in another program; and `details/`, for checking how it went:
+calibration, contact sheets, reports and the list you can edit [@astrocore-layout].
 
 Each eclipse's folder, `_processed/Solar Eclipse/<date>_processed-<date and time>_v<version>/`, holds
 [[2](#ref-eclipseproc-cli)]:
 
 | File | What it is |
 |---|---|
-| `manifest.csv` | One row per frame: its EXIF, measurements, class and notes. You can edit it. |
-| `summary.json` | Counts, the totality window, exposure runs and the image scale |
-| `gear.json`, `focal_lengths.csv` | The gear check and each frame's focal length |
-| `session_health.md`, `capture_advice.md` | Cloud and gaps during the session, in local time when the observing site is known, else on the camera's clock; exposure advice for next time |
-| `contact_sheets/` | Thumbnails of every frame, by class |
-| `hdr/corona_natural_black-moon.jpg` and `_earthshine.jpg` | The corona as the eye saw it, with a black Moon or the Moon lit by earthshine. The earthshine pictures are made only when the Moon's surface shows in the longest exposures; the log says which |
-| `hdr/corona_enhanced_*.jpg` | The gentle enhanced look: the corona's fine structure brought out |
-| `hdr/corona_streamers_*.jpg` | The streamers look: streamers brought out further from the Moon, and only detail that stands above the noise |
-| `hdr/corona_linear_float32.tif` | The linear HDR data, for Siril or PixInsight |
-| `hdr/brightness_matching.jpg` | How much each exposure run was brightened or dimmed to match the others, for finding haze or a run that doesn't fit |
-| `hdr/contacts/` | The diamond rings and Baily's beads, photograph by photograph |
-| `hdr/diamond_ring_C2`, `diamond_ring_C3` (.tif, .jpg) | A finished picture of each photographed diamond ring on the HDR corona. It joins photographs taken at different moments (`diamond_ring.md` says which) |
-| `ring/ring_natural.jpg`, `ring_enhanced.jpg`, `beads_C2.jpg`, `beads_C3.jpg` | An annular eclipse's ring of fire and beads |
-| `composite/phases_sky.jpg` | The phases along the Sun's real track across your sky |
-| `composite/phases_arc.jpg` | The phases on an arc around the centre |
-| `composite/phases_shadow.jpg` | A lunar eclipse's Moons against Earth's shadow, drawing the umbra's edge |
-| `timelapse/*_stepping.mp4` and `.gif` | Photographs only, the gaps between bursts cut out |
-| `timelapse/*_smooth.mp4` and `.gif` | An even clock, with frames rendered where no photograph is near |
-| `timelapse/eclipse_realtime.mp4` | A solar eclipse from first to last contact in one video to share, with totality in real time. Interpolated frames are marked |
+| `details/manifest.csv` | One row per frame: its EXIF, measurements, class and notes. You can edit it. |
+| `details/summary.json` | Counts, the totality window, exposure runs and the image scale |
+| `details/gear.json`, `details/focal_lengths.csv` | The gear check and each frame's focal length |
+| `details/session_health.md`, `details/capture_advice.md` | Cloud and gaps during the session, in local time when the observing site is known, else on the camera's clock; exposure advice for next time |
+| `details/contact_sheets/` | Thumbnails of every frame, by class |
+| `finished/corona_natural_black-moon.jpg` and `_earthshine.jpg` | The corona as the eye saw it, with a black Moon or the Moon lit by earthshine. The earthshine pictures are made only when the Moon's surface shows in the longest exposures; the log says which |
+| `finished/corona_enhanced_*.jpg` | The gentle enhanced look: the corona's fine structure brought out |
+| `finished/corona_streamers_*.jpg` | The streamers look: streamers brought out further from the Moon, and only detail that stands above the noise |
+| `linear/corona_linear_float32.tif` | The linear HDR data, for Siril or PixInsight |
+| `details/hdr/brightness_matching.jpg` | How much each exposure run was brightened or dimmed to match the others, for finding haze or a run that doesn't fit |
+| `details/finish/contacts/` | The diamond rings and Baily's beads, photograph by photograph |
+| `finished/diamond_ring_C2`, `diamond_ring_C3` (.tif, .jpg) | A finished picture of each photographed diamond ring on the HDR corona. It joins photographs taken at different moments (`details/hdr/diamond_ring.md` says which) |
+| `finished/ring_natural.jpg`, `finished/ring_enhanced.jpg`, `finished/beads_C2.jpg`, `finished/beads_C3.jpg` | An annular eclipse's ring of fire and beads |
+| `finished/phases_sky.jpg` | The phases along the Sun's real track across your sky |
+| `finished/phases_arc.jpg` | The phases on an arc around the centre |
+| `finished/phases_shadow.jpg` | A lunar eclipse's Moons against Earth's shadow, drawing the umbra's edge |
+| `finished/*_stepping.mp4` and `.gif` | Photographs only, the gaps between bursts cut out |
+| `finished/*_smooth.mp4` and `.gif` | An even clock, with frames rendered where no photograph is near |
+| `finished/eclipse_realtime.mp4` | A solar eclipse from first to last contact in one video to share, with totality in real time. Interpolated frames are marked |
 
 The finished JPEG, PNG and 16-bit TIFF pictures carry an sRGB colour profile, so other programs show their colours
 as meant; the linear files carry none [[19](#ref-astrocore-colourprofile)].
 
-A lunar eclipse's folder, under `_processed/Lunar Eclipse/`, has `lunar/` in place of `hdr/`:
-`moon_totality_natural.jpg`, `moon_totality_enhanced.jpg`, `moon_partial_*`, and every merged moment in
-`moments/` [[2](#ref-eclipseproc-cli)].
+A lunar eclipse's folder, under `_processed/Lunar Eclipse/`, has the Moon in place of the corona: in `finished/`,
+`moon_totality_natural.jpg`, `moon_totality_enhanced.jpg` and `moon_partial_*`, and every merged moment in
+`details/lunar/moments/` [[2](#ref-eclipseproc-cli)].
 
 **Every run writes a new folder,** stamped with its date, time and version, and earlier results are
 never overwritten [[20](#ref-eclipseproc-calibration_check-2)]. A run from a later stage (`--from hdr`) reuses the earlier stages'
@@ -186,7 +190,7 @@ its folder. To start from nothing but the stack, take the untouched one [[21](#r
 <!-- linear files: start -->
 | Picture | File in the run's folder | What has been done to it | What is left |
 |---|---|---|---|
-| The corona (untouched) | `hdr/corona_linear_float32.tif` | All exposures of totality calibrated, lined up and merged into one picture, white balanced and cropped to what they cover | Bringing out the corona's structure, noise reduction and the stretch |
+| The corona (untouched) | `linear/corona_linear_float32.tif` | All exposures of totality calibrated, lined up and merged into one picture, white balanced and cropped to what they cover | Bringing out the corona's structure, noise reduction and the stretch |
 <!-- linear files: end -->
 
 Only a total solar eclipse has one: the other pictures are made straight from the photographs.
@@ -356,7 +360,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `hdr.earthshine_levels` | `[0.02, 0.22]` | Earthshine Moon: picture brightness (0-1) of its darkest and brightest parts. Only when `hdr.moon` has `"earthshine"`. |
 | `hdr.earthshine_check` | `true` | Make the pictures with the earthshine Moon only when its surface matches a map of the Moon. Off: make them whatever the long exposures hold, reflections included. Only when `hdr.moon` has `"earthshine"`. |
 | `hdr.jpeg_quality` | `95` | JPEG quality (1-100). Usually 1 to 100. |
-| `hdr.keep_work` | `false` | Keep the per-run stacks in hdr/_work (large; for diagnosis). |
+| `hdr.keep_work` | `false` | Keep the per-run stacks in details/hdr/_work (large; for diagnosis). |
 | `hdr.save_run_maps` | `false` | Save small per-run maps (brightness, coverage, level, gain, speckle excess) for diagnosis. |
 | `hdr.workers` | `0` | Parallel processes for the HDR stage; 0 = as many as the processor and the free memory allow, leaving some of both. Stacking the runs needs the most: for an 18-megapixel camera each needs about 2.8 GB at full resolution and 1.2 GB at half. |
 

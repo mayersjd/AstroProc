@@ -817,7 +817,7 @@ def best_frames_ser(T, fs, cfg, rec, out, result, prog, times=None) -> None:
     if times is None and fs.times is None and T.frame_times:
         times = T.frame_times(rec, fs.n)          # a raw AVI: its frames spread over the capture
     try:
-        info = stack.write_best_ser(fs, Path(out) / stack.BEST_SER, cfg["stack"].get("best_frames"),
+        info = stack.write_best_ser(fs, layout.to(out, stack.BEST_SER), cfg["stack"].get("best_frames"),
                                     str(rec.get("camera") or ""), times, T.tool)
     except Exception as e:  # noqa: BLE001 - the export must not cost the capture its result
         result["warnings"].append(f"best_frames.ser not written: {type(e).__name__}: {e}")

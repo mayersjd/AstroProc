@@ -439,7 +439,7 @@ def main() -> int:
                 else Path(loose[0]) if loose else None)
         if keep:
             import shutil
-            shutil.copytree(sess / "hdr", keep, dirs_exist_ok=True, ignore=shutil.ignore_patterns("_work"))
+            shutil.copytree(sess / "finished", keep, dirs_exist_ok=True, ignore=shutil.ignore_patterns("_work"))
     print("hdr check passed")
     return 0
 

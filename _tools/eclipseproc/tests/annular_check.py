@@ -85,11 +85,11 @@ def decode(path: Path) -> list[np.ndarray]:
 
 
 def check_video(sim: Sim, folder: Path, version: str, rep: dict) -> dict:
-    tl = json.loads(layout.at(folder, "timeline.json").read_text())[version]
-    frames = decode(folder / f"eclipse_timelapse_{version}.mp4")
+    tl = json.loads(layout.beside(folder, "timeline.json").read_text())[version]
+    frames = decode(layout.beside(folder, f"eclipse_timelapse_{version}.mp4"))
     assert abs(len(frames) - len(tl)) <= 1, (len(frames), len(tl))
     H, W = frames[0].shape[:2]
-    r_out = json.loads(layout.at(folder, "report.json").read_text())["sun_radius_px"]     # 0.18 of the height, less for a small Sun
+    r_out = json.loads(layout.beside(folder, "report.json").read_text())["sun_radius_px"]     # 0.18 of the height, less for a small Sun
     lc = sim.lc
     t_mid = lc["C2"] + (lc["C3"] - lc["C2"]) / 2 if lc["C2"] else lc["max"]
     q_fix = ephem.circumstances(t_mid, sim.lat, sim.lon, sim.h)["parallactic_deg"]
@@ -254,8 +254,8 @@ def one(case: str, tmp: Path, keep: Path | None) -> None:
     assert sorted(Path(x).name for x in comp["images"]) == ["phases_arc.jpg", "phases_arc.tif",
                                                             "phases_sky.jpg", "phases_sky.tif"]
     # timelapse
-    tdir = out / "timelapse"
-    tl = json.loads(layout.at(tdir, "timeline.json").read_text())
+    tdir = out / "details" / "timelapse"
+    tl = json.loads((tdir / "timeline.json").read_text())
     for version in ("stepping", "smooth"):
         w = check_video(sim, tdir, version, comp)
         kinds = {}

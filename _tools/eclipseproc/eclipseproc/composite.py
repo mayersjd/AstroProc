@@ -1407,7 +1407,7 @@ def _site_of(gen: dict, rep):
 
 def _phase_files(p: dict, cam, mode, colour, local_t, out: Path, cs: dict) -> None:
     """A phase's image, oriented for the display and labelled with its local time, written alone
-    (TIFF and JPEG) in composite/phases."""
+    (TIFF and JPEG) in finished/phases."""
     from .render import write_jpeg, write_tiff16
     p["img"] = _phase_image(p["stack"], p["fit"], colour)
     p["mat"] = display_matrix(cam, p.get("t_utc"), mode, p.get("q", 0.0))

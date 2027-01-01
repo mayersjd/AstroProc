@@ -24,7 +24,7 @@ can put the two together directly.
 With stack.animation, the star-aligned frames (comet included) are also summed in
 short runs of consecutive frames at reduced size, for the motion animation.
 
-Outputs in stacks/: stars/ and comet/ (stack_float32.tif, stack.fits, preview.jpg,
+Outputs in stacks/ (the stacks in linear, the rest in details: astrocore.layout): stars/ and comet/ (stack_float32.tif, stack.fits, preview.jpg,
 maps.npz, report.json), star_mask.npz, animation/ (frames.npz, frames.json),
 stacks.json.
 """

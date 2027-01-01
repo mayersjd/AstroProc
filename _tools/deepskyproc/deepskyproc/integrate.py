@@ -1,6 +1,6 @@
 """Stage 4: integrate all stacks of one target, per optics, into one image.
 
-Takes every night's stacks (stacks/stacks.csv rows with use = yes, from each
+Takes every night's stacks (stacks/details/stacks.csv rows with use = yes, from each
 night's newest run folder) and, separately for each optics ("200mm",
 "telescope", ...):
 
@@ -26,7 +26,7 @@ night's newest run folder) and, separately for each optics ("200mm",
    edge (integrate.saturation_feather_px), so shorter exposures take over in
    bright cores: different exposure lengths make an HDR result automatically.
 
-Outputs in <library>\\_processed\\<object>\\combined\\<optics>\\:
+Outputs in <library>\\_processed\\<object>\\combined\\<optics>\\ (the integration in linear, the rest in details: astrocore.layout):
   combined_float32.tif, combined.fits   linear RGB, in the reference stack's units
   preview.jpg/.tif, preview_hdr.jpg     automatic stretches
   contribution.jpg                      which stacks dominate where (HDR hand-over check)
