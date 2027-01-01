@@ -359,8 +359,12 @@ are made. A changed `.ico` or `.icns` rebuilds the program at the next setup.
   (`ui/nightmode.py`) does.
 - A new shortcut goes in this table, in the control's tooltip, in brackets, and in the user guide's
   *Keyboard shortcuts* table (USER-GUIDE.md, section 8), which lists them for people using the window.
-- Every control has a name a screen reader can say: its text, or for an icon-only button the name
-  `look.decorate()` gives it (`look.ACCESSIBLE`: "Move up", "Previous"…), and a tooltip.
+- Every control has a name a screen reader can say: its text, for an icon-only button the name
+  `look.decorate()` gives it (`look.ACCESSIBLE`: "Move up", "Previous"…), and for a text box, list, table or slider
+  `setAccessibleName()` with the words beside it. It also has a tooltip.
+- **Tab goes through a page as it is read.** `ui/taborder.py` sees to it in the main window, also for controls made while it is
+  open, and to Tab leaving tables and text boxes. In a dialog, make the controls in their order on the page, and give a
+  `QPlainTextEdit` `setTabChangesFocus(True)`. `tests/keyboard_check.py` presses Tab through every tab.
 - Enter in a dialog's text box doesn't close the dialog unless that box is the dialog's question:
   the Choose… filter moves to the list; buttons beside it are `setAutoDefault(False)`.
 - Never rely on colour alone (principle 5); a status always has its word or icon.

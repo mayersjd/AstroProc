@@ -140,6 +140,7 @@ class ExportDialog(QDialog):
         lay.addLayout(form)
         lay.addWidget(QLabel("Caption:"))
         self.caption = QPlainTextEdit(PE.caption(self.facts))
+        self.caption.setTabChangesFocus(True)
         self.caption.setToolTip("Written from the run's reports. The site and every file and folder name are "
                                 "left out. Edit it as you like before copying.")
         lay.addWidget(self.caption, 1)

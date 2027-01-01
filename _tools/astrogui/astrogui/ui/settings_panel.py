@@ -121,6 +121,7 @@ class SettingsPanel(QWidget):
         top = FlowLayout()
         top.addWidget(QLabel("Profile:"))
         self.profile_box = relax_combo(QComboBox(), 18)
+        self.profile_box.setAccessibleName("Profile")
         self.profile_box.activated.connect(self._profile_chosen)
         top.addWidget(self.profile_box)
         self.save_btn = QPushButton("Save")
@@ -156,6 +157,7 @@ class SettingsPanel(QWidget):
 
         flt = QHBoxLayout()
         self.filter = QLineEdit()
+        self.filter.setAccessibleName("Filter the settings")
         self.filter.setPlaceholderText("Filter settings (e.g. sigma, finish., moon)")
         self.filter.setToolTip("Shows the settings whose name or description contains this text")
         self.filter.textChanged.connect(self._apply_filter)
@@ -175,6 +177,7 @@ class SettingsPanel(QWidget):
         self.empty.hide()
         lay.addWidget(self.empty, 1)
         self.tree = QTreeWidget()
+        self.tree.setAccessibleName("Settings")
         self.tree.setColumnCount(4)
         self.tree.setHeaderLabels(["Setting", "Value", "Default", "About"])
         self.tree.setAlternatingRowColors(True)
@@ -448,6 +451,7 @@ class SettingsPanel(QWidget):
         choices = s.get("choices")
         if typ == "bool":
             cb = QCheckBox("Yes" if value else "No")       # says it in words, like the Default column
+            cb.setAccessibleName(key)
             cb.setChecked(bool(value))
             cb.toggled.connect(lambda v, k=key, c=cb: (c.setText("Yes" if v else "No"), self._edited(k, v)))
             return cb
@@ -459,6 +463,7 @@ class SettingsPanel(QWidget):
         """A setting's list of choices, showing value (added when it isn't one of them); numbers: a number can be typed
         in their place."""
         box = QComboBox()
+        box.setAccessibleName(key)
         box.setEditable(numbers)
         box.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         for c in choices:
@@ -489,6 +494,7 @@ class SettingsPanel(QWidget):
     def _text_box(self, key: str, typ: str, default, value) -> QLineEdit:
         """A setting's text box, showing value; "(none)" in it when the setting may be empty."""
         le = QLineEdit(P.format_value(value, typ))
+        le.setAccessibleName(key)
         # a long value (a list of targets) shows from its start, not its end, and whole in the tooltip
         le.setCursorPosition(0)
         le.setToolTip(le.text() if len(le.text()) > 30 else "")

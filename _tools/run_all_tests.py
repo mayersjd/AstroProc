@@ -194,6 +194,7 @@ SUITES = [
                               ("UI polish: fits, idle panel, UI scale (real Qt)", ["tests/polish_check.py"], False,
                                False),
                               ("icons and empty views (real Qt)", ["tests/look_check.py"], False, False),
+                              ("the window from the keyboard (real Qt)", ["tests/keyboard_check.py"], False, False),
                               ("GUI audit fixes (real Qt)", ["tests/audit_check.py"], False, False),
                               ("greyed out: what doesn't apply (real Qt)", ["tests/grey_check.py"], False, False),
                               ("settings' ranges and needs", ["tests/settinglimits_check.py"], False, False),

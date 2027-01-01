@@ -183,6 +183,7 @@ class RunPanel(QWidget):
         g1v.addLayout(g1l)
         row = FlowLayout()
         self.root = QLineEdit()
+        self.root.setAccessibleName("Folder")
         self.root.setMinimumWidth(160)
         self.root.setPlaceholderText("Photo library, or one folder inside it")
         self.root.textChanged.connect(self._changed)
@@ -235,6 +236,7 @@ class RunPanel(QWidget):
         self.mode.addButton(self.all_radio)
         r1.addWidget(self.all_radio)
         self.start_box = relax_combo(QComboBox(), 14)
+        self.start_box.setAccessibleName("The stage to start at")
         self.start_box.currentIndexChanged.connect(self._changed)
         r1.addWidget(self.start_box)
         r1.addStretch(1)
@@ -247,6 +249,7 @@ class RunPanel(QWidget):
         self.mode.addButton(self.one_radio)
         r2.addWidget(self.one_radio)
         self.stage_box = relax_combo(QComboBox(), 14)
+        self.stage_box.setAccessibleName("The only stage to run")
         self.stage_box.currentIndexChanged.connect(self._command_changed)
         r2.addWidget(self.stage_box)
         r2.addStretch(1)
@@ -257,6 +260,7 @@ class RunPanel(QWidget):
         self.mode.addButton(self.other_radio)
         r2b.addWidget(self.other_radio)
         self.other_box = relax_combo(QComboBox(), 14)
+        self.other_box.setAccessibleName("Other command")
         self.other_box.currentIndexChanged.connect(self._command_changed)
         r2b.addWidget(self.other_box)
         r2b.addStretch(1)
@@ -272,6 +276,7 @@ class RunPanel(QWidget):
         r3 = FlowLayout()
         r3.addWidget(QLabel("Workers:"))
         self.workers = QSpinBox()
+        self.workers.setAccessibleName("Workers")
         self.workers.setRange(0, 64)
         self.workers.setSpecialValueText("Tool default")
         self.workers.setToolTip("Parallel processes.")      # the selected tool's own --workers help, once one is picked
@@ -288,6 +293,7 @@ class RunPanel(QWidget):
         r4 = FlowLayout()
         r4.addWidget(QLabel("Gear setup:"))
         self.gear_box = relax_combo(QComboBox(), 22)
+        self.gear_box.setAccessibleName("Gear setup")
         self.gear_box.setToolTip("Your gear from the Gear tab. Auto matches each night's frames to a setup by camera, "
                                  "lens focal length and folder. The run pauses for you to confirm when the frames' "
                                  "EXIF or the measured image scale disagree with the setup.")
@@ -302,6 +308,7 @@ class RunPanel(QWidget):
         r5 = FlowLayout()
         r5.addWidget(QLabel("Site:"))
         self.site_box = relax_combo(QComboBox(), 22)       # room for its Auto entry
+        self.site_box.setAccessibleName("Site")
         self.site_box.setToolTip("Your sites from the Site tab. Auto uses the locked site if there is one; eclipseproc "
                                  "otherwise picks the saved site nearest the frames' GPS, and the other tools the first "
                                  "in the list. A site picked here is used for this run whatever is locked.")
@@ -325,6 +332,7 @@ class RunPanel(QWidget):
         g4 = QGroupBox("Extra arguments")
         g4l = QVBoxLayout(g4)
         self.extra = QLineEdit()
+        self.extra.setAccessibleName("Extra arguments")
         self.extra.setPlaceholderText('Anything else, as on the command line, e.g. --set finish.sky_level=0.12')
         self.extra.textChanged.connect(self._changed)
         g4l.addWidget(self.extra)
@@ -868,6 +876,7 @@ class RunPanel(QWidget):
     def _choice_field(self, spec: OptionSpec, tip: str) -> _OptionField:
         """A list of the option's choices, with the tool's default first."""
         box = relax_combo(QComboBox(), 12)
+        box.setAccessibleName(spec.label)
         box.addItem("(Tool default)", None)
         for c in spec.choices or []:
             box.addItem(c, c)
@@ -885,6 +894,7 @@ class RunPanel(QWidget):
         h = QHBoxLayout(w)
         h.setContentsMargins(0, 0, 0, 0)
         le = QLineEdit()
+        le.setAccessibleName(spec.label)
         ph = spec.hint
         if spec.repeatable:
             ph += "   (several: separate with ;)"

@@ -24,7 +24,7 @@ from ..core import tour as tour_core
 from ..core.paths import app_dir, default_tools_dir, is_frozen, processed_dir, sub_dir, translocated
 from ..core.state import AppSettings
 from .app import restart_command, start_detached
-from . import look
+from . import look, taborder
 from .common import (ATTENTION, DEFAULT_UI_SCALE, KNOWN_TITLES, NIGHT_SHORTCUT, OPENED, ElidedLabel, EmptyOverlay, ask_choice, ScrollTabs, breakable, clamp_ui_scale, fit_to_screen, muted,
                      open_path, open_url, show_in_folder, tool_list_text, tool_title, use_column_store)
 from .addphotos_dialog import AddPhotosDialog
@@ -136,6 +136,7 @@ class MainWindow(QMainWindow):
         """The tabs and panels."""
         # -- widgets
         self.tool_list = QListWidget()
+        self.tool_list.setAccessibleName("Processing tools")
         self.tool_list.setIconSize(QSize(32, 32))          # the tool icons span both lines of an entry
         self.tool_list.setSpacing(2)
         self.tool_list.setMinimumWidth(200)
@@ -1675,6 +1676,11 @@ class MainWindow(QMainWindow):
         self.tabs.setCurrentWidget(self.run_panel)
         self.statusBar().showMessage(f"Folder to process: {folder}. Press {self.run_panel.run_btn.text()}, or Add to queue.", 15000)
         return True
+
+    def focusNextPrevChild(self, forward: bool) -> bool:  # noqa: N802 (Qt name)
+        """Tab and Shift+Tab go through the window as it is read, also through what was made since it opened."""
+        taborder.arrange(self)
+        return super().focusNextPrevChild(forward)
 
     def closeEvent(self, ev) -> None:  # noqa: N802 (Qt name)
         if not self.gear_panel.confirm_close() or not self.site_panel.confirm_close():
