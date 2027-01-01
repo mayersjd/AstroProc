@@ -31,8 +31,8 @@ _NOT_LINEAR = re.compile(r"noise_linear\.tif")              # a map of the noise
 _FINISHED = re.compile(r"(natural|hdr|enhanced|eye|hoo|starless|stars|composite|comet|structure_\w+|tail|tail_sun_right)\.(jpg|tif)"     # deep sky, comets
                        r"|(animation|tail_series|tail_changes)\.(mp4|gif)|lightcurve\.png"
                        r"|(final|final_inverted|earthshine)\.(jpg|png|tif)|map\.png|timelapse\.gif"                     # planets, Sun, Moon
-                       r"|(corona|diamond_ring|ring|beads|contact|phases|moon)_.*\.(jpg|tif)"                                    # eclipses
-                       r"|(eclipse|lunar)_(timelapse_.*|realtime)\.(mp4|gif)"
+                       r"|(corona|diamond_ring|ring|beads|contact|phases|moon)_[^/]*\.(jpg|tif)"                                    # eclipses
+                       r"|(eclipse|lunar)_(timelapse_[^/]*|realtime)\.(mp4|gif)"
                        r"|(contacts|phases)/.*\.(jpg|tif)")
 
 

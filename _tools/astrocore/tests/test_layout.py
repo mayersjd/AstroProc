@@ -24,6 +24,7 @@ PLACES = {
     "report.json": "details/report.json", "finish/report.json": "details/finish/report.json", "hdr/report.json": "details/hdr/report.json",
     "finish/chart.jpg": "details/finish/chart.jpg", "finish/adjust.npz": "details/finish/adjust.npz", "manifest.csv": "details/manifest.csv",
     "calibration/calibration.json": "details/calibration/calibration.json", "stages/01_inventory.jpg": "details/stages/01_inventory.jpg",
+    "contact_sheets/light.jpg": "details/contact_sheets/light.jpg", "contact_sheets/contact.jpg": "details/contact_sheets/contact.jpg",
     "stacks/stacks.csv": "stacks/details/stacks.csv",
     "session.json": "session.json", "note.txt": "note.txt", "starred.txt": "starred.txt"}
 
