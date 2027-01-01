@@ -878,6 +878,19 @@ def _fill(img, m, levels):
     return cur
 
 
+def fill_outside(image: np.ndarray, mask: np.ndarray) -> np.ndarray:
+    """A mosaic with what its panels don't cover filled smoothly from their edges. Where a mosaic ends on the surface, the
+    step to the empty outside is no edge of the Sun or the Moon: sharpened as one, it gives a bright rim (#1726). Take
+    the outside off again once the picture is finished."""
+    img = np.asarray(image, np.float32)
+    m = np.asarray(mask, bool)
+    if m.all() or not m.any():
+        return img
+    a = img if img.ndim == 3 else img[..., None]
+    out = np.where(m[..., None], a, _fill(a, m, int(math.ceil(math.log2(max(m.shape))))))
+    return (out if img.ndim == 3 else out[..., 0]).astype(np.float32)
+
+
 def _multiband(placed, shape, nc, feather, levels):
     H, W = shape
     Ha, Wa = H + (-H) % (1 << levels), W + (-W) % (1 << levels)
@@ -969,6 +982,8 @@ def check_disc(image, mask=None, expected_r_px=None, tol=DISC_TOL):
     "ratio", "within", "disc_covered", "reason"}."""
     from . import disks
     lum = to_lum(np.asarray(image, np.float32))
+    if mask is not None:
+        lum = fill_outside(lum, mask)                 # (the panels' outline is no limb)
     f = disks.fit_limb(lum, r_range=(0.7 * expected_r_px, 1.3 * expected_r_px) if expected_r_px else None)
     if not f.get("ok"):
         return {"ok": False, "reason": f.get("reason", "no disc found")}

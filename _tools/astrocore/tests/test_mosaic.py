@@ -328,3 +328,19 @@ def test_gains_from_levels_are_asked_for():
     two = {k: {"img": np.ones((4, 4), np.float32)} for k in (0, 1)}
     with pytest.raises(ValueError, match="gains"):
         mosaic.match_brightness(two, (4, 4), 0, gains="other")
+
+
+# --------------------------------------------------------------------------- what the panels don't cover (#1726)
+def test_the_outside_is_filled_from_the_panels_edge():
+    g = np.random.default_rng(2)
+    scene = (1 + 0.05 * _detail(400, g, 6)).astype(np.float32)
+    mask = np.zeros((400, 400), bool)
+    mask[10:250, 10:300] = mask[130:390, 90:390] = True
+    for img in (np.where(mask, scene, 0), np.dstack([np.where(mask, scene * k, 0) for k in (1, 0.5)])):
+        out = mosaic.fill_outside(img, mask)
+        assert out.shape == img.shape and np.array_equal(out[mask], img[mask].astype(np.float32))
+        first = out if out.ndim == 2 else out[..., 0]
+        assert 0.8 < first[~mask].min() and first[~mask].max() < 1.2
+    assert mosaic.fill_outside(scene, np.ones_like(mask)) is not None
+    empty = np.zeros_like(scene)
+    assert np.array_equal(mosaic.fill_outside(empty, np.zeros_like(mask)), empty)
