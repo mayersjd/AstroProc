@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .. import __version__
-from . import runs, sitelib, suite
+from . import outputs, runs, sitelib, suite
 from .discovery import Tool
 from .jobs import Job
 from .paths import app_dir, sub_dir
@@ -264,7 +264,7 @@ def _gather_reports(job: Job, notes: list[str]) -> list[tuple[str, str]]:
         if text is None:
             notes.append(f"left out (too large or unreadable): {p.parent.name}/report.json")
         else:
-            reports.append((f"{p.parent.parent.name}/{p.parent.name}", text))
+            reports.append(("/".join([x for x in p.parts[:-1] if x != outputs.DETAILS][-2:]), text))
     if not found:
         notes.append("no report.json: the run wrote none (it may have stopped before that)")
     return reports

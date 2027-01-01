@@ -9,6 +9,8 @@ class _FontMetrics:
     def height(self):
         return 16
 
+    lineSpacing = height
+
     def horizontalAdvance(self, t):
         return 7 * len(t)
 
@@ -446,6 +448,43 @@ class QScrollArea(QWidget):
 
     def widget(self):
         return self._w
+
+
+class QTabBar(QWidget):
+    currentChanged = Signal(int)
+
+    def __init__(self, *a):
+        super().__init__()
+        self._tabs, self._at = [], -1
+
+    def count(self):
+        return len(self._tabs)
+
+    def addTab(self, text):
+        self._tabs.append([text, None])
+        self._at = max(self._at, 0)
+        return len(self._tabs) - 1
+
+    def removeTab(self, i):
+        del self._tabs[i]
+        self._at = min(self._at, len(self._tabs) - 1)
+
+    def setTabData(self, i, data):
+        self._tabs[i][1] = data
+
+    def tabData(self, i):
+        return self._tabs[i][1] if 0 <= i < len(self._tabs) else None
+
+    def tabText(self, i):
+        return self._tabs[i][0]
+
+    def currentIndex(self):
+        return self._at
+
+    def setCurrentIndex(self, i):
+        if i != self._at:
+            self._at = i
+            self.currentChanged.emit(i)
 
 
 class QTabWidget(QWidget):

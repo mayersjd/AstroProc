@@ -190,8 +190,11 @@ def make_library(home: Path) -> tuple[Path, Path]:
                                               ("Moon", "2026-09-20", "lunarproc", "#08080a", "#a8a8a0")):
         run = proc / target / night / f"{night}_processed-20261120-2100_v1.0.0"
         picture(run / "finished" / "final.jpg", 480, 320, colour, disc)
-        (run / "stages.json").write_text(json.dumps({"tool": tool, "stages": []}))
-        (run / "cover.json").write_text(json.dumps({"tool": tool, "picture": "finished/final.jpg"}))
+        for group in ("linear", "details"):
+            (run / group).mkdir()
+        (run / "linear" / "stack_linear.tif").write_bytes(b"0" * 4096)
+        (run / "details" / "stages.json").write_text(json.dumps({"tool": tool, "stages": []}))
+        (run / "details" / "cover.json").write_text(json.dumps({"tool": tool, "picture": "finished/final.jpg"}))
     when = datetime.datetime(2026, 11, 20, 21, 0, tzinfo=datetime.timezone.utc).timestamp()
     for f in proc.rglob("*"):                    # the Results tab says when the newest was written
         os.utime(f, (when, when))

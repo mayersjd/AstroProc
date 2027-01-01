@@ -24,7 +24,7 @@ import re
 import struct
 from pathlib import Path
 
-from . import runs
+from . import outputs, runs
 from .gearinfo import as_record
 
 PRESETS = (1080, 2048, 4096)       # longest side, in pixels: social posts, forums, full screens
@@ -74,9 +74,11 @@ def _reports(picture: Path, run: Path) -> list[dict]:
     """The report.json files from the picture's folder up to its run folder, nearest first."""
     out, cur = [], picture.parent
     while True:
-        d = _read(cur / "report.json")
-        if isinstance(d, dict):
-            out.append(d)
+        # a finish's report first, then the stack's: in details, or in the folder itself (a run from before AstroProc 2.0)
+        for p in dict.fromkeys((outputs.find_finish(cur, "report.json"), outputs.find(cur, "report.json"))):
+            d = _read(p)
+            if isinstance(d, dict) and d not in out:
+                out.append(d)
         if cur == run or cur.parent == cur:
             return out
         cur = cur.parent
@@ -106,7 +108,7 @@ def _newest_night_run(target_dir: Path, night: str) -> Path | None:
 def _gear_records(session: dict, run: Path, reports: list[dict]) -> list[dict]:
     """The gear checks behind the picture: the run's own (its gear.json, else its session's), else for an
     integration each night's, limited to the light groups it used."""
-    rec = as_record(_read(run / "gear.json")) or as_record(session.get("gear"))
+    rec = as_record(_read(outputs.find(run, "gear.json"))) or as_record(session.get("gear"))
     if rec:
         return [rec]
     used = {(u.get("night"), u.get("group")) for rep in reports for u in (rep.get("stacks") or [])
@@ -114,7 +116,7 @@ def _gear_records(session: dict, run: Path, reports: list[dict]) -> list[dict]:
     recs = []
     for night in sorted({n for n, _ in used if isinstance(n, str)}):
         d = _newest_night_run(run.parent, night)
-        r = (as_record(_read(d / "gear.json")) or as_record((_read(d / "session.json") or {}).get("gear"))) if d else None
+        r = (as_record(_read(outputs.find(d, "gear.json"))) or as_record((_read(d / "session.json") or {}).get("gear"))) if d else None
         if r:
             groups = {g: e for g, e in (r.get("groups") or {}).items() if (night, g) in used}
             recs.append({**r, "groups": groups or r.get("groups") or {}})
