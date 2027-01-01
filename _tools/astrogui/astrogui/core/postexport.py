@@ -156,7 +156,7 @@ def _minutes(s: float) -> str:
 
 def _frame_list(run: Path) -> dict | None:
     """cometproc's locate.json: every frame it used, with its exposure; as a report with a total."""
-    d = _read(run / "locate.json")
+    d = _read(outputs.find(run, "locate.json"))
     fl = d.get("frame_list") if isinstance(d, dict) else None
     if not isinstance(fl, list) or not fl:
         return None

@@ -10,7 +10,7 @@ from PySide6.QtGui import QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QHBoxLayout, QHeaderView, QLabel, QMessageBox,
                                QPushButton, QSplitter, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
-from ..core import framebrowser as fb
+from ..core import framebrowser as fb, outputs
 from .common import MUTED, WrapLabel
 
 PICTURE = QSize(480, 424)            # twice a contact sheet's thumbnail
@@ -23,7 +23,7 @@ class FramesDialog(QDialog):
     def __init__(self, manifest, parent=None):
         super().__init__(parent)
         self.manifest = Path(manifest)
-        self.run = self.manifest.parent
+        self.run = outputs.result_of(self.manifest.parent)
         self.setWindowTitle(f"Frames of {self.run.name}")
         self.resize(1000, 620)
         self.frames: list[fb.Frame] = []

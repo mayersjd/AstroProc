@@ -30,7 +30,7 @@ MAX_LOG = 4 * 1024 * 1024        # a longer log keeps its start and its end
 LOG_HEAD = 256 * 1024
 MAX_REPORT = 2 * 1024 * 1024
 MAX_REPORTS = 40
-MAX_DEPTH = 4
+MAX_DEPTH = 5                     # a target's folder, a date, a run, a part of it, its details, the finish
 
 
 @dataclass
