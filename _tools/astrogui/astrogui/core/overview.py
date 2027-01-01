@@ -22,6 +22,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import outputs
 from .runs import COVER_FILE as COVER, Run, find_runs
 
 NEW, DONE, OLDER, UNFINISHED = "new", "processed", "older", "unfinished"
@@ -145,7 +146,7 @@ def _entry(tool: str, it: dict, mine: list, found: dict, versions: dict[str, str
     done = it.get("done")
     note = ""
     if not done:                         # the tool found no results; a run it no longer finds may have
-        kept = [(r, i) for r, i in mine if (r.path / COVER).is_file()]    # some (a moved folder)
+        kept = [(r, i) for r, i in mine if outputs.find(r.path, COVER).is_file()]    # some (a moved folder)
         if kept:
             done, note = kept[0][0].path.name, "found by what its run recorded"
         elif mine:

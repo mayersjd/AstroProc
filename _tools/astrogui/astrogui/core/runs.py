@@ -14,6 +14,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
+from . import outputs
+
 RUN_RE = re.compile(r"^(?P<base>.+?)_processed-(?P<stamp>\d{8}-\d{4})(?:-(?P<n>\d+))?_v(?P<version>[\w.+-]+)$")
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp"}
 MAX_DEPTH = 4                      # `_processed/<Object>/<date>/<run>` is 3 deep; combined runs one more
@@ -250,7 +252,7 @@ def synthetic_flats(run: Path) -> list[str]:
     """The light groups this run calibrated with a synthetic flat (calibrate.synthetic_flat: approximate), from
     its calibration/calibration.json; [] when there is none or it can't be read."""
     try:
-        groups = json.loads((Path(run) / "calibration" / "calibration.json").read_text(encoding="utf-8"))["groups"]
+        groups = json.loads(outputs.find(run, "calibration/calibration.json").read_text(encoding="utf-8"))["groups"]
         return sorted(g for g, i in groups.items() if ((i or {}).get("synthetic_flat") or {}).get("used"))
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return []
@@ -260,7 +262,7 @@ def reliable_detail(run: Path) -> str:
     """planetproc's sentence on the finest detail to trust in a capture's result (report.json's detail); "" when
     the run has none (another tool, or an earlier version)."""
     try:
-        return str(json.loads((Path(run) / "report.json").read_text(encoding="utf-8"))["detail"]["text"])
+        return str(json.loads(outputs.find(run, "report.json").read_text(encoding="utf-8"))["detail"]["text"])
     except (OSError, ValueError, KeyError, TypeError):
         return ""
 
@@ -281,9 +283,9 @@ _UNREADABLE = object()          # a cover file that is there but can't be read
 
 
 def _cover_record(p: Path):
-    """The cover file in folder p, as read; None when there is none, _UNREADABLE when it can't be read."""
+    """The cover file of the run in folder p, as read; None when there is none, _UNREADABLE when it can't be read."""
     try:
-        return json.loads((p / COVER_FILE).read_text(encoding="utf-8"))
+        return json.loads(outputs.find(p, COVER_FILE).read_text(encoding="utf-8"))
     except FileNotFoundError:
         return None
     except (OSError, ValueError):
@@ -305,6 +307,8 @@ def cover_of(folder: Path, processed: Path | None = None) -> Path | None:
     must lie in the folder that names it."""
     folder = Path(folder)
     for p in (folder, *folder.parents)[:MAX_DEPTH + 1]:
+        if p.name in outputs.NAMES:
+            continue                # its cover.json is the run's, and names the picture from there
         rec = _cover_record(p)
         if rec is _UNREADABLE:
             return None
@@ -333,7 +337,7 @@ class Stage:
 def _stage_items(folder: Path):
     """The stages.json's list of stages and the folder's resolved path; None when there is no list."""
     try:
-        rec = json.loads((folder / STAGES_FILE).read_text(encoding="utf-8"))
+        rec = json.loads(outputs.find(folder, STAGES_FILE).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     items = rec.get("stages") if isinstance(rec, dict) else None
@@ -406,7 +410,7 @@ def write_note(run_folder: Path, text: str) -> Path:
 def stage_times(run_folder: Path) -> list[tuple[str, float]]:
     """A run's stage times from its stage_times.json: [(stage, seconds)], [] when it has none."""
     try:
-        rec = json.loads((Path(run_folder) / STAGE_TIMES).read_text(encoding="utf-8"))
+        rec = json.loads(outputs.find(run_folder, STAGE_TIMES).read_text(encoding="utf-8"))
         return [(str(st["stage"]), float(st["seconds"])) for st in rec.get("stages", [])
                 if isinstance(st, dict) and st.get("stage") and st.get("seconds") is not None]
     except (OSError, ValueError, TypeError, KeyError, AttributeError):

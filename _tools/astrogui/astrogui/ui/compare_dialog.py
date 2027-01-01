@@ -224,7 +224,7 @@ class CompareDialog(QDialog):
         """The run's pictures in the chooser, `first` (its cover) at the top."""
         box.blockSignals(True)
         box.clear()
-        pics = [p for p, _size, _finished in gallery.pictures(folder)]
+        pics = [p for p, _size, _finished in sorted(gallery.pictures(folder), key=lambda p: not p[2])]         # the finished ones first
         if first is not None and first in pics:
             pics.remove(first)
             pics.insert(0, first)

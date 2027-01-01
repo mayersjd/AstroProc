@@ -6,7 +6,11 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import outputs
+
 INFO = "session.json"
+BEFORE = ("", "finished/", "hdr/", "ring/", "lunar/")     # where a run from before 2.0 kept what is now in `linear`
+HIDDEN = {*outputs.NAMES, "stacks", "hdr", "ring", "lunar"}      # folders that say nothing about what the picture is of
 FORMATS = {".fits": "FITS", ".tif": "TIFF", ".xisf": "XISF"}
 
 
@@ -45,7 +49,8 @@ def _matches(folder: Path, patterns: list[str]) -> dict[Path, list[Path]]:
     """{a picture's folder: its files, in the patterns' order}."""
     found: dict[Path, list[Path]] = {}
     for pattern in patterns:
-        for f in sorted(folder.glob(pattern)):
+        tries = [pattern] if "linear/" not in pattern else [pattern, *(pattern.replace("linear/", old) for old in BEFORE)]
+        for f in next((hits for t in tries if (hits := sorted(folder.glob(t)))), []):
             if f.is_file():
                 found.setdefault(f.parent, []).append(f)
     return found
@@ -57,7 +62,7 @@ def _earlier(info: dict, stage: str) -> Path | None:
     if not isinstance(used, str) or not used:
         return None
     p = Path(used)
-    return p.parent if p.name == stage else p                               # the stage's folder, or the run it is in
+    return outputs.result_of(p.parent) if p.name == stage else p                               # the stage's folder, or the run it is in
 
 
 def _apart(found: dict[Path, list[Path]]) -> list[list[Path]]:
@@ -82,7 +87,7 @@ def pictures(run_folder: Path, tools: dict) -> list[Picture]:
                 home, hits = before, _matches(before, e["files"])
             for files in _apart(hits):
                 inside = files[0].parent.relative_to(home).parts
-                where = [part.name if part != Path(run_folder) else "", *(p for p in inside if p not in ("finished", "stacks"))]
+                where = [part.name if part != Path(run_folder) else "", *(p for p in inside if p not in HIDDEN)]
                 found.append(Picture(e["of"], " / ".join(w for w in where if w), tuple(files), e["done"], e["left"], e["kind"] == "untouched"))
     return found
 
