@@ -349,7 +349,7 @@ new picture; the ones you have stay as they are.
 
 - **The list** holds the runs whose pictures can be changed, newest first. Double-click one, or choose it and press **Adjust
   this picture**. **Adjust** in the Results tab opens the run shown there, and **Back to results** then returns to it.
-- **Which runs:** the sliders draw from a copy that the finish keeps beside its pictures (`adjust.npz`), and AstroProc 2.0
+- **Which runs:** the sliders draw from a copy that the finish keeps in the run's `details` folder (`adjust.npz`), and AstroProc 2.0
   is the first to keep it. The tab says how many finished runs were left out for want of it: run the tool's finish stage again
   for those. A deep-sky night's own run has no finished pictures, so it isn't listed: they are in the target's combined run. The
   other tools' pictures can't be changed here yet.
@@ -680,7 +680,7 @@ that has the keyboard focus; a click doesn't. The full list is in the
   folder.
 - If a tool stops on an unexpected error, the failed run's banner says so, **Copy error** copies the error
   and its stack trace (with paths and your name taken out) for a GitHub issue, and the tool saves the trace
-  as `crash.txt` in the run's folder. **Bug report** includes it.
+  as `crash.txt` in the `details` folder of the run's folder. **Bug report** includes it.
 
 ## References
 

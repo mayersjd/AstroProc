@@ -314,7 +314,7 @@ folder. For a deep-sky target there are three: the untouched stack; one that is 
 calibrated; and one with its noise reduced as well [[17](#ref-deepskyproc-linear)].
 
 To try another look for a finished deep-sky or comet picture, open the **Finish** tab and double-click the run, or
-press **Adjust** beside it in the **Results** tab. Sliders change its brightness, its colours and its contrast, and a preview
+choose it in the **Results** tab and press **Adjust**. Sliders change its brightness, its colours and its contrast, and a preview
 at half size shows each change at once. **Undo** takes a change back, and **Show before** shows the picture as the run made
 it. **Save picture** then makes it at full size, in a run folder of its own. **Presets…** keeps the look under a name for other pictures, and
 **Use on other results…** finishes other runs again with your changes. The pictures you have stay as they are.
@@ -344,7 +344,7 @@ report: they never change a picture [[18](#ref-astrocore-health-2)].
 | `capture_advice.md` | What to change next time: exposure length, dithering, the focal ratio for your pixel size, the length of a planet video, and, for deep-sky and comet nights, how high the target stood and when it would have been higher (this needs your site from the Site tab) |
 | `moons_labelled.jpg` | Jupiter: which moon is which, and whose shadow is on the disc. It needs the capture's time; a warning says when the moons fit another hour, so that the clock or its time zone is wrong |
 | `reliable_detail.jpg` | Planets: how fine a detail in the finished picture is reliable, in arcseconds and pixels, and where on the disc the noise wins. The Results tab shows the sentence too |
-| The calibration check | Deep-sky and comet nights: whether each flat fits the frames it corrects, whether the flats are well exposed (with an exposure to use next time when they are too dark or too bright), and where the flat missed dust shadows (`calibration_check.jpg` beside the stack, when it could measure them) |
+| The calibration check | Deep-sky and comet nights: whether each flat fits the frames it corrects, whether the flats are well exposed (with an exposure to use next time when they are too dark or too bright), and where the flat missed dust shadows (`calibration_check.jpg` in the stack's `details` folder, when it could measure them) |
 | `optics_history.md` | Deep-sky and comet nights: star size and shape night by night, and a warning when they drift (focus, collimation) |
 | `trails.jpg` | Deep-sky and comet frames: the satellite and plane trails found and left out of the stack (only when there are some) |
 

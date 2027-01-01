@@ -172,7 +172,7 @@ Each night's folder, `_processed/<target>/<date>_processed-<date and time>_v<ver
 | `details/contact_sheets/` | Thumbnails of every frame, by class, and `tiles.json`: where each frame is on its sheet (AstroProc shows why a frame was rejected on hover) |
 | `details/session_health.md` | What happened during the night, as a timeline, and how often to refocus (star size against time and temperature, charted in `session_health_focus.png`) |
 | `details/capture_advice.md` | What to change next time: sub length, dithering, sampling |
-| `stacks/<group>/details/linear/stack_float32.tif`, `linear/stack.fits` | Each light group's linear stack. With a plate solve, `stack.fits` (and stack.xisf) carry its sky coordinates, so Siril, PixInsight or GraXpert open it placed on the sky |
+| `stacks/<group>/linear/stack_float32.tif`, `linear/stack.fits` | Each light group's linear stack. With a plate solve, `stack.fits` (and stack.xisf) carry its sky coordinates, so Siril, PixInsight or GraXpert open it placed on the sky |
 | `stacks/<group>/details/preview.jpg` | A first look at the stack |
 | `stacks/<group>/details/sky_cells.npz`, `details/flat_edges.json` | Some frames' skies in coarse cells, and the light that the flat left along the edges according to them. Combining the nights uses both |
 | `stacks/<group>/details/flatness.png`, `details/flatness_corners.jpg` | How evenly sharp the stars are across the field, with tilt or field curvature named, and the corners, edges and centre at full size |
