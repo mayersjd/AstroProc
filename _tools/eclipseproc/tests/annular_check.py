@@ -42,6 +42,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _testenv  # noqa: E402,F401  (no shared gear file)
+from _video import Video  # noqa: E402
 from eclipse_sim import Sim  # noqa: E402
 from eclipseproc import cli  # noqa: E402
 from eclipseproc import smallfit as SF  # noqa: E402
@@ -74,21 +75,11 @@ def run_cli(argv) -> tuple[int, list[dict]]:
     return code, [json.loads(line) for line in buf.getvalue().splitlines() if line.strip()]
 
 
-def decode(path: Path) -> list[np.ndarray]:
-    cap, out = cv2.VideoCapture(str(path)), []
-    while True:
-        ok, f = cap.read()
-        if not ok:
-            cap.release()                   # closed: Windows can't delete an open file
-            return out
-        out.append(f)
-
-
 def check_video(sim: Sim, folder: Path, version: str, rep: dict) -> dict:
     tl = json.loads(layout.beside(folder, "timeline.json").read_text())[version]
-    frames = decode(layout.beside(folder, f"eclipse_timelapse_{version}.mp4"))
+    frames = Video(layout.beside(folder, f"eclipse_timelapse_{version}.mp4"))
     assert abs(len(frames) - len(tl)) <= 1, (len(frames), len(tl))
-    H, W = frames[0].shape[:2]
+    H, W = frames.size
     r_out = json.loads(layout.beside(folder, "report.json").read_text())["sun_radius_px"]     # 0.18 of the height, less for a small Sun
     lc = sim.lc
     t_mid = lc["C2"] + (lc["C3"] - lc["C2"]) / 2 if lc["C2"] else lc["max"]
