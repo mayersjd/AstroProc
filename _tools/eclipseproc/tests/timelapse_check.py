@@ -52,6 +52,7 @@ from eclipseproc.composite import run_composite  # noqa: E402
 from eclipseproc.config import load_config  # noqa: E402
 from astrocore.events import Reporter  # noqa: E402
 from eclipseproc.timelapse import run_timelapse  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 C = T.C
 K = T.R_SUN / 230.0                     # sizes on the sky, relative to the usual lens (--small: a short lens)
@@ -250,7 +251,7 @@ def main() -> int:
             "timelapse": {"versions": ["stepping", "smooth"], "width": W, "height": H, "fps": fps, "partial_seconds": 10, "totality_seconds": 6,
                           "workers": 2, "step_hold_frames": 2, "gif_width": 320}})
         quiet = Reporter("t", stream_human=io.StringIO())
-        run_calibrate(sess / "manifest.csv", sess, settings, reporter=quiet)
+        run_calibrate(layout.at(sess, "manifest.csv"), sess, settings, reporter=quiet)
         comp = run_composite(sess, settings, reporter=quiet)
         assert comp["status"] == "ok", comp
         log = io.StringIO()
@@ -261,20 +262,20 @@ def main() -> int:
             else Path(loose[0]) if (loose := [a for a in sys.argv[1:] if not a.startswith("--")]) else None)
         if keep:                                     # copied before the checks, for inspection on failure
             import shutil
-            shutil.copytree(sess / "timelapse", keep, dirs_exist_ok=True)
+            shutil.copytree(sess / "finished", keep, dirs_exist_ok=True)
         print("videos:", rep["videos"])
         names = sorted(Path(f).name for f in rep["files"])
         assert names == ["eclipse_timelapse_smooth.gif", "eclipse_timelapse_smooth.mp4",
                          "eclipse_timelapse_stepping.gif", "eclipse_timelapse_stepping.mp4"], names
         assert rep["videos"]["stepping"]["rendered_frames"] == 0
         assert rep["videos"]["smooth"]["rendered_frames"] > 0
-        tl = json.loads((sess / "timelapse" / "timeline.json").read_text())
+        tl = json.loads(layout.at(sess, "timelapse/timeline.json").read_text())
         r_out = rep["sun_radius_px"]                 # timelapse.sun_radius of the height, less for a small Sun
         cmid = ephem.circumstances(MID, T.LAT, T.LON, T.HGT)
         q_fix = cmid["parallactic_deg"]
         worst = {}
         for version in ("stepping", "smooth"):
-            frames = decode(sess / "timelapse" / f"eclipse_timelapse_{version}.mp4")
+            frames = decode(layout.at(sess, f"timelapse/eclipse_timelapse_{version}.mp4"))
             entries = tl[version]
             assert abs(len(frames) - len(entries)) <= 1, (version, len(frames), len(entries))
             sun_err, dir_err, sep_err, kinds = [], [], [], {}
@@ -395,14 +396,14 @@ def main() -> int:
             print(version, "inner corona / 1.3-1.8 R brightness:", round(min(limb_ratio), 2))
             assert min(limb_ratio) > 1.05, min(limb_ratio)
         # diamond rings: a white bead in the contact frames
-        frames = decode(sess / "timelapse" / "eclipse_timelapse_stepping.mp4")
+        frames = decode(layout.at(sess, "timelapse/eclipse_timelapse_stepping.mp4"))
         beads = [int((f.min(axis=-1) > 245).sum()) for f, e in zip(frames, tl["stepping"], strict=True)
                  if e.get("frame_kind") == "contact" and (e.get("w") is None or min(e["w"], 1 - e["w"]) < 0.02)]
         print("white pixels in the diamond-ring frames:", beads)
         assert beads and min(beads) >= 4, beads
         from PIL import Image
         for version in ("stepping", "smooth"):
-            with Image.open(sess / "timelapse" / f"eclipse_timelapse_{version}.gif") as g:   # closed after
+            with Image.open(layout.at(sess, f"timelapse/eclipse_timelapse_{version}.gif")) as g:   # closed after
                 assert g.n_frames >= len(tl[version]) // 2 - 1, (g.n_frames, len(tl[version]))
     print("timelapse check passed")
     return 0

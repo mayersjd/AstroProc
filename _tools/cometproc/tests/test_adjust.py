@@ -10,6 +10,7 @@ from astrocore import frames, keep
 from astrocore.render import read_float, write_float
 
 from .test_finish_memory import _night, _Quiet
+from astrocore import layout
 
 LOOKS = ("composite", "comet", "hdr")
 
@@ -19,7 +20,7 @@ def _finish(out, sdir, **options):
     settings["tail"]["enabled"] = False
     settings["finish"].update(animation=False, annotate=False, structure=[], **options)
     assert F.run_finish(out, sdir, settings, _Quiet())["status"] == "ok"
-    return settings["finish"], {k: frames.block_mean(read_float(out / "finished" / f"{k}.tif"), 2) / 65535 * 255
+    return settings["finish"], {k: frames.block_mean(read_float(layout.at(out, f"finish/{k}.tif")), 2) / 65535 * 255
                                 for k in LOOKS}
 
 
@@ -46,7 +47,7 @@ def test_the_looks_drawn_from_the_kept_copy_are_the_finished_ones(tmp_path, monk
     out, sdir = _night(tmp_path, 600, 800)
     _drawn(sdir, 600, 800)
     fs, first = _finish(out, sdir)
-    redraw = adjust.Redraw(keep.Kept(out / "finished" / keep.FILE))
+    redraw = adjust.Redraw(keep.Kept(keep.find(out / "finished")))
     assert set(redraw.kept.pictures) == {"comet", "stars"} and redraw.kept.meta["finish"]["stars"] == 1.0
     changed, second = _finish(out, sdir, stars=0.3, sky_level=0.2, saturation=2.0, hdr_strength=0.9, adjustable=True)
     for look in LOOKS:
@@ -64,7 +65,7 @@ def test_every_edit_changes_the_looks_that_it_says_and_no_other(tmp_path, monkey
     _drawn(sdir, 300, 400)
     fs, _ = _finish(out, sdir)
     tool = adjust.tool()
-    redraw = tool.redraw(keep.Kept(out / "finished" / keep.FILE))
+    redraw = tool.redraw(keep.Kept(keep.find(out / "finished")))
     for g in tool.described(fs):
         for e in g["edits"]:
             far = e["max"] if e["max"] - e["value"] > e["value"] - e["min"] else e["min"]

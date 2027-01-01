@@ -103,7 +103,7 @@ DEFAULTS: dict = {
                                        # result leave frames out (otherwise that result covers it)
         "residual": 0.1,               # what derotation leaves of a turn (the globe's shape, the period, the
                                        # axis), counted as a blur against a stack's fine detail
-        "timelapse": True,             # also a rotation timelapse (timelapse.gif, timelapse/frame_NNN.png)
+        "timelapse": True,             # also a rotation timelapse (finished/timelapse.gif)
         "timelapse_step_deg": 3.0,     # a frame every this many degrees of the planet's rotation
         "timelapse_max_frames": 60,    # at most this many timelapse frames
         "timelapse_fps": 8.0,          # timelapse.gif's frames per second

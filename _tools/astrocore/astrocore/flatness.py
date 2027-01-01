@@ -26,6 +26,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import layout
 from . import stars as _stars
 from .chart import _font
 from .health import direction
@@ -272,8 +273,8 @@ def report(out_dir: Path, rgb: np.ndarray, valid: np.ndarray | None = None, titl
     try:
         lum = np.nan_to_num(rgb.mean(axis=2) if rgb.ndim == 3 else rgb).astype(np.float32)
         m = measure(lum, valid)
-        pics = [p for p in (heat_map(Path(out_dir) / "flatness.png", m, lum.shape, title),
-                            corners(Path(out_dir) / "flatness_corners.jpg", rgb)) if p]
+        pics = [p for p in (heat_map(layout.to(out_dir, "flatness.png"), m, lum.shape, title),
+                            corners(layout.to(out_dir, "flatness_corners.jpg"), rgb)) if p]
         return {**m, "images": pics}
     except Exception as e:  # noqa: BLE001 - a report must not stop the stack
         return {"ok": False, "note": f"not measured ({type(e).__name__}: {e})", "images": []}

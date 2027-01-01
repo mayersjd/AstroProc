@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from cometproc import lightcurve as LC  # noqa: E402  (first: cometproc finds astrocore)
 from cometproc.cli import main  # noqa: E402
 from cometproc.config import DEFAULTS  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 H_TRUE, N_TRUE = 8.2, 3.3
 COMET = "C2099 Z9 Synthetic"
@@ -133,14 +134,14 @@ def test_horizons_phase_reaches_the_light_curve(tmp_path, monkeypatch):
     finished = night / "finished"
     report = json.loads((finished / "science.json").read_text(encoding="utf-8"))
     report["phase_angle_deg"] = phase
-    science._write_science(finished, report, sky, None)
-    assert "phase angle 50.5°" in (finished / "science.txt").read_text(encoding="utf-8")
+    science._write_science(night, report, sky, None)
+    assert "phase angle 50.5°" in layout.at(night, "finish/science.txt").read_text(encoding="utf-8")
 
     write_night(proc, "2023-02-16", 1.23, 0.56, 9.8)
     result = LC.build(proc / COMET, cfg, "0.33.0", _Rep())
-    with (Path(result["out"]) / "lightcurve.csv").open(encoding="utf-8", newline="") as csv_file:
+    with layout.at(Path(result["out"]), "lightcurve.csv").open(encoding="utf-8", newline="") as csv_file:
         assert next(csv.DictReader(csv_file))["phase_deg"] == "50.51"
-    text_rows = (Path(result["out"]) / "lightcurve.txt").read_text(encoding="utf-8").splitlines()
+    text_rows = layout.at(Path(result["out"]), "lightcurve.txt").read_text(encoding="utf-8").splitlines()
     assert any(line.startswith("2023-02-15") and "50.5" in line.split() for line in text_rows)
 
 
@@ -187,11 +188,12 @@ def test_build_writes_outputs_in_a_stamped_folder(tmp_path):
     out = Path(res["out"])
     assert res["status"] == "ok" and out.parent == proc / COMET and out.name.startswith("lightcurve_processed-")
     assert out.name.endswith("_v0.14.0")
-    for f in ("lightcurve.csv", "lightcurve.json", "lightcurve.txt", "lightcurve.png"):
-        assert (out / f).exists(), f
-    csv_lines = (out / "lightcurve.csv").read_text(encoding="utf-8").splitlines()
+    assert (out / "finished" / "lightcurve.png").exists()
+    for f in ("lightcurve.csv", "lightcurve.json", "lightcurve.txt"):
+        assert (out / "details" / f).exists(), f
+    csv_lines = layout.at(out, "lightcurve.csv").read_text(encoding="utf-8").splitlines()
     assert len(csv_lines) == 6 and "afrho_cm_10000 km" in csv_lines[0] and "mag_80" in csv_lines[0]
-    txt = (out / "lightcurve.txt").read_text(encoding="utf-8")
+    txt = layout.at(out, "lightcurve.txt").read_text(encoding="utf-8")
     assert "Magnitude law: m = 8." in txt
     again = LC.build(proc / COMET, settings(), "0.14.0", _Rep())
     assert again["out"] != res["out"]                                 # never overwritten

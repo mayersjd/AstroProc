@@ -118,11 +118,11 @@ def test_meridian_flip_and_haze_from_registration(tmp_path):
 def test_write_and_markdown(tmp_path):
     _write(tmp_path, _night(cloud=(40, 52)))
     rep = health.night(tmp_path, "deepskyproc", "inventory", None, "M42 2026-11-20")
-    assert (tmp_path / health.FILE_JSON).is_file() and (tmp_path / health.FILE_MD).is_file()
-    md = (tmp_path / health.FILE_MD).read_text(encoding="utf-8")
+    assert (tmp_path / "details" / health.FILE_JSON).is_file() and (tmp_path / "details" / health.FILE_MD).is_file()
+    md = (tmp_path / "details" / health.FILE_MD).read_text(encoding="utf-8")
     assert "## Timeline" in md and "cloud or haze" in md and "| 300mm_ISO800_120s |" in md
     assert rep["outputs"]["session_health"].endswith(health.FILE_MD)
-    js = json.loads((tmp_path / health.FILE_JSON).read_text(encoding="utf-8"))
+    js = json.loads((tmp_path / "details" / health.FILE_JSON).read_text(encoding="utf-8"))
     assert js["findings"][0]["kind"] == "cloud" and js["format"] == health.FORMAT
 
 

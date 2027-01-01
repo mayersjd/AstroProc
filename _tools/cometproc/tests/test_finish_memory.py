@@ -9,6 +9,7 @@ import numpy as np
 from cometproc import finish as F
 from cometproc import science
 from cometproc.config import DEFAULTS
+from astrocore import layout
 
 
 class _Quiet:
@@ -59,5 +60,5 @@ def test_finish_peak(tmp_path, monkeypatch):
         peak = tracemalloc.get_traced_memory()[1]
     finally:
         tracemalloc.stop()
-    assert r["status"] == "ok" and (out / "finished" / "composite.jpg").exists()
+    assert r["status"] == "ok" and layout.at(out, "finish/composite.jpg").exists()
     assert peak / (h * w) < 200, peak / (h * w)

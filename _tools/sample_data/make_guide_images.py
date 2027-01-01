@@ -84,10 +84,10 @@ def real() -> None:
 
     save("real-results.jpg", row([
         one("deepskyproc", "M*/combined_*/*+RGB/finished/natural.jpg", "The Whirlpool Galaxy: 24 x 5 min"),
-        one("planetproc", "Jupiter/*/*/final.png", "Jupiter: 400 frames of video"),
-        one("eclipseproc", "Solar Eclipse/*/hdr/corona_natural_black-moon.jpg", "The solar corona: 11 exposure times"),
+        one("planetproc", "Jupiter/*/*/finished/final.png", "Jupiter: 400 frames of video"),
+        one("eclipseproc", "Solar Eclipse/*/finished/corona_natural_black-moon.jpg", "The solar corona: 11 exposure times"),
     ]))
-    save("real-eclipse.jpg", one("eclipseproc", "Solar Eclipse/*/composite/phases_sky.jpg",
+    save("real-eclipse.jpg", one("eclipseproc", "Solar Eclipse/*/finished/phases_sky.jpg",
                                  "eclipseproc: the phases of the total eclipse of 8 April 2024", h=520))
     save("real-comet.jpg", one("cometproc", "C2022 E3 ZTF/*/finished/composite.jpg",
                                "cometproc: comet C/2022 E3 (ZTF), 29 photos of 60 s", h=520))
@@ -103,9 +103,9 @@ def main() -> None:
 
 def synthetic() -> None:
     neb = newest("NGC 9999*/combined_*/300mm/finished/natural.jpg")
-    jup = newest("Jupiter/*/*/final.png")
-    moon = newest("Moon/*/*/final.png")
-    sun = newest("Sun/*/*/final.png")
+    jup = newest("Jupiter/*/*/finished/final.png")
+    moon = newest("Moon/*/*/finished/final.png")
+    sun = newest("Sun/*/*/finished/final.png")
     # the four tools' finished pictures, side by side
     save("sample-results.jpg", row([
         panel(cv2.imread(str(neb)), "deepskyproc: a nebula, 8 x 120 s"),
@@ -114,8 +114,8 @@ def synthetic() -> None:
         panel(cv2.imread(str(sun)), "solarproc: the Sun"),
     ]))
     # the eclipse and the comet
-    sky = newest("Solar Eclipse/*/composite/phases_sky.jpg")
-    corona = newest("Solar Eclipse/*/hdr/corona_natural_black-moon.jpg")
+    sky = newest("Solar Eclipse/*/finished/phases_sky.jpg")
+    corona = newest("Solar Eclipse/*/finished/corona_natural_black-moon.jpg")
     comet = newest("C2020 F3 NEOWISE/*/finished/composite.jpg")
     save("sample-eclipse-comet.jpg", row([
         panel(cv2.imread(str(sky)), "eclipseproc: the phases along the Sun's path", h=300),
@@ -128,7 +128,7 @@ def synthetic() -> None:
     rgb = cv2.cvtColor(np.clip(mosaic, 0, 65535).astype(np.uint16), cv2.COLOR_BayerBG2BGR)   # OpenCV names the pattern from the other end
     lo, hi = np.percentile(rgb, (1, 99.7))
     one = (np.clip((rgb - lo) / (hi - lo), 0, 1) ** 0.6 * 255).astype(np.uint8)
-    stack = newest("NGC 9999*/20*/stacks/*/preview.jpg")
+    stack = newest("NGC 9999*/20*/stacks/*/details/preview.jpg")
     save("sample-nebula-steps.jpg", row([
         panel(one, "one light frame, as it comes off the sensor (stretched)"),
         panel(cv2.imread(str(stack)), "the night's stack (calibrated, aligned, rejected)"),

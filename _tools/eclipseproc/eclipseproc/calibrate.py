@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
+from astrocore import layout as _layout
 from astrocore.calibrate import combine as _astrocore_combine
 from astrocore.calibrate import flat_normaliser as _astrocore_flat_normaliser
 from astrocore.values import to_float as _to_float
@@ -167,7 +168,7 @@ def run_calibrate(manifest: Path, out: Path, settings: dict, reporter=None) -> d
 
     rep = reporter or Reporter("eclipseproc")
     cs = settings["calibrate"]
-    cal = out / CAL_DIR
+    cal = _layout.at(out, CAL_DIR)
     cal.mkdir(parents=True, exist_ok=True)
     rows = read_manifest(manifest)
     jobs = plan_masters(rows, cs["max_frames"])

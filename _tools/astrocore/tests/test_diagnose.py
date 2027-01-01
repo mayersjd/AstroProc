@@ -202,9 +202,9 @@ def test_the_files_and_the_changes(tmp_path, clean):
     before = (x.copy(), y.copy())
     out = D.run(tmp_path, x, {"natural": y}, v, settings(deband=False), "deepskyproc", "M1")
     assert np.array_equal(before[0], x) and np.array_equal(before[1], y)        # the picture is left alone
-    rep = json.loads((tmp_path / D.FILE_JSON).read_text(encoding="utf-8"))
+    rep = json.loads((tmp_path / "details" / "finish" / D.FILE_JSON).read_text(encoding="utf-8"))
     assert rep["format"] == D.FORMAT and rep["findings"][0]["kind"] == "banding"
-    md = (tmp_path / D.FILE_MD).read_text(encoding="utf-8")
+    md = (tmp_path / "details" / "finish" / D.FILE_MD).read_text(encoding="utf-8")
     assert "Change `finish.deband` from `False` to `True`" in md and "synthetic" in md
     assert D.changes(rep) == {"finish": {"deband": True}}
     assert D.summary(out)["changes"] == {"finish": {"deband": True}}

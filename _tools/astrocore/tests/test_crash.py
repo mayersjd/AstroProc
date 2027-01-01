@@ -39,7 +39,7 @@ def test_a_crash_saves_its_trace_in_the_event_and_the_run_folder(cls, tmp_path):
     assert err["message"] == "ValueError: no stars found"
     assert err["stage"] == "register"
     assert "Traceback (most recent call last)" in err["traceback"] and "_boom" in err["traceback"]
-    assert saved == run / CRASH_FILE and err["crash_file"] == str(saved)
+    assert saved == run / "details" / CRASH_FILE and err["crash_file"] == str(saved)
     text = saved.read_text(encoding="utf-8")
     assert "tool: t" in text and "session: night" in text and "stage: register" in text
     assert "error: ValueError: no stars found" in text and "_boom" in text
@@ -76,7 +76,7 @@ def test_after_the_session_a_crash_is_not_saved_in_it(tmp_path):
         _boom()
     except ValueError as e:
         assert rep.crash(e) is None
-    assert not (run / CRASH_FILE).exists()
+    assert not (run / "details" / CRASH_FILE).exists()
 
 
 def test_a_trace_from_a_worker(tmp_path):
@@ -100,7 +100,7 @@ def test_the_readable_output_prints_the_trace_and_where_it_is(tmp_path):
         rep.crash(e)
     text = err.getvalue()
     assert "ERROR: ValueError: no stars found" in text
-    assert "Traceback (most recent call last)" in text and f"(saved in {run / CRASH_FILE})" in text
+    assert "Traceback (most recent call last)" in text and f"(saved in {run / 'details' / CRASH_FILE})" in text
 
 
 def test_failed_reports_a_crash_and_ends_the_run(tmp_path):

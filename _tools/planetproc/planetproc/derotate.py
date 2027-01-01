@@ -50,7 +50,7 @@ import numpy as np
 
 from . import __version__, combine_scales, ephem, gearcheck, identify
 from . import _lucky  # noqa: F401  (astrocore found, or a clear error)
-from astrocore import planets
+from astrocore import layout, planets
 from astrocore import scales as S
 from astrocore.events import failure
 from astrocore.lucky import sources
@@ -628,7 +628,7 @@ def timelapse(stacks, tgt, g, pole, cfg, prof, planet, out: Path, scale, gear, l
     times = np.linspace(t_first, t_last, n)
     fcfg = copy.deepcopy(cfg)
     fcfg["post"]["adapt"] = 0.0                     # (the faithful style: no per-capture fit to fix)
-    frames_dir = out / "timelapse"
+    frames_dir = layout.at(out, "timelapse")
     frames_dir.mkdir(parents=True, exist_ok=True)
     half = int(round(0.5 * tgt["disc"]["diameter"] * float(cfg["post"]["pad_factor"])))
     cx, cy = int(round(tgt["disc"]["cx"])), int(round(tgt["disc"]["cy"]))
@@ -642,7 +642,7 @@ def timelapse(stacks, tgt, g, pole, cfg, prof, planet, out: Path, scale, gear, l
         sources.imwrite(frames_dir / f"frame_{k:03d}.png", u8)
         pics.append(u8)
         prog_frames(k + 1, n)
-    gif = out / "timelapse.gif"
+    gif = layout.to(out, "timelapse.gif")
     write_gif(gif, pics, fps=float(dc["timelapse_fps"]))
     out_ = {"frames": n, "step_deg": round(total / max(n - 1, 1), 2), "from_utc": _iso(t_first), "to_utc": _iso(t_last),
             "turn_deg": round(total, 1), "gif": gif.name, "folder": frames_dir.name}

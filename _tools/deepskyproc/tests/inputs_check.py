@@ -30,6 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import synthetic_check as S  # noqa: E402  (the scene, sensor and frames)
 from astrocore import readers as R  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 FAILS: list[str] = []
 
@@ -91,7 +92,7 @@ def build(lib: Path) -> None:
 
 
 def manifest(night: Path) -> list[dict]:
-    with open(night / "manifest.csv", newline="", encoding="utf-8") as fh:
+    with open(layout.at(night, "manifest.csv"), newline="", encoding="utf-8") as fh:
         return list(csv.DictReader(fh))
 
 
@@ -117,12 +118,12 @@ def main() -> int:
             check(len(by.get("dark", [])) == 6, "6 darks")
             check(sorted(by.get("bias", [])) == [f"B_{i:03d}.fits" for i in range(6)],
                   "the 0.01 s frames are bias from their IMAGETYP (their pixels alone say dark)")
-            st = json.loads(next((night / "stacks").glob("*/report.json")).read_text())
+            st = json.loads(next((night / "stacks").glob("*/details/report.json")).read_text())
             check(st["frames_used"] >= 9 and st["camera"] == "ZWO ASI533MC Pro",
                   f"stacked {st['frames_used']} frames of {st['camera']}")
             check(st["image_scale_arcsec_px"] and abs(st["image_scale_arcsec_px"] - 206.265 * 3.76 / 300) < 0.01,
                   f"image scale from the ZWO pixel size and FOCALLEN: {st['image_scale_arcsec_px']}")
-        fin = list((proc / "M98 - FITS Test").glob("combined*/*/finished/report.json"))
+        fin = list((proc / "M98 - FITS Test").glob("combined*/*/details/finish/report.json"))
         check(len(fin) == 1, f"finished pictures written ({len(fin)})")
         if fin:
             fr = json.loads(fin[0].read_text())

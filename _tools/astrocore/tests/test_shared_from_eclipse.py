@@ -10,6 +10,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from astrocore import disks, frames, sessions, workers  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 _FLAG = "ASTROCORE_TEST_WORKER_FLAG"
 
@@ -69,8 +70,8 @@ def test_resolve_output_follows_reuse(tmp_path):
     (old / "hdr" / "report.json").write_text("{}")
     new.mkdir()
     (new / "session.json").write_text(json.dumps({"reused": {"hdr": str(old / "hdr")}}))
-    assert sessions.resolve_output(old, "hdr", "report.json", "hdr") == old / "hdr"
-    assert sessions.resolve_output(new, "hdr", "report.json", "hdr") == old / "hdr"
+    assert sessions.resolve_output(old, "hdr", "report.json", "hdr") == layout.at(old, "hdr")
+    assert sessions.resolve_output(new, "hdr", "report.json", "hdr") == layout.at(old, "hdr")
     assert sessions.resolve_output(tmp_path, "hdr", "report.json", "hdr") is None
 
 

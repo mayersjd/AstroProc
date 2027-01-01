@@ -14,17 +14,18 @@ import json
 import shutil
 from pathlib import Path
 
+from astrocore import layout
 from astrocore.sessions import resolve_calibration, run_folders  # noqa: F401  (re-exported)
 
 STAGES = ["inventory", "calibrate", "locate", "stack", "finish"]
 MARKERS = {"inventory": "manifest.csv", "calibrate": "calibration/calibration.json", "locate": "locate.json",
-           "stack": "stacks/stacks.json", "finish": "finished/finish.json"}
+           "stack": "stacks/stacks.json", "finish": "finish/finish.json"}
 INVENTORY_FILES = ("manifest.csv", "comet.csv", "summary.json", "calibration_plan.csv", "calibration_sets.json")
 LOCATE_FILES = ("locate.json", "track.csv", "track.jpg", "ephemeris.json")
 
 
 def has_outputs(folder: Path, stage: str) -> bool:
-    return (folder / MARKERS[stage]).exists()
+    return layout.at(folder, MARKERS[stage]).exists()
 
 
 def plan_run_folder(base: Path, stages: list[str], version: str, overwrite: bool = False,
@@ -38,13 +39,13 @@ def plan_run_folder(base: Path, stages: list[str], version: str, overwrite: bool
 
 
 def resolve_stacks(folder: Path) -> Path | None:
-    if (folder / MARKERS["stack"]).exists():
+    if layout.at(folder, MARKERS["stack"]).exists():
         return folder / "stacks"
     info = folder / "session.json"
     if info.exists():
         try:
             ref = json.loads(info.read_text(encoding="utf-8")).get("reused", {}).get("stacks")
-            if ref and (Path(ref) / "stacks.json").exists():
+            if ref and layout.at(ref, "stacks.json").exists():
                 return Path(ref)
         except (OSError, ValueError):
             pass
@@ -62,8 +63,8 @@ def stage_done(folder: Path, stage: str) -> bool:
 def _copy_missing(source: Path, out: Path, names) -> None:
     """Copy each named file from `source` that `out` doesn't have yet."""
     for n in names:
-        if (source / n).exists() and not (out / n).exists():
-            shutil.copy2(source / n, out / n)
+        if layout.at(source, n).exists() and not layout.at(out, n).exists():
+            shutil.copy2(layout.at(source, n), layout.to(out, n))
 
 
 def reuse_earlier_stages(out: Path, source: Path, first: str) -> dict:

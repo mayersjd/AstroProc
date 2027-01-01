@@ -27,8 +27,6 @@ object and date:
              Sun\2026-05-01\<capture>_processed-...\                         (solarproc, one capture)
              Moon\2026-05-26\<capture>_processed-...\                        (lunarproc, one capture)
   <Object>\combined_processed-<stamp>_v<version>\<optics>\   all nights of a target together (deepskyproc)
-  <Object>\combined_processed-<stamp>_v<version>\<optics>\finished\   finished pictures (deepskyproc)
-                                                             (adjust.npz in finished\: what the `adjust` command draws from)
                                                              (a mono camera: <optics> is 550mm+Ha for one filter, 550mm+LRGB, +RGB, +HOO, +SHO for several)
   <Object>\combined_processed-<stamp>_v<version>\<optics>\panels\panelN\   each panel's own integration, for a mosaic (deepskyproc, integrate.mosaic)
   _plans\<target>\plan-<date>_<stamp>_v<version>\   observing plans (astroplan; first night, made when)
@@ -50,6 +48,32 @@ object and date:
   (planetproc). deepskyproc's sessions are nights (from EXIF, frames before
   noon belong to the evening before), plus one `combined` unit per target.
 - Session-specific calibration stays inside the session folder.
+
+### Three folders in every result
+
+A **result folder** is a run's folder, or a folder inside it for each part that has pictures of its own: `<optics>\` in a deep-sky
+combined run, `stacks\<group>\` in a night's run (and `stacks\` itself, for the night's lists), `panels\<panel>\`, `all_optics\`, `keep\<share>pct\`
+(planetproc). Its files are in three folders (`astrocore.layout`, #1757) [@astrocore-layout]:
+
+```
+<result folder>\
+  finished\      the pictures and videos to keep and share      natural.jpg, final.png, corona_natural_black-moon.tif, contacts\, phases\
+  linear\        the stacks before any stretch                  combined.fits, stack_linear.tif, linear_prepared.fits
+  details\       everything else                                manifest.csv, report.json, calibration\, contact_sheets\, stages\, cover.json
+    <stage>\     a stage's own records, where two stages use the same names (finish\report.json, hdr\report.json)
+  session.json   what the run is (a run's folder only), beside AstroProc's note.txt and starred.txt
+```
+
+- A tool writes every file through `layout.to(folder, name)` and reads it through `layout.at(folder, name)`, where `name` is `<stage>/<file>`
+  for a stage's own file (`finish/natural.jpg`) and the file's name otherwise. The name decides the folder. A name that someone chose
+  says its folder itself (`kind`).
+- **Runs made before AstroProc 2.0** have no such folders: their files are at the top of the result folder, a stage's in a folder of its name
+  (`hdr\`, and `finished\` for the finish). They are never moved. `layout.at` finds a file in either place, so a later stage, `refinish`, `adjust` and AstroProc
+  work on them as before; a run that carries on in such a folder (`--overwrite`) writes over its files where they are, and its new ones into the three folders.
+- Where this page names a run's file without a folder (`manifest.csv`, `report.json`), it is in `details\`.
+
+planetproc's `_processed\` catalogue, astroplan's plans and the `_calibration\` caches aren't results, and have no such folders. astroplan's own records
+(`cover.json`, `stages.json`, `stage_times.json`) are in `details\` too, because `astrocore.events.Reporter` writes them.
 
 ### Every run in its own folder (archival run folders)
 
@@ -77,25 +101,25 @@ Solar Eclipse\
 - A re-run starting at a later stage (`--from X`) reuses earlier stages from
   the newest folder: small records (manifest, summary) are copied; large data
   (calibration masters) is referenced by path in `session.json` under
-  `reused` (e.g. `"reused": {"inventory": "<folder>", "calibration": "<folder>\\calibration"}`).
+  `reused` (e.g. `"reused": {"inventory": "<folder>", "calibration": "<folder>\\details\\calibration"}`).
 - `--overwrite` writes into the newest folder instead.
 - Each run folder's `session.json` names the tool, its version and, in newer runs, astrocore's
   (`"astrocore"`), so AstroProc's library overview can tell results made before a change in astrocore. A run of deepskyproc or cometproc that
   finished pictures also keeps `settings` there: the finish's own in full and the others that differ from their defaults, without the
   observing site.
-- Each run folder keeps `stage_times.json`: how long each stage took, in order
+- Each run folder keeps `details/stage_times.json`: how long each stage took, in order
   (`stage`, `started`, `seconds`; `total_seconds`), written after each stage by
   `astrocore.events.Reporter`. A run that carries on in the folder keeps the
   times already there. AstroProc's Results tab shows them.
-- A run that stops on an unexpected error saves `crash.txt` in its run folder:
+- A run that stops on an unexpected error saves `details/crash.txt` in its run folder:
   the tool, time, session, stage and error, then the stack trace. The same trace
   is in the `error` event, and AstroProc offers to copy it and puts it in a bug
   report.
 - Each tool names its run's cover picture, the one picture that shows what the
   run made, as `cover` in the `stage_done` outputs of the stage that made it.
-  `astrocore.events.Reporter` keeps it in the session's folder as `cover.json`
-  (`{"tool", "stage", "picture", "written"}`; `picture` is relative to that
-  folder, with `/` between its parts), so it can be found after the run; a
+  `astrocore.events.Reporter` keeps it in the session's `details` folder as `cover.json`
+  (`{"tool", "stage", "picture", "written"}`; `picture` is relative to the
+  session's folder, with `/` between its parts), so it can be found after the run; a
   later stage's cover replaces it (`astrocore.cover` reads and writes it). The
   covers: deepskyproc the finished natural look, else a stack's preview;
   cometproc the finished composite, else a stack's preview; eclipseproc the HDR
@@ -104,10 +128,10 @@ Solar Eclipse\
   `best_night.png`.
 - `astrocore.events.Reporter` also keeps a stage gallery in the session's folder:
   after each stage, a small copy (at most 480 pixels a side) of the picture that
-  shows what the stage did, in `stages/NN_<stage>.jpg`, and `stages.json`
+  shows what the stage did, in `details/stages/NN_<stage>.jpg`, and `stages.json`
   (`{"tool", "stages": [{"stage", "text", "picture", "source", "written"}]}`,
   in the order the stages ran; `text` is the `stage_start` text, `picture` is
-  relative to the folder or null when the stage made none, `source` is the
+  relative to the run's folder or null when the stage made none, `source` is the
   picture it was made from). A stage's picture is the `stage_picture` it names in
   its `stage_done` outputs, else its `cover`, else the first picture among its
   `images` (a `preview` first), else its light-frame contact sheet
@@ -215,7 +239,7 @@ errors, and keys starting with `_` are ignored (comments).
   "presets": {"option": "--preset", "command": "preset",           // optional: named finish looks (deepskyproc)
               "file": "astro_presets.json in _tools, or ASTRO_PRESETS"},
   "linear_files": [{"kind": "untouched",                          // optional: pictures left for finishing by hand
-                    "of": "The stack", "files": ["stack_linear.tif"], "done": "...", "left": "..."}],
+                    "of": "The stack", "files": ["linear/stack_linear.tif"], "done": "...", "left": "..."}],
   "settings": [{"key": "section.name", "default": 3.0, "type": "float",
                 "help": "one line on what it does",           // optional
                 "choices": ["auto", "all", "off"],            // optional: the allowed values
@@ -511,7 +535,7 @@ Which tools check what:
 
 | Tool | Checked against the gear |
 |---|---|
-| deepskyproc | After inventory, the EXIF; after stack, each stack's plate-solved image scale. A setup per light group, and each frame's focal length (`stacks/focal_lengths.csv`). |
+| deepskyproc | After inventory, the EXIF; after stack, each stack's plate-solved image scale. A setup per light group, and each frame's focal length (`stacks/details/focal_lengths.csv`). |
 | cometproc | After inventory, the EXIF; after locate, the plate solve or the comet's motion. |
 | eclipseproc | After inventory, the EXIF and the Moon's or the Sun's radius against the ephemeris; for a lunar eclipse, the Moon's radius after hdr; the mirroring after composite; each frame's focal length (`focal_lengths.csv`). |
 | planetproc | After scan, the camera model and a burst's lens; in process, the planet's disc against the setup's image scale and its size that night. |

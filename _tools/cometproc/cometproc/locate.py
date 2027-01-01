@@ -45,6 +45,7 @@ from pathlib import Path
 
 import numpy as np
 
+from astrocore import layout
 from astrocore.events import clean, write_json
 
 from .inventory import read_comets
@@ -55,7 +56,7 @@ from .trackout import track_image, write_track_csv
 
 
 def _read_manifest(out: Path) -> list[dict]:
-    with open(out / "manifest.csv", newline="", encoding="utf-8") as fh:
+    with open(layout.at(out, "manifest.csv"), newline="", encoding="utf-8") as fh:
         return list(csv.DictReader(fh))
 
 
@@ -70,7 +71,7 @@ def locate_trails(frames: list[dict], res: dict, ss: dict, out: Path, rep) -> di
     fixed = _trails.drop_fixed(frames, "m_star")
     sheet = _trails.contact_sheet(
         [{"name": Path(f["path"]).name, "thumb": res[f["path"]].get("trail_thumb"),
-          "f": res[f["path"]].get("trail_f", 1), "trails": f.get("trails")} for f in frames], out / "trails.jpg")
+          "f": res[f["path"]].get("trail_f", 1), "trails": f.get("trails")} for f in frames], layout.to(out, "trails.jpg"))
     s = _trails.summary(frames, _dstack.trail_mode(ss), None, fixed, sheet)
     if s["frames_with_trails"]:
         rep.info(f"{s['frames_with_trails']} of {len(frames)} frames carried satellite or plane trails"
@@ -86,7 +87,7 @@ def _measure_night(out: Path, cal_dir: Path, settings: dict, rep) -> tuple:
     with) when there are no light frames or too few were measured."""
     ls, ss = settings["locate"], settings["stack"]
     rows = [r for r in _read_manifest(out) if r.get("cls") == "light"]
-    comets = read_comets(out / "comet.csv")
+    comets = read_comets(layout.at(out, "comet.csv"))
     if not rows:
         return None, comets, {"status": "no_lights"}
     res = measure_all(rows, comets, cal_dir, ls, ss, rep)
@@ -164,13 +165,13 @@ def run_locate(out: Path, cal_dir: Path, settings: dict, reporter, session=None,
                              "aligned_on_sky": len(sc["sky_m"]), "clock_offset_min": sc["clock_offset_min"]}
 
     summary = _locate_summary(n, ref, frames, track, systems, main_s, br, motion, sky, trails)
-    write_json(out / "locate.json", {**summary, "frame_list": frames})
-    write_track_csv(out / "track.csv", frames)
+    write_json(layout.to(out, "locate.json"), {**summary, "frame_list": frames})
+    write_track_csv(layout.to(out, "track.csv"), frames)
     img = None
     try:
-        img = track_image(out / "track.jpg", ref, meta[ref]["group"], cal_dir, frames, track, n.tmin, sky)
+        img = track_image(layout.to(out, "track.jpg"), ref, meta[ref]["group"], cal_dir, frames, track, n.tmin, sky)
     except Exception as e:  # noqa: BLE001
         n.notes.append(f"track.jpg not drawn ({e})")
-    summary["outputs"] = {"locate": str(out / "locate.json"), "track_csv": str(out / "track.csv"),
+    summary["outputs"] = {"locate": str(layout.at(out, "locate.json")), "track_csv": str(layout.at(out, "track.csv")),
                           "track_image": img, "trails_image": trails.get("contact_sheet")}
     return clean(summary)

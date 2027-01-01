@@ -22,6 +22,7 @@ from lunarproc import finish as F  # noqa: E402
 from lunarproc import pipeline as P  # noqa: E402
 from lunarproc.config import DEFAULTS  # noqa: E402
 from lunarproc.teach import TEACHER, colour_of  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 HAND = {"sharpen_strength": 1.5, "sharpen_cut": 0.7, "terminator_lift": 0.8, "contrast": 1.2, "gamma": 1.3}
 
@@ -74,7 +75,7 @@ def test_the_finish_starts_from_the_reference(tmp_path):
 
 def test_fit_command(pair, tmp_path):
     out = tmp_path / "ref.json"
-    assert cli.main(["fit", str(pair / "stack_linear.tif"), str(pair / "hand.tif"), "--out", str(out)]) == 0
+    assert cli.main(["fit", str(layout.at(pair, "stack_linear.tif")), str(pair / "hand.tif"), "--out", str(out)]) == 0
     ref = json.loads(out.read_text())
     assert ref["name"] == "the Moon by hand" and "white-light" in ref["lights"] and ref["made_with"].startswith("lunarproc")
     assert cli.main(["fit", str(pair / "missing.tif"), str(pair / "hand.tif"), "--out", str(out)]) == 2

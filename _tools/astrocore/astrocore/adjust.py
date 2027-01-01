@@ -25,7 +25,6 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
-from pathlib import Path
 
 from . import keep, live, presets
 from .looks import LINE_LOOKS
@@ -115,7 +114,7 @@ class Server(live.Server):
         return self.tool.resolve({**own, **{k.partition(".")[2]: v for k, v in (changes or {}).items()}})
 
     def op_open(self, req, rep) -> dict:
-        path = Path(req["folder"]) / keep.FILE
+        path = keep.find(req["folder"])
         self.kept, self.sizes, self.rest = None, {}, None
         if not path.is_file():
             return {"_error": f"{keep.FILE} isn't there. Pictures finished before AstroProc 2.0, or with finish.adjustable "

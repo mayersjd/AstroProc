@@ -64,14 +64,16 @@ def test_capture_and_report_on_disk():
 
 def test_gear_json_is_written_in_the_layout_and_read_back(tmp_path):
     GF.write(tmp_path, GROUPS, "deepskyproc")
-    on_disk = json.loads((tmp_path / GF.GEAR_JSON).read_text(encoding="utf-8"))
+    on_disk = json.loads((tmp_path / "details" / GF.GEAR_JSON).read_text(encoding="utf-8"))
     assert R.is_record(on_disk) and on_disk["tool"] == "deepskyproc"
     assert GF.read(tmp_path) == GROUPS
     GF.write(tmp_path, FLAT, "eclipseproc")
-    assert list(json.loads((tmp_path / GF.GEAR_JSON).read_text(encoding="utf-8"))["groups"]) == [R.ALL]
+    assert list(json.loads((tmp_path / "details" / GF.GEAR_JSON).read_text(encoding="utf-8"))["groups"]) == [R.ALL]
     assert GF.read(tmp_path) == FLAT
-    (tmp_path / GF.GEAR_JSON).write_text(json.dumps(FLAT), encoding="utf-8")      # a run from before #335
-    assert GF.read(tmp_path) == FLAT
+    old = tmp_path / "old"                                                       # a run from before #335
+    old.mkdir()
+    (old / GF.GEAR_JSON).write_text(json.dumps(FLAT), encoding="utf-8")
+    assert GF.read(old) == FLAT
 
 
 RECORDS = Path(__file__).resolve().parents[2] / "astrogui" / "tests" / "gear_records"
@@ -113,7 +115,7 @@ def test_every_older_shape_reads_as_the_layout_without_copies(name):
 def test_no_copies_in_gear_json_and_report_json(tmp_path):
     for check, tool in ((FLAT, "cometproc"), (GROUPS, "deepskyproc")):
         GF.write(tmp_path, check, tool)
-        _no_copies(json.loads((tmp_path / GF.GEAR_JSON).read_text(encoding="utf-8")))
+        _no_copies(json.loads((tmp_path / "details" / GF.GEAR_JSON).read_text(encoding="utf-8")))
     _no_copies(R.on_disk({"id": "c1", "gear": FLAT}, "planetproc")["gear"])
     one = {**R.from_check("planetproc", FLAT), "format": 1, **FLAT}                # a capture's from AstroProc 1.x
     one["groups"] = {R.ALL: {k: v for k, v in FLAT.items() if k not in R.TOP}}

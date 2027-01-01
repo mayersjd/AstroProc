@@ -41,6 +41,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from astrocore import layout as _layout
 from astrocore import disks
 from astrocore.phaseshift import phase_correlate
 from . import imaging as im
@@ -413,7 +414,7 @@ def _merge_moments(cal, final, full, hs, ls, out, rep, sensor_px):
                 moments.append({"setup": si, "frames": grp})
     moments.sort(key=lambda m: m["frames"][0]["cam"])
     rep.info(f"lunar: {len(moments)} moments (brackets) to merge")
-    jobs = [(i, m["frames"], cal, full, str(out / "moments")) for i, m in enumerate(moments)]
+    jobs = [(i, m["frames"], cal, full, str(_layout.beside(out, "moments"))) for i, m in enumerate(moments)]
     merged = {}
     with worker_pool(max_workers=worker_count("moment", sensor_px, hs["workers"], len(jobs), rep)) as pool:
         for k, res in enumerate(pool.map(_merge_job, jobs)):
@@ -444,7 +445,7 @@ def _moment_entry(i: int, m: dict, res: dict, st: dict, lev: tuple, sunlit: floa
     t1 = max(_cam_time(x["cam"]) for x in m["frames"])
     tm = t0 + (t1 - t0) / 2
     img = tone(res["small"], res["c"], res["r"], wb, float(ls["shadow_level"]), float(ls["saturation"]))
-    jpg = out / "moments" / f"{i:03d}_{tm.strftime('%H%M%S')}.jpg"
+    jpg = _layout.beside(out, "moments") / f"{i:03d}_{tm.strftime('%H%M%S')}.jpg"
     write_jpeg(jpg, img, q)
     return {"idx": i, "setup": m["setup"], "cam_time": tm.isoformat(timespec="seconds"),
             "frames": [x["name"] for x in m["frames"]],
@@ -453,7 +454,7 @@ def _moment_entry(i: int, m: dict, res: dict, st: dict, lev: tuple, sunlit: floa
             "shadow_dir_img_deg": st["dir_deg"],
             "level_rel_sunlit": round(lev[0] / sunlit, 5),
             "range_stops": round(math.log2(max(lev[0], 1e-12) / max(lev[1], 1e-12)), 2),
-            "jpeg": str(jpg), "store": str(out / "moments" / f"{i:03d}.npz")}
+            "jpeg": str(jpg), "store": str(_layout.beside(out, "moments") / f"{i:03d}.npz")}
 
 
 def _choose_picks(moments: list, rep_moments: list, ls: dict) -> dict:
@@ -490,13 +491,13 @@ def _write_pick(name: str, m: dict, r_out: float, cal, full: bool, hs: dict, ls:
     for look, sat, det in (("natural", float(ls["saturation"]), 0.0),
                            ("enhanced", float(ls["enhanced_saturation"]), float(ls["enhanced_detail"]))):
         img = tone(rad, c, r_out, wb, float(ls["shadow_level"]), sat, det)
-        stem = out / f"moon_{name}_{look}"
+        stem = _layout.beside(out, f"moon_{name}_{look}.tif", True)
         if hs["outputs"].get("tiff16", True):
             images.append(write_tiff16(stem.with_suffix(".tif"), img))
         if hs["outputs"].get("jpeg", True):
             images.append(write_jpeg(stem.with_suffix(".jpg"), img, q))
     if hs["outputs"].get("float32", False):
-        images.append(write_float(out / f"moon_{name}_linear.tif", rad * wb))
+        images.append(write_float(_layout.beside(out, f"moon_{name}_linear.tif", True), rad * wb))
     return images
 
 
@@ -523,7 +524,7 @@ def _picks(cal, final, fitted, full, hs, ls, meas, merged, moments, out, q, rep_
               "moments": rep_moments, "picks": picks,
               "outputs": {"lunar": str(out), "images": [p for p in images if p.lower().endswith((".jpg", ".jpeg"))],
                           "files": images}}
-    (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    _layout.beside(out, "report.json", True).write_text(json.dumps(report, indent=2), encoding="utf-8")
     return report
 
 
@@ -532,12 +533,13 @@ def run_lunar(session_out: Path, settings: dict, reporter: Reporter | None = Non
     rep = reporter or Reporter("eclipseproc")
     ls, hs = settings["lunar"], settings["hdr"]
     full = hs["resolution"] == "full"
-    out = session_out / "lunar"
-    (out / "moments").mkdir(parents=True, exist_ok=True)
-    for old in (out / "moments").glob("*"):            # an --overwrite re-run: no stale moments
+    out = _layout.at(session_out, "lunar")
+    moments_dir = _layout.beside(out, "moments")
+    moments_dir.mkdir(parents=True, exist_ok=True)
+    for old in moments_dir.glob("*"):            # an --overwrite re-run: no stale moments
         if old.suffix.lower() in (".jpg", ".npz"):
             old.unlink()
-    rows = read_rows(session_out / "manifest.csv")
+    rows = read_rows(_layout.at(session_out, "manifest.csv"))
     for r in rows:
         r["_cam"] = _cam_time(r.get("timestamp", ""))
     cand = sorted((r for r in rows if r.get("cls") == "lunar" and r["_cam"] is not None), key=lambda r: r["_cam"])

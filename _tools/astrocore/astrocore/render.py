@@ -18,6 +18,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import layout
 from . import stars as _stars
 from . import xmp as _xmp
 from .readers import fits_text
@@ -423,14 +424,14 @@ def previews(rgb: np.ndarray, valid: np.ndarray | None, rs: dict, out_dir: Path,
                  inplace=True)
     if valid is not None:
         y[~valid] = 0.0
-    out["images"].append(write_jpeg(out_dir / f"{name}.jpg", y, quality))
+    out["images"].append(write_jpeg(layout.to(out_dir, f"{name}.jpg"), y, quality))
     if tiff16:
-        out["images"].append(write_tiff16(out_dir / f"{name}.tif", y))
+        out["images"].append(write_tiff16(layout.to(out_dir, f"{name}.tif"), y))
     del y
     if hdr:
         y = saturate(stretch_asinh(x, valid, rs["stf_target"], rs["stf_shadows_mad"], rs["hdr_strength"]),
                      rs["colour_saturation"], inplace=True)
         if valid is not None:
             y[~valid] = 0.0
-        out["images"].append(write_jpeg(out_dir / f"{name}_hdr.jpg", y, quality))
+        out["images"].append(write_jpeg(layout.to(out_dir, f"{name}_hdr.jpg"), y, quality))
     return out

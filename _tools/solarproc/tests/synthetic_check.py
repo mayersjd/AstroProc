@@ -25,6 +25,7 @@ sys.path.insert(0, str(HERE.parent))
 import solarproc  # noqa: E402,F401  (finds astrocore next to it)
 from astrocore import disks, gearrecord, sunmoon, untouched  # noqa: E402
 from astrocore.lucky import sources, synthetic  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 PIXEL_UM, R_PX = 3.0, 110.0
 FAILS: list[str] = []
@@ -134,7 +135,7 @@ def main():
     sid = "Sun/2026-05-01/sun_1400"
     check(caps.get(sid, {}).get("status") == "ok", "the whole disc is processed")
     out = Path(caps[sid]["output"])
-    rep = _gear_flat(json.loads((out / "report.json").read_text()))
+    rep = _gear_flat(json.loads(layout.at(out, "report.json").read_text()))
     from solarproc.cli import tool_info
     for f in ("final.png", "final.tif", "final.jpg", "noise_linear.tif", "session.json",
               *(f for e in tool_info()["linear_files"] for f in e["files"])):
@@ -142,9 +143,9 @@ def main():
     check(out.name.startswith("sun_1400_processed-") and out.parent.name == "2026-05-01"
           and out.parent.parent.name == "Sun", f"run folder {out.relative_to(lib)}")
     check((rep.get("calibration") or {}).get("type") == "dark", "the dark is used")
-    check("findings" in (rep.get("session_health") or {}) and (out / "session_health.md").is_file(),
+    check("findings" in (rep.get("session_health") or {}) and layout.at(out, "session_health.md").is_file(),
           f"the capture's session health report ({(rep.get('session_health') or {}).get('summary')})")
-    check("advice" in (rep.get("capture_advice") or {}) and (out / "capture_advice.md").is_file(),
+    check("advice" in (rep.get("capture_advice") or {}) and layout.at(out, "capture_advice.md").is_file(),
           f"the capture's advice ({(rep.get('capture_advice') or {}).get('summary')})")
     check((rep.get("flat") or {}).get("flat_dark") == "dark" and (rep.get("flat") or {}).get("darkest", 1) < 0.85,
           f"the flat is used, less the dark ({rep.get('flat')})")
@@ -161,17 +162,17 @@ def main():
     check(abs(rep["orientation"]["rotation_deg"] + P) < 3, f"turned by -P ({rep['orientation']['rotation_deg']} vs P {P:.1f})")
     check(rep["light"]["light"] == "white-light" and rep["light"]["how"].startswith("the gear setup"),
           "white light from the setup's filter")
-    fin = sources._imread(out / "final.png")
+    fin = sources._imread(layout.at(out, "final.png"))
     f = disks.fit_limb(fin.astype(np.float32))
     check(f["ok"] and f["whole_disc"] and abs(fin.shape[0] - 2 * R_PX * 1.08) < 12, f"final is the disc, cropped "
           f"({fin.shape})")
     # the sharpening raises the spots' and the granulation's contrast against the plain stack
-    lin = sources._imread(out / "stack_linear.tif")
+    lin = sources._imread(layout.at(out, "stack_linear.tif"))
     check(float(np.std(fin[60:-60, 60:-60] / 255.0)) > float(np.std(lin[60:-60, 60:-60] / lin.max())) * 0.8,
           "finish keeps contrast")
     ss = rep.get("sunspots") or {}
     check(ss.get("ok") and (ss.get("groups"), ss.get("spots"), ss.get("R")) == (2, 2, 22)
-          and all("lat_deg" in g for g in ss.get("list", [])) and (out / "spots.png").is_file(),
+          and all("lat_deg" in g for g in ss.get("list", [])) and layout.at(out, "spots.png").is_file(),
           f"sunspot report: the two spots, two groups, R = 22, placed on the Sun "
           f"({ss.get('groups')}, {ss.get('spots')}, R {ss.get('R')})")
     print("1b. the close-ups, carried on with the setup chosen by hand")
@@ -184,7 +185,7 @@ def main():
     mid = "Sun/2026-05-01/mosaic_1410-1413"
     check(caps.get(mid, {}).get("status") == "ok", "the mosaic is assembled")
     if caps.get(mid, {}).get("status") == "ok":
-        mrep = _gear_flat(json.loads((Path(caps[mid]["output"]) / "report.json").read_text()))
+        mrep = _gear_flat(json.loads(layout.at(Path(caps[mid]["output"]), "report.json").read_text()))
         d = mrep["mosaic"].get("disc") or {}
         check(d.get("ok") and abs(d.get("r", 0) - 240) < 8, f"mosaic disc radius {d.get('r')} (true 240)")
         check(not mrep["mosaic"]["left_out"], "every panel placed")
@@ -195,7 +196,7 @@ def main():
     check(caps.get(eid, {}).get("status") == "handoff", "the eclipse capture is handed to eclipseproc")
     warns = [e["message"] for e in ev1 if e["event"] == "message" and e["level"] == "warning"]
     check(any("eclipseproc" in w for w in warns), "a warning names eclipseproc")
-    cat = (lib / "_processed" / "Sun" / "catalog.csv").read_text()
+    cat = layout.at(lib / "_processed" / "Sun", "catalog.csv").read_text()
     check("mosaic_1410-1413" in cat and "total solar eclipse" in cat, "catalog.csv lists the mosaic and the eclipse")
 
     print("2. the eclipse frames processed anyway, the Moon masked")
@@ -203,7 +204,7 @@ def main():
     caps = reports(ev)
     check(caps.get(eid, {}).get("status") == "ok", f"processed anyway (exit {code})")
     if caps.get(eid, {}).get("status") == "ok":
-        erep = json.loads((Path(caps[eid]["output"]) / "report.json").read_text())
+        erep = json.loads(layout.at(Path(caps[eid]["output"]), "report.json").read_text())
         check(erep.get("moon_masks_found", 0) > 0 and erep.get("moon_in_stack"), "the Moon is masked")
         lr = erep["finish"]["limb"]
         check(lr["ok"] and abs(lr["r"] - R_PX) < 4 and abs(lr["cx"] - (erep["finish"]["limb"]["cx"])) < 1,
@@ -222,7 +223,7 @@ def main():
     write_gear(tmp / "astro_gear.json", focal_for(t0), mirrored=True)
     code, ev = run(["process", "--root", str(lib), "--only", sid])
     caps = reports(ev)
-    rep = json.loads((Path(caps[sid]["output"]) / "report.json").read_text())
+    rep = json.loads(layout.at(Path(caps[sid]["output"]), "report.json").read_text())
     check(rep.get("mirrored_corrected") and abs(abs(rep["north"]["drift"]["angle_deg"]) - 180) < 5,
           f"flipped back, the drift reads east to west (angle {rep['north']['drift']['angle_deg']})")
 
@@ -244,10 +245,10 @@ def main():
     check(code == 0 and len(tl) == 1, f"the run made one time-lapse (exit {code}, {tl})")
     if tl:
         tdir = Path(tl[0])
-        trep = json.loads((tdir / "report.json").read_text())
+        trep = json.loads(layout.at(tdir, "report.json").read_text())
         frames_ = sorted((tdir / "frames").glob("frame_*.png"))
         check(tdir.name.startswith("timelapse_processed-") and tdir.parent.name == "2026-05-02"
-              and (tdir / "timelapse.gif").is_file() and len(frames_) == 3,
+              and layout.at(tdir, "timelapse.gif").is_file() and len(frames_) == 3,
               f"timelapse.gif and its 3 frames beside the captures ({tdir.relative_to(lib2)})")
         fits = [disks.fit_limb(sources._imread(f).astype(np.float32).mean(axis=2)
                                if sources._imread(f).ndim == 3 else sources._imread(f).astype(np.float32))
@@ -274,7 +275,7 @@ def main():
     check(code == 0 and len(rot) == 1 and len(tl) == 1, f"the run made one time-lapse across days (exit {code}, {tl})")
     if rot:
         rdir = Path(rot[0])
-        rrep = json.loads((rdir / "report.json").read_text())
+        rrep = json.loads(layout.at(rdir, "report.json").read_text())
         check(rdir.parent.name == "Sun" and len(list((rdir / "frames").glob("frame_*.png"))) == 3
               and [c["date"] for c in rrep["captures"]] == ["2026-05-03", "2026-05-04", "2026-05-05"]
               and rrep["span_days"] == 2.0, f"its 3 frames, a day apart, beside the date folders ({rdir.name})")

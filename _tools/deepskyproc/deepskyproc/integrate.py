@@ -1,6 +1,6 @@
 """Stage 4: integrate all stacks of one target, per optics, into one image.
 
-Takes every night's stacks (stacks/stacks.csv rows with use = yes, from each
+Takes every night's stacks (stacks/details/stacks.csv rows with use = yes, from each
 night's newest run folder) and, separately for each optics ("200mm",
 "telescope", ...):
 
@@ -26,7 +26,7 @@ night's newest run folder) and, separately for each optics ("200mm",
    edge (integrate.saturation_feather_px), so shorter exposures take over in
    bright cores: different exposure lengths make an HDR result automatically.
 
-Outputs in <library>\\_processed\\<object>\\combined\\<optics>\\:
+Outputs in <library>\\_processed\\<object>\\combined\\<optics>\\ (the integration in linear, the rest in details: astrocore.layout):
   combined_float32.tif, combined.fits   linear RGB, in the reference stack's units
   preview.jpg/.tif, preview_hdr.jpg     automatic stretches
   contribution.jpg                      which stacks dominate where (HDR hand-over check)
@@ -45,6 +45,7 @@ from pathlib import Path
 import numpy as np
 
 from astrocore import frames as _frames
+from astrocore import layout
 from astrocore import lensmap
 from astrocore import render as _render
 from astrocore import stars as _stars
@@ -69,13 +70,13 @@ def collect(comb, settings: dict) -> tuple[dict[str, list[dict]], list[str]]:
         if st is None:
             notes.append(f"{s.night}: no stacks yet")
             continue
-        with open(st / "stacks.csv", newline="", encoding="utf-8") as fh:
+        with open(layout.at(st, "stacks.csv"), newline="", encoding="utf-8") as fh:
             for r in csv.DictReader(fh):
                 if (r.get("use") or "yes").strip().lower() not in ("yes", "y", "true", "1"):
                     notes.append(f"{s.night} {r['group']}: use = {r.get('use')}, left out")
                     continue
                 d = st / r["group"]
-                if not (d / "stack_float32.tif").exists():
+                if not layout.at(d, "stack_float32.tif").exists():
                     notes.append(f"{s.night} {r['group']}: stack file missing")
                     continue
                 by_optics[r.get("optics") or "unknown"].append({
@@ -320,8 +321,8 @@ def _flat_edges(img: np.ndarray, e: dict, ins: dict, settings: dict, found: dict
 def _align_one(e: dict, ref_parts: dict, ins: dict, settings: dict, shape, vign: dict, used: list, rep):
     """A stack read, its colour vignetting taken out, aligned on the reference by its stars and warped onto its
     grid: (img, cov, sat, tp, st, lum_e, res), {"again": reason} for a second try later, or a left-out row."""
-    img = _render.read_float(Path(e["dir"]) / "stack_float32.tif")
-    mp = _render.load_npz(Path(e["dir"]) / "maps.npz")
+    img = _render.read_float(layout.at(e["dir"], "stack_float32.tif"))
+    mp = _render.load_npz(layout.at(e["dir"], "maps.npz"))
     cov0, sat0 = mp["coverage"].astype(np.float32), mp["saturated"].astype(np.float32)
     _flat_edges(img, e, ins, settings, settings["_edges_found"], rep)
     if ins.get("colour_vignetting", True):
@@ -561,7 +562,7 @@ def _reference_sky(ref_dir) -> dict:
     if not ref_dir:
         return {}
     try:
-        sky = json.loads((Path(ref_dir) / "report.json").read_text(encoding="utf-8")).get("sky") or {}
+        sky = json.loads(layout.at(ref_dir, "report.json").read_text(encoding="utf-8")).get("sky") or {}
     except (OSError, ValueError):
         return {}
     w = sky.get("wcs")
@@ -580,26 +581,26 @@ def _write_integration(agree, comb, depth, dominant, ins, optics, out_dir, setti
     images = []
     total_exp = sum(u["total_exposure_s"] for u in used)
     if outs.get("float32", True):
-        images.append(_render.write_float(out_dir / "combined_float32.tif", comb))
+        images.append(_render.write_float(layout.to(out_dir, "combined_float32.tif"), comb))
     keys = {"OBJECT": settings.get("_object_name"), "EXPTIME": total_exp, "STACKCNT": sum(u["frames"] for u in used),
             "PROGRAM": "deepskyproc", "NOTE": f"{len(used)} stacks, optics {optics}"}
     keys.update(_reference_sky(ref_dir))
     if outs.get("fits", True):
-        images.append(_render.write_fits(out_dir / "combined.fits", comb, keys))
+        images.append(_render.write_fits(layout.to(out_dir, "combined.fits"), comb, keys))
     if outs.get("xisf", False):
-        images.append(_render.write_xisf(out_dir / "combined.xisf", comb, keys))
+        images.append(_render.write_xisf(layout.to(out_dir, "combined.xisf"), comb, keys))
     # where the integration is thin (only some stacks cover it): finish crops these away
     with np.errstate(invalid="ignore", divide="ignore"):
         rel = depth / max(float(np.percentile(depth[valid], 99)) if valid.any() else 1.0, 1e-30)
     # how much of the large-scale colour the stacks agree on (finish.sky_colour = "compare")
     keep, neff = agree.keep()
-    np.savez_compressed(out_dir / "maps.npz", weight=np.clip(rel, 0, 4).astype(np.float16), covered=valid,
+    np.savez_compressed(layout.to(out_dir, "maps.npz"), weight=np.clip(rel, 0, 4).astype(np.float16), covered=valid,
                         sky_colour_keep=keep.astype(np.float16), sky_colour_neff=neff.astype(np.float16),
                         sky_colour_block=np.int32(agree.f))
     pv = _render.previews(comb, valid, settings["render"], out_dir, "preview", ins["jpeg_quality"],
                           outs.get("tiff16", True))
     images += pv["images"]
-    images.append(_contribution(dominant, valid, out_dir / "contribution.jpg", len(used)))
+    images.append(_contribution(dominant, valid, layout.to(out_dir, "contribution.jpg"), len(used)))
     return images, keep, pv, total_exp
 
 
@@ -607,8 +608,8 @@ def integrate_optics(optics: str, entries: list[dict], out_dir: Path, settings: 
     ins = settings["integrate"]
     t0 = time.time()
     ref_e = max(entries, key=lambda e: (e["total_exposure_s"], -e["fwhm_px"] if math.isfinite(e["fwhm_px"]) else 0))
-    ref = _render.read_float(Path(ref_e["dir"]) / "stack_float32.tif")
-    rmaps = _render.load_npz(Path(ref_e["dir"]) / "maps.npz")
+    ref = _render.read_float(layout.at(ref_e["dir"], "stack_float32.tif"))
+    rmaps = _render.load_npz(layout.at(ref_e["dir"], "maps.npz"))
     shape = ref.shape[:2]
     ref_cov = rmaps["coverage"].astype(np.float32)
     settings = {**settings, "_edges_found": (edges := {})}
@@ -640,7 +641,7 @@ def integrate_optics(optics: str, entries: list[dict], out_dir: Path, settings: 
               "colour_agreement": {"stacks": agree.n, "kept_median": (float(np.nanmedian(keep))
                                                                       if np.isfinite(keep).any() else None)},
               "seconds": round(time.time() - t0, 1)}
-    write_json(out_dir / "report.json", report)
+    write_json(layout.to(out_dir, "report.json"), report)
     rep.info(f"{optics}: {len(used)} stack(s), {report['frames']} frames, {total_exp / 60:.1f} min total")
     return {"status": "ok", "optics": optics, "stacks": len(used), "left_out": len(skipped),
             "total_exposure_s": total_exp, "images": images, "out": str(out_dir), "reference_dir": ref_e["dir"]}
@@ -719,5 +720,5 @@ def run_integrate(comb, out: Path, settings: dict, reporter=None, library: Path 
     if across is not None:
         summary["images"] += across.pop("images", [])
         summary["across_optics"] = across
-    write_json(out / "integrate.json", summary)
+    write_json(layout.to(out, "integrate.json"), summary)
     return clean(summary)

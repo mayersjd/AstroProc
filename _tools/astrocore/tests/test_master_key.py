@@ -3,6 +3,7 @@ same bias gets the same key in two runs' folders, and a new one when the bias's 
 import os
 
 from astrocore import calibrate as C
+from astrocore import layout
 
 CS = {"clip_sigma": 3.0}
 
@@ -32,7 +33,7 @@ def test_same_flat_over_the_same_bias_in_two_run_folders(tmp_path):
     bkey = C.master_key("bias", bias, CS)
     keys = []
     for run in ("2026-01-15_processed-20261226-1824", "2026-01-15_processed-20261226-1931"):
-        under = tmp_path / "_processed" / run / "calibration" / f"bias_night_2026-01-15_bias_ISO100_{bkey}.npy"
+        under = layout.at(tmp_path / "_processed" / run, f"calibration/bias_night_2026-01-15_bias_ISO100_{bkey}.npy")
         keys.append(C.master_key("flat", flats, CS, C.under_key(str(under))))
     assert keys[0] == keys[1]
     # the old way, the path itself, gave two keys

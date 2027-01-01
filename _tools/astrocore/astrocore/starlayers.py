@@ -29,6 +29,8 @@ from pathlib import Path
 
 import numpy as np
 
+from . import layout
+
 MODES = ("off", "auto", "classic", "starnet")
 DEFAULT_ARGS = ["{input}", "{output}", "256"]       # StarNet v2's command line: input, output, stride
 NAMES = ["starnet++.exe", "starnet++", "starnet2.exe", "starnet2", "starnet.exe", "starnet"]
@@ -239,10 +241,10 @@ def make(y01: np.ndarray, valid: np.ndarray, look: str, stars: dict | None, fs: 
     starless[~valid] = 0
     st = stars_only(y01, starless)
     st[~valid] = 0
-    images = [_render.write_tiff16(out_dir / "starless.tif", starless),
-              _render.write_tiff16(out_dir / "stars.tif", st),
-              _render.write_jpeg(out_dir / "starless.jpg", starless, quality),
-              _render.write_jpeg(out_dir / "stars.jpg", st, quality)]
+    images = [_render.write_tiff16(layout.to(out_dir, "finish/starless.tif"), starless),
+              _render.write_tiff16(layout.to(out_dir, "finish/stars.tif"), st),
+              _render.write_jpeg(layout.to(out_dir, "finish/starless.jpg"), starless, quality),
+              _render.write_jpeg(layout.to(out_dir, "finish/stars.jpg"), st, quality)]
     info = {"engine": engine, "look": look, "starnet": exe, "files": ["starless.tif", "stars.tif"],
             "recombine": "screen: 1 - (1 - starless) x (1 - stars)"}
     if n is not None:

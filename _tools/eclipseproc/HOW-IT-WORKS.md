@@ -309,7 +309,7 @@ but can't tell the blur from the corona flattening toward the Sun's limb.
 
 The result is checked on the finished stacks: next to each run's Moon, in five ranges of distance (about 4
 to 30 px past the edge for a Moon 1000 px in radius), the run is compared with the runs that see the same
-corona clear of theirs, levelled the same way. `hdr/report.json` gives each run's percent high or low
+corona clear of theirs, levelled the same way. `details/hdr/report.json` gives each run's percent high or low
 (`moon_edge_check`), and the log the worst. It changes no picture. In the test, a run made low next to its
 Moon by 11.6 % is reported 11.3 % low, and clean runs agree within 0.1 % [[61](#ref-eclipseproc-hdr-moon_edge_check)].
 

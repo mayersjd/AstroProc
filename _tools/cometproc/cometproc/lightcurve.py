@@ -32,6 +32,8 @@ import math
 import re
 from pathlib import Path
 
+from astrocore import layout
+
 NIGHT = re.compile(r"^(\d{4}-\d{2}-\d{2})(?:_processed-\d{8}-\d{4}(?:-\d+)?_v.+)?$")
 
 
@@ -69,13 +71,13 @@ def _night_results(base: Path) -> tuple[Path, dict, dict] | str:
     """The night's newest run folder with science results, its science.json and locate.json, or
     the note on why the night is left out."""
     from astrocore.sessions import run_folders
-    runs = [f for f in reversed(run_folders(base)) if (f / "finished" / "science.json").exists()]
+    runs = [f for f in reversed(run_folders(base)) if layout.at(f, "finish/science.json").exists()]
     if not runs:
         return f"{base.name}: no science results (finish stage not run)"
     f = runs[0]
     try:
-        sci = json.loads((f / "finished" / "science.json").read_text(encoding="utf-8"))
-        loc = json.loads((f / "locate.json").read_text(encoding="utf-8"))
+        sci = json.loads(layout.at(f, "finish/science.json").read_text(encoding="utf-8"))
+        loc = json.loads(layout.at(f, "locate.json").read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         return f"{base.name}: unreadable results in {f.name} ({e})"
     return f, sci, loc
@@ -377,19 +379,19 @@ def build(comet_dir: Path, settings: dict, version: str, rep, overwrite: bool = 
     out = earlier[-1] if (overwrite and earlier) else stamped_folder(base, version)
     out.mkdir(parents=True, exist_ok=True)
     label = f"{int(ls['afrho_aperture_km'])} km"
-    write_csv(out / "lightcurve.csv", rows)
+    write_csv(layout.to(out, "lightcurve.csv"), rows)
     lines = summary_text(comet_dir.name, rows, law, notes, label)
-    (out / "lightcurve.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    layout.to(out, "lightcurve.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     img = None
     try:
-        img = draw(out / "lightcurve.png", comet_dir.name, rows, law, label)
+        img = draw(layout.to(out, "lightcurve.png", layout.FINISHED), comet_dir.name, rows, law, label)
     except Exception as e:  # noqa: BLE001 - the numbers matter more than the picture
         notes.append(f"lightcurve.png not drawn ({type(e).__name__}: {e})")
     summary = {"status": "ok", "comet": comet_dir.name, "nights": len(rows), "nights_with_magnitude": len(with_mag),
                "law": law, "afrho_aperture": label, "notes": notes, "out": str(out),
-               "outputs": {"csv": str(out / "lightcurve.csv"), "text": str(out / "lightcurve.txt"),
-                           "json": str(out / "lightcurve.json"), "images": [img] if img else []}}
-    write_json(out / "lightcurve.json", {**summary, "rows": rows})
+               "outputs": {"csv": str(layout.at(out, "lightcurve.csv")), "text": str(layout.at(out, "lightcurve.txt")),
+                           "json": str(layout.at(out, "lightcurve.json")), "images": [img] if img else []}}
+    write_json(layout.to(out, "lightcurve.json"), {**summary, "rows": rows})
     if law.get("ok"):
         rep.info(f"{comet_dir.name}: light curve from {len(with_mag)} night(s): H = {law['H']:.2f}, n = {law['n']:.2f}"
                  + ("" if law["n_fitted"] else " (held)"))
@@ -401,7 +403,7 @@ def build(comet_dir: Path, settings: dict, version: str, rep, overwrite: bool = 
 def is_comet_dir(p: Path) -> bool:
     """A folder of cometproc's results: some night run folder in it has comet.csv (cometproc's
     inventory), which deepskyproc's targets in the same _processed folder never have."""
-    return any((n / "comet.csv").exists() for n in p.iterdir() if n.is_dir() and NIGHT.match(n.name))
+    return any(layout.at(n, "comet.csv").exists() for n in p.iterdir() if n.is_dir() and NIGHT.match(n.name))
 
 
 def comet_dirs(library: Path, settings: dict, only: list[str] | None = None) -> list[Path]:

@@ -14,6 +14,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from astrocore import defaults, folders, readers, sessions  # noqa: E402
 from astrocore.lucky import captures  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -49,7 +50,7 @@ def library(tmp_path):
     _fits(lib / "M31 - Andromeda Galaxy" / "2026-01-10" / "light_1.fits")
     _picture(lib / "Jupiter" / "2026-01-10" / "planet_1.png")
     _fits(lib / "_processed" / "M31 - Andromeda Galaxy" / "2026-01-10_processed-20260111-0900_v1.0.0" / "a.fits")
-    _picture(lib / "_processed" / "Jupiter" / "2026-01-10" / "a_processed-20260111-0900_v1.0.0" / "noise_linear.tif")
+    _picture(layout.at(lib / "_processed" / "Jupiter" / "2026-01-10" / "a_processed-20260111-0900_v1.0.0", "noise_linear.tif"))
     (lib / "AstroProc" / "_tools").mkdir(parents=True)
     _link(lib / "AstroProc" / "Results", lib / "_processed")
     assert any(Path(d).name == "Jupiter" and "Results" in d for d, _dirs, _files in os.walk(lib)), \

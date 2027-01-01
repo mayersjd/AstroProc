@@ -103,10 +103,10 @@ def test_the_sample_run_has_no_warnings(tmp_path, astap):
     said = [e.get("message", "") for e in events]
     assert any("ASTAP not found" in m for m in said) is not astap, "without ASTAP, it says so as a note"
     solves = [json.loads(p.read_text(encoding="utf-8")).get("plate_solve") or {}
-              for p in (lib / "_processed").rglob("finished/report.json")]
+              for p in (lib / "_processed").rglob("details/finish/report.json")]
     assert solves and all((s.get("status") == "solved") is astap for s in solves), solves
     if astap:
-        assert list((lib / "_processed").rglob("finished/chart.jpg")), "a solved picture has its chart"
+        assert list((lib / "_processed").rglob("details/finish/chart.jpg")), "a solved picture has its chart"
         assert solves[0]["hint"]["object"] == "NGC 9999 Sample Nebula", "ASTAP is told where to look"
         assert abs(solves[0]["ra_deg"] - 105.0) < 0.05 and abs(solves[0]["dec_deg"] - 35.0) < 0.05, solves
 

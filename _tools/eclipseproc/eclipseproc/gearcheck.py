@@ -39,6 +39,7 @@ import csv
 import json
 from pathlib import Path
 
+from astrocore import layout as _layout
 from astrocore import gearframes as GF   # the steps shared with deepskyproc and cometproc
 from astrocore.values import finite_float as _finite_float
 
@@ -68,7 +69,7 @@ def gear_module():
 # --------------------------------------------------------------------------- helpers
 
 def _lights(out: Path) -> list[dict]:
-    p = out / "manifest.csv"
+    p = _layout.at(out, "manifest.csv")
     if not p.exists():
         return []
     with open(p, newline="", encoding="utf-8") as fh:
@@ -182,7 +183,7 @@ def solar_check(out: Path, info: dict, summary: dict, settings: dict) -> list[st
         ps.update(focal_length_mm_est=rec["implied_focal_mm"], pixel_um=info.get("pixel_um"),
                   pixel_um_from=f"gear setup '{info['setup']}'" if info.get("setup") else "built-in camera list")
         summary["plate_scale"] = ps
-        (out / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+        _layout.to(out, "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     if msg:
         info["mismatches"].append(msg)
     write(out, info)
@@ -246,7 +247,7 @@ def _frame_focal(out: Path, info: dict, rows: list[dict], note: str = "") -> lis
     for r in rows:
         r["arcsec_per_px"] = r["apparent_radius_arcsec"] / r["radius_px"]
         r["focal_mm"] = 206.265 * pu / r["arcsec_per_px"] if pu else None
-    with open(out / FOCAL_CSV, "w", newline="", encoding="utf-8") as fh:
+    with open(_layout.to(out, FOCAL_CSV), "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
         w.writerow(["frame", "class", "time", "body", "radius_px", "limb_span_deg", "limb_rms_pct",
                     "apparent_radius_arcsec", "arcsec_per_px", "focal_mm", "group"])
@@ -289,7 +290,7 @@ def solar_frame_focal(out: Path, info: dict, summary: dict, settings: dict) -> l
     import datetime as dt
 
     from astrocore import sunmoon as ephem
-    man = out / "manifest.csv"
+    man = _layout.at(out, "manifest.csv")
     if not man.exists():
         return []
     with open(man, newline="", encoding="utf-8") as fh:
@@ -326,7 +327,7 @@ def _read_json(path) -> dict:
 def _lunar_radii(lun) -> list[dict]:
     """The lunar stage's per-frame Moon radii (frame_radii) good enough to give a focal length: a
     long enough stretch of limb, a close fit, hardly saturated."""
-    rep_l = _read_json(lun / "report.json") if lun else {}
+    rep_l = _read_json(_layout.beside(lun, "report.json")) if lun else {}
     return [x for x in rep_l.get("frame_radii") or [] if x.get("span_deg", 0) >= SPAN_MIN and x.get("r_px")
             and x.get("limb_rms", 1.0) <= LIMB_RMS_MAX and x.get("sat_frac", 0) < LUNAR_SAT_MAX]
 
@@ -334,7 +335,7 @@ def _lunar_radii(lun) -> list[dict]:
 def _camera_offset(comp):
     """The camera's clock minus UTC as the composite found it, or None."""
     import datetime as dt
-    clk = _read_json(comp / "report.json").get("clock") if comp else None
+    clk = _read_json(_layout.beside(comp, "report.json")).get("clock") if comp else None
     if clk and clk.get("camera_minus_utc_s") is not None:
         try:
             return dt.timedelta(seconds=float(clk["camera_minus_utc_s"]))
@@ -356,7 +357,7 @@ def lunar_frame_focal(out: Path, info: dict, settings: dict) -> list[str]:
     if len(fr) < 3:
         return []
     offset = _camera_offset(resolve_composite(out))
-    le = _read_json(out / "summary.json").get("lunar_eclipse") or {}
+    le = _read_json(_layout.at(out, "summary.json")).get("lunar_eclipse") or {}
     note = ""
     if offset is None:
         if not le.get("max"):
@@ -393,7 +394,7 @@ def mirror_check(out: Path, info: dict) -> tuple[list[str], list[str]]:
     if d is None:
         return [], []
     try:
-        cam = json.loads((d / "report.json").read_text(encoding="utf-8")).get("camera_angle") or {}
+        cam = json.loads(_layout.beside(d, "report.json").read_text(encoding="utf-8")).get("camera_angle") or {}
     except (OSError, ValueError):
         return [], []
     mi = cam.get("mirroring")

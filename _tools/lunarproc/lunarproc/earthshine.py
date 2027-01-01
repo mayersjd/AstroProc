@@ -36,7 +36,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from astrocore import disks
+from astrocore import disks, layout
 from astrocore.phaseshift import phase_correlate
 from astrocore.finish import _solve_asinh
 from astrocore.lucky.imgutil import to_lum
@@ -53,7 +53,7 @@ def read_run(folder) -> dict:
     linear.normalised_by, as the run divided it), its exposure, gain and scale."""
     from astrocore.lucky import sources
     folder = Path(folder)
-    rep_path, stack_path = folder / "report.json", folder / "stack_linear.tif"
+    rep_path, stack_path = layout.at(folder, "report.json"), layout.at(folder, "stack_linear.tif")
     if not stack_path.is_file():
         raise ValueError(f"{folder} has no stack_linear.tif: give the folders that `lunarproc run` made")
     rep = json.loads(rep_path.read_text(encoding="utf-8")) if rep_path.is_file() else {}
@@ -256,12 +256,12 @@ def write(out: Path, hdr: np.ndarray, picture: np.ndarray, report: dict) -> list
     from astrocore.lucky import sources
     from astrocore.lucky.imgutil import to_uint8, to_uint16
     out.mkdir(parents=True, exist_ok=True)
-    sources.imwrite(out / "earthshine_linear.tif", hdr.astype(np.float32))
-    sources.imwrite(out / "earthshine.tif", to_uint16(picture))
-    sources.imwrite(out / "earthshine.png", to_uint8(picture))
-    sources.imwrite(out / "earthshine.jpg", dither.to_uint8(picture))
-    (out / "report.json").write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
-    return ["earthshine.jpg", "earthshine.png", "earthshine.tif", "earthshine_linear.tif"]
+    sources.imwrite(layout.to(out, "earthshine_linear.tif"), hdr.astype(np.float32))
+    sources.imwrite(layout.to(out, "earthshine.tif"), to_uint16(picture))
+    sources.imwrite(layout.to(out, "earthshine.png"), to_uint8(picture))
+    sources.imwrite(layout.to(out, "earthshine.jpg"), dither.to_uint8(picture))
+    layout.to(out, "report.json").write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
+    return [*(f"{layout.FINISHED}/earthshine.{kind}" for kind in ("jpg", "png", "tif")), f"{layout.LINEAR}/earthshine_linear.tif"]
 
 
 def _start(rep: dict) -> float | None:
@@ -342,7 +342,7 @@ def run_auto(folders, cfg: dict, rep, tool: str, version: str) -> list[dict]:
     reports = []
     for f in folders:
         try:
-            r = json.loads((Path(f) / "report.json").read_text(encoding="utf-8"))
+            r = json.loads(layout.at(f, "report.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
         reports.append({**r, "output": str(f)})

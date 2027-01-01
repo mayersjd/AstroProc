@@ -11,6 +11,7 @@ import pytest
 
 from planetproc import gearcheck, moons
 from astrocore import jupitermoons as JM
+from astrocore import layout
 
 UTC = dt.timezone.utc
 
@@ -165,7 +166,7 @@ def test_a_capture_through_the_outputs(tmp_path, mirrored):
     pipeline.write_outputs(result, tmp_path, np.ascontiguousarray(np.dstack([seen] * 3)), None, 1.0, None, None,
                            {"mirrored": mirrored}, cfg, "Jupiter", False, Prog())
     m = result["moons"]
-    assert m["checked"] and m["orientation"]["mirrored"] is False and (tmp_path / moons.FILE).is_file() and m["picture"] == moons.FILE
+    assert m["checked"] and m["orientation"]["mirrored"] is False and (tmp_path / "details" / moons.FILE).is_file() and m["picture"] == moons.FILE
     view = JM.at(t)
     for r, q in zip(m["moons"], view.moons, strict=True):
         if r["seen"]:
@@ -178,4 +179,4 @@ def test_a_capture_through_the_outputs(tmp_path, mirrored):
     off = {"start_utc": result["start_utc"], "duration_s": 120}
     pipeline.write_outputs(off, plain, np.ascontiguousarray(np.dstack([seen] * 3)), None, 1.0, None, None, {"mirrored": mirrored},
                            config.load_config(None, {"post": {"label_moons": False}}), "Jupiter", False, Prog())
-    assert "moons" not in off and (plain / "final.png").read_bytes() == (tmp_path / "final.png").read_bytes()
+    assert "moons" not in off and layout.at(plain, "final.png").read_bytes() == (tmp_path / "finished" / "final.png").read_bytes()

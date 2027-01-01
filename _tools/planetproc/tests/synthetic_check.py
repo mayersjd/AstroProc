@@ -38,6 +38,7 @@ from planetproc import __version__  # noqa: E402
 from astrocore import gearrecord  # noqa: E402
 from astrocore import untouched  # noqa: E402
 from astrocore.lucky import sources  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 fails: list[str] = []
 
@@ -178,7 +179,7 @@ def sha(p: Path) -> str:
 
 
 def read_catalog_csv(out: Path):
-    with open(out / "catalog.csv", newline="", encoding="utf-8") as f:
+    with open(layout.at(out, "catalog.csv"), newline="", encoding="utf-8") as f:
         return list(csv.DictReader(f))
 
 
@@ -419,26 +420,26 @@ def main() -> int:
               "session.json written")
         check("calibration" in sess["reused"], f"Jupiter used the matching dark ({sess['reused']})")
         check(sess["settings"].get("post", {}).get("sharpen_strength") == 1.1, "session.json records the settings")
-        nz = sources._imread(str(jup1 / "noise_linear.tif")) if (jup1 / "noise_linear.tif").exists() else None
-        sl = sources._imread(str(jup1 / "stack_linear.tif"))
+        nz = sources._imread(str(layout.at(jup1, "noise_linear.tif"))) if layout.at(jup1, "noise_linear.tif").exists() else None
+        sl = sources._imread(str(layout.at(jup1, "stack_linear.tif")))
         from planetproc.cli import tool_info
         check(all(list(jup1.glob(f)) for e in tool_info()["linear_files"] for f in e["files"]),
               "the linear pictures that info lists are in the run")
         check(nz is not None and nz.dtype == np.float32 and nz.shape == sl.shape and 0 < float(np.abs(nz).mean()) < 0.05,
               f"noise_linear.tif: the half-stacks' difference, float, in the stack's units "
               f"({None if nz is None else (nz.dtype, nz.shape, float(np.abs(nz).mean()))})")
-        rj = json.loads((jup1 / "report.json").read_text())
+        rj = json.loads(layout.at(jup1, "report.json").read_text())
         check((rj.get("linear") or {}).get("noise") == "noise_linear.tif" and rj["linear"].get("scale"),
               f"report.json says which files to finish again from ({rj.get('linear')})")
-        rep = json.loads((jup1 / "report.json").read_text())
+        rep = json.loads(layout.at(jup1, "report.json").read_text())
         check(rep.get("calibration", {}).get("type") == "dark", "dark subtracted")
         sh = rep.get("session_health") or {}
-        check("findings" in sh and (jup1 / "session_health.md").exists() and (jup1 / "session_health.json").exists(),
+        check("findings" in sh and layout.at(jup1, "session_health.md").exists() and layout.at(jup1, "session_health.json").exists(),
               f"the capture's session health report is written ({sh.get('summary') or sh})")
         ca = rep.get("capture_advice") or {}
-        check("advice" in ca and (jup1 / "capture_advice.md").exists() and (jup1 / "capture_advice.json").exists(),
+        check("advice" in ca and layout.at(jup1, "capture_advice.md").exists() and layout.at(jup1, "capture_advice.json").exists(),
               f"the capture's advice is written ({ca.get('summary') or ca})")
-        first_final = sha(jup1 / "final.png")
+        first_final = sha(layout.at(jup1, "final.png"))
 
         # ---- --skip-done: nothing to do now
         r, ev = tool("run", "--root", lib, "--skip-done", "--json")
@@ -456,7 +457,7 @@ def main() -> int:
         check(r.returncode == 0, f"re-run exits 0 ({r.returncode}) {r.stderr[-300:]}")
         sibs = [p.name for p in stamped(jup)]
         check(len(sibs) == 2 and sibs[-1].endswith(f"_v{__version__}"), f"new run folder {sibs}")
-        check(sha(jup1 / "final.png") == first_final, "earlier result untouched")
+        check(sha(layout.at(jup1, "final.png")) == first_final, "earlier result untouched")
         ss = [e for e in ev if e["event"] == "session_start"]
         check(ss and ss[0]["out"].endswith(sibs[-1]) if sibs else False, "session_start.out is the new folder")
 
@@ -466,8 +467,8 @@ def main() -> int:
         check(r.returncode == 0 and sibs2 == sibs, f"overwrite reuses the newest folder ({sibs2})")
         ss = [e for e in ev if e["event"] == "session_start"]
         check(ss and sibs and ss[0]["out"].endswith(sibs[-1]), "overwrite wrote the newest folder")
-        check(sha(jup1 / "final.png") == first_final, "first result still untouched")
-        page = (out / "index.html").read_text(encoding="utf-8")
+        check(sha(layout.at(jup1, "final.png")) == first_final, "first result still untouched")
+        page = layout.at(out, "index.html").read_text(encoding="utf-8")
         check("result 2 of 2" in page and page.count('class="card') == 2,
               "gallery: one card per capture, versions listed")
         rows = {r_["id"]: r_ for r_ in read_catalog_csv(out)}
@@ -481,7 +482,7 @@ def main() -> int:
         r, ev = tool("process", "--root", lib, "--match", "Jupiter", "--json")
         ss = [e for e in ev if e["event"] == "session_start"]
         check(r.returncode == 0 and ss and ss[0]["out"] != str(left) and Path(ss[0]["out"]).is_dir() and
-              (left / "stack_linear.tif").read_bytes() == b"partial" and sorted(p.name for p in left.iterdir())
+              layout.at(left, "stack_linear.tif").read_bytes() == b"partial" and sorted(p.name for p in left.iterdir())
               == ["stack_linear.tif"], f"an unfinished run's leftover files are left alone ({ss and ss[0]['out']})")
         shutil.rmtree(left)
         # an empty folder (an interrupted run that wrote nothing) is used
@@ -489,7 +490,7 @@ def main() -> int:
         empty.mkdir()
         r, ev = tool("process", "--root", lib, "--match", "Jupiter", "--json")
         ss = [e for e in ev if e["event"] == "session_start"]
-        check(r.returncode == 0 and ss and ss[0]["out"] == str(empty) and (empty / "report.json").exists(),
+        check(r.returncode == 0 and ss and ss[0]["out"] == str(empty) and layout.at(empty, "report.json").exists(),
               "an empty run folder is continued")
         shutil.rmtree(empty)
 
@@ -504,7 +505,7 @@ def main() -> int:
         r, ev = tool("process", "--root", lib, "--out", tmp / "one", "--json")
         check(r.returncode == 2, "--out with several captures -> exit 2")
         r, ev = tool("process", "--root", lib, "--out", tmp / "one", "--match", "Saturn", "--json")
-        check(r.returncode == 0 and (tmp / "one" / "final.png").exists(), "--out with one capture: written as named")
+        check(r.returncode == 0 and layout.at(tmp / "one", "final.png").exists(), "--out with one capture: written as named")
 
         # ---- --root may be one folder inside the library
         r, ev = tool("run", "--root", lib / "Saturn", "--json")
@@ -522,20 +523,20 @@ def main() -> int:
         # ---- file and post
         sat = lib / "Saturn" / "2026-01-11" / "2026-01-11-0400_0_.ser"
         r, ev = tool("file", sat, "--out", tmp / "file_out", "--json")
-        check(r.returncode == 0 and (tmp / "file_out" / "final.png").exists(), f"file command ({r.returncode})")
+        check(r.returncode == 0 and layout.at(tmp / "file_out", "final.png").exists(), f"file command ({r.returncode})")
         r, ev = tool("file", sat, "--out", tmp / "file_out", "--json")
         check(r.returncode == 0 and any(p.name.startswith("file_out_processed-") for p in tmp.iterdir()),
               "file command again -> new run folder")
-        r, ev = tool("post", jup1 / "stack_linear.tif", "--planet", "jupiter", "--out", tmp / "post_out", "--json")
+        r, ev = tool("post", layout.at(jup1, "stack_linear.tif"), "--planet", "jupiter", "--out", tmp / "post_out", "--json")
         check(r.returncode == 0 and any(e["event"] == "stage_done" and e["outputs"]["images"] for e in ev),
               f"post command ({r.returncode}) {r.stderr[-200:]}")
         check(any(e["event"] == "stage_done" and e["summary"].get("noise_image") for e in ev),
               "post on a result's stack_linear.tif uses its noise_linear.tif")
-        r, ev = tool("post", jup1 / "stack_linear.tif", "--planet", "jupiter", "--strength", "0.5",
+        r, ev = tool("post", layout.at(jup1, "stack_linear.tif"), "--planet", "jupiter", "--strength", "0.5",
                      "--out", tmp / "post_out", "--json")
         check(r.returncode == 0 and len(list((tmp / "post_out").glob("*_planetproc*.png"))) == 2,
               f"post again: a second result beside the first ({r.returncode})")
-        r, ev = tool("post", jup1 / "stack_linear.tif", "--set", "post.white_balance=vivid", "--json")
+        r, ev = tool("post", layout.at(jup1, "stack_linear.tif"), "--set", "post.white_balance=vivid", "--json")
         check(r.returncode == 2 and any(e["event"] == "error" and "post.white_balance" in e["message"] for e in ev),
               "post.white_balance=vivid -> exit 2 naming the setting")
         st = {x["key"]: x for x in info["settings"]}

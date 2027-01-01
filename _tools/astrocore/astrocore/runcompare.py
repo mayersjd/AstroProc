@@ -29,6 +29,8 @@ import math
 import re
 from pathlib import Path
 
+from . import layout
+
 RUN = re.compile(r"^(?P<base>.+)_processed-(?P<stamp>\d{8}-\d{4})(?:-(?P<n>\d+))?_v(?P<version>[\w.+-]+)$")
 PICTURES = {".jpg", ".jpeg", ".png", ".tif", ".tiff"}
 REPORTS = {".json"}
@@ -271,13 +273,14 @@ _HASH = re.compile(r"(?<![0-9a-f])[0-9a-f]{8,}(?![0-9a-f])")
 
 
 def _match(wa: set[str], wb: set[str]) -> list[tuple[str, str]]:
-    """The files of two runs paired: by their path, else by their path with hash-like parts left out
-    (a calibration master named after its inputs' fingerprint), where that leaves one file each side."""
+    """The files of two runs paired: by their path, else by what they are in either layout (layout.key: a run from
+    before AstroProc 2.0 against a new one), with hash-like parts left out (a calibration master named after its inputs'
+    fingerprint), where that leaves one file each side."""
     pairs = [(k, k) for k in sorted(wa & wb)]
     ra, rb = {}, {}
     for side, keys in ((ra, wa - wb), (rb, wb - wa)):
         for k in keys:
-            side.setdefault(_HASH.sub("#", k), []).append(k)
+            side.setdefault(_HASH.sub("#", layout.key(k)), []).append(k)
     for n, ks in ra.items():
         if len(ks) == 1 and len(rb.get(n, ())) == 1:
             pairs.append((ks[0], rb[n][0]))

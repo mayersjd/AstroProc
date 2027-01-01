@@ -24,7 +24,7 @@ can put the two together directly.
 With stack.animation, the star-aligned frames (comet included) are also summed in
 short runs of consecutive frames at reduced size, for the motion animation.
 
-Outputs in stacks/: stars/ and comet/ (stack_float32.tif, stack.fits, preview.jpg,
+Outputs in stacks/ (the stacks in linear, the rest in details: astrocore.layout): stars/ and comet/ (stack_float32.tif, stack.fits, preview.jpg,
 maps.npz, report.json), star_mask.npz, animation/ (frames.npz, frames.json),
 stacks.json.
 """
@@ -41,6 +41,7 @@ from pathlib import Path
 import numpy as np
 
 from astrocore import frames as _frames
+from astrocore import layout
 from astrocore import stack as _dstack
 from astrocore import stars as _stars
 from astrocore.events import clean, write_json
@@ -338,7 +339,7 @@ def _stack_maps(res: dict, frames: list[dict], work: Path, out_dir: Path) -> tup
         extra["trails"] = trail_frac.astype(np.float16)
         masked_fraction = float(trail_frac[valid].mean()) if valid.any() else 0.0
         del trail_frac
-    np.savez_compressed(out_dir / "maps.npz", coverage=(cover_w / wsum).astype(np.float16),
+    np.savez_compressed(layout.to(out_dir, "maps.npz"), coverage=(cover_w / wsum).astype(np.float16),
                         depth=depth.astype(np.float16), saturated=sat_frac.astype(np.float16),
                         excluded=ex_frac.astype(np.float16), hole=hole, rejected=rej_frac.astype(np.float16), **extra)
     del extra
@@ -371,9 +372,9 @@ def _sky_keys(meta: dict, transform: str) -> dict:
 def _stack_images(stack: np.ndarray, valid: np.ndarray, out_dir: Path, frames: list[dict], transform: str,
                   meta: dict | None) -> tuple[list, list[float]]:
     """Write the stack's float TIFF, FITS and previews; return the pictures and the background noise."""
-    images = [write_float(out_dir / "stack_float32.tif", stack)]
+    images = [write_float(layout.to(out_dir, "stack_float32.tif"), stack)]
     meta = meta or {}
-    images.append(write_fits(out_dir / "stack.fits", stack, {
+    images.append(write_fits(layout.to(out_dir, "stack.fits"), stack, {
         "OBJECT": meta.get("object"), "INSTRUME": meta.get("camera"), "EXPTIME": meta.get("total_exposure_s"),
         "STACKCNT": len(frames), "DATE-OBS": meta.get("date_obs"), "PROGRAM": "cometproc",
         "BAYERPAT": "none (demosaiced RGB)", "COMMENT": f"aligned on the {'comet' if transform == 'm_comet' else 'stars'}",
@@ -397,7 +398,7 @@ def _stack_report(name: str, frames: list[dict], transform: str, ref: dict, patt
               "seconds": round(time.time() - t0, 1)}
     if masked_fraction is not None:
         report["trails_masked_fraction"] = round(masked_fraction, 6)
-    write_json(out_dir / "report.json", report)
+    write_json(layout.to(out_dir, "report.json"), report)
     rep.info(f"{name}: {len(frames)} frames, {report['rejected_fraction'] * 100:.2f}% of values rejected, "
              f"{report['saturated_everywhere_px']} px saturated in every frame ({report['seconds']:.0f} s)"
              + (f"; {masked_fraction * 100:.2f}% of values masked as trails" if masked_fraction is not None else ""))
@@ -428,8 +429,8 @@ def run_one(name: str, frames: list[dict], transform: str, cal_dir: Path, out_di
     if w is not None:
         from astrocore.chart import sky_record
         report["sky"] = sky_record(w, stack.shape, "the reference frame's plate solve")
-        write_json(out_dir / "report.json", report)
-    result = {"stack": str(out_dir / "stack_float32.tif"), "preview": str(out_dir / "preview.jpg"),
+        write_json(layout.to(out_dir, "report.json"), report)
+    result = {"stack": str(layout.at(out_dir, "stack_float32.tif")), "preview": str(layout.at(out_dir, "preview.jpg")),
               "images": images, "report": report}
     if anim:
         result["anim"] = anim
@@ -459,7 +460,7 @@ def _light_patterns(cal_dir, cfa, frames, ref, rep, sdir, shape, ss, star_ok, wo
             pat, info = measure_pattern(fs, g, cal_dir, shape, ref["bg"], cfa, ss, workers, rep)
             pinfo[g] = info
             if pat is not None:
-                pf = sdir / f"pattern_{g}.npy"
+                pf = layout.to(sdir, f"pattern_{g}.npy")
                 np.save(pf, pat.astype(np.float16))
                 patterns[g] = str(pf)
                 rep.info(f"{g}: fixed sensor pattern measured from {info['frames']} frames, rms {info['rms']:.2f} ADU")
@@ -499,20 +500,20 @@ def _star_stack(cal_dir, calibration_checks, frames, meta, patterns, ref, rep, s
                                    cal_dir, sdir / "stars", shape, ref, patterns, settings, rep, workers, anim_n, meta)
         # stars to leave out of the comet stack; the comet's own corridor stays
         from astrocore.render import read_float
-        st_img = read_float(sdir / "stars" / "stack_float32.tif")
-        maps = load_npz(sdir / "stars" / "maps.npz")
+        st_img = read_float(layout.at(sdir / "stars", "stack_float32.tif"))
+        maps = load_npz(layout.at(sdir / "stars", "maps.npz"))
         valid = maps["coverage"].astype(np.float32) > 0.5
         corridor = np.zeros(shape, bool)
         for f in aligned:
             p = _stars.apply(np.asarray(f["m_star"]), np.array([[f["comet"]["x"], f["comet"]["y"]]]))[0]
             _dstack._circle(corridor, p[0], p[1], scale * f["comet"].get("r_bright", f["comet"]["r_coma"]))
         sm, nst = star_mask(st_img, valid, ss["star_mask_px"], maps["depth"], ss["star_mask_sigma"])
-        np.savez_compressed(sdir / "star_mask.npz", mask=sm, corridor=corridor)
+        np.savez_compressed(layout.to(sdir, "star_mask.npz"), mask=sm, corridor=corridor)
         rep.info(f"{nst} stars found in the star stack; left out of the comet stack")
         cal_check = calibration_checks(st_img, valid & ~corridor)
         del st_img
         cframes = [{**f, "excl_circles": [],
-                    **({"excl_starmask": str(sdir / "star_mask.npz")} if f["m_star"] is not None else {})} for f in frames]
+                    **({"excl_starmask": str(layout.at(sdir, "star_mask.npz"))} if f["m_star"] is not None else {})} for f in frames]
     else:
         rep.warning("no star alignment: only the comet stack is made (stars removed by clipping alone)")
         cframes = [{**f, "excl_circles": []} for f in frames]
@@ -526,8 +527,8 @@ def _stack_records(anim_n, cframes, loc, rep, results, sdir, sframes, ss):
     # ---- the animations' and tail series' records, and the trails
     series_info = None
     if results["comet"].get("anim"):
-        tdir = sdir / "tail_series"
-        tdir.mkdir(exist_ok=True)
+        tdir = layout.at(sdir, "tail_series")
+        tdir.mkdir(parents=True, exist_ok=True)
         arrs, info = {}, []
         for b, (x, wsum) in sorted(results["comet"].pop("anim").items()):
             with np.errstate(invalid="ignore", divide="ignore"):
@@ -546,7 +547,7 @@ def _stack_records(anim_n, cframes, loc, rep, results, sdir, sframes, ss):
     anim_info = None
     if "stars" in results and results["stars"].get("anim"):
         anim = results["stars"].pop("anim")
-        ad = sdir / "animation"
+        ad = layout.to(sdir, "animation")
         ad.mkdir(exist_ok=True)
         order = sorted(sframes, key=lambda f: f["time_min"])
         edges = np.linspace(0, len(order), anim_n + 1).round().astype(int)
@@ -575,7 +576,7 @@ def _stack_records(anim_n, cframes, loc, rep, results, sdir, sframes, ss):
 def run_stack(out: Path, cal_dir: Path, settings: dict, reporter, object_name: str = "") -> dict:
     rep = reporter
     ss = settings["stack"]
-    loc = json.loads((out / "locate.json").read_text(encoding="utf-8"))
+    loc = json.loads(layout.at(out, "locate.json").read_text(encoding="utf-8"))
     frames = [f for f in loc["frame_list"]]
     if len(frames) < ss["min_frames"]:
         return {"status": "too_few_frames", "frames": len(frames)}
@@ -618,7 +619,7 @@ def run_stack(out: Path, cal_dir: Path, settings: dict, reporter, object_name: s
                "fixed_pattern": pinfo, "calibration_check": cal_check, "animation": anim_info, "tail_series": series_info,
                "trails": trails,
                "stacks": {k: {"stack": v["stack"], "preview": v["preview"], **v["report"]} for k, v in results.items()}}
-    write_json(sdir / "stacks.json", summary)
+    write_json(layout.to(sdir, "stacks.json"), summary)
     summary["images"] = [i for v in results.values() for i in v["images"]]
     return clean(summary)
 
@@ -653,7 +654,7 @@ def _calibration_checks(out, frames, patterns, pinfo, ss, star_ok, sdir, rep, st
         pat = np.load(patterns[g]).astype(np.float32) if patterns.get(g) else None
         info = pinfo.get(g) or {"used": False, "reason": "stack.pattern_removal is off" if not ss["pattern_removal"]
                                 else ("no star alignment" if not star_ok else "too few frames")}
-        found += calcheck.stack_check(out, g, pat, fs, sdir / f"calibration_check_{g}.jpg", info, rep,
+        found += calcheck.stack_check(out, g, pat, fs, layout.to(sdir, f"calibration_check_{g}.jpg"), info, rep,
                                       star_stack, star_valid)
         del pat
     return found

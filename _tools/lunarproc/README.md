@@ -41,7 +41,7 @@ The run pauses after the scan so that you can check `catalog.csv`; then press **
 | macOS and Linux | `.venv/bin/python -m lunarproc run --root /data/astro --review`, then the command the pause prints |
 
 **When it has worked**, each capture has a folder of its own, such as
-`_processed/Moon/2026-05-26/<capture>_processed-<date and time>_v<version>/`, with `final.png` in it.
+`_processed/Moon/2026-05-26/<capture>_processed-<date and time>_v<version>/`, with the picture in `finished/final.png`.
 
 ## What it reads
 
@@ -121,18 +121,24 @@ The contacts are the same wherever the Moon is up. A capture in a folder named f
 
 ## What it makes
 
+The files of each result are in three folders: `finished/`, the pictures to keep and share; `linear/`, the
+stacks before any stretch, to finish in another program; and `details/`, for checking how it went:
+the labelled picture, the noise and reports [@astrocore-layout].
+
 ```
 _processed/Moon/catalog.csv, catalog.json            the catalogue (set process = no to leave a capture out)
 _processed/Moon/<date>/<capture>_processed-<date and time>_v<version>/
-    final.png, final.tif, final.jpg                  the finished picture (TIFF: 16-bit), with an sRGB profile
-    stack_linear.tif, noise_linear.tif               the stack and its noise (32-bit float, linear)
-    final_labels.jpg                                 with labels.picture: the features near the terminator, named
-    report.json, session.json                        what was done, the gear, the limb, the phase,
+    finished/final.png, .tif, .jpg                   the finished picture (TIFF: 16-bit), with an sRGB profile
+    linear/stack_linear.tif                          the stack (32-bit float, linear)
+    details/noise_linear.tif                         its noise, in the same units
+    details/final_labels.jpg                         with labels.picture: the features near the terminator, named
+    details/report.json                              what was done, the gear, the limb, the phase,
                                                      libration and colongitude
-    session_health.md, .json                         what happened during the capture
-    capture_advice.md, .json                         what to change next time
-    best_frames.ser                                  with stack.best_frames: the best frames, cropped
-_processed/Moon/<date>/mosaic_HHMM-HHMM_processed-…/  a mosaic, with coverage.png
+    details/session_health.md, .json                 what happened during the capture
+    details/capture_advice.md, .json                 what to change next time
+    linear/best_frames.ser                           with stack.best_frames: the best frames, cropped
+    session.json                                     what the run is: the tool, its version and the photos
+_processed/Moon/<date>/mosaic_HHMM-HHMM_processed-…/  a mosaic, with details/coverage.png
 _processed/Moon/<date>/colour_HHMM-HHMM_processed-…/  a colour set
 ```
 
@@ -156,10 +162,10 @@ its folder. To start from nothing but the stack, take the untouched one [[15](#r
 <!-- linear files: start -->
 | Picture | File in the run's folder | What has been done to it | What is left |
 |---|---|---|---|
-| The stack (untouched) | `stack_linear.tif` | The best frames, calibrated, aligned and stacked. Brightness scaled to fit the file | Sharpening, colour balance and the stretch |
+| The stack (untouched) | `linear/stack_linear.tif` | The best frames, calibrated, aligned and stacked. Brightness scaled to fit the file | Sharpening, colour balance and the stretch |
 <!-- linear files: end -->
 
-`noise_linear.tif` beside it is the stack's own noise, in the same units.
+`details/noise_linear.tif` is the stack's own noise, in the same units.
 
 ## Time and memory
 
@@ -188,8 +194,8 @@ capture's log lines come when it is done.
   sharpening, terminator lift, contrast and gamma of lunarproc's own finish that come closest on the lit
   part of the disc. It writes them to `lunarproc_reference.json` next to the result (or `--out`), and adds
   the pair when the file is already there. `--light` says which kind of light the pair is
-  (`white-light`, `red` or `blue`). `--noise` names the stack's noise image when it isn't the `noise_linear.tif`
-  beside it, and `--name` says in the file what the pair is. Set `finish.reference` to the file, and captures of that light start
+  (`white-light`, `red` or `blue`). `--noise` names the stack's noise image when it isn't the run's own
+  `noise_linear.tif`, and `--name` says in the file what the pair is. Set `finish.reference` to the file, and captures of that light start
   from its settings. A setting you give yourself still wins. A grey picture also sets a grey finish; a
   coloured one leaves `finish.colour` as it is.
 - **`earthshine RUN RUN…`** merges runs of one crescent taken at different exposures into one picture

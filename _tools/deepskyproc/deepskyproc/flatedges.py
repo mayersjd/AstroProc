@@ -38,7 +38,7 @@ import re
 from pathlib import Path
 
 import numpy as np
-from astrocore import SHARED_CALIBRATION_DIR, localnorm
+from astrocore import SHARED_CALIBRATION_DIR, layout, localnorm
 from astrocore.events import write_json
 
 SIDES = ("left", "right", "top", "bottom")
@@ -293,7 +293,7 @@ def correction(cells: dict, values: np.ndarray) -> np.ndarray:
 
 
 def _cells(folder: Path) -> dict:
-    with np.load(folder / "sky_cells.npz") as z:                         # closed again: Windows can't replace an open file
+    with np.load(layout.at(folder, "sky_cells.npz")) as z:                         # closed again: Windows can't replace an open file
         return {k: z[k] for k in z.files}
 
 
@@ -325,7 +325,7 @@ def measure_night(stacks: Path, groups: list[str], calibration: Path, shared: Pa
             continue
         rep.info(f"{group}: looking for light the flat leaves along the edges")
         found = {"flat": flat, "of": f"{name} {group}", **measure(cells)}
-        write_json(Path(stacks) / group / "flat_edges.json", found)
+        write_json(layout.to(Path(stacks) / group, "flat_edges.json"), found)
         if found["used"]:
             _keep(found, shared)
 
@@ -361,7 +361,7 @@ def correct(stack: np.ndarray, folder: Path, shared: Path | None) -> dict:
     measurement: an earlier version's, or without a flat)."""
     import cv2
     try:
-        own = json.loads((Path(folder) / "flat_edges.json").read_text(encoding="utf-8"))
+        own = json.loads(layout.at(folder, "flat_edges.json").read_text(encoding="utf-8"))
         cells = _cells(Path(folder))
         if own.get("used") and "seen" not in own:         # an earlier version's: measured again, its own file left alone
             own = {"flat": own["flat"], "of": own["of"], **measure(cells)}

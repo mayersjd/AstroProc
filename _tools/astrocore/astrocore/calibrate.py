@@ -49,6 +49,7 @@ import numpy as np
 from scipy import ndimage
 
 from . import frames as _frames
+from . import layout
 from . import workers as _workers
 from . import zips
 from .events import write_json
@@ -575,10 +576,10 @@ def run_calibrate(out: Path, library: Path, settings: dict, reporter=None) -> di
 
     rep = reporter or Reporter(_program())
     cs = settings["calibrate"]
-    cal = out / CAL_DIR
+    cal = layout.at(out, CAL_DIR)
     cal.mkdir(parents=True, exist_ok=True)
-    plan = read_plan(out / "calibration_plan.csv")
-    sets = {s["id"]: s for s in json.loads((out / "calibration_sets.json").read_text(encoding="utf-8"))["sets"]}
+    plan = read_plan(layout.at(out, "calibration_plan.csv"))
+    sets = {s["id"]: s for s in json.loads(layout.at(out, "calibration_sets.json").read_text(encoding="utf-8"))["sets"]}
     shared = library / settings["general"]["output_dirname"] / "_calibration" / SHARED_CALIBRATION_DIR / "masters"
     maps_dir = shared.parent / BAD_MAP_DIR
     workers = _master_workers(out, cs, rep)
@@ -797,7 +798,7 @@ def _master_workers(out: Path, cs: dict, rep) -> int:
     from .inventory import manifest_pixels
     from .resources import plan
     try:
-        with open(out / "manifest.csv", newline="", encoding="utf-8") as fh:
+        with open(layout.at(out, "manifest.csv"), newline="", encoding="utf-8") as fh:
             rows = list(csv.DictReader(fh))
     except OSError:
         rows = []
@@ -993,7 +994,7 @@ def _calibrate_summary(entries, groups, cal, shared, maps_dir) -> dict:
 
 def _group_lights(out: Path, group: str) -> list[str]:
     import csv
-    with open(out / "manifest.csv", newline="", encoding="utf-8") as fh:
+    with open(layout.at(out, "manifest.csv"), newline="", encoding="utf-8") as fh:
         return [r["path"] for r in csv.DictReader(fh) if r.get("group") == group and r.get("cls") == "light"]
 
 

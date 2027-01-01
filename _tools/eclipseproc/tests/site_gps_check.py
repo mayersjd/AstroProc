@@ -29,6 +29,7 @@ from eclipse_sim import Sim  # noqa: E402
 from eclipseproc import cli  # noqa: E402
 from eclipseproc import frames as F  # noqa: E402
 from eclipseproc.site import distance_km  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 ALBQ = {"lat": 35.09168, "lon": -106.65566, "h": 1520.0}
 HOME = {"lat": 51.48, "lon": 0.0, "h": 0.0}
@@ -90,7 +91,7 @@ def main() -> None:
         for label, extra, src, want, warned in cases:
             ev, out = run_inventory(lib, extra)
             info = json.loads((out / "session.json").read_text()).get("site")
-            ps = json.loads((out / "summary.json").read_text())["plate_scale"]
+            ps = json.loads(layout.at(out, "summary.json").read_text())["plate_scale"]
             warns = [e["message"] for e in ev if e["event"] == "message" and e.get("level") == "warning"
                      and "GPS puts them" in e["message"]]
             print(f"{label}: site {info and (round(info['lat'], 4), round(info['lon'], 4), info['from'])}; "

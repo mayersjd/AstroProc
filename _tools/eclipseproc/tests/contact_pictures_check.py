@@ -35,6 +35,7 @@ from astrocore.events import Reporter  # noqa: E402
 from eclipseproc import cli, hdr, render  # noqa: E402
 from eclipseproc.composite import contact_clock  # noqa: E402
 from eclipseproc.config import load_config  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 CLIP = 13000.0
 PICS: dict = {}
@@ -62,7 +63,7 @@ def check_health(tot, lat, lon, known, cam, fast) -> None:
             w = csv.DictWriter(fh, fieldnames=list(rows[0]))
             w.writeheader()
             w.writerows(rows)
-        runs = hdr.group_runs(hdr.read_rows(Path(td) / "manifest.csv"), "totality")
+        runs = hdr.group_runs(hdr.read_rows(layout.at(Path(td), "manifest.csv")), "totality")
         assert len(runs) == 3, list(runs)
         level = dict(zip(sorted(runs), (1.0, 0.6, 1.0), strict=True))
         settings = load_config(overrides={"general": {"site_lat": lat, "site_lon": lon}})
