@@ -100,7 +100,7 @@ class CalSet:
     last: str = ""
     optics: str = ""                # from EXIF focal length (flats)
     tags: dict = field(default_factory=dict)
-    source: str = "library"         # session (the night's own) | target (a master in its folder, of another date) | library
+    source: str = "library"         # session (the night's own) | target (in its folder, of another date) | library
     folder: str = ""
     master: dict | None = None      # a ready-made master's readers.master_info: its one file is used as it is
 
@@ -313,8 +313,9 @@ def _camera_from_path(rel: str) -> str:
 
 
 def session_sets(frames: list, night: str) -> list[CalSet]:
-    """Calibration sets from frames classified bias/dark/flat among one night's own. A ready-made master of another
-    date, which its place in the target's folder gives to this night (sessions._share_masters), is of source "target"."""
+    """Calibration sets from frames classified bias/dark/flat among one night's own. Those of another date, which their
+    place in the target's folder gives to this night (sessions._share_calibration), are sets of their own, of source
+    "target"."""
     from . import readers
     frames = [f for f in frames if f.cls in CAL_KINDS]
     out, ready = [], set()
@@ -328,6 +329,50 @@ def session_sets(frames: list, night: str) -> list[CalSet]:
                 s.optics = f.optics                      # else _master_set's, which still has a flat's filter
             out.append(s)
     frames = [f for f in frames if f.path not in ready]
+    other = [f for f in frames if _dated(f) != night]
+    return out + _frame_sets([f for f in frames if _dated(f) == night], night) + _sets_of_other_dates(other)
+
+
+def _dated(f) -> str:
+    """The night a frame is sorted into by its time, else by a date in its folders' names (sessions.split_nights)."""
+    from .sessions import date_from_name
+    return f.night or next((d for d in map(date_from_name, reversed(Path(f.path).parts[:-1])) if d), "undated")
+
+
+BATCH_GAP_H = 12.0          # calibration frames further apart than this were shot at two times: flats then differ by dust
+
+
+def _sets_of_other_dates(frames: list) -> list[CalSet]:
+    """The sets of a target's darks, flats and bias frames that were shot on other dates than the lights: one for each
+    time they were shot and, for flats, each optics."""
+    out: list[CalSet] = []
+    for optics in sorted({f.optics if f.cls == "flat" else "" for f in frames}):
+        batch: list = []
+        mine = sorted((f for f in frames if (f.optics if f.cls == "flat" else "") == optics), key=lambda f: (f.timestamp, f.path))
+        for f, after in zip(mine, [*mine[1:], None], strict=True):
+            batch.append(f)
+            if after is None or _hours(f, after) > BATCH_GAP_H:
+                for s in _frame_sets(batch, ""):
+                    s.id, s.source = _free_id(f"target/{s.id}_{s.date or 'undated'}", {o.id for o in out}), "target"
+                    out.append(s)
+                batch = []
+    return out
+
+
+def _hours(a, b) -> float:
+    """The hours from one frame to the next; none when a frame has no time."""
+    return (b.time - a.time).total_seconds() / 3600 if a.time and b.time else 0.0
+
+
+def _free_id(sid: str, taken: set[str]) -> str:
+    """An id that isn't taken: with a number behind it when it is."""
+    return next(i for i in (sid, *(f"{sid}#{n}" for n in range(2, len(taken) + 3))) if i not in taken)
+
+
+def _frame_sets(frames: list, night: str) -> list[CalSet]:
+    """The sets in calibration frames that were shot together: one for each kind, camera, ISO, exposure and, for flats,
+    filter. night: the one they are of, for the ids and as the date of frames without one; "" for none."""
+    out = []
     groups: dict[tuple, list] = defaultdict(list)
     clusters = cluster_exposures([f.exposure_s for f in frames])
     for f in frames:
@@ -338,7 +383,7 @@ def session_sets(frames: list, night: str) -> list[CalSet]:
         date, first, last = _median_time([f.timestamp for f in fs])
         folders = sorted({str(Path(f.path).parent) for f in fs})
         name = "_".join([kind, *([band] if band else []), f"ISO{iso}", exposure_slug(exp)])
-        out.append(CalSet(id=f"night {night}/{name}", kind=kind, camera=camera,
+        out.append(CalSet(id=f"night {night}/{name}" if night else name, kind=kind, camera=camera,
                           iso=iso, exposure_s=exp, files=sorted(f.path for f in fs), date=date or night,
                           first=first, last=last, optics=fs[0].optics,
                           tags=tags_from_text(" ".join(folders)), source="session", folder=folders[0]))
@@ -347,18 +392,14 @@ def session_sets(frames: list, night: str) -> list[CalSet]:
 
 def _own_name(where: str, p: Path, taken: set[str]) -> str:
     """A master's id: where it comes from and its file name, with its folder's name too when another has that id."""
-    sid, n = f"{where}/{p.name}", 2
-    if sid in taken:
-        sid = f"{where}/{p.parent.name}/{p.name}"
-    while sid in taken:
-        sid, n = f"{where}/{p.parent.name}/{p.name}#{n}", n + 1
-    return sid
+    sid = f"{where}/{p.name}"
+    return _free_id(f"{where}/{p.parent.name}/{p.name}", taken) if sid in taken else sid
 
 
 # --------------------------------------------------------------------------- matching
 
 def nearness(s: CalSet) -> int:
-    """Which sets come first when several fit: the night's own, then the target folder's masters, then the library's."""
+    """Which sets come first when several fit: the night's own, then those in the target's folder, then the library's."""
     return {"session": 0, "target": 1}.get(s.source, 2)
 
 

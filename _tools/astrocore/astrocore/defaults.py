@@ -78,7 +78,8 @@ DEFAULTS: dict = {
                                       # corrects the fall-off toward the corners, not dust)
         "bad_line_fraction": 0.5,     # a row or column with more than this share of bad pixels is dead
         "keep_bad_pixel_maps": True,  # keep each camera's bad-pixel map; a night with no darks uses it
-        "share_library_masters": True,     # masters from the calibration library are built once and shared
+        "share_library_masters": True,     # masters from the calibration library, or from frames in a target's folder that
+                                      # several nights use, are built once and shared
         "workers": 0,                 # 0 = as many as the processor and free memory allow, leaving some of both
     },
     "stack": {

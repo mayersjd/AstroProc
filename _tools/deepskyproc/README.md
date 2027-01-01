@@ -577,7 +577,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `calibrate.synthetic_flat` | `false` | No flat: fit the vignetting to the lights' own sky and divide by it (approximate; corrects the fall-off toward the corners, not dust) |
 | `calibrate.bad_line_fraction` | `0.5` | A row or column with more than this share of bad pixels is dead. Usually 0 to 1. |
 | `calibrate.keep_bad_pixel_maps` | `true` | Keep each camera's bad-pixel map; a night with no darks uses it |
-| `calibrate.share_library_masters` | `true` | Masters from the calibration library are built once and shared |
+| `calibrate.share_library_masters` | `true` | Masters from the calibration library, or from frames in a target's folder that several nights use, are built once and shared |
 | `calibrate.workers` | `0` | 0 = as many as the processor and free memory allow, leaving some of both |
 
 **`stack`**

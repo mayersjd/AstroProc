@@ -912,7 +912,7 @@ def counts_and_span(frames: list[Frame]) -> dict:
 
 
 def time_span(frames: list[Frame]) -> dict:
-    """When the night's first and last frame were taken. Calibration masters of another date don't count."""
+    """When the night's first and last frame were taken. Calibration files of another date don't count."""
     lights = [f.timestamp for f in frames if f.timestamp and f.cls in ("light", "reject")]
     times = [f.timestamp for f in frames if f.timestamp and (not lights or CL._days(f.timestamp, min(lights)) <= 1)]
     return {"first": min(times, default=None), "last": max(times, default=None),

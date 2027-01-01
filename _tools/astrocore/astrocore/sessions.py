@@ -331,51 +331,65 @@ def _unique_targets(targets: list[Path], warn) -> list[Path]:
     return [t for t in targets if by_name.get(zips.name_of(t).lower()) == t]
 
 
-def _named_calibration(p: Path, t: Path) -> bool:
-    """Whether a frame is a dark, flat or bias by its folders' names below the target, or by what it says itself."""
+def _named_calibration(p: Path, t: Path, by_folder: bool = True) -> bool:
+    """Whether a frame is a dark, flat or bias by its folders' names below the target (by_folder:
+    inventory.folder_hints), or by what it says itself."""
     from .calib_library import CAL_KINDS, kind_from_text
-    return bool(kind_from_text(" / ".join(p.relative_to(t).parts[:-1]))) or _frames.declared_frame_type(p) in CAL_KINDS
+    return bool(by_folder and kind_from_text(" / ".join(p.relative_to(t).parts[:-1]))) or _frames.declared_frame_type(p) in CAL_KINDS
 
 
-def _nights_of_masters(t: Path, masters: list[str], nights: dict[str, list[str]]) -> dict[str, list[str]]:
-    """The nights that each ready-made master in a target's folder is for: those of the photos lying nearest to it.
+def _nights_near(t: Path, files: list[str], nights: dict[str, list[str]], calibration) -> dict[str, list[str]]:
+    """The nights that each calibration file in a target's folder is for: those of the photos lying nearest to it.
     That is its own folder's, else the one above's, and so on up to the target's, which has every night. So
-    `<target>/Masters.zip` serves the whole target, and `<target>/2026-01-10/Masters` that folder's night. When the
-    masters were made doesn't matter: often months before (#1734)."""
+    `<target>/Masters.zip` and `<target>/Darks` serve the whole target, and `<target>/2026-01-10/Darks` that folder's
+    night. nights: the nights with photos. calibration(file): whether a file among them is a dark, flat or bias."""
     below: dict[Path, list[str]] = {}
 
     def lit(folder: Path) -> list[str]:
-        """The nights with a light somewhere under a folder."""
+        """The nights with a photo somewhere under a folder."""
         if folder not in below:
             below[folder] = [n for n, fs in sorted(nights.items())
-                             if any(folder in Path(f).parents and not _named_calibration(Path(f), t) for f in fs)]
+                             if any(folder in Path(f).parents and not calibration(f) for f in fs)]
         return below[folder]
-    out = {}
-    for m in masters:
-        up = [d for d in Path(m).parents if d == t or t in d.parents]
-        out[m] = next((ns for d in up if (ns := lit(d))), [])
-    return out
+    near: dict[Path, list[str]] = {}
+    for d in {Path(f).parent for f in files}:
+        up = [x for x in (d, *d.parents) if x == t or t in x.parents]
+        near[d] = next((ns for x in up if (ns := lit(x))), [])
+    return {f: near[Path(f).parent] for f in files}
 
 
-def _share_masters(t: Path, nights: dict[str, list[str]], exif: dict[str, dict]) -> dict[str, list[str]]:
-    """The nights with a target's ready-made masters in each night that they are for, instead of in the night of
-    their own date. A master that no light is near stays where its date puts it."""
-    masters = [f for fs in nights.values() for f in fs if exif.get(f, {}).get("master")]
-    if not masters:
-        return nights
-    made = set(masters)
+def _share_calibration(t: Path, nights: dict[str, list[str]], exif: dict[str, dict], by_folder: bool = True) -> dict[str, list[str]]:
+    """The nights of a target with the calibration files that have no photos of their own date, in each night that
+    they are for (_nights_near): ready-made masters (#1734), often made months before, and the frames of a date with
+    nothing but darks, flats and bias frames (#1743), which so isn't a night. A night's own darks and flats stay that
+    night's. What no photo is near stays where its date puts it."""
+    known: dict[str, bool] = {}
+
+    def calibration(f: str) -> bool:
+        if f not in known:
+            known[f] = _named_calibration(Path(f), t, by_folder)
+        return known[f]
+    made = {f for fs in nights.values() for f in fs if exif.get(f, {}).get("master")}
     own = {n: [f for f in fs if f not in made] for n, fs in nights.items()}
-    serve = _nights_of_masters(t, masters, {n: fs for n, fs in own.items() if fs})
-    return {n: fs for n in nights if (fs := own[n] + [m for m in masters if n in serve[m] or (not serve[m] and m in nights[n])])}
+    apart = {n for n, fs in own.items() if len(nights) > 1 and fs and all(calibration(f) for f in fs)}
+    moving = {f: n for n, fs in nights.items() for f in fs if f in made or n in apart}
+    if not moving:
+        return nights
+    serve = _nights_near(t, list(moving), {n: fs for n, fs in own.items() if fs and n not in apart}, calibration)
+    out = {n: [] if n in apart else list(fs) for n, fs in own.items()}
+    for f, date in moving.items():
+        for n in serve[f] or [date]:
+            out[n].append(f)
+    return {n: fs for n, fs in out.items() if fs}
 
 
-def _target_sessions(t: Path, gen: dict, out_base: Path, cache, progress) -> list[Session]:
+def _target_sessions(t: Path, gen: dict, out_base: Path, cache, progress, by_folder: bool = True) -> list[Session]:
     """Every night of one target that is big enough to process, as sessions."""
     files = raw_files(t, exclude=out_base.resolve())
     exif = cache.get_many(files, progress)
     dated = split_nights(files, exif, gen["night_split_hour"])
-    nights = _share_masters(t, dated, exif)
-    size = {n: len(dated[n]) for n in nights}                # a night isn't bigger for masters of another date
+    nights = _share_calibration(t, dated, exif, by_folder)
+    size = {n: len(dated[n]) for n in nights}                # a night isn't bigger for calibration files of another date
     # a target with no full-size night (a handful of frames, or one quick shot) is still
     # processed when general.small_sets is on: every night it has, with relaxed minimums
     small = (bool(nights) and gen.get("small_sets", True)
@@ -460,7 +474,8 @@ def resolve_sessions(root: Path, settings: dict, cache, out_override: Path | Non
     out_base = lib / gen["output_dirname"]
     sessions, combined, found = [], [], []
     for t in targets:
-        every = _target_sessions(t, (general_of(t) if general_of else None) or gen, out_base, cache, progress)
+        every = _target_sessions(t, (general_of(t) if general_of else None) or gen, out_base, cache, progress,
+                                 settings.get("inventory", {}).get("folder_hints", True))
         name = zips.name_of(t)
         found.append((name, [s.night for s in every]))
         chosen = picked.get(name.lower()) if picked is not None else None
