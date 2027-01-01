@@ -854,6 +854,7 @@ class FitsSource:
         self.n_frames = len(self._index)
         self.path = self.paths[0]
         self.fps = None
+        self.start_utc = parse_iso_utc(str(hdr0.get("DATE-OBS") or ""))      # known without a DATE-END too (#1727)
         self.meta = self._meta(hdr0)
         self._offset = self._missing_bzero()
         self.notes = [] if not self._offset else [
@@ -943,7 +944,8 @@ class FitsSource:
 
     def timestamps(self):
         """DATE-OBS (UTC) of each file; a cube's frames are spread from DATE-OBS to DATE-END, and
-        None when the cube has no end time."""
+        None when the cube has no end time (its start is in start_utc). An exposure in the header doesn't
+        give the frames' times: a camera may wait between them, and some headers have it in other units."""
         out = []
         for k, (hdr, _, _dims, _, _) in enumerate(self._hdrs):
             t0 = parse_iso_utc(str(hdr.get("DATE-OBS") or ""))
