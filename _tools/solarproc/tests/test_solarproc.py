@@ -74,10 +74,15 @@ def test_crop_rotation_and_colour():
     assert k[..., 2].mean() > k[..., 0].mean()          # as shot: the red (1.1) stays above the blue (0.9)
 
 
-def test_close_up_takes_an_assumed_blur():
+def test_close_up_measures_its_blur_from_its_detail():
     t = synthetic.sun(500, 500, 250, 250, 600, seed=3)[100:300, 100:300]
     f, rep, _ = F.finish_stack(t, None, _fc())
-    assert rep["blur"].startswith("assumed") and f.shape == t.shape
+    assert rep["blur"].startswith("measured from the detail") and f.shape == t.shape
+    # too noisy for that: assumed
+    g = np.random.default_rng(1)
+    n = 0.4 * float(t.mean())
+    f, rep, _ = F.finish_stack(t + n * g.normal(size=t.shape).astype(np.float32), n * g.normal(size=t.shape).astype(np.float32), _fc())
+    assert rep["blur"].startswith("assumed") and rep["psf_sigma_px"] == 1.5
 
 
 def test_settings_and_their_checks():

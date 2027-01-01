@@ -30,6 +30,9 @@ picture is counter-clockwise too.
   north_from_bright_limb
                      north from the Moon's lit side: where the lit part lies on the picture against the
                      bright limb's position angle from the ephemeris
+  north_from_lit_part
+                     the same when only part of the disc is in the frame: the lit part in it is matched to the
+                     one that the phase gives, at every angle
 """
 from __future__ import annotations
 
@@ -190,4 +193,58 @@ def north_from_bright_limb(lit_mask, cx: float, cy: float, r: float, bright_limb
         out["reason"] = "the Moon is too nearly full: its lit side gives no direction"
         return out
     out.update(ok=True, rotation_deg=round(_wrap(90.0 + float(bright_limb_pa_deg) - measured), 3), reason="")
+    return out
+
+
+LIT_MATCH_MIN = 0.8            # north_from_lit_part: the lit part found and the predicted one share at least this much
+LIT_MATCH_NEAR = 0.02          # ... angles whose match is this close to the best one's are as good
+LIT_MATCH_SPREAD_DEG = 10.0    # ... and they lie within this many degrees of it
+LIT_EDGES = (0.03, 0.08, 0.15, 0.25)   # ... the height of the Sun (its sine) from which the ground counts as lit: it depends
+                                       # on the exposure and on the ground, so the best of these is taken
+
+
+def north_from_lit_part(lit_mask, cx: float, cy: float, r: float, phase_angle_deg: float, bright_limb_pa_deg: float,
+                        valid=None) -> dict:
+    """north_from_bright_limb for a frame that holds only part of the disc. There the centroid of the lit part leans
+    towards what the frame shows, tens of degrees off. Here the lit part is predicted for the phase (a sphere lit
+    from the side, phase_angle_deg: 0 full, 180 new) in the part of the disc that the frame holds, turned in steps of
+    2 degrees, and compared with the lit part found (the area in both over the area in either).
+
+    The angle counts only when the two agree well and no other angle does about as well. So a patch that is lit all
+    over gives none, and neither does the night side lit by the Earth: there, far more is lit than the phase
+    allows. valid: the pixels that hold data (a mosaic's panels), by default all. Returns {"ok", "rotation_deg",
+    "measured_deg", "match", "spread_deg", "reason"}, angles as in north_from_bright_limb."""
+    m = np.asarray(lit_mask, bool)
+    h, w = m.shape
+    k = max(1, math.ceil(max(h, w) / 200))                     # a mask needs no more detail than this
+    yy, xx = np.mgrid[0:h:k, 0:w:k]
+    x, y = (xx - cx) / float(r or 1), -(yy - cy) / float(r or 1)            # up positive
+    on = x * x + y * y < 0.97 ** 2                                          # the disc, off its blurred edge
+    if valid is not None:
+        on &= np.asarray(valid, bool)[::k, ::k]
+    lit, x, y = m[::k, ::k][on], x[on], y[on]
+    if not r or lit.sum() < 50:
+        return {"ok": False, "reason": "no lit part to measure"}
+    z = np.sqrt(1 - x * x - y * y)
+    i = math.radians(float(phase_angle_deg))
+    angles = np.arange(0, 360, 2)
+    match = np.zeros(len(angles))
+    for n, a in enumerate(np.radians(angles)):
+        sun = math.sin(i) * (x * math.cos(a) + y * math.sin(a)) + z * math.cos(i)        # the Sun's height (its sine)
+        for edge in LIT_EDGES:
+            p = sun > edge
+            either = int((lit | p).sum())
+            match[n] = max(match[n], int((lit & p).sum()) / either if either else 0.0)
+    best = int(match.argmax())
+    near = (angles[match >= match[best] - LIT_MATCH_NEAR] - angles[best] + 180) % 360 - 180
+    spread = float(near.max() - near.min()) / 2
+    measured = _wrap(float(angles[best]) + float(near.max() + near.min()) / 2)
+    out = {"ok": False, "measured_deg": round(measured, 1), "match": round(float(match[best]), 3), "spread_deg": spread}
+    if match[best] < LIT_MATCH_MIN:
+        out["reason"] = "the lit part in the frame isn't the one that the Moon's phase gives (the night side, or a wrong time?)"
+        return out
+    if spread > LIT_MATCH_SPREAD_DEG:
+        out["reason"] = "the part of the disc in the frame looks alike at many angles"
+        return out
+    out.update(ok=True, rotation_deg=round(_wrap(90.0 + float(bright_limb_pa_deg) - measured), 1), reason="")
     return out
