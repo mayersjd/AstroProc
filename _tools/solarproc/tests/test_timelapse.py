@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import solarproc  # noqa: E402,F401  (finds astrocore next to it)
 from solarproc import timelapse as T  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 
 def _rep(rid, start, status="ok", kind="disc", flt="", cam="SunCam", mosaic=""):
@@ -73,11 +74,11 @@ def test_run_auto_writes_the_folder(tmp_path):
     out = Path(made[0]["folder"])
     assert out.parent == day and out.name.startswith("timelapse_processed-") and out.name.endswith("_v0.6.1")
     assert sorted(p.name for p in (out / "frames").iterdir()) == ["frame_000.png", "frame_001.png", "frame_002.png"]
-    assert made[0]["images"] == [str(out / "timelapse.gif")] and (out / "timelapse.gif").is_file()
+    assert made[0]["images"] == [str(layout.at(out, "timelapse.gif"))] and layout.at(out, "timelapse.gif").is_file()
     from PIL import Image
-    gif = Image.open(out / "timelapse.gif")
+    gif = Image.open(layout.at(out, "timelapse.gif"))
     assert gif.n_frames == 3 and gif.info["duration"] == 500
-    r = json.loads((out / "report.json").read_text())
+    r = json.loads(layout.at(out, "report.json").read_text())
     assert r["span_min"] == 10.0 and r["fps"] == 2 and [c["id"] for c in r["captures"]] == ["sun_1400", "sun_1405",
                                                                                               "sun_1410"]
     assert "3 captures over 10 min" in rep.lines[-1]
@@ -128,8 +129,8 @@ def test_run_days_writes_one_folder_beside_the_date_folders(tmp_path):
     assert len(made) == 1 and made[0]["runs"] == [str(f) for f in folders], "each capture's newest run"
     out = Path(made[0]["folder"])
     assert out.parent == root and out.name.startswith("rotation_processed-") and out.name.endswith("_v0.7.1")
-    assert len(list((out / "frames").iterdir())) == 3 and (out / "timelapse.gif").is_file()
-    r = json.loads((out / "report.json").read_text())
+    assert len(list((out / "frames").iterdir())) == 3 and layout.at(out, "timelapse.gif").is_file()
+    r = json.loads(layout.at(out, "report.json").read_text())
     assert [c["date"] for c in r["captures"]] == ["2026-05-01", "2026-05-02", "2026-05-03"] and r["span_days"] == 2.0
     assert "3 days from 2026-05-01 to 2026-05-03" in rep.lines[-1]
     other = root / "2026-04-01" / "x_processed-20260401-1400_v0.7.0"

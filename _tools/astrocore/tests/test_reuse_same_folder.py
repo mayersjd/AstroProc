@@ -9,6 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from astrocore import sessions as S  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 STAGES = ["inventory", "calibrate", "stack"]
 
@@ -36,7 +37,7 @@ def test_reuse_from_another_folder_still_copies(tmp_path):
                                     files=("manifest.csv",), has_inventory=lambda f: True)
 
     assert reused["inventory"] == str(source)
-    assert (out / "manifest.csv").read_text(encoding="utf-8") == "frame,time\n7,2026-08-11T20:00\n"
+    assert layout.at(out, "manifest.csv").read_text(encoding="utf-8") == "frame,time\n7,2026-08-11T20:00\n"
 
 
 def test_same_file_helper_detects_same_and_different_paths(tmp_path):

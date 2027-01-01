@@ -1857,7 +1857,7 @@ def _crop_and_clean(fs, img, rep, src, valid0, weight):
     img = np.ascontiguousarray(img[rs, cs])
     valid = valid0[rs, cs]
     crop = [rs.start or 0, rs.stop or valid0.shape[0], cs.start or 0, cs.stop or valid0.shape[1]]
-    rep.info(f"{src.parent.name}: crop to {img.shape[1]} x {img.shape[0]} px "
+    rep.info(f"{layout.result_of(src).name}: crop to {img.shape[1]} x {img.shape[0]} px "
              f"({100 * img.shape[0] * img.shape[1] / valid0.size:.0f}% of the frame)")
     sat_level = float(np.percentile(img[valid].max(axis=1), 99.999))
     sat = (img.max(axis=2) >= 0.995 * sat_level)
@@ -2398,7 +2398,7 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
     chart = _diagnostics(img, valid, model, bg, looks, wcs, photo, eye_share, fs, settings, object_name, out_dir,
                          rep, images, catalog_cache(library, settings, out_dir).parent / "sky_lists", capture)
     from . import diagnose as _diagnose
-    dg = _diagnose.run(out_dir, x, looks, valid, fs, _program(), f"{object_name} {src.parent.name}".strip(), rep,
+    dg = _diagnose.run(out_dir, x, looks, valid, fs, _program(), f"{object_name} {layout.result_of(src).name}".strip(), rep,
                        (bg.get("filled_by") or {}).get("object", ""))
     report = {
         "source": str(src), "crop": {"rows": crop[:2], "cols": crop[2:], "size": [img.shape[1], img.shape[0]]},
@@ -2422,7 +2422,7 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
         "looks": params, "diagnosis": _diagnose.summary(dg), "seconds": round(time.time() - t0, 1),
     }
     write_json(layout.to(out_dir, "finish/report.json"), report)
-    rep.info(f"{src.parent.name}: {', '.join(looks)} in {out_dir / layout.FINISHED} ({report['seconds']:.0f} s)")
+    rep.info(f"{layout.result_of(src).name}: {', '.join(looks)} in {out_dir / layout.FINISHED} ({report['seconds']:.0f} s)")
     return {"status": "ok", "out": str(out_dir / layout.FINISHED), "images": images, "engine": used,
             "noise_reduction": report["noise"]["reduction"], **(dg.get("outputs") or {})}
 

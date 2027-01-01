@@ -22,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _testenv  # noqa: E402,F401  (no shared gear file)
 from eclipseproc import moonmap, render  # noqa: E402
 from eclipseproc.config import load_config  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 N = 300                                      # the discs are this many pixels across
 YY, XX = np.mgrid[0:N, 0:N].astype(np.float32)
@@ -128,7 +129,7 @@ def check_pictures() -> None:
                 geo = {"sun_center": c, "moon_mid": c, "r_moon": rm, "libration": (2.0, 0.0)}
                 res = render.render_all(corona.copy(), r > rm - 3, geo, hs, Path(td), Log(), earthshine_src={"x": 1})
                 names = sorted(p.name for p in Path(td).glob("*.jpg"))
-                assert (Path(td) / "earthshine_stack_float32.tif").exists()      # always, to look at
+                assert layout.at(Path(td), "earthshine_stack_float32.tif").exists()      # always, to look at
                 assert cv2.imread(res["images"][0]) is not None
         finally:
             render.earthshine_layer = keep

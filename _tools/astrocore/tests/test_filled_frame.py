@@ -10,6 +10,7 @@ import pytest
 from astrocore import diagnose, finish, keep, looks, render, skycat
 from astrocore.defaults import DEFAULTS
 from astrocore.events import Reporter
+from astrocore import layout
 
 H, W = 480, 720
 RED = np.array([1.0, 0.55, 0.6])
@@ -97,8 +98,8 @@ def _finished(tmp_path, img, on: bool, scale: float | None = 3.0, **more) \
                                "background_filled": on, **more})
     settings["platesolve"]["enabled"] = False
     finish.finish_one(src, out, settings, log, None, object_name="M42 - Orion Nebula", scale_hint=scale)
-    read = [json.loads((out / n).read_text(encoding="utf-8")) for n in ("report.json", diagnose.FILE_JSON)]
-    return *read, render.read_float(out / "linear_calibrated_float32.tif"), log.lines
+    read = [json.loads(layout.at(out, f"finish/{n}").read_text(encoding="utf-8")) for n in ("report.json", diagnose.FILE_JSON)]
+    return *read, render.read_float(layout.at(out, "linear_calibrated_float32.tif")), log.lines
 
 
 def _grey(y: np.ndarray, neb: np.ndarray) -> tuple[float, float, float]:
@@ -120,7 +121,7 @@ def test_the_finished_faint_light_stands_above_the_sky(tmp_path, monkeypatch, se
 
     def made(what):
         _finished(tmp_path / what, img, True, stretch_method=method)
-        return _grey(render.read_float(tmp_path / what / "f-True" / "natural.tif") / 65535, neb)
+        return _grey(render.read_float(layout.at(tmp_path / what / "f-True", "natural.tif")) / 65535, neb)
     for what in ("now", "before", "darkest"):
         (tmp_path / what).mkdir()
     dark, faint, noise = made("now")
@@ -141,7 +142,7 @@ def test_the_finished_faint_light_stands_above_the_sky(tmp_path, monkeypatch, se
 def test_the_finish_tab_draws_the_same(tmp_path):
     """Each look, drawn from what the finish kept, has the stretch of the finish; one of an earlier run keeps its own."""
     report, *_ = _finished(tmp_path, _field(3)[0], True, looks=["natural", "hdr", "enhanced"])
-    kept = keep.Kept(tmp_path / "f-True" / keep.FILE)
+    kept = keep.Kept(keep.find(tmp_path / "f-True"))
     fs = finish.resolve_options(kept.meta["finish"])
     assert kept.meta["filled"] is True
     for look in ("natural", "hdr", "enhanced"):

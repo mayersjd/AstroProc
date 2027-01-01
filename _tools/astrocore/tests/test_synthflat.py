@@ -14,6 +14,7 @@ from astrocore import calibrate as C
 from astrocore import readers as R
 from astrocore import synthflat as S
 from astrocore.defaults import DEFAULTS
+from astrocore import layout
 
 CFA = [[0, 1], [3, 2]]
 H, W = 400, 600
@@ -130,23 +131,23 @@ def test_calibrate_uses_it_and_says_it_is_approximate(tmp_path):
     out = _night(tmp_path, _frames(n=6))
     rep = Rep()
     s = C.run_calibrate(out, tmp_path / "lib", _settings(True), reporter=rep)
-    g = json.loads((out / "calibration" / "calibration.json").read_text())["groups"]["g1"]
+    g = json.loads(layout.at(out, "calibration/calibration.json").read_text())["groups"]["g1"]
     assert g["flat"] and g["flat"].endswith("flat_synthetic_g1.npy")
     assert g["synthetic_flat"]["used"]
     assert any(n.startswith("synthetic flat (approximate)") for n in g["notes"])
     assert any("flat synthetic (approximate)" in line for line in rep.lines)
     assert s["groups"]["g1"]["synthetic_flat"] and s["groups"]["g1"]["flat"]
-    assert (out / "calibration" / "previews" / "flat_synthetic_g1.png").exists()
+    assert layout.at(out, "calibration/previews/flat_synthetic_g1.png").exists()
 
     from astrocore import frames as F
     from astrocore import stack as ST
     m, meta = F.read_mosaic(tmp_path / "raw" / "f0.fits")
-    img, mask = C.Calibrator(out / "calibration").apply(m, "g1", meta)
+    img, mask = C.Calibrator(layout.at(out, "calibration")).apply(m, "g1", meta)
     assert mask is not None and mask.all()
     centre = float(np.median(img[H // 2 - 20:H // 2 + 20, W // 2 - 20:W // 2 + 20]))
     corner = float(np.median(img[:40, :40]))
     assert corner > 0.8 * centre, "the corners brought up to the middle's level (the gradient stays)"
-    assert ST.flat_kind(out / "calibration", "g1") == "synthetic"
+    assert ST.flat_kind(layout.at(out, "calibration"), "g1") == "synthetic"
 
 
 def test_off_by_default(tmp_path):
@@ -154,7 +155,7 @@ def test_off_by_default(tmp_path):
     assert DEFAULTS["calibrate"]["synthetic_flat"] is False
     out = _night(tmp_path, _frames(n=4))
     C.run_calibrate(out, tmp_path / "lib", _settings(False), reporter=Rep())
-    g = json.loads((out / "calibration" / "calibration.json").read_text())["groups"]["g1"]
+    g = json.loads(layout.at(out, "calibration/calibration.json").read_text())["groups"]["g1"]
     assert g["flat"] is None and "no flat" in g["notes"] and "synthetic_flat" not in g
     from astrocore import stack as ST
-    assert ST.flat_kind(out / "calibration", "g1") == "none"
+    assert ST.flat_kind(layout.at(out, "calibration"), "g1") == "none"

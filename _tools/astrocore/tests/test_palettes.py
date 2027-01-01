@@ -4,7 +4,7 @@ import copy
 import numpy as np
 import pytest
 
-from astrocore import defaults, finish, frames, keep, looks, palettes, render
+from astrocore import defaults, finish, frames, keep, layout, looks, palettes, render
 from astrocore.events import Reporter
 
 H, W, NOISE = 401, 602, 3e-4
@@ -108,7 +108,7 @@ def run(tmp_path_factory):
 
 
 def picture(folder, look="natural"):
-    return render.read_float(folder / f"{look}.tif") / 65535
+    return render.read_float(layout.at(folder, f"finish/{look}.tif", layout.FINISHED)) / 65535
 
 
 def hue(c) -> str:
@@ -140,7 +140,7 @@ def test_a_finish_with_the_dynamic_mix(run):
     {}, {"palette": "HOO"}, {"palette": "dynamic", "palette_oiii": 1.6}, {"palette_ha": 0.4},
     {"palette": "HOO", "apart": True, "apart_stretch": 0.1}])
 def test_the_smaller_copy_draws_what_a_new_finish_makes(run, options):
-    kept = keep.Kept(run("own") / keep.FILE)
+    kept = keep.Kept(keep.find(run("own")))
     again = run("-".join(map(str, options.values())) or "own", **options)
     fs = finish.resolve_options({**defaults.DEFAULTS["finish"], **options})
     for look in ("natural", "hdr"):
@@ -152,7 +152,7 @@ def test_the_smaller_copy_draws_what_a_new_finish_makes(run, options):
 def test_the_stars_keep_their_colour_whatever_the_palette(run, palette):
     """The stars and what is right round them: a star on the H-alpha nebula gets no rim in the colour that it had."""
     a, b = picture(run("own")), picture(run(palette, palette=palette))
-    stars = keep.Kept(run("own") / keep.FILE).stars
+    stars = keep.Kept(keep.find(run("own"))).stars
     bright = np.argsort(-stars["peak"])[:25]
     at = [(round(2 * stars["y"][i] + 0.5), round(2 * stars["x"][i] + 0.5)) for i in bright]
     assert np.median([np.abs(a[p] - b[p]).max() for p in at]) < 0.03

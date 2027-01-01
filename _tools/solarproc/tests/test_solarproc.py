@@ -20,6 +20,7 @@ from solarproc.config import DEFAULTS, describe_settings, load_config  # noqa: E
 
 sys.path.insert(0, str(HERE.parents[1] / "sample_data"))
 from run_samples import python_for  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 
 def _fc(**kw):
@@ -198,7 +199,7 @@ def test_a_capture_cut_short_is_stacked_with_a_warning(tmp_path, sample_ser):
                        capture_output=True, text=True, env=env, cwd=str(HERE.parent))
     assert r.returncode == 0, r.stderr[-2000:]
     want = "capture cut short: 12 of 30 frames"
-    report = json.loads((out / "report.json").read_text(encoding="utf-8"))
+    report = json.loads(layout.at(out, "report.json").read_text(encoding="utf-8"))
     assert any(w.startswith(want) for w in report["warnings"]), report["warnings"]
     assert want in r.stdout + r.stderr
 
@@ -212,7 +213,7 @@ def test_best_frames_written_as_a_ser(tmp_path, sample_ser):
     r = subprocess.run([sys.executable, "-m", "solarproc", "file", str(sample_ser), "--out", str(out), "--overwrite",
                         "--set", "stack.best_frames=10"], capture_output=True, text=True, env=env, cwd=str(HERE.parent))
     assert r.returncode == 0, r.stderr[-2000:]
-    report = json.loads((out / "report.json").read_text(encoding="utf-8"))
+    report = json.loads(layout.at(out, "report.json").read_text(encoding="utf-8"))
     assert report["best_frames"]["frames"] == 10 and report["best_frames"]["file"] == "best_frames.ser", report
     from astrocore.lucky import sources
     src = sources.open_source(out / "best_frames.ser")
@@ -259,7 +260,7 @@ def _started_where_it_ran(folder):
     """#1051: stage_times.json's start of the capture's processing is when its own process began it, not
     when its result came back: before its first file, and its time ending by its last one (to the second)."""
     import datetime as _dt
-    rec = json.loads((Path(folder) / "stage_times.json").read_text(encoding="utf-8"))
+    rec = json.loads(layout.at(Path(folder), "stage_times.json").read_text(encoding="utf-8"))
     st = [s for s in rec["stages"] if s["stage"] == "process"][0]
     t0 = _dt.datetime.fromisoformat(st["started"]).timestamp()
     times = [p.stat().st_mtime for p in Path(folder).iterdir() if p.is_file() and p.name != "stage_times.json"]

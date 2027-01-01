@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from astrocore import clitools  # noqa: E402
 from astrocore import defaults as D  # noqa: E402
 from astrocore import presets as P  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 FIN = D.DEFAULTS["finish"]
 CHOICES = {"finish.stretch": ["gentle", "normal", "strong"], "finish.noise_reduction": ["off", "light", "normal", "strong"],
@@ -84,7 +85,7 @@ def test_export_import(tmp_path):
 def _report(folder: Path, options: dict) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "report.json").write_text(json.dumps({"options": options, "noise": {}}))
-    return folder / "report.json"
+    return layout.at(folder, "report.json")
 
 
 def test_from_report(tmp_path):

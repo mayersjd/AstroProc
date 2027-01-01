@@ -16,7 +16,9 @@ import pytest
 DEV = Path(__file__).resolve().parents[1]
 TOOLS = DEV.parent
 sys.path.insert(0, str(DEV))
+sys.path.insert(0, str(TOOLS / "astrocore"))
 import synthetic_night as S  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 NIGHTS = {
     "fits": dict(camera="ZWO ASI2600MC Pro", optic="Sky-Watcher Esprit 100ED", clouds=1, trails=1, rotation=1.5),
@@ -56,8 +58,8 @@ def test_deepskyproc_stacks_the_sky_the_generator_drew(tmp_path, kind):
     assert float(plan["flat_score"]) < no_flat and "CHECK flat" not in log, (plan, log[-2000:])
     ref = re.search(r"(\d+) frames aligned to (Light_\d+\.\w+)", log)
     assert ref and int(ref.group(1)) >= 5, log[-2000:]
-    stack = next((tmp_path / "library" / "_processed").rglob("stacks/*/stack.fits"))
-    assert list((tmp_path / "library" / "_processed").rglob("finished/*.fits"))
+    stack = next((tmp_path / "library" / "_processed").rglob("stacks/*/linear/stack.fits"))
+    assert list((tmp_path / "library" / "_processed").rglob("linear/linear_*.fits"))
     img, _ = R.read_fits_data(stack)
     green = np.asarray(img[1], float)
 
@@ -126,7 +128,7 @@ def test_a_mono_camera_s_filters_become_one_picture_each_and_one_together(tmp_pa
     for b in n.filters:
         sky, _ = R.read_fits_data(next((tmp_path / "truth").rglob(f"sky_{b}.fits")))
         truth[b] = smooth(S.warp_object(np.asarray(np.stack([sky] * 3), np.float32), move, pt)[1])
-    img, _ = R.read_fits_data(next(night.glob("*+SHO/combined.fits")))
+    img, _ = R.read_fits_data(next(night.glob("*+SHO/linear/combined.fits")))
     for k, b in enumerate(("SII", "Ha", "OIII")):
         like = {f: np.corrcoef(smooth(img[k]), v)[0, 1] for f, v in truth.items()}
         assert max(like, key=like.get) == b and like[b] > 0.9, (b, like)
@@ -147,10 +149,10 @@ def test_a_mosaic_s_panels_become_one_even_picture(tmp_path):
     t = S.make_night(n, tmp_path)
     log = run_deepskyproc(tmp_path, "--set", "integrate.mosaic=on")
     (run,) = (tmp_path / "library" / "_processed").glob("*/combined_processed-*")
-    rep = json.loads((run / "550mm" / "report.json").read_text(encoding="utf-8"))
+    rep = json.loads(layout.at(run / "550mm", "report.json").read_text(encoding="utf-8"))
     assert len(rep["mosaic"]["panels"]) == 4 and rep["frames"] == 20, log[-3000:]
-    assert (run / "550mm" / "finished" / "natural.jpg").exists()
-    img, _ = R.read_fits_data(run / "550mm" / "combined.fits")
+    assert layout.at(run / "550mm", "finish/natural.jpg").exists()
+    img, _ = R.read_fits_data(layout.at(run / "550mm", "combined.fits"))
     green = np.asarray(img[1], float)
     view = t["pointing"]
     assert green.shape[1] > 0.98 * view["width"] and green.shape[0] > 0.98 * view["height"], green.shape
@@ -263,13 +265,13 @@ def test_the_stack_is_placed_on_the_sky(tmp_path):
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
     log = r.stdout + r.stderr
     ref = re.search(r"(\d+) frames aligned to (Light_\d+\.\w+)", log).group(2)
-    stack = next((tmp_path / "library" / "_processed").rglob("stacks/*/stack.fits"))
+    stack = next((tmp_path / "library" / "_processed").rglob("stacks/*/linear/stack.fits"))
     img, hdr = R.read_fits_data(stack)
     assert np.array_equal(np.moveaxis(np.asarray(img, np.float32), 0, -1),
-                          np.nan_to_num(read_float(stack.parent / "stack_float32.tif")))      # the pixels as written
+                          np.nan_to_num(read_float(layout.at(stack.parent, "stack_float32.tif"))))      # the pixels as written
     w = wcs_from_keys(hdr)
     assert w is not None and hdr.get("CTYPE1", "").strip() == "RA---TAN", hdr
-    report = json.loads((stack.parent / "report.json").read_text())
+    report = json.loads(layout.at(stack.parent, "report.json").read_text())
     assert report["sky"]["wcs"]["crval"] == pytest.approx(w.as_dict()["crval"])
     fr = next(f for f in t["frames"] if f["file"] == ref)
     xs, ys = S.transform(sx, sy, {"dx": fr["dx"], "dy": fr["dy"], "rot": fr["rot_deg"]}, pt)

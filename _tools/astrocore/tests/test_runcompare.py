@@ -10,6 +10,7 @@ import cv2
 import numpy as np
 
 from astrocore import runcompare as rc
+from astrocore import layout
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -25,7 +26,7 @@ def _run(parent: Path, stamp: str, version: str, shift: float = 0.0, fwhm: float
     (d / "report.json").write_text(json.dumps({
         "status": "ok", "fwhm_px": fwhm, "frames": 8, "seconds": 12.3 + shift,
         "updated": f"2026-12-{10 + int(shift) % 10:02d}T10:00:00", "out": str(d),
-        "images": [str(d / "finished" / "natural.jpg")], "stacks": [{"group": "a", "stars": 400}]}))
+        "images": [str(layout.at(d, "finish/natural.jpg"))], "stacks": [{"group": "a", "stars": 400}]}))
     (d / "frames.csv").write_text(f"name,fwhm_px,path\nIMG_1,{fwhm},{d}\\IMG_1\nIMG_2,2.0,{d}\\IMG_2\n")
     (d / "log.txt").write_text(f"ran at {stamp}\n")
     if extra:

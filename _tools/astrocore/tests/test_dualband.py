@@ -11,6 +11,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from astrocore import curves, defaults, dualband, finish, readers, render  # noqa: E402
 from astrocore.events import Reporter  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 H, W = 600, 900
 LISTED = json.loads((Path(dualband.__file__).parent / "data" / "gear_db.json").read_text(encoding="utf-8"))["filters"]
@@ -114,19 +115,19 @@ def finished(tmp_path_factory):
 
 def test_the_finish_writes_both_lines_and_an_hoo_picture(finished):
     (out, res), ha, oiii = finished[0]["dual"], finished[1], finished[2]
-    rep = json.loads((out / "report.json").read_text())["dual_band"]
+    rep = json.loads(layout.at(out, "finish/report.json").read_text())["dual_band"]
     assert rep["palette"] == "HOO" and rep["method"] == "responses" and rep["stars_coloured"] > 50
     assert {Path(p).name for p in res["images"]} >= {"h_alpha.fits", "oiii.fits", "hoo.jpg", "hoo.tif"}
-    a, b = render.read_fits(out / "h_alpha.fits"), render.read_fits(out / "oiii.fits")
-    assert a.shape == (H, W) and readers.read_fits_header(out / "h_alpha.fits")[0]["FILTER"] == "H-alpha"
-    assert readers.read_fits_header(out / "oiii.fits")[0]["FILTER"] == "OIII"
+    a, b = render.read_fits(layout.at(out, "h_alpha.fits")), render.read_fits(layout.at(out, "oiii.fits"))
+    assert a.shape == (H, W) and readers.read_fits_header(layout.at(out, "h_alpha.fits"))[0]["FILTER"] == "H-alpha"
+    assert readers.read_fits_header(layout.at(out, "oiii.fits"))[0]["FILTER"] == "OIII"
 
     def level(img, x, y):                                     # the nebula's middle against the dark corner, between stars
         return np.median(img[y - 25:y + 25, x - 25:x + 25]) - np.median(img[-60:, -60:])
     assert abs(level(a, 300, 300) / level(ha, 300, 300) - 1) < 0.1
     assert abs(level(b, 620, 300) / level(oiii, 620, 300) - 1) < 0.15
     assert abs(level(b, 300, 300)) < 0.02 * level(a, 300, 300)
-    hoo = render.read_float(out / "hoo.tif")
+    hoo = render.read_float(layout.at(out, "hoo.tif"))
 
     def colour(x, y):
         return np.median(hoo[y - 20:y + 20, x - 20:x + 20].reshape(-1, 3), axis=0)
@@ -137,8 +138,8 @@ def test_the_finish_writes_both_lines_and_an_hoo_picture(finished):
 def test_the_normal_pictures_are_the_same_with_and_without_it(finished):
     for name in ("off", "none"):
         out = finished[0][name][0]
-        assert not (out / "hoo.jpg").exists() and json.loads((out / "report.json").read_text())["dual_band"] is None
-        for f in ("natural.tif", "linear_calibrated.fits"):
+        assert not layout.at(out, "hoo.jpg").exists() and json.loads(layout.at(out, "finish/report.json").read_text())["dual_band"] is None
+        for f in ("finished/natural.tif", "linear/linear_calibrated.fits"):
             assert (out / f).read_bytes()[-200000:] == (finished[0]["dual"][0] / f).read_bytes()[-200000:]
 
 
@@ -183,11 +184,11 @@ def test_the_picture_of_the_lines_can_be_drawn_again_in_other_colours(tmp_path, 
                           light={"camera": CAMERA, "filters": filters("Optolong L-eXtreme 2\"")})
         return tmp_path / name
     own = finished[0]["dual"][0]                      # the same stack, finished with the settings as they are
-    kept = keep.Kept(own / keep.FILE)
+    kept = keep.Kept(keep.find(own))
     assert kept.meta.get("palette") is None and kept.lines.meta["palette"] == "HOO"
     for name, options in (("own", {}), ("weak", {"palette_ha": 0.3}), ("dynamic", {"palette": "dynamic"})):
         fs = finish.resolve_options({**defaults.DEFAULTS["finish"], **options})
         out = go(name, **options) if options else own
-        d = np.abs(looks.Redraw(kept).draw("hoo", fs)[0] - frames.block_mean(render.read_float(out / "hoo.tif") / 65535, 2)) * 255
+        d = np.abs(looks.Redraw(kept).draw("hoo", fs)[0] - frames.block_mean(render.read_float(layout.at(out, "hoo.tif")) / 65535, 2)) * 255
         assert d.mean() < 1.2 and np.percentile(d, 99) < 15, (name, d.mean(), np.percentile(d, 99))
-        assert np.array_equal(render.read_float(out / "natural.tif"), render.read_float(own / "natural.tif"))
+        assert np.array_equal(render.read_float(layout.at(out, "natural.tif")), render.read_float(layout.at(own, "natural.tif")))

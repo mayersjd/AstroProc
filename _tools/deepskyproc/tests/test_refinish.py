@@ -12,6 +12,7 @@ from deepskyproc import cli  # noqa: E402  (before astrocore: it finds the folde
 from deepskyproc.config import DEFAULTS  # noqa: E402
 from astrocore import refinish, render, sessions  # noqa: E402
 from astrocore.events import Reporter  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 SIZE = (240, 360)
 
@@ -56,7 +57,7 @@ def new_run(run, *argv) -> Path:
 
 
 def pixels(folder) -> np.ndarray:
-    return render.read_float(folder / "finished" / "natural.tif")
+    return render.read_float(layout.at(folder, "finish/natural.tif"))
 
 
 def test_with_nothing_changed_the_pictures_are_the_same(run):
@@ -65,7 +66,7 @@ def test_with_nothing_changed_the_pictures_are_the_same(run):
     out = new_run(run, "--run", str(run))
     for lens in ("50mm", "300mm"):
         assert np.array_equal(pixels(out / lens), pixels(run / lens))
-        assert (out / lens / "finished" / "adjust.npz").is_file()
+        assert layout.at(out / lens, "finish/adjust.npz").is_file()
     assert {p: p.read_bytes() for p in run.rglob("*") if p.is_file()} == kept, "the earlier run stays as it is"
     info, first = (json.loads((d / "session.json").read_text()) for d in (out, run))
     assert info["reused"] == {"integrate": str(run.resolve())} and info["stages_run"] == ["finish"]
@@ -75,7 +76,7 @@ def test_with_nothing_changed_the_pictures_are_the_same(run):
 
 def test_changes_come_on_top_and_one_picture_can_be_made_alone(run):
     out = new_run(run, "--run", str(run / "300mm" / "finished"), "--set", "finish.saturation=0.6", "--set", 'finish.looks=["natural","eye"]')
-    assert not (out / "50mm").exists() and (out / "300mm" / "finished" / "eye.tif").is_file()
+    assert not (out / "50mm").exists() and layout.at(out / "300mm", "finish/eye.tif").is_file()
     a, b = (np.ptp(pixels(d / "300mm"), axis=2).mean() for d in (run, out))
     assert b < 0.7 * a, "less colour"
     again = new_run(run, "--run", str(out))

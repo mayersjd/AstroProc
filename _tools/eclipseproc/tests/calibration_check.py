@@ -28,6 +28,7 @@ import _spawn  # noqa: E402  (stand-in readers in every worker)
 from eclipseproc import frames as F  # noqa: E402
 from eclipseproc.calibrate import Calibrator, run_calibrate  # noqa: E402
 from eclipseproc.config import load_config  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 H, W = 240, 360
 CFA = [[0, 1], [3, 2]]                       # RGGB
@@ -100,7 +101,7 @@ def check_masters(tmp: Path) -> None:
     s = run_calibrate(tmp / "manifest.csv", tmp, settings,
                       reporter=__import__("astrocore.events", fromlist=["Reporter"]).Reporter("t", stream_human=io.StringIO()))
     cal = tmp / "calibration"
-    idx = json.loads((cal / "calibration.json").read_text())
+    idx = json.loads(layout.at(cal, "calibration.json").read_text())
     names = sorted(m["file"] for m in idx["masters"])
     print("masters:", names)
     assert s["by_kind"] == {"bias": 1, "dark": 2, "flat": 1}, s["by_kind"]
@@ -109,7 +110,7 @@ def check_masters(tmp: Path) -> None:
     print("calibration check:", [f["message"] for f in s["calibration_check"]])
     assert kinds == ["flat_clean"], kinds
 
-    bias = np.load(cal / "bias_ISO100.npy")
+    bias = np.load(layout.at(cal, "bias_ISO100.npy"))
     err_b = float(np.sqrt(np.mean((bias - BIAS) ** 2)))
     print(f"bias rms error {err_b:.2f} ADU (read noise 4/sqrt(30) = {4 / np.sqrt(30):.2f})")
     assert err_b < 1.2
@@ -120,7 +121,7 @@ def check_masters(tmp: Path) -> None:
           f"{np.mean(np.abs(dark1[hot] - 300) < 5) * 100:.0f}%")
     assert err_d < 1.5
 
-    mask = np.load(cal / "flat_ISO100_mask.npy").astype(bool)
+    mask = np.load(layout.at(cal, "flat_ISO100_mask.npy")).astype(bool)
     inside = CIRCLE > 0.5
     print(f"flat usable area {mask.mean() * 100:.0f}% (true circle with >50% light: {inside.mean() * 100:.0f}%)")
     print("hot pixels found:", next(m.get("hot_pixels") for m in idx["masters"] if m["file"] == "dark_ISO100_1s.npy"))
@@ -229,13 +230,13 @@ def check_run_flow(tmp: Path) -> None:
     out = stamped()[0]
     ss = next(e for e in ev if e["event"] == "session_start")
     assert ss["out"] == str(out), ss
-    assert (out / "manifest.csv").exists() and (out / "session.json").exists()
+    assert layout.at(out, "manifest.csv").exists() and (out / "session.json").exists()
     assert not (src / "_processed").exists()             # nothing written into the source
 
     code, ev = run(["calibrate", "--root", str(lib), "--json", "--workers", "2"])   # resume one stage
     print("resume exit", code, "last event:", ev[-1]["event"], ev[-1]["status"])
     assert code == 0 and ev[-1]["status"] == "ok"
-    assert (out / "calibration" / "calibration.json").exists() and len(stamped()) == 1   # same folder
+    assert layout.at(out, "calibration/calibration.json").exists() and len(stamped()) == 1   # same folder
     # pointing --root at the eclipse folder itself gives the same output folder
     code, ev = run(["calibrate", "--root", str(src), "--json", "--workers", "2"])
     rs = next(e for e in ev if e["event"] == "run_start")
@@ -250,17 +251,17 @@ def check_run_flow(tmp: Path) -> None:
     new = reruns[0]
     ss = next(e for e in ev if e["event"] == "session_start")
     assert ss.get("out", str(new)) == str(new), ss
-    assert (new / "calibration" / "calibration.json").exists() and (new / "manifest.csv").exists()
+    assert layout.at(new, "calibration/calibration.json").exists() and layout.at(new, "manifest.csv").exists()
     info = json.loads((new / "session.json").read_text())
     assert info["reused"].get("inventory") == str(out), info
-    assert resolve_calibration(new) == new / "calibration"
+    assert resolve_calibration(new) == layout.at(new, "calibration")
     # a later stage in a fresh folder borrows the newest calibration by reference
     from eclipseproc.sessions import reuse_earlier_stages, plan_run_folder
     folder, source = plan_run_folder(base, ["calibrate"], __version__)
     assert folder != new and source == new, (folder, source)   # same minute: "-2" suffix
     reused = reuse_earlier_stages(folder, source, ["hdr"], ["inventory", "calibrate", "hdr"])
     (folder / "session.json").write_text(json.dumps({"reused": reused}))
-    assert resolve_calibration(folder) == new / "calibration", resolve_calibration(folder)
+    assert resolve_calibration(folder) == layout.at(new, "calibration"), resolve_calibration(folder)
     # --overwrite writes into the newest folder again
     folder2, _ = plan_run_folder(base, ["calibrate"], __version__, overwrite=True)
     assert folder2 == folder, folder2

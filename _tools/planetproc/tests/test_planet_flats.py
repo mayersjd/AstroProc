@@ -11,6 +11,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from planetproc import catalog, cli, config  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 H, W, R = 128, 160, 26
 SETTINGS = ("[ZWO ASI224MC]\nFrameType={ft}\nColour Space=MONO8\nGain=300\nExposure={e}ms\n"
@@ -68,7 +69,7 @@ def test_the_flat_is_used_and_takes_the_dust_out(tmp_path):
     assert "flat" not in rep_b
     # the dust shadow's depth in the linear stack, against the disc around it
     def depth(folder):
-        im = cv2.imread(str(folder / "stack_linear.tif"), cv2.IMREAD_UNCHANGED).astype(np.float32)
+        im = cv2.imread(str(layout.at(folder, "stack_linear.tif")), cv2.IMREAD_UNCHANGED).astype(np.float32)
         im = im.mean(axis=2) if im.ndim == 3 else im
         yy, xx = np.mgrid[0:im.shape[0], 0:im.shape[1]]
         on = im > 0.3 * np.percentile(im, 99.5)           # the disc: its centre is the centroid

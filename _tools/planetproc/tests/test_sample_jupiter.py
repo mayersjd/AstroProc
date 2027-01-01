@@ -23,6 +23,7 @@ TOOL = HERE.parent
 SAMPLES = TOOL.parent / "sample_data"
 sys.path.insert(0, str(SAMPLES))
 from run_samples import python_for  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 SER = SAMPLES / "synthetic-sample" / "Jupiter" / "2026-01-10" / "2026-01-10-0300_0_.ser"     # made below
 
@@ -79,8 +80,8 @@ def _measure(lum: np.ndarray) -> dict:
 
 
 def test_sample_jupiter_has_horizontal_belts_and_no_limb_rings(processed):
-    m = _measure(_luminance(processed / "final.tif"))
-    tones = _tones(processed / "final.tif")
+    m = _measure(_luminance(layout.at(processed, "final.tif")))
+    tones = _tones(layout.at(processed, "final.tif"))
     assert m["belts"] >= 2, m                 # the two equatorial belts at least
     assert m["horizontal"] > 4, m             # with the belts as dark as Jupiter's; 7 with the near-black ones before #1281
     assert m["rim"] < 1.15, m                 # the old sample: 1.54
@@ -112,7 +113,7 @@ def test_a_capture_cut_short_is_stacked_with_a_warning(tmp_path):
                        capture_output=True, text=True, env=env, cwd=str(TOOL))
     assert r.returncode == 0, r.stderr[-2000:]
     want = "capture cut short: 14 of 80 frames"
-    report = json.loads((out / "report.json").read_text(encoding="utf-8"))
+    report = json.loads(layout.at(out, "report.json").read_text(encoding="utf-8"))
     assert any(w.startswith(want) for w in report["warnings"]), report["warnings"]
     assert want in r.stdout + r.stderr
 
@@ -124,11 +125,11 @@ def _run(out: Path, *sets: str) -> dict:
     for s in sets:
         cmd += ["--set", s]
     subprocess.run(cmd, check=True, capture_output=True, env=env, cwd=str(TOOL))
-    return json.loads((out / "report.json").read_text(encoding="utf-8"))
+    return json.loads(layout.at(out, "report.json").read_text(encoding="utf-8"))
 
 
 def _report(out: Path) -> dict:
-    return json.loads((out / "report.json").read_text(encoding="utf-8"))
+    return json.loads(layout.at(out, "report.json").read_text(encoding="utf-8"))
 
 
 def test_keep_set_stacks_each_share_with_a_comparison_sheet(processed):
@@ -144,7 +145,7 @@ def test_keep_set_stacks_each_share_with_a_comparison_sheet(processed):
     sheet = cv2.imread(str(processed / "keep_compare.jpg"))
     assert sheet is not None and sheet.shape[1] > 1.8 * sheet.shape[0]       # two pictures side by side
     assert str(processed / "keep_compare.jpg") in rep["images"]
-    assert (processed / "final.png").is_file()
+    assert layout.at(processed, "final.png").is_file()
 
 
 def test_one_keep_share_is_the_usual_single_stack(tmp_path, processed):
@@ -155,8 +156,8 @@ def test_one_keep_share_is_the_usual_single_stack(tmp_path, processed):
     assert one["stack"]["keep_fraction"] == 0.25 != _report(processed)["stack"]["keep_fraction"]
     beside = _report(processed)["keep_set"][0]
     assert one["stack"]["frames_contributing"] == beside["frames_contributing"]
-    a = cv2.imread(str(tmp_path / "one" / "final.tif"), cv2.IMREAD_UNCHANGED)
-    b = cv2.imread(str(processed / beside["folder"] / "final.tif"), cv2.IMREAD_UNCHANGED)
+    a = cv2.imread(str(layout.at(tmp_path / "one", "final.tif")), cv2.IMREAD_UNCHANGED)
+    b = cv2.imread(str(layout.at(processed / beside["folder"], "final.tif")), cv2.IMREAD_UNCHANGED)
     assert a.shape == b.shape and np.abs(a.astype(int) - b.astype(int)).max() <= 1
 
 
@@ -238,7 +239,7 @@ def test_a_library_given_as_a_relative_path_keeps_its_results(tmp_path):
         r = subprocess.run([sys.executable, str(TOOL / "planetproc_main.py"), "run", "--root", root, "--review"],
                            capture_output=True, text=True, env=env, cwd=str(cwd))
         assert r.returncode == 3, r.stdout[-2000:] + r.stderr[-2000:]         # paused after the scan
-        assert (lib / "_processed" / "catalog.csv").is_file()
+        assert layout.at(lib / "_processed", "catalog.csv").is_file()
         assert sorted(p.name for p in lib.iterdir()) == ["Jupiter", "_processed"]
         assert not (lib / "Jupiter" / "_processed").exists()
 
@@ -247,7 +248,7 @@ def _started_where_it_ran(folder):
     """#1051: stage_times.json's start of the capture's processing is when its own process began it, not
     when its result came back: before its first file, and its time ending by its last one (to the second)."""
     import datetime as _dt
-    rec = json.loads((Path(folder) / "stage_times.json").read_text(encoding="utf-8"))
+    rec = json.loads(layout.at(Path(folder), "stage_times.json").read_text(encoding="utf-8"))
     st = [s for s in rec["stages"] if s["stage"] == "process"][0]
     t0 = _dt.datetime.fromisoformat(st["started"]).timestamp()
     times = [p.stat().st_mtime for p in Path(folder).iterdir() if p.is_file() and p.name != "stage_times.json"]

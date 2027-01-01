@@ -17,6 +17,7 @@ from astrocore.lucky import disctool as D  # noqa: E402
 from astrocore.lucky import orient  # noqa: E402
 from solarproc import config  # noqa: E402
 from solarproc.pipeline import TOOL_SPEC  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 
 def _surface(n, seed=3):
@@ -45,7 +46,7 @@ def test_no_rim_where_the_panels_end_on_the_surface(tmp_path, light, turn):
                            SimpleNamespace(log=said.append), tmp_path / "m")
     assert res["status"] == "ok", (res.get("reason"), said)
     out = tmp_path / "m"
-    linear = cv2.imread(str(out / "stack_linear.tif"), cv2.IMREAD_UNCHANGED)
+    linear = cv2.imread(str(layout.at(out, "stack_linear.tif")), cv2.IMREAD_UNCHANGED)
     share = (300 * 300 * 2 - 150 * 190) / (450 * 410)                       # what the panels cover of their box
     assert (linear > 0).mean() == pytest.approx(share, abs=0.02)            # outside them, the stack is still empty
     pictures = ["final.png"] + (["final_inverted.png"] if light else [])
@@ -58,4 +59,4 @@ def test_no_rim_where_the_panels_end_on_the_surface(tmp_path, light, turn):
         assert pic.shape == covered.shape and not pic[covered < 0.5].any()
         rim, rest = np.median(pic[(depth > 0) & (depth <= 4)]), np.median(pic[depth > 12])
         assert rim == pytest.approx(rest, rel=0.08), (name, rim, rest)
-    assert json.loads((out / "report.json").read_text(encoding="utf-8"))["status"] == "ok"
+    assert json.loads(layout.at(out, "report.json").read_text(encoding="utf-8"))["status"] == "ok"

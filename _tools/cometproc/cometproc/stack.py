@@ -547,7 +547,7 @@ def _stack_records(anim_n, cframes, loc, rep, results, sdir, sframes, ss):
     anim_info = None
     if "stars" in results and results["stars"].get("anim"):
         anim = results["stars"].pop("anim")
-        ad = layout.at(sdir, "animation")
+        ad = layout.to(sdir, "animation")
         ad.mkdir(exist_ok=True)
         order = sorted(sframes, key=lambda f: f["time_min"])
         edges = np.linspace(0, len(order), anim_n + 1).round().astype(int)

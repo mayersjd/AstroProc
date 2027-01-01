@@ -591,7 +591,7 @@ def _stacks_advice(stacks: list[Path], reg: dict, lights: dict, floors: dict, ge
     groups: list[dict] = []
     for rp in stacks:
         rep = _read(rp)
-        g = rep.get("group") or rp.parent.name
+        g = rep.get("group") or layout.result_of(rp).name
         frames = []
         for f in rep.get("frames") or []:
             name = Path(str(f.get("path") or "")).name

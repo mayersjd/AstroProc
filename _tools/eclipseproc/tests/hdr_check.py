@@ -39,6 +39,7 @@ from eclipseproc.calibrate import run_calibrate  # noqa: E402
 from eclipseproc.config import load_config  # noqa: E402
 from astrocore.events import Reporter  # noqa: E402
 from eclipseproc.hdr import run_hdr  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 # --small (or HDR_SMALL=1, which the workers inherit): a short lens (#318), the Moon 60 px across
 if "--small" in sys.argv:
@@ -245,7 +246,7 @@ def main() -> int:
         import os as _os
         extra = json.loads(_os.environ.get("HDR_EXTRA", "{}"))
         settings = load_config(overrides={"calibrate": {"workers": 2}, "hdr": {"workers": 2, "keep_work": True, **extra}})
-        run_calibrate(sess / "manifest.csv", sess, settings, reporter=quiet)
+        run_calibrate(layout.at(sess, "manifest.csv"), sess, settings, reporter=quiet)
         log = io.StringIO()
         rep = run_hdr(sess, settings, reporter=Reporter("t", stream_human=log))
         print(log.getvalue().strip().replace("\n", "\n  | "))
@@ -288,7 +289,7 @@ def main() -> int:
         # read the maps actually used from the work files (report has methods; recompute from stacks instead)
         # radiance check covers alignment quality end to end; here we check the Moon track speed
         # every frame's placement (frames.json: reference grid -> frame) against the true geometry
-        fm = json.loads((sess / "hdr" / "frames.json").read_text())
+        fm = json.loads(layout.at(sess, "hdr/frames.json").read_text())
         errs_px = {}
         for f in fm["frames"]:
             true = np.linalg.inv(geometry(FRAMES[f["file"]]["t"])) @ pts.T
@@ -327,7 +328,7 @@ def main() -> int:
         # the float file is cropped; find the crop offset by matching the full radiance grid size
         full = np.zeros((H, W, 3), np.float32)
         oy = ox = None
-        work = sess / "hdr" / "_work"
+        work = layout.at(sess, "hdr/_work")
         oy, _, ox, _ = rep["outputs"]["crop"]
         full[oy:oy + lin.shape[0], ox:ox + lin.shape[1]] = lin
         inv = a_ref

@@ -24,6 +24,7 @@ from eclipseproc import inventory as I  # noqa: E402
 from astrocore import untouched  # noqa: E402
 from astrocore.events import Reporter  # noqa: E402
 import os  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 HINTS = True  # realistic_check turns folder hints off
 
@@ -152,7 +153,7 @@ def main():
         s = I.run_inventory(cfg)
         I.print_summary(s, file=sys.stdout)
 
-        with open(out / "manifest.csv", newline="", encoding="utf-8") as fh:
+        with open(layout.at(out, "manifest.csv"), newline="", encoding="utf-8") as fh:
             rows = {Path(r["path"]).name: r for r in __import__("csv").DictReader(fh)}
         from astrocore import health
         sh = health.eclipse_report(out, "eclipseproc", "synthetic")
@@ -185,7 +186,7 @@ def main():
 
         # Hand override survives a re-run
         import csv
-        rows_list = list(csv.DictReader(open(out / "manifest.csv")))
+        rows_list = list(csv.DictReader(open(layout.at(out, "manifest.csv"))))
         rows_list[0]["cls"] = "totality"
         with open(out / "manifest.csv", "w", newline="") as fh:
             w = csv.DictWriter(fh, fieldnames=rows_list[0].keys()); w.writeheader(); w.writerows(rows_list)

@@ -22,6 +22,7 @@ sys.path.insert(0, str(HERE))
 
 from deepskyproc import frames  # noqa: E402
 from fake_cr3 import fake_cr3, fake_raf  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 FAILS: list[str] = []
 
@@ -409,7 +410,7 @@ def test_nights_by_colour():
             cfg["integrate"]["brightness_by_colour"] = on
             out = Path(td) / name
             integrate.integrate_optics("lens", copy.deepcopy(which), out, cfg, log)
-            return render.read_float(out / "combined_float32.tif"), json.loads((out / "report.json").read_text()), log
+            return render.read_float(layout.at(out, "combined_float32.tif")), json.loads(layout.at(out, "report.json").read_text()), log
         both = {on: run(f"all_{on}", on, entries) for on in (True, False)}
         plain = {on: run(f"plain_{on}", on, [entries[0], entries[2]])[0] for on in (True, False)}
     inside = (xy[0] > 40) & (xy[0] < h - 40) & (xy[1] > 40) & (xy[1] < w - 40)
@@ -476,13 +477,13 @@ def test_integration_lens():
             out = Path(td) / mode
             r = integrate.integrate_optics("lens", copy.deepcopy(entries), out, cfg, log)
             from astrocore import render
-            img = render.read_float(out / "combined_float32.tif")
+            img = render.read_float(layout.at(out, "combined_float32.tif"))
             st = _st.detect(img.mean(axis=2), sigma=8, max_stars=400)
             p = np.column_stack([st["x"], st["y"]])
             edge = (np.hypot(*(p - c).T) > 0.6 * np.hypot(*c)) & (p > 60).all(axis=1) & (p < [w - 60, h - 60]).all(axis=1)
             worst[mode] = float(np.percentile(st["elong"][edge], 80)), int(edge.sum())
             row = r["report"]["stacks"][1] if "report" in r else __import__("json").loads(
-                (out / "report.json").read_text(encoding="utf-8"))["stacks"][1]
+                layout.at(out, "report.json").read_text(encoding="utf-8"))["stacks"][1]
             if mode == "auto":
                 check("integration: a lens's distortion followed between two framings",
                       row["distortion_px"] > 1 and row["rms_px"] < 0.4 and row["worst_zone_px"] < 0.5 and not log.warned,
@@ -590,7 +591,7 @@ def test_across_optics():
             res = [{"status": "ok", "optics": o, "out": str(d / "combined" / o), "reference_dir": str(d / "stacks" / o)}
                    for o in ("lens", "telescope")]
             rep = across.run(res, d / "combined", {"integrate": {"min_star_matches": 8}}, Reporter("deepskyproc"))
-            on_disk = json.loads((d / "combined" / "all_optics" / "report.json").read_text())
+            on_disk = json.loads(layout.at(d / "combined" / "all_optics", "report.json").read_text())
             (row,) = rep["others"]
             label = f"mirrored={mirrored}, solved={solved}, tint={tint}"
             tinted = tint != (1, 1, 1)
@@ -642,7 +643,7 @@ def test_across_lens():
             if not row.get("aligned") or not rep["picture"].get("shape"):
                 check(f"across a bent field ({label}): a picture", False, str(row))
                 continue
-            pic = render.read_float(d / "combined" / "all_optics" / "combined_float32.tif")
+            pic = render.read_float(layout.at(d / "combined" / "all_optics", "combined_float32.tif"))
             k = pic.shape[1] / 800
             t = sky["tel_px"](sky["xi"], sky["eta"])
             inside = (t[:, 0] > 25) & (t[:, 0] < 975) & (t[:, 1] > 25) & (t[:, 1] < 675) 
@@ -701,7 +702,7 @@ def test_across_optics_after_integrate():
         results = []
         for optics in ("lens", "telescope"):
             stk = d / "stacks" / optics                       # with its report.json, which has the image scale
-            img = render.read_float(d / "combined" / optics / "combined_float32.tif")
+            img = render.read_float(layout.at(d / "combined" / optics, "combined_float32.tif"))
             render.write_float(stk / "stack_float32.tif", img)
             np.savez(stk / "maps.npz", coverage=np.ones(img.shape[:2], np.float32),
                      saturated=np.zeros(img.shape[:2], np.float32))
@@ -751,15 +752,15 @@ def test_across_one_scale():
             if not pic_info.get("shape"):
                 check(f"one scale ({label}): a picture", False, json.dumps(pic_info))
                 continue
-            pic = render.read_float(d / "combined" / "all_optics" / "combined_float32.tif")
-            lens = render.read_float(d / "combined" / "lens" / "combined_float32.tif")
+            pic = render.read_float(layout.at(d / "combined" / "all_optics", "combined_float32.tif"))
+            lens = render.read_float(layout.at(d / "combined" / "lens", "combined_float32.tif"))
             h, w = lens.shape[:2]
-            on_disk = json.loads((d / "combined" / "all_optics" / "report.json").read_text())
+            on_disk = json.loads(layout.at(d / "combined" / "all_optics", "report.json").read_text())
             # the lens covers the whole picture here: the grid is the lens's own
             check(f"one scale ({label}): the lens's grid and image scale",
                   tuple(pic.shape[:2]) == (h, w) and pic_info["pixels_per_base_pixel"] == 1.0
-                  and on_disk["picture"]["mode"] == "one_scale" and (d / "combined" / "all_optics" / "maps.npz").exists()
-                  and (d / "combined" / "all_optics" / "combined.fits").exists(), f"{pic.shape} {pic_info}")
+                  and on_disk["picture"]["mode"] == "one_scale" and layout.at(d / "combined" / "all_optics", "maps.npz").exists()
+                  and layout.at(d / "combined" / "all_optics", "combined.fits").exists(), f"{pic.shape} {pic_info}")
             # the telescope's footprint on the lens: its stars where the lens shows them, as bright
             m = np.array(on_disk["others"][0]["matrix_to_base"])
             tel_cov = cv2.warpAffine(np.ones((700, 1000), np.float32), m, (w, h)) > 0.999
@@ -791,7 +792,7 @@ def test_across_one_scale():
                   abs(step) < 0.5 * n_lens and abs(float(np.median(lum[inner])) - 0.02) < 0.5 * n_lens,
                   f"step {step:.5f}, sky inside {float(np.median(lum[inner])):.5f}, lens noise {n_lens:.5f}")
             n_pic = _quiet_noise(pic, inner)
-            tel_on = cv2.warpAffine(render.read_float(d / "combined" / "telescope" / "combined_float32.tif").mean(axis=2),
+            tel_on = cv2.warpAffine(render.read_float(layout.at(d / "combined" / "telescope", "combined_float32.tif")).mean(axis=2),
                                     m, (w, h), flags=cv2.INTER_AREA) * 32
             n_tel = _quiet_noise(np.repeat(tel_on[..., None], 3, axis=2), inner)
             check(f"one scale ({label}): the overlap no noisier than the better field",
@@ -828,8 +829,8 @@ def test_across_inset():
                 check(f"inset ({scale}): a picture", False, json.dumps(info))
                 continue
             k = info["pixels_per_base_pixel"]
-            pic = render.read_float(d / "combined" / "all_optics" / "combined_float32.tif")
-            lens = render.read_float(d / "combined" / "lens" / "combined_float32.tif")
+            pic = render.read_float(layout.at(d / "combined" / "all_optics", "combined_float32.tif"))
+            lens = render.read_float(layout.at(d / "combined" / "lens", "combined_float32.tif"))
             h, w = lens.shape[:2]
             check(f"inset ({scale}): the lens's field, at {'the lens' if scale == 'base' else 'the telescope'}'s image scale",
                   tuple(pic.shape[:2]) == (round(h * k), round(w * k)) and abs(k - (1.0 if scale == "base" else 4.0)) < 0.01

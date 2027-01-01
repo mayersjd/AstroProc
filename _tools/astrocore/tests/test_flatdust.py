@@ -14,6 +14,7 @@ from astrocore import calibrate as C  # noqa: E402
 from astrocore import flatdust as D  # noqa: E402
 from astrocore import readers as R  # noqa: E402
 from astrocore.defaults import DEFAULTS  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 H, W, SKY = 800, 1200, 400.0
 YY, XX = np.mgrid[:H, :W].astype(np.float32)
@@ -161,7 +162,7 @@ def _run(tmp_path, source="library", bias=True, groups=("g1",), **calibrate):
     rep = Rep()
     out = _night(tmp_path, source, bias=bias, groups=groups)
     C.run_calibrate(out, tmp_path / "library", s, rep)
-    return json.loads((out / "calibration" / "calibration.json").read_text(encoding="utf-8")), rep, out
+    return json.loads(layout.at(out, "calibration/calibration.json").read_text(encoding="utf-8")), rep, out
 
 
 def test_a_library_flat_is_repaired_for_the_group(tmp_path):
@@ -176,7 +177,7 @@ def test_a_library_flat_is_repaired_for_the_group(tmp_path):
     from astrocore import frames as F
     light = next((tmp_path / "raw").glob("l3.fits"))
     m, meta = F.read_mosaic(light)
-    img, _ = C.Calibrator(out / "calibration").apply(m, "g1", meta)
+    img, _ = C.Calibrator(layout.at(out, "calibration")).apply(m, "g1", meta)
 
     def dip(x, y, r, _depth):
         d = np.hypot(XX - x, YY - y)

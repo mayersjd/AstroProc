@@ -19,6 +19,7 @@ from planetproc import cli, derotate, nights as N  # noqa: E402
 from astrocore import planets  # noqa: E402
 from astrocore.lucky import sources  # noqa: E402
 from astrocore.lucky.imgutil import to_uint16  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 SIZE = 220
 UTC = dt.timezone.utc
@@ -136,7 +137,7 @@ def test_the_command_writes_the_picture_and_map(made, tmp_path):
     assert cli.main(["nights", *[str(f) for f in folders], "--out", str(out)]) == 0
     for name in ("final.png", "final.tif", "stack_linear.tif", "map.png", "map_linear.tif", "report.json"):
         assert (out / name).is_file(), name
-    rep = json.loads((out / "report.json").read_text())
+    rep = json.loads(layout.at(out, "report.json").read_text())
     assert rep["command"] == "nights" and rep["nights"]["target"] == "night1"
 
 

@@ -10,6 +10,7 @@ from deepskyproc import cli  # noqa: E402  (before astrocore: it finds the folde
 from deepskyproc.config import DEFAULTS  # noqa: E402
 from astrocore import finish, linearfiles, render  # noqa: E402
 from astrocore.events import Reporter  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 H, W = 260, 380
 
@@ -32,8 +33,8 @@ def finished(folder: Path, **changes):
                                "crop": "none", "engine": "builtin"} | changes)
     folder.mkdir()
     render.write_float(folder / "combined_float32.tif", scene())
-    finish.finish_one(folder / "combined_float32.tif", folder / "finished", settings, Reporter("deepskyproc"), None)
-    return folder / "finished"
+    finish.finish_one(layout.at(folder, "combined_float32.tif"), folder, settings, Reporter("deepskyproc"), None)
+    return folder
 
 
 def sky_noise(img) -> float:
@@ -43,7 +44,7 @@ def sky_noise(img) -> float:
 
 def test_the_prepared_picture_has_the_gradient_removed_and_the_stack_s_own_noise(tmp_path):
     out = finished(tmp_path / "a")
-    prepared, calibrated, stack = render.read_fits(out / "linear_prepared.fits"), render.read_float(out / "linear_calibrated_float32.tif"), scene()
+    prepared, calibrated, stack = render.read_fits(layout.at(out, "linear_prepared.fits")), render.read_float(layout.at(out, "linear_calibrated_float32.tif")), scene()
     assert prepared.shape == stack.shape
     assert abs(sky_noise(prepared) / sky_noise(stack) - 1) < 0.02, "no noise reduction"
     assert sky_noise(calibrated) < 0.5 * sky_noise(stack), "the other one is noise reduced, as it says"
@@ -55,7 +56,7 @@ def test_the_prepared_picture_has_the_gradient_removed_and_the_stack_s_own_noise
 
 def test_with_no_noise_reduction_the_two_differ_only_in_the_middles_of_overexposed_stars(tmp_path):
     out = finished(tmp_path / "a", noise_reduction="off", sky_colour="keep")
-    a, b = render.read_fits(out / "linear_prepared.fits"), render.read_float(out / "linear_calibrated_float32.tif")
+    a, b = render.read_fits(layout.at(out, "linear_prepared.fits")), render.read_float(layout.at(out, "linear_calibrated_float32.tif"))
     same = np.abs(a - b).max(axis=2) < 1e-6
     assert 0.99 < same.mean() < 1
     assert np.allclose(a.mean(axis=2), b.mean(axis=2), atol=1e-6), "only the colour, never the brightness"
@@ -63,8 +64,8 @@ def test_with_no_noise_reduction_the_two_differ_only_in_the_middles_of_overexpos
 
 def test_the_setting_leaves_it_out_and_changes_nothing_else(tmp_path):
     a, b = finished(tmp_path / "a"), finished(tmp_path / "b", linear_prepared=False)
-    assert {p.name for p in a.iterdir()} - {p.name for p in b.iterdir()} == {"linear_prepared.fits"}
-    assert np.array_equal(render.read_float(a / "natural.tif"), render.read_float(b / "natural.tif"))
+    assert {p.name for p in a.rglob("*")} - {p.name for p in b.rglob("*")} == {"linear_prepared.fits"}
+    assert np.array_equal(render.read_float(layout.at(a, "natural.tif")), render.read_float(layout.at(b, "natural.tif")))
 
 
 def test_info_names_what_a_finish_writes(tmp_path):
@@ -75,4 +76,4 @@ def test_info_names_what_a_finish_writes(tmp_path):
         if e["of"].startswith("Ready"):
             assert all(list(tmp_path.glob(f)) for f in e["files"]), e["files"]
     said = {Path(f).name for e in listed for f in e["files"]}
-    assert {p.name for p in (tmp_path / "300mm/finished").glob("linear_*")} <= said, "every linear picture is listed"
+    assert {p.name for p in (tmp_path / "300mm/linear").glob("linear_*")} <= said, "every linear picture is listed"

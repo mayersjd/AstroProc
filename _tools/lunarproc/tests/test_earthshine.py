@@ -17,6 +17,7 @@ from astrocore import disks  # noqa: E402
 from astrocore.lucky import sources, synthetic  # noqa: E402
 from lunarproc import cli  # noqa: E402
 from lunarproc import earthshine as E  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 H = W = 300
 CX = CY = 150
@@ -94,7 +95,7 @@ def test_the_command_writes_the_pictures_and_report(runs, tmp_path):
     assert code == 0
     for name in ("earthshine.jpg", "earthshine.png", "earthshine.tif", "earthshine_linear.tif", "report.json"):
         assert (out / name).is_file(), name
-    rep = json.loads((out / "report.json").read_text())
+    rep = json.loads(layout.at(out, "report.json").read_text())
     assert rep["command"] == "earthshine" and len(rep["merge"]["runs"]) == 2
 
 
@@ -149,7 +150,7 @@ def test_a_run_merges_them_and_turns_the_picture_like_its_own(runs, tmp_path):
         dst.mkdir(parents=True)
         for p in f.iterdir():
             dst.joinpath(p.name).write_bytes(p.read_bytes())
-        rep = json.loads((dst / "report.json").read_text())
+        rep = json.loads(layout.at(dst, "report.json").read_text())
         rep.update(status="ok", start_utc=times[f.name], moon={"illuminated": 0.18},
                    orientation={"rotation_deg": 90.0 if f.name == "long" else 0.0})
         (dst / "report.json").write_text(json.dumps(rep))
@@ -161,7 +162,7 @@ def test_a_run_merges_them_and_turns_the_picture_like_its_own(runs, tmp_path):
     assert len(made) == 1 and not rep.warnings
     out = Path(made[0]["folder"])
     assert out.parent == night and out.name.startswith("earthshine_processed-")
-    report = json.loads((out / "report.json").read_text())
+    report = json.loads(layout.at(out, "report.json").read_text())
     assert report["orientation"]["rotation_deg"] == 90.0 and report["orientation"]["from"].endswith("long")
     assert sorted(Path(r).name for r in report["runs"]) == ["long", "mid", "short"]
     assert any(i.endswith("earthshine.png") for i in made[0]["images"])

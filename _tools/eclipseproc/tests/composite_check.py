@@ -41,6 +41,7 @@ from eclipseproc.calibrate import run_calibrate  # noqa: E402
 from eclipseproc.composite import moon_direction, run_composite  # noqa: E402
 from eclipseproc.config import load_config  # noqa: E402
 from astrocore.events import Reporter  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 LAT, LON, HGT = 32.7767, -96.7970, 131.0
 # --small (#318): a short lens, the Sun 60 px across, on a smaller frame
@@ -167,10 +168,10 @@ def moon_on_picture(t_utc: dt.datetime) -> np.ndarray:
 
 def check_direction(sess: Path, settings: dict) -> None:
     """For the HDR stage (#1686): the Moon's direction through totality, from the partial phases alone."""
-    with open(sess / "manifest.csv", newline="") as fh:
+    with open(layout.at(sess, "manifest.csv"), newline="") as fh:
         rows = list(csv.DictReader(fh))
     cs = settings["calibrate"]
-    cal = (str(sess / "calibration"), cs["flat_iso_match"], float(settings["hdr"]["min_flat"]), cs["dark_exposure_tolerance"])
+    cal = (str(layout.at(sess, "calibration")), cs["flat_iso_match"], float(settings["hdr"]["min_flat"]), cs["dark_exposure_tolerance"])
     got = moon_direction(sess, rows, settings, cal, 100.0)
     assert got and got["clear"] and got["t0"] == 100.0, got
     mid = C["C2"] + (C["C3"] - C["C2"]) / 2
@@ -190,7 +191,7 @@ def main() -> int:
         _spawn.share((sys.modules[__name__], "FRAMES"))
         settings = load_config(overrides={"calibrate": {"workers": 2}, "composite": {"workers": 2},
                                           "general": {"site_lat": LAT, "site_lon": LON, "site_height_m": HGT}})
-        run_calibrate(sess / "manifest.csv", sess, settings, reporter=Reporter("t", stream_human=io.StringIO()))
+        run_calibrate(layout.at(sess, "manifest.csv"), sess, settings, reporter=Reporter("t", stream_human=io.StringIO()))
         if not SMALL:
             check_direction(sess, settings)
         log = io.StringIO()

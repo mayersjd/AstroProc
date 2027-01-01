@@ -15,6 +15,7 @@ from astrocore import frames as F  # noqa: E402
 from astrocore import stack as _dstack  # noqa: E402
 from astrocore.render import read_float  # noqa: E402
 from cometproc.config import DEFAULTS  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 H, W = 240, 320
 STAR, COMET = (90.0, 60.0), (200.0, 150.0)          # in the first frame
@@ -97,10 +98,10 @@ def test_a_frame_without_a_star_alignment_is_used_for_the_comet_only(stacked):
     assert s["stacks"]["stars"]["frames_used"] == 23 and s["stacks"]["comet"]["frames_used"] == 24
     assert s["animation"]["frames"] >= 2
     assert "1 frame without a star alignment used for the comet only" in lines
-    stars = read_float(sdir / "stars" / "stack_float32.tif")[..., 1]
+    stars = read_float(layout.at(sdir / "stars", "stack_float32.tif"))[..., 1]
     assert stars[60, 90] > 0.8                                          # the star is round, where the first frame has it
-    assert np.load(sdir / "star_mask.npz")["mask"][60, 90]
-    comet = read_float(sdir / "comet" / "stack_float32.tif")[..., 1]
+    assert np.load(layout.at(sdir, "star_mask.npz"))["mask"][60, 90]
+    comet = read_float(layout.at(sdir / "comet", "stack_float32.tif"))[..., 1]
     assert comet[150, 200] > 0.4 and abs(comet[60, 60:260] - 0.1).max() < 0.02      # no streak along the star's way,
     # and frame 23's own star, which couldn't be masked, is clipped
 

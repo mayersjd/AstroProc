@@ -11,6 +11,7 @@ import pytest
 
 from planetproc import gearcheck, moons
 from astrocore import jupitermoons as JM
+from astrocore import layout
 
 UTC = dt.timezone.utc
 
@@ -178,4 +179,4 @@ def test_a_capture_through_the_outputs(tmp_path, mirrored):
     off = {"start_utc": result["start_utc"], "duration_s": 120}
     pipeline.write_outputs(off, plain, np.ascontiguousarray(np.dstack([seen] * 3)), None, 1.0, None, None, {"mirrored": mirrored},
                            config.load_config(None, {"post": {"label_moons": False}}), "Jupiter", False, Prog())
-    assert "moons" not in off and (plain / "final.png").read_bytes() == (tmp_path / "final.png").read_bytes()
+    assert "moons" not in off and layout.at(plain, "final.png").read_bytes() == (tmp_path / "final.png").read_bytes()
