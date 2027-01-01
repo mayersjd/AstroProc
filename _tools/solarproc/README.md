@@ -71,7 +71,7 @@ For each capture [[4](#ref-solarproc-finish)]:
 | Calibrate | A dark from the same camera, size, gain and exposure, or a bias; hot pixels; a flat from the same session, less its flat-dark, which takes out dust, vignetting and a filter's rings. A dusty flat from another session gives a warning. |
 | Stack | A whole disc is followed frame by frame, and the best frames are kept for each part of the disc. A close-up is aligned on its granulation. |
 | Check the gear | The disc's measured size against the size the setup and the Sun's distance give. A mismatch pauses the run. |
-| Sharpen | The blur, measured across the limb, is undone as far as the noise allows. |
+| Sharpen | The blur, measured across the limb or, in a close-up without one, from its detail, is undone as far as the noise allows. |
 | Limb darkening | Always measured, and divided out as far as `finish.flatten_limb` says, from 0 (as it looks) to 1 (an evenly lit disc). |
 | Contrast | Sunspots, faculae and granulation are raised by `finish.contrast`. |
 | Colour | `neutral` grey, a warm `solar` tint, or `as-shot`. |
