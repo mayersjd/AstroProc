@@ -66,27 +66,30 @@ that object, in any subfolders you like [[9](#ref-astrocore-sessions-find_target
   What its header leaves out isn't compared, and the calibration plan says so. When no dark or flat fits, the plan
   names each master and why it doesn't fit [[13](#ref-astrocore-ready-made)]. A mono camera's masters are also matched by the
   filter that their header names.
+  In an object's folder, masters are for the nights of the photos nearest to them, whatever date they were made on: in the object's
+  folder itself, such as `M42 - Orion Nebula/Masters.zip`, for every night, and in one night's folder for that night. They come
+  after the night's own frames and before the calibration library's [[14](#ref-astrocore-sessions-nights_of_masters)].
 - **A mono camera's frames** are sorted by filter: by the `FILTER` in the header, or else by the name of the folder they are in, such as `Ha`,
-  `OIII` or `Luminance` [[14](#ref-astrocore-monofilter)]. Flats need their filter as well: name it in the header or put each filter's flats in a folder of their
+  `OIII` or `Luminance` [[15](#ref-astrocore-monofilter)]. Flats need their filter as well: name it in the header or put each filter's flats in a folder of their
   own (`Flats/Ha`).
 - **A mosaic's panels** go in the same object's folder, all of them. An astronomy camera's frames say themselves where they point. For camera raws, put
-  each panel's in a folder named `Panel 1`, `Panel 2` and so on [[15](#ref-astrocore-pointings)]. Mosaics are made when
+  each panel's in a folder named `Panel 1`, `Panel 2` and so on [[16](#ref-astrocore-pointings)]. Mosaics are made when
   [`integrate.mosaic`](../deepskyproc/README.md#mosaics) is on.
 - **Some names are never deep-sky objects**, even when they match: comets (`C2020 F3`), and names with
-  "eclipse", "moon", "lunar", "sun", "planet", "Jupiter", "Saturn", "Mars" or "Venus" [[16](#ref-astrocore-defaults-3)].
+  "eclipse", "moon", "lunar", "sun", "planet", "Jupiter", "Saturn", "Mars" or "Venus" [[17](#ref-astrocore-defaults-3)].
 - **Folders never searched for objects**: names with "manual", "process", "edit", "export", "final" or
-  "backup", and folders named `temp` or `tmp` [[17](#ref-astrocore-defaults-4)]. Those usually hold your own processing.
+  "backup", and folders named `temp` or `tmp` [[18](#ref-astrocore-defaults-4)]. Those usually hold your own processing.
 
 **Other folder names:** to use a folder whose name is not a catalogue name, such as `Night Sky`,
 add it to the setting `general.target_include` in the Settings tab. To treat every folder at the
-top of the library as an object, set `general.target_mode` to `any` [[18](#ref-astrocore-defaults-5)].
+top of the library as an object, set `general.target_mode` to `any` [[19](#ref-astrocore-defaults-5)].
 
 **When a target is missing:** a folder with photos whose name isn't recognised is left out, and the log names it in one line
-[[19](#ref-astrocore-passed-over)]. Folders for calibration frames, and the names in the two lists above, aren't mentioned.
+[[20](#ref-astrocore-passed-over)]. Folders for calibration frames, and the names in the two lists above, aren't mentioned.
 
 ## Planets, the Sun and the Moon
 
-Planetary, solar and lunar processing take any folder **with the target's name in its path** [[20](#ref-planetproc-config)]:
+Planetary, solar and lunar processing take any folder **with the target's name in its path** [[21](#ref-planetproc-config)]:
 
 | Tool | Names it looks for |
 |---|---|
@@ -95,7 +98,7 @@ Planetary, solar and lunar processing take any folder **with the target's name i
 | Lunar processing | Moon, Lunar, Luna, Mond, Lune |
 
 The name must be a word of the folder name: `Jupiter`, `Jupiter 2026` and `2026 Jupiter run` all
-count, but `Jupiterish` doesn't [[21](#ref-astrocore-captures-word_in)]. It can be any folder on the way to the files, so all of these work:
+count, but `Jupiterish` doesn't [[22](#ref-astrocore-captures-word_in)]. It can be any folder on the way to the files, so all of these work:
 
 ```
 Jupiter/2026-01-10/capture.ser
@@ -104,20 +107,20 @@ Planets/Jupiter/capture.ser
 ```
 
 When no folder on the way names the target, the **file** name may: `Imaging/2026-01-10/Jupiter_0300.ser`
-is found as a Jupiter capture, by the same words and the same rule [[22](#ref-astrocore-captures)]. A folder name wins over a file
+is found as a Jupiter capture, by the same words and the same rule [[23](#ref-astrocore-captures)]. A folder name wins over a file
 name, so `Jupiter/2026-01-10/Saturn_0300.ser` is a Jupiter capture. The tool's **Process one capture file**
-(the `file` command) also reads the file name [[23](#ref-planetproc-cli)].
+(the `file` command) also reads the file name [[24](#ref-planetproc-cli)].
 
-- **The date** is the one in a folder name on the path, else the capture's own time (in UTC) [[24](#ref-astrocore-captures-capture_date)].
+- **The date** is the one in a folder name on the path, else the capture's own time (in UTC) [[25](#ref-astrocore-captures-capture_date)].
 - **A capture** is one video, or a burst of still photos taken one after another (each within 8 s of
-  the one before). Planetary processing needs at least 8 photos in a burst [[25](#ref-planetproc-config-2)].
+  the one before). Planetary processing needs at least 8 photos in a burst [[26](#ref-planetproc-config-2)].
 - **Darks, flats and bias frames** go in a folder named `Darks`, `Flats`, `Bias` or `Dark Flats` near
   the captures, or in the `Cameras` calibration library at the top. A video can also say what it is
-  in its own header [[26](#ref-astrocore-captures-cal_names)].
+  in its own header [[27](#ref-astrocore-captures-cal_names)].
 - **Other programs' folders** are skipped: names starting with `pipp_`, `AS_P`, `RS_` or `WJ_`, and
-  `logs` and `Temp` [[27](#ref-planetproc-config-3)].
+  `logs` and `Temp` [[28](#ref-planetproc-config-3)].
 - **The results** go into `_processed`, in the same folders as the capture:
-  `_processed/Jupiter/2026-01-10/<capture>_processed-<date and time>_v<version>/` [[28](#ref-astrocore-captures-2)].
+  `_processed/Jupiter/2026-01-10/<capture>_processed-<date and time>_v<version>/` [[29](#ref-astrocore-captures-2)].
 
 ## Eclipses
 
@@ -125,18 +128,18 @@ Eclipse processing finds an eclipse in two ways:
 
 - **By name**: a folder whose name contains "eclipse" and holds raw photos is a solar eclipse. A folder for several,
   such as `Eclipses` with `Solar eclipse 2017` and `Solar eclipse 2024` in it, isn't taken for one, as long as its own
-  name has no year [[29](#ref-eclipseproc-sessions-holds)].
+  name has no year [[30](#ref-eclipseproc-sessions-holds)].
 - **By date**: a folder whose photos were taken during a solar eclipse, and show the Sun, is one too,
-  whatever its name. So is a folder of photos taken during a lunar eclipse [[30](#ref-eclipseproc-sessions)].
+  whatever its name. So is a folder of photos taken during a lunar eclipse [[31](#ref-eclipseproc-sessions)].
 
 The photos can be in the folder itself, or in subfolders named like calibration folders (`Lights`,
 `Darks`, `Flats`, `Bias`). The results go into `_processed/Solar Eclipse/<date>…` or
-`_processed/Lunar Eclipse/<date>…`, whatever the folder is called [[31](#ref-eclipseproc-sessions-base)].
+`_processed/Lunar Eclipse/<date>…`, whatever the folder is called [[32](#ref-eclipseproc-sessions-base)].
 
 ## Comets
 
 Comet processing takes a folder whose name **starts with the comet's designation**, or contains the
-word "comet" [[32](#ref-cometproc-config)]:
+word "comet" [[33](#ref-cometproc-config)]:
 
 ```
 C2020 F3 NEOWISE/
@@ -145,13 +148,13 @@ C-2023 A3 Tsuchinshan-ATLAS/
 Comet Hale-Bopp/
 ```
 
-Names with "eclipse", "moon", "lunar", "Jupiter", "Saturn", "Mars" or "Venus" are never comets [[32](#ref-cometproc-config)]. A folder
-that only holds comets, such as `Comet photos` with `C2022 E3` in it, is not a comet itself [[33](#ref-astrocore-sessions-is_target_folder)].
+Names with "eclipse", "moon", "lunar", "Jupiter", "Saturn", "Mars" or "Venus" are never comets [[33](#ref-cometproc-config)]. A folder
+that only holds comets, such as `Comet photos` with `C2022 E3` in it, is not a comet itself [[34](#ref-astrocore-sessions-is_target_folder)].
 Darks, flats and bias frames follow the deep-sky rules above.
 
 ## Target planning
 
-Target planning doesn't read your photos. It saves its plans in `_processed/_plans` [[34](#ref-astroplan-cli)].
+Target planning doesn't read your photos. It saves its plans in `_processed/_plans` [[35](#ref-astroplan-cli)].
 
 ## References
 
@@ -171,24 +174,25 @@ where there is one, the test that checks it.
 11. <a id="ref-astrocore-defaults-2"></a>Sorting each frame: [`astrocore/defaults.py`, the inventory's thresholds](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/defaults.py#L42-L45); folder names: [`astrocore/calib_library.py`, `kind_from_text`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/calib_library.py#L32-L43); the calibration library: [`astrocore/defaults.py`, `calibration_dirs`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/defaults.py#L30).
 12. <a id="ref-astrocore-calib_library-_folder_kinds"></a>Code: [`astrocore/calib_library.py, _folder_kinds`](https://github.com/mayersjd/AstroProc/blob/c77f2268bd2231d04c92736623f3407bf42a2bdb/_tools/astrocore/astrocore/calib_library.py#L165). Test: [`astrocore/tests/test_readers.py, test_darks_and_flats_in_one_folder`](https://github.com/mayersjd/AstroProc/blob/c77f2268bd2231d04c92736623f3407bf42a2bdb/_tools/astrocore/tests/test_readers.py#L81).
 13. <a id="ref-astrocore-ready-made"></a>Code: [`astrocore/readers.py, master_info`](https://github.com/mayersjd/AstroProc/blob/667173659ae6a53e447975a5ca98e09dd1f45bfd/_tools/astrocore/astrocore/readers.py#L205) and [`astrocore/calib_library.py, why_not`](https://github.com/mayersjd/AstroProc/blob/667173659ae6a53e447975a5ca98e09dd1f45bfd/_tools/astrocore/astrocore/calib_library.py#L363). Tests: [`astrocore/tests/test_ready_made_masters.py`](https://github.com/mayersjd/AstroProc/blob/667173659ae6a53e447975a5ca98e09dd1f45bfd/_tools/astrocore/tests/test_ready_made_masters.py).
-14. <a id="ref-astrocore-monofilter"></a>Code: [`astrocore/monofilter.py, of_frame`](https://github.com/mayersjd/AstroProc/blob/85fe5b50600fe7c0b9740545b0a9275f8f2e6f18/_tools/astrocore/astrocore/monofilter.py#L72). Tests: [`astrocore/tests/test_monofilter.py, test_the_ways_a_filter_is_written`](https://github.com/mayersjd/AstroProc/blob/85fe5b50600fe7c0b9740545b0a9275f8f2e6f18/_tools/astrocore/tests/test_monofilter.py#L26), [`test_the_header_names_the_filter_or_else_the_folder`](https://github.com/mayersjd/AstroProc/blob/85fe5b50600fe7c0b9740545b0a9275f8f2e6f18/_tools/astrocore/tests/test_monofilter.py#L41) and [`test_a_mono_frame_keeps_every_pixel`](https://github.com/mayersjd/AstroProc/blob/85fe5b50600fe7c0b9740545b0a9275f8f2e6f18/_tools/astrocore/tests/test_monofilter.py#L97).
-15. <a id="ref-astrocore-pointings"></a>Code: [`astrocore/pointings.py`](https://github.com/mayersjd/AstroProc/blob/1e89e65f6b8a4b1fb93f8c071449bd1979114e35/_tools/astrocore/astrocore/pointings.py#L76). Test: [`deepskyproc/tests/test_panels.py, test_frames_are_sorted_into_panels_by_where_they_point`](https://github.com/mayersjd/AstroProc/blob/1e89e65f6b8a4b1fb93f8c071449bd1979114e35/_tools/deepskyproc/tests/test_panels.py#L161) and [`test_raw_files_are_sorted_into_panels_by_their_folders_names`](https://github.com/mayersjd/AstroProc/blob/1e89e65f6b8a4b1fb93f8c071449bd1979114e35/_tools/deepskyproc/tests/test_panels.py#L169).
-16. <a id="ref-astrocore-defaults-3"></a>[`astrocore/defaults.py`, `target_exclude`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/defaults.py#L25-L26).
-17. <a id="ref-astrocore-defaults-4"></a>[`astrocore/defaults.py`, `skip_folders`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/defaults.py#L27-L29).
-18. <a id="ref-astrocore-defaults-5"></a>[`astrocore/defaults.py`, `target_mode` and `target_include`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/defaults.py#L23-L24); tested with `any` in [`deepskyproc/tests/unit_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/deepskyproc/tests/unit_check.py#L111).
-19. <a id="ref-astrocore-passed-over"></a>Code: [`astrocore/sessions.py, passed_over`](https://github.com/mayersjd/AstroProc/blob/ff6244d78873bf9ced98c226e0a4f7d5a5b31a39/_tools/astrocore/astrocore/sessions.py#L224). Test: [`astrocore/tests/test_folders.py, test_folders_with_photos_that_are_passed_over_are_named`](https://github.com/mayersjd/AstroProc/blob/ff6244d78873bf9ced98c226e0a4f7d5a5b31a39/_tools/astrocore/tests/test_folders.py#L118).
-20. <a id="ref-planetproc-config"></a>The names: [`planetproc/config.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/config.py#L26), [`solarproc/config.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/solarproc/solarproc/config.py#L23) and [`lunarproc/config.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/lunarproc/lunarproc/config.py#L23). The search: [`astrocore/lucky/captures.py`, `detect_target`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/lucky/captures.py#L73-L79).
-21. <a id="ref-astrocore-captures-word_in"></a>[`astrocore/lucky/captures.py`, `word_in`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/lucky/captures.py#L69-L70).
-22. <a id="ref-astrocore-captures"></a>Code: [`astrocore/lucky/captures.py`, `name_target` and the scan](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/lucky/captures.py#L407-L414). Tests: [`astrocore/tests/test_scan_target_in_file_name.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_scan_target_in_file_name.py#L26-L44) and [`planetproc/tests/test_list_empty.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_list_empty.py#L32).
-23. <a id="ref-planetproc-cli"></a>[`planetproc/cli.py`, the `file` command's `--planet`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/cli.py#L203).
-24. <a id="ref-astrocore-captures-capture_date"></a>[`astrocore/lucky/captures.py`, `capture_date`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/lucky/captures.py#L118-L127).
-25. <a id="ref-planetproc-config-2"></a>[`planetproc/config.py`, `burst`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/config.py#L40-L41).
-26. <a id="ref-astrocore-captures-cal_names"></a>[`astrocore/lucky/captures.py`, `CAL_NAMES`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/lucky/captures.py#L44-L47), `cal_type_of` and [`frame_type_kind`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/lucky/captures.py#L96).
-27. <a id="ref-planetproc-config-3"></a>[`planetproc/config.py`, `skip_dirs`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/config.py#L28); solarproc and lunarproc have the same list.
-28. <a id="ref-astrocore-captures-2"></a>[`astrocore/lucky/captures.py`, the capture's output folder](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/lucky/captures.py#L483).
-29. <a id="ref-eclipseproc-sessions-holds"></a>Code: [`eclipseproc/sessions.py, _holds_eclipses`](https://github.com/mayersjd/AstroProc/blob/88875c1ab9afb85bb6ed4a274db8ab9b2b7d4618/_tools/eclipseproc/eclipseproc/sessions.py#L91). Test: [`eclipseproc/tests/solar_date_check.py, check_a_folder_of_eclipses`](https://github.com/mayersjd/AstroProc/blob/88875c1ab9afb85bb6ed4a274db8ab9b2b7d4618/_tools/eclipseproc/tests/solar_date_check.py#L47).
-30. <a id="ref-eclipseproc-sessions"></a>[`eclipseproc/sessions.py`, how sessions are found](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/eclipseproc/sessions.py#L9-L17).
-31. <a id="ref-eclipseproc-sessions-base"></a>[`eclipseproc/sessions.py`, the results folder](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/eclipseproc/sessions.py#L388).
-32. <a id="ref-cometproc-config"></a>[`cometproc/config.py`, `target_match` and `target_exclude`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/cometproc/cometproc/config.py#L39-L41).
-33. <a id="ref-astrocore-sessions-is_target_folder"></a>Code: [`astrocore/sessions.py, is_target_folder`](https://github.com/mayersjd/AstroProc/blob/317e797d7aa62c80d971544e26ff85b54eac39d9/_tools/astrocore/astrocore/sessions.py#L185). Test: [`cometproc/tests/test_folder_nights.py, test_a_folder_that_only_holds_comets_is_not_one`](https://github.com/mayersjd/AstroProc/blob/317e797d7aa62c80d971544e26ff85b54eac39d9/_tools/cometproc/tests/test_folder_nights.py#L61).
-34. <a id="ref-astroplan-cli"></a>[`astroplan/cli.py`, `--root`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/cli.py#L27).
+14. <a id="ref-astrocore-sessions-nights_of_masters"></a>Code: [`astrocore/sessions.py, _nights_of_masters`](https://github.com/mayersjd/AstroProc/blob/a2084fd382d76bb270a8074deeaa826b41478dd8/_tools/astrocore/astrocore/sessions.py#L340) and [`astrocore/calib_library.py, nearness`](https://github.com/mayersjd/AstroProc/blob/a2084fd382d76bb270a8074deeaa826b41478dd8/_tools/astrocore/astrocore/calib_library.py#L360). Tests: [`astrocore/tests/test_ready_made_masters.py, test_masters_in_a_targets_folder_serve_all_its_nights`](https://github.com/mayersjd/AstroProc/blob/a2084fd382d76bb270a8074deeaa826b41478dd8/_tools/astrocore/tests/test_ready_made_masters.py#L195) and [`test_masters_beside_one_nights_lights_stay_that_nights`](https://github.com/mayersjd/AstroProc/blob/a2084fd382d76bb270a8074deeaa826b41478dd8/_tools/astrocore/tests/test_ready_made_masters.py#L220).
+15. <a id="ref-astrocore-monofilter"></a>Code: [`astrocore/monofilter.py, of_frame`](https://github.com/mayersjd/AstroProc/blob/85fe5b50600fe7c0b9740545b0a9275f8f2e6f18/_tools/astrocore/astrocore/monofilter.py#L72). Tests: [`astrocore/tests/test_monofilter.py, test_the_ways_a_filter_is_written`](https://github.com/mayersjd/AstroProc/blob/85fe5b50600fe7c0b9740545b0a9275f8f2e6f18/_tools/astrocore/tests/test_monofilter.py#L26), [`test_the_header_names_the_filter_or_else_the_folder`](https://github.com/mayersjd/AstroProc/blob/85fe5b50600fe7c0b9740545b0a9275f8f2e6f18/_tools/astrocore/tests/test_monofilter.py#L41) and [`test_a_mono_frame_keeps_every_pixel`](https://github.com/mayersjd/AstroProc/blob/85fe5b50600fe7c0b9740545b0a9275f8f2e6f18/_tools/astrocore/tests/test_monofilter.py#L97).
+16. <a id="ref-astrocore-pointings"></a>Code: [`astrocore/pointings.py`](https://github.com/mayersjd/AstroProc/blob/1e89e65f6b8a4b1fb93f8c071449bd1979114e35/_tools/astrocore/astrocore/pointings.py#L76). Test: [`deepskyproc/tests/test_panels.py, test_frames_are_sorted_into_panels_by_where_they_point`](https://github.com/mayersjd/AstroProc/blob/1e89e65f6b8a4b1fb93f8c071449bd1979114e35/_tools/deepskyproc/tests/test_panels.py#L161) and [`test_raw_files_are_sorted_into_panels_by_their_folders_names`](https://github.com/mayersjd/AstroProc/blob/1e89e65f6b8a4b1fb93f8c071449bd1979114e35/_tools/deepskyproc/tests/test_panels.py#L169).
+17. <a id="ref-astrocore-defaults-3"></a>[`astrocore/defaults.py`, `target_exclude`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/defaults.py#L25-L26).
+18. <a id="ref-astrocore-defaults-4"></a>[`astrocore/defaults.py`, `skip_folders`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/defaults.py#L27-L29).
+19. <a id="ref-astrocore-defaults-5"></a>[`astrocore/defaults.py`, `target_mode` and `target_include`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/defaults.py#L23-L24); tested with `any` in [`deepskyproc/tests/unit_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/deepskyproc/tests/unit_check.py#L111).
+20. <a id="ref-astrocore-passed-over"></a>Code: [`astrocore/sessions.py, passed_over`](https://github.com/mayersjd/AstroProc/blob/ff6244d78873bf9ced98c226e0a4f7d5a5b31a39/_tools/astrocore/astrocore/sessions.py#L224). Test: [`astrocore/tests/test_folders.py, test_folders_with_photos_that_are_passed_over_are_named`](https://github.com/mayersjd/AstroProc/blob/ff6244d78873bf9ced98c226e0a4f7d5a5b31a39/_tools/astrocore/tests/test_folders.py#L118).
+21. <a id="ref-planetproc-config"></a>The names: [`planetproc/config.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/config.py#L26), [`solarproc/config.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/solarproc/solarproc/config.py#L23) and [`lunarproc/config.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/lunarproc/lunarproc/config.py#L23). The search: [`astrocore/lucky/captures.py`, `detect_target`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/lucky/captures.py#L73-L79).
+22. <a id="ref-astrocore-captures-word_in"></a>[`astrocore/lucky/captures.py`, `word_in`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/lucky/captures.py#L69-L70).
+23. <a id="ref-astrocore-captures"></a>Code: [`astrocore/lucky/captures.py`, `name_target` and the scan](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/lucky/captures.py#L407-L414). Tests: [`astrocore/tests/test_scan_target_in_file_name.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_scan_target_in_file_name.py#L26-L44) and [`planetproc/tests/test_list_empty.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_list_empty.py#L32).
+24. <a id="ref-planetproc-cli"></a>[`planetproc/cli.py`, the `file` command's `--planet`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/cli.py#L203).
+25. <a id="ref-astrocore-captures-capture_date"></a>[`astrocore/lucky/captures.py`, `capture_date`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/lucky/captures.py#L118-L127).
+26. <a id="ref-planetproc-config-2"></a>[`planetproc/config.py`, `burst`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/config.py#L40-L41).
+27. <a id="ref-astrocore-captures-cal_names"></a>[`astrocore/lucky/captures.py`, `CAL_NAMES`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/lucky/captures.py#L44-L47), `cal_type_of` and [`frame_type_kind`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/lucky/captures.py#L96).
+28. <a id="ref-planetproc-config-3"></a>[`planetproc/config.py`, `skip_dirs`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/config.py#L28); solarproc and lunarproc have the same list.
+29. <a id="ref-astrocore-captures-2"></a>[`astrocore/lucky/captures.py`, the capture's output folder](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/lucky/captures.py#L483).
+30. <a id="ref-eclipseproc-sessions-holds"></a>Code: [`eclipseproc/sessions.py, _holds_eclipses`](https://github.com/mayersjd/AstroProc/blob/88875c1ab9afb85bb6ed4a274db8ab9b2b7d4618/_tools/eclipseproc/eclipseproc/sessions.py#L91). Test: [`eclipseproc/tests/solar_date_check.py, check_a_folder_of_eclipses`](https://github.com/mayersjd/AstroProc/blob/88875c1ab9afb85bb6ed4a274db8ab9b2b7d4618/_tools/eclipseproc/tests/solar_date_check.py#L47).
+31. <a id="ref-eclipseproc-sessions"></a>[`eclipseproc/sessions.py`, how sessions are found](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/eclipseproc/sessions.py#L9-L17).
+32. <a id="ref-eclipseproc-sessions-base"></a>[`eclipseproc/sessions.py`, the results folder](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/eclipseproc/sessions.py#L388).
+33. <a id="ref-cometproc-config"></a>[`cometproc/config.py`, `target_match` and `target_exclude`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/cometproc/cometproc/config.py#L39-L41).
+34. <a id="ref-astrocore-sessions-is_target_folder"></a>Code: [`astrocore/sessions.py, is_target_folder`](https://github.com/mayersjd/AstroProc/blob/317e797d7aa62c80d971544e26ff85b54eac39d9/_tools/astrocore/astrocore/sessions.py#L185). Test: [`cometproc/tests/test_folder_nights.py, test_a_folder_that_only_holds_comets_is_not_one`](https://github.com/mayersjd/AstroProc/blob/317e797d7aa62c80d971544e26ff85b54eac39d9/_tools/cometproc/tests/test_folder_nights.py#L61).
+35. <a id="ref-astroplan-cli"></a>[`astroplan/cli.py`, `--root`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/cli.py#L27).
