@@ -244,6 +244,8 @@ Also check:
 - **The user guide against the window:** every tab, button and setting it names still exists, and new
   ones are described. Screenshots are current.
 - **The interface document** matches the code (see area 3).
+- **The quick starts as a new user sees them:** follow each one in a window with empty settings (`ASTROGUI_HOME` set to an
+  empty folder). Some tabs look different until a tool has run once.
 - **CHANGELOGs** describe what a user will notice, and link their issues.
 - **`ROADMAP.md`:** no done items left in it, every line with an open issue has its number, and *Where to
   start* is current.
@@ -255,7 +257,8 @@ Also check:
   [UI style guide](UI-STYLE-GUIDE.md)'s checklist: colours, wording, icons and helpers.
 - Screenshots of every tab at the minimum window size (offscreen Qt is enough): nothing cut off, nothing
   overlapping.
-- Keyboard: every action reachable, tab order sensible, focus visible.
+- Keyboard: every action reachable, tab order sensible, focus visible. `astrogui/tests/keyboard_check.py` presses Tab through
+  every tab; look by hand at what it doesn't open, such as dialogs and pages that a run fills.
 
 ### 8. Security, dependencies and the release
 
@@ -336,7 +339,8 @@ clocks that are wrong. This area runs the program on them and looks at what come
 - **No frame, picture or crop goes into the repository, an issue or a pull request.** Headers can hold the
   observer's position. From your own photos, only what `python dev/own_results.py compare` prints without `--names` may be
   shared. A fault found on a photo is described in words, with its numbers, and gets a synthetic test.
-- Work on a copy, in a folder of its own, so that the results don't mix with a library in use.
+- Work on a copy, in a folder of its own, so that the results don't mix with a library in use. Put several sets in one library,
+  in folders named as people name them (`Comet photos`), too.
 - Try to cover what the last audit's sets didn't: another camera, a mono camera with filters, a smart telescope, a guided
   and an unguided night, a short and a long lens. List the sets used, so that the next audit can choose others.
 
@@ -347,6 +351,9 @@ clocks that are wrong. This area runs the program on them and looks at what come
 - **Look at every finished picture at full size,** beside the last release's from the same photos. Look at the corners and edges,
   round bright stars, at the limb of a disc, in the faintest and the brightest parts, and at the colours. Look for rings, strips,
   blocks, specks, halos and streaks. A script's numbers don't replace this.
+- **Follow something that stands still** through the photos behind a merged or stacked picture: the tip of a prominence through
+  an eclipse's exposures, a faint star through a night. The run's report holds each photo's place, and its own warnings are
+  easy to read past.
 - **Compare the numbers** with the last release's: `python dev/own_results.py save` at both versions, then `compare`. What got
   worse is a finding, unless a CHANGELOG says so.
 - **Is a detail real?** Split the frames into two halves that share none, and process each. What is in only one of them is
@@ -366,9 +373,10 @@ checks and look at their pictures instead.
   carries on from the last finished stage, and its result is the same as an uninterrupted run's. No half-written file is
   taken for a whole one.
 - **A full disk and a read-only folder:** the run stops with a message that names the folder and says what to do. Earlier results
-  are untouched.
+  are untouched. On Linux a small RAM disk shows both, with a few MB more than the photos need: `mount -t tmpfs -o size=30m
+  tmpfs <folder>`, and `mount -o remount,ro <folder>` once the photos are on it.
 - **Odd input:** an empty library, one frame, frames of two sizes, a folder and file names with spaces, dots and letters outside
-  ASCII, and damaged files among good ones. Each ends in a result or a clear message.
+  ASCII (in the target's own folder too, since its name goes into the results), and damaged files among good ones. Each ends in a result or a clear message.
 - **The input files are unchanged,** also after a run that was stopped, failed or continued. The end-to-end tests check whole
   runs (`astrocore/untouched.py`); compare the checksums by hand for the others.
 - **Older files:** the results, settings, gear and site files of version 1.0.0 and of the last release open in this one, and a run
