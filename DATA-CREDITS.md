@@ -161,7 +161,8 @@ Mozilla's certificates, for the online services). Python itself is fetched with
 setup. The tests also use pytest.
 
 For stacking on a graphics card, setup also adds [wgpu-py](https://github.com/pygfx/wgpu-py) (BSD 2-Clause licence), with the
-wgpu-native library inside it (MIT or Apache 2.0 licence), to deepskyproc's Python.
+wgpu-native library inside it (MIT or Apache 2.0 licence), to deepskyproc's Python, and what it needs: rendercanvas (BSD 2-Clause
+licence), cffi (MIT-0) and pycparser (BSD 3-Clause licence), and on macOS rubicon-objc (BSD 3-Clause licence).
 
 The AstroProc program, which setup builds and which is in each release's downloads, does have
 libraries inside: Qt and Qt for Python (used under the GNU LGPL, version 3), Python, NumPy, Astropy,

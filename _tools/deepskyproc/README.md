@@ -432,7 +432,7 @@ If the computer has a graphics card, the stack can be made on it. It is off unti
 
 This needs one more package, `wgpu`, in deepskyproc's own Python. Setup adds it. If it is missing all the same, or is another
 version than AstroProc uses, the next run with `auto` adds it, which needs an internet connection that once
-[@astrocore-gpucheck-provide]. When that fails, or no card can be used, the run goes on with the processor, and a warning says why.
+[[57](#ref-astrocore-gpucheck-provide)]. When that fails, or no card can be used, the run goes on with the processor, and a warning says why.
 
 To try the card first, choose **Other** and **Graphics card** on the Run tab, and press **Run now**. Or, in the
 `_tools/deepskyproc` folder, run:
@@ -452,13 +452,13 @@ the camera, the card and the disk: stack one night with each setting and compare
 
 - **The picture is the same but for the last digits.** In the tests the card's stack is within about a hundredth of the
   stack's noise of the processor's, where both keep the same frames, and in fewer than 5 of 10,000 pixels one of the two
-  leaves out a frame that the other keeps [[57](#ref-astrocore-gpustack-tests)]. A finished picture can differ a little more, because the finish
+  leaves out a frame that the other keeps [[58](#ref-astrocore-gpustack-tests)]. A finished picture can differ a little more, because the finish
   decides about specks and stars pixel by pixel.
 - **What stays on the processor:** Bayer drizzle, a `stack.rejection` other than `sigma`, and a `stack.interpolation` other than
   `lanczos`. The stack is then made as before.
 - **When the card can't finish,** because its memory is full or its driver stops, the processor makes that stack, and a warning
-  says so [[57](#ref-astrocore-gpustack-tests)].
-- **Which cards:** `wgpu` runs on Windows, Linux and macOS [[58](#ref-wgpu-py)]. The tests run on a driver without a card. Reports from
+  says so [[58](#ref-astrocore-gpustack-tests)].
+- **Which cards:** `wgpu` runs on Windows, Linux and macOS [[59](#ref-wgpu-py)]. The tests run on a driver without a card. Reports from
   Macs and AMD and Intel cards are welcome as [issues](https://github.com/mayersjd/AstroProc/issues).
 
 ## Other commands
@@ -470,7 +470,7 @@ the camera, the card and the disk: stack one night with each setting and compare
 - **`adjust`** draws a finished picture's looks again with other settings, live. It is made for a window: it reads requests on
   stdin ([the interface](../astro-pipeline-interface.md#the-tools) has them).
 - **`refinish --run FOLDER`** finishes an earlier run's pictures again in a new run folder, with the settings of that run and the changes
-  that `--set` and `--preset` give [[59](#ref-astrocore-refinish)]. It takes the stack that the run was finished from, where `run --from finish`
+  that `--set` and `--preset` give [[60](#ref-astrocore-refinish)]. It takes the stack that the run was finished from, where `run --from finish`
   takes the target's newest. FOLDER is the run's folder, or one of its `finished` folders for that picture alone. **Save picture** in AstroProc's
   Finish tab uses it. It needs a run finished with AstroProc 2.0 or later.
 - **`graphics`** looks for a graphics card that can stack, checks it and times it; `--install` adds what that needs (*Stacking on a
@@ -584,7 +584,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 
 | Setting | Default | What it does |
 |---|---|---|
-| `stack.graphics_card` | `"off"` | "auto": stack on the computer's graphics card when it can (it needs the wgpu package, which the command `graphics --install` adds: in AstroProc, Graphics card under Other on the Run tab; other work, and the outlier methods other than "sigma", stay on the processor), or "off". Choices: `"off"`, `"auto"`. |
+| `stack.graphics_card` | `"off"` | "auto": stack on the computer's graphics card when it can (other work, and the outlier methods other than "sigma", stay on the processor; the wgpu package that it needs is added when it's missing), or "off". Choices: `"off"`, `"auto"`. |
 | `stack.bands` | `"auto"` | Stack in bands of rows so a large sensor fits in memory: "auto" (only when one worker wouldn't fit whole), or a number (1 = the whole frame at once) |
 | `stack.min_frames` | `5` | Light groups with fewer frames are not stacked |
 | `stack.max_stars` | `150` | Stars used for registration |
@@ -740,7 +740,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 - **Photometric colour** needs ASTAP, a star database and, the first time a field is used, the
   internet. Gaia answers are cached [[33](#ref-astrocore-photocolour)].
 - **The fixed sensor pattern** is measured only when the frames moved on the sensor by at least 20 px
-  or 4 star widths, whichever is larger; dither to give it room [[60](#ref-astrocore-stack-need)].
+  or 4 star widths, whichever is larger; dither to give it room [[61](#ref-astrocore-stack-need)].
 
 ## References
 
@@ -800,7 +800,8 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 54. <a id="ref-astrocore-resources-use"></a>Code: [`astrocore/resources.py, cores_to_use`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/resources.py#L40), [`memory_to_use`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/resources.py#L69) and [`astrocore/workers.py, step_back`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/workers.py#L71). Tests: [`astrocore/tests/test_resources.py, test_some_of_the_processor_is_left`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_resources.py#L58), [`test_some_of_the_memory_is_left`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_resources.py#L64) and [`astrocore/tests/test_spawned_workers.py, test_workers_step_back_and_share_the_processor`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_spawned_workers.py#L105).
 55. <a id="ref-astrocore-stack-split_frames"></a>Code: [`astrocore/stack.py, split_frames`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/stack.py#L218). Test: [`astrocore/tests/test_stack_bands.py, test_the_stack_is_the_same_for_any_number_of_workers`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_stack_bands.py#L158).
 56. <a id="ref-astrocore-test_stack_bands-test_deepsky_bands_equal_the_whole_frame"></a>Test: [`astrocore/tests/test_stack_bands.py, test_deepsky_bands_equal_the_whole_frame`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_stack_bands.py#L62).
-57. <a id="ref-astrocore-gpustack-tests"></a>Tests: [`astrocore/tests/test_gpustack.py`](https://github.com/mayersjd/AstroProc/blob/19413d241355978803ca9ad2285af6bedcadcbb9/_tools/astrocore/tests/test_gpustack.py#L105): the card's stack against the processor's, in bands, and a card that fails.
-58. <a id="ref-wgpu-py"></a>A. Klein and K. van Golen, *wgpu-py*, WebGPU for Python, [github.com/pygfx/wgpu-py](https://github.com/pygfx/wgpu-py).
-59. <a id="ref-astrocore-refinish"></a>Code: [`astrocore/refinish.py, Earlier`](https://github.com/mayersjd/AstroProc/blob/7c5f6b4bf87bf457d18516c9cbd485842094dc61/_tools/astrocore/astrocore/refinish.py#L49). Tests: [`deepskyproc/tests/test_refinish.py, test_with_nothing_changed_the_pictures_are_the_same`](https://github.com/mayersjd/AstroProc/blob/7c5f6b4bf87bf457d18516c9cbd485842094dc61/_tools/deepskyproc/tests/test_refinish.py#L62) and [`test_changes_come_on_top_and_one_picture_can_be_made_alone`](https://github.com/mayersjd/AstroProc/blob/7c5f6b4bf87bf457d18516c9cbd485842094dc61/_tools/deepskyproc/tests/test_refinish.py#L76).
-60. <a id="ref-astrocore-stack-need"></a>Code: [`astrocore/stack.py, the movement needed`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/stack.py#L1522).
+57. <a id="ref-astrocore-gpucheck-provide"></a>Code: [`astrocore/gpucheck.py, provide`](https://github.com/mayersjd/AstroProc/blob/14842200e723822cd17c8bfe8107eb2a11172868/_tools/astrocore/astrocore/gpucheck.py#L86) and [`_tools/setup_all.py, setup_tool`](https://github.com/mayersjd/AstroProc/blob/14842200e723822cd17c8bfe8107eb2a11172868/_tools/setup_all.py#L109). Tests: [`astrocore/tests/test_gpucheck.py, test_a_real_environment_gets_the_package`](https://github.com/mayersjd/AstroProc/blob/14842200e723822cd17c8bfe8107eb2a11172868/_tools/astrocore/tests/test_gpucheck.py#L151) and [`dev/tests/test_packaging.py, test_setup_adds_the_graphics_card_package`](https://github.com/mayersjd/AstroProc/blob/14842200e723822cd17c8bfe8107eb2a11172868/_tools/dev/tests/test_packaging.py#L77).
+58. <a id="ref-astrocore-gpustack-tests"></a>Tests: [`astrocore/tests/test_gpustack.py`](https://github.com/mayersjd/AstroProc/blob/19413d241355978803ca9ad2285af6bedcadcbb9/_tools/astrocore/tests/test_gpustack.py#L105): the card's stack against the processor's, in bands, and a card that fails.
+59. <a id="ref-wgpu-py"></a>A. Klein and K. van Golen, *wgpu-py*, WebGPU for Python, [github.com/pygfx/wgpu-py](https://github.com/pygfx/wgpu-py).
+60. <a id="ref-astrocore-refinish"></a>Code: [`astrocore/refinish.py, Earlier`](https://github.com/mayersjd/AstroProc/blob/7c5f6b4bf87bf457d18516c9cbd485842094dc61/_tools/astrocore/astrocore/refinish.py#L49). Tests: [`deepskyproc/tests/test_refinish.py, test_with_nothing_changed_the_pictures_are_the_same`](https://github.com/mayersjd/AstroProc/blob/7c5f6b4bf87bf457d18516c9cbd485842094dc61/_tools/deepskyproc/tests/test_refinish.py#L62) and [`test_changes_come_on_top_and_one_picture_can_be_made_alone`](https://github.com/mayersjd/AstroProc/blob/7c5f6b4bf87bf457d18516c9cbd485842094dc61/_tools/deepskyproc/tests/test_refinish.py#L76).
+61. <a id="ref-astrocore-stack-need"></a>Code: [`astrocore/stack.py, the movement needed`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/stack.py#L1522).
