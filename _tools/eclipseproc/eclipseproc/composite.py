@@ -32,6 +32,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from astrocore import layout as _layout
 from astrocore import disks
 from astrocore import cvfiles
 from astrocore import sunmoon as ephem
@@ -725,7 +726,7 @@ def _sky_positions(times, site, gaps_px, body: str = "sun") -> tuple[np.ndarray,
 
 def _read_summary(session_out) -> dict:
     try:
-        return json.loads((session_out / "summary.json").read_text(encoding="utf-8"))
+        return json.loads(_layout.at(session_out, "summary.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
 
@@ -1219,10 +1220,10 @@ def _clock_and_angle(clock_note, clock_span, cs, etype, gen, offset, phases, rep
 def _corona_centre(hdr_dir: Path, cam, contacts: dict, cs: dict, mode, ratio_ms, site) -> dict:
     """The HDR stage's natural corona as the centre, its edge faded on a circle so it doesn't end in a
     rectangle, turned for mid-totality."""
-    hrep = json.loads((hdr_dir / "report.json").read_text(encoding="utf-8"))
+    hrep = json.loads(_layout.beside(hdr_dir, "report.json").read_text(encoding="utf-8"))
     geo = hrep["geometry"]
     crop = hrep.get("outputs", {}).get("crop") or [0, 0, 0, 0]
-    img = cvfiles.imread(hdr_dir / "corona_natural_black-moon.tif")
+    img = cvfiles.imread(_layout.beside(hdr_dir, "corona_natural_black-moon.tif"))
     if img is None:
         raise OSError("corona_natural_black-moon.tif not found")
     img = img[..., ::-1].astype(np.float32) / 65535.0
@@ -1244,7 +1245,7 @@ def _ring_centre(rdir, ring_rep, cam, clock: dict, mode, offset, site) -> dict:
     """The ring stage's ring of fire as the centre, labelled with its time."""
     if ring_rep is None or rdir is None:
         raise OSError("no ring stage result (run the hdr stage)")
-    img = cvfiles.imread(rdir / "ring_natural.tif")
+    img = cvfiles.imread(_layout.beside(rdir, "ring_natural.tif"))
     if img is None:
         raise OSError("ring_natural.tif not found")
     img = img[..., ::-1].astype(np.float32) / 65535.0
@@ -1388,7 +1389,7 @@ def _layouts(R, corona, cs, nb, out, phases, rep, site):
         x0, y0, wpx, hpx = _layout_frame(elems, pos, label_xy, cs, R, big)
         canvas = np.zeros((hpx, wpx, 3), np.float32)
         _draw_layout(canvas, elems, pos, label_xy, corona, cs, R, x0, y0)
-        base = out / f"phases_{layout}"
+        base = _layout.beside(out, f"phases_{layout}.tif", True)
         files.append(write_tiff16(base.with_suffix(".tif"), canvas))
         files.append(write_jpeg(base.with_suffix(".jpg"), canvas, cs["jpeg_quality"]))
         rep.info(f"{layout} layout: {len(elems)} images, {wpx} x {hpx} px")
@@ -1414,7 +1415,7 @@ def _phase_files(p: dict, cam, mode, colour, local_t, out: Path, cs: dict) -> No
     hh = p["img"].shape[0] // 2
     o = np.zeros_like(p["img"])
     _place(o, p["img"], (p["fit"]["sun"]["cx"], p["fit"]["sun"]["cy"]), (hh, hh), p["mat"], 1.0)
-    base = out / "phases" / f"phase_{p['idx'] + 1:02d}_{local_t.strftime('%H%M%S')}"
+    base = _layout.beside(out, f"phases/phase_{p['idx'] + 1:02d}_{local_t.strftime('%H%M%S')}.tif", True)
     write_tiff16(base.with_suffix(".tif"), o)
     write_jpeg(base.with_suffix(".jpg"), o, cs["jpeg_quality"])
     p["file"] = str(base.with_suffix(".tif"))
@@ -1458,9 +1459,9 @@ def run_composite(session_out: Path, settings: dict, reporter: Reporter | None =
     from .hdr import read_rows
     rep = reporter or Reporter("eclipseproc")
     cs, gen = settings["composite"], settings["general"]
-    out = session_out / "composite"
-    (out / "phases").mkdir(parents=True, exist_ok=True)
-    rows = read_rows(session_out / "manifest.csv")
+    out = _layout.at(session_out, "composite")
+    out.mkdir(parents=True, exist_ok=True)
+    rows = read_rows(_layout.at(session_out, "manifest.csv"))
     partial, totality = _timed(rows, "partial"), _timed(rows, "totality")
     if len(partial) < 4:
         rep.warning("composite: fewer than 4 partial-phase frames with timestamps; nothing to do")
@@ -1513,5 +1514,5 @@ def run_composite(session_out: Path, settings: dict, reporter: Reporter | None =
               "phases": [_phase_report(p, local(p), site) for p in phases], "sun_radius_px_full": round(r_sun * 2, 2),
               "site": site, "site_ignored": site_ignored, "clock": clock, "orientation": mode,
               **_eclipse_report(contacts, lc, cam), "layouts": layouts_done, "images": files}
-    (out / "report.json").write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
+    _layout.beside(out, "report.json", True).write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
     return report

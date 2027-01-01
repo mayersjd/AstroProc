@@ -27,6 +27,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+from astrocore import layout as _layout
 from astrocore import resources as R
 from astrocore.values import to_float as _to_float
 
@@ -1805,7 +1806,7 @@ def _write_frame_maps(out: Path, full, shape, sol, edge, jobs: list[tuple]) -> N
             frame_maps["frames"].append({"file": Path(it["path"]).name, "path": it["path"], "run": j[0],
                                          "iso": it["iso"], "exp": it["exp"], "m": it["m"],
                                          "moon": None if it["moon"] is None else [float(v) for v in it["moon"]]})
-    (out / "frames.json").write_text(json.dumps(frame_maps, indent=1), encoding="utf-8")
+    _layout.beside(out, "frames.json", True).write_text(json.dumps(frame_maps, indent=1), encoding="utf-8")
 
 
 def _merge_runs(frames_in, full, hs, out, prepared, pt_out, r_guess, read_noise, rep, run_meta, runs_rows, s_,
@@ -1828,7 +1829,7 @@ def _merge_runs(frames_in, full, hs, out, prepared, pt_out, r_guess, read_noise,
     if gain_stats:
         worst = max(max(abs(v["p5_pct"]), abs(v["p95_pct"])) for v in gain_stats.values())
         from .render import matching_picture
-        pic = matching_picture(run_meta, gains, small_c, out / "brightness_matching.jpg", hs["jpeg_quality"])
+        pic = matching_picture(run_meta, gains, small_c, _layout.beside(out, "brightness_matching.jpg", True), hs["jpeg_quality"])
         rep.info(f"matched brightness between runs across the field (largest local correction {worst:.1f}%"
                  f"{'; each run is drawn in ' + Path(pic).name if pic else ''})")
     noise: dict = {}
@@ -1878,7 +1879,7 @@ def _noise_notes(noise: dict, run_meta: list[dict], rep) -> None:
 def _moon_edges(out: Path, run_meta, work, ef, r_out: float, rep):
     """The Moon's edge in each run against the others (moon_edge_check), from the frames' Moon
     centres on the output."""
-    fr = json.loads((out / "frames.json").read_text(encoding="utf-8"))["frames"]
+    fr = json.loads(_layout.beside(out, "frames.json").read_text(encoding="utf-8"))["frames"]
     centres: dict = {}
     for f_ in fr:
         if f_["moon"]:
@@ -1900,7 +1901,7 @@ def _save_run_maps(out: Path, run_meta, small, small_c, small_l, ef, gains, nois
         maps[f"gain_{k_}"] = gains.get(k_, np.zeros_like(small[k_])).astype(np.float16)
         if k_ in noise:
             maps[f"noise_{k_}"] = noise[k_]["excess"].astype(np.float16)
-    np.savez_compressed(out / "run_maps.npz", **maps)
+    np.savez_compressed(_layout.beside(out, "run_maps.npz", True), **maps)
     rep.info(f"saved per-run maps for diagnosis: {out / 'run_maps.npz'}")
 
 
@@ -1959,7 +1960,7 @@ def _render_outputs(b, cal, clock, dyn, edge_check, ef, frames_in, full, gain_st
                      "moon_coarse": mo.get("coarse"), "moon_refined": mo.get("refined"),
                      "method": sol["method"].get(f["id"]), "ecc_cc": sol.get("cc", {}).get(f["id"]),
                      "moon_track_residual_px": sol.get("moon_resid", {}).get(f["id"])})
-    (out / "diagnostics.json").write_text(json.dumps(_finite(diag), indent=1), encoding="utf-8")
+    _layout.beside(out, "diagnostics.json", True).write_text(json.dumps(_finite(diag), indent=1), encoding="utf-8")
     per_run = {}
     for d in diag:
         pr = per_run.setdefault(d["run"], {"exposure_s": d["exposure_s"], "iso": d["iso"], "frames": 0, "methods": {}})
@@ -1974,7 +1975,7 @@ def _render_outputs(b, cal, clock, dyn, edge_check, ef, frames_in, full, gain_st
               "linearity": {k_: {**v_, "taper": tapers.get(k_)} for k_, v_ in lin.items()}, "frame_brightness_within_runs": transparency, "dynamic_range": dyn, "dynamic_range_stops": math.log2(dyn) if dyn > 0 else 0,
               "geometry": {k: (list(v) if isinstance(v, tuple) else v) for k, v in geo.items()},
               "resolution": hs["resolution"], "outputs": outputs}
-    (out / "report.json").write_text(json.dumps(_finite(report), indent=2), encoding="utf-8")
+    _layout.beside(out, "report.json", True).write_text(json.dumps(_finite(report), indent=2), encoding="utf-8")
     if not hs["keep_work"]:
         shutil.rmtree(work, ignore_errors=True)
     return report
@@ -2071,7 +2072,7 @@ def corona_runs(session_out: Path, report: dict) -> list[dict]:
     factor, which its frames are divided by)."""
     factor = (report.get("exposure_factors") or {}).get("factor") or {}
     times: dict = {}
-    for key, rows in group_runs(read_rows(session_out / "manifest.csv"), "totality").items():
+    for key, rows in group_runs(read_rows(_layout.at(session_out, "manifest.csv")), "totality").items():
         times[str(key)] = sorted(r["timestamp"] for r in rows if r.get("timestamp"))
     return [{"run": k, "start": times[k][0], "end": times[k][-1], "frames": len(times[k]), "level": float(f)}
             for k, f in factor.items() if times.get(k) and f and float(f) > 0]
@@ -2084,17 +2085,17 @@ def run_hdr(session_out: Path, settings: dict, reporter=None) -> dict:
     from .composite import moon_direction as moon_from_phases
     rep = reporter or Reporter("eclipseproc")
     hs = settings["hdr"]
-    out = session_out / HDR_DIR
+    out = _layout.at(session_out, HDR_DIR)
     work = out / "_work"
     out.mkdir(parents=True, exist_ok=True)
     work.mkdir(parents=True, exist_ok=True)
     from .sessions import resolve_calibration
     cal_path = resolve_calibration(session_out)
-    cal_dir = str(cal_path if cal_path is not None else session_out / CAL_DIR)
+    cal_dir = str(cal_path if cal_path is not None else _layout.at(session_out, CAL_DIR))
     cs = settings["calibrate"]
     cal = (cal_dir, cs["flat_iso_match"], float(hs["min_flat"]), cs["dark_exposure_tolerance"])
-    rows = read_rows(session_out / "manifest.csv")
-    summary_inv = json.loads((session_out / "summary.json").read_text()) if (session_out / "summary.json").exists() else {}
+    rows = read_rows(_layout.at(session_out, "manifest.csv"))
+    summary_inv = json.loads(_layout.at(session_out, "summary.json").read_text()) if _layout.at(session_out, "summary.json").exists() else {}
     runs_rows = group_runs(rows, "totality")
     if not runs_rows:
         rep.warning("no totality frames in the manifest")

@@ -31,12 +31,13 @@ import math
 from pathlib import Path
 
 from astrocore import gearframes as GF   # the steps shared with deepskyproc and eclipseproc
+from astrocore import layout
 
 GEAR_JSON, SCALE_TOLERANCE, AUTO = GF.GEAR_JSON, GF.SCALE_TOLERANCE, GF.AUTO
 
 
 def _lights(out: Path) -> list[dict]:
-    p = out / "manifest.csv"
+    p = layout.at(out, "manifest.csv")
     if not p.exists():
         return []
     with open(p, newline="", encoding="utf-8") as fh:
@@ -117,7 +118,7 @@ def _write_focal_csv(out: Path, meas: list[dict], sc, foc) -> None:
              "scale_to_reference": f"{sc[i]:.6f}", "focal_mm": f"{foc[i]:.2f}" if foc is not None else "",
              "stars_matched": f.get("scale_stars") or "", "alignment": f.get("method") or ""}
             for i, f in enumerate(meas)]
-    with open(Path(out) / FOCAL_CSV, "w", newline="", encoding="utf-8") as fh:
+    with open(layout.to(out, FOCAL_CSV), "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=["frame", "time", "scale_to_reference", "focal_mm", "stars_matched",
                                            "alignment"])
         w.writeheader()

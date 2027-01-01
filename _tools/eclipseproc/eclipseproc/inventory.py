@@ -32,6 +32,7 @@ from pathlib import Path
 
 import numpy as np
 
+from astrocore import layout as _layout
 from astrocore import inventory as _core_inventory
 from astrocore.folders import walk
 
@@ -680,7 +681,7 @@ def run_inventory(cfg: InventoryConfig) -> dict:
     from astrocore.events import Reporter
     rep = cfg.reporter or Reporter("eclipseproc")
     cfg.out.mkdir(parents=True, exist_ok=True)
-    manifest_path = cfg.out / "manifest.csv"
+    manifest_path = _layout.to(cfg.out, "manifest.csv")
 
     files, unpaired = discover(cfg.source, cfg.out)
     fmt = frames_format(files)
@@ -720,7 +721,7 @@ def run_inventory(cfg: InventoryConfig) -> dict:
                         "brackets of different exposures can't be combined; keep the camera's EXIF when converting")
 
     write_manifest(frames, manifest_path)
-    sheets = write_contact_sheets(frames, thumbs, cfg.out / "contact_sheets") if cfg.sheets else []
+    sheets = write_contact_sheets(frames, thumbs, _layout.to(cfg.out, "contact_sheets")) if cfg.sheets else []
 
     tot_exps = _totality_exposures(frames)
     summary = {
@@ -745,10 +746,10 @@ def run_inventory(cfg: InventoryConfig) -> dict:
         "calibration": calib,
         "plate_scale": scale,
         "warnings": warnings,
-        "outputs": {"manifest": str(manifest_path), "summary": str(cfg.out / "summary.json"),
+        "outputs": {"manifest": str(manifest_path), "summary": str(_layout.at(cfg.out, "summary.json")),
                     "contact_sheets": sheets},
     }
-    with open(cfg.out / "summary.json", "w", encoding="utf-8") as fh:
+    with open(_layout.to(cfg.out, "summary.json"), "w", encoding="utf-8") as fh:
         json.dump(summary, fh, indent=2)
     return summary
 

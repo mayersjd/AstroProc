@@ -43,6 +43,7 @@ from pathlib import Path
 import numpy as np
 
 from astrocore import dither
+from astrocore import layout
 from astrocore import finish as _dfin
 from astrocore import frames as _frames
 from astrocore import keep as _keep
@@ -326,7 +327,7 @@ def make_animation(adir: Path, crop: tuple[slice, slice], colour: dict, gains: n
     # MP4 (even size, at most 1920 wide)
     sc = min(1.0, 1920 / w)
     vw, vh = int(w * sc) // 2 * 2, int(h * sc) // 2 * 2
-    mp4 = out_dir / "animation.mp4"
+    mp4 = layout.to(out_dir, "finish/animation.mp4")
     vid = cv2.VideoWriter(str(mp4), cv2.VideoWriter_fourcc(*"mp4v"), float(fs["animation_fps"]), (vw, vh))
     if vid.isOpened():
         for f in rgb8 + rgb8[-1:] * max(1, fs["animation_fps"] // 2):
@@ -335,7 +336,7 @@ def make_animation(adir: Path, crop: tuple[slice, slice], colour: dict, gains: n
         out.append(str(mp4))
     gw = min(fs["animation_width"], w)
     gh = int(round(h * gw / w))
-    gif = out_dir / "animation.gif"
+    gif = layout.to(out_dir, "finish/animation.gif")
     ims = [Image.fromarray(f).resize((gw, gh), Image.LANCZOS) for f in rgb8]
     dur = [int(1000 / max(1, fs["animation_fps"]))] * len(ims)
     dur[-1] = 1500
@@ -510,10 +511,10 @@ def _layers(C, S, c_depth, c_hole, fdir, fs, h, have_stars, r_coma, s_depth, s_h
     else:
         stars = None
         composite = comet.copy()
-    write_float(fdir / "comet_linear_float32.tif", comet)
+    write_float(layout.to(fdir, "finish/comet_linear_float32.tif"), comet)
     if stars is not None:
-        write_float(fdir / "stars_linear_float32.tif", stars)
-    write_float(fdir / "composite_linear_float32.tif", composite)
+        write_float(layout.to(fdir, "finish/stars_linear_float32.tif"), stars)
+    write_float(layout.to(fdir, "finish/composite_linear_float32.tif"), composite)
     return comet, composite, fill, noise, stars
 
 
@@ -562,9 +563,9 @@ def draw_look(x, valid, noise, fs, hdr=False, px=1.0, levels=None, steps=WHOLE):
 def _look_files(fdir, name: str, img, fs) -> list:
     """Write one look as <name>.jpg (and <name>.tif when 16-bit TIFFs are on); the files written."""
     hist = _xmp.with_look(name)
-    files = [write_jpeg(fdir / f"{name}.jpg", img, fs["jpeg_quality"], history=hist)]
+    files = [write_jpeg(layout.to(fdir, f"finish/{name}.jpg", layout.FINISHED), img, fs["jpeg_quality"], history=hist)]
     if fs["tiff16"]:
-        files.append(write_tiff16(fdir / f"{name}.tif", img, history=hist))
+        files.append(write_tiff16(layout.to(fdir, f"finish/{name}.tif", layout.FINISHED), img, history=hist))
     return files
 
 
@@ -574,10 +575,10 @@ def _tail_pictures(images, c_hole, comet, fdir, fs, loc, noise, r_coma, ts, vali
     from .tail import sun_right, tail_look, tail_params
     tp = tail_params(comet, valid & ~c_hole, x, y, r_coma, noise, ts)
     tail_img = tail_look(comet, valid, x, y, tp, fs["saturation"])
-    images.append(write_jpeg(fdir / "tail.jpg", tail_img, fs["jpeg_quality"], history=_xmp.with_look("tail")))
+    images.append(write_jpeg(layout.to(fdir, "finish/tail.jpg"), tail_img, fs["jpeg_quality"], history=_xmp.with_look("tail")))
     anti = (loc.get("sky") or {}).get("antisolar_deg")
     if ts["sun_right"] and anti is not None:
-        images.append(write_jpeg(fdir / "tail_sun_right.jpg", sun_right(tail_img, x, y, float(anti)),
+        images.append(write_jpeg(layout.to(fdir, "finish/tail_sun_right.jpg"), sun_right(tail_img, x, y, float(anti)),
                                  fs["jpeg_quality"], history=_xmp.with_look("tail_sun_right")))
 
 
@@ -625,7 +626,7 @@ def _chart_and_sheet(fdir, fs, images, loc, looks, notes, object_name, valid, cr
         except Exception as e:  # noqa: BLE001 - the labels must not cost the chart
             notes.append(f"known objects not labelled ({type(e).__name__}: {e})")
         chart = draw_chart(np.where(valid[..., None], looks["composite"], 0), sky, title or "comet", lines, known)
-        images.append(write_jpeg(fdir / "composite_chart.jpg", chart, fs["jpeg_quality"]))
+        images.append(write_jpeg(layout.to(fdir, "finish/composite_chart.jpg"), chart, fs["jpeg_quality"]))
     _compare_sheet(fdir, looks, images, notes)
     from astrocore.fieldobjects import record
     return sky, t0, [record(o) for o in known]
@@ -657,7 +658,7 @@ def _chart_lines(loc: dict, sky: dict) -> list[str]:
 def _compare_sheet(fdir, looks: dict, images: list, notes: list) -> None:
     """compare.jpg: the looks side by side (a note when it can't be made)."""
     try:
-        images.append(_compare(fdir / "compare.jpg", [looks.get(k) for k in ("composite", "comet", "hdr")
+        images.append(_compare(layout.to(fdir, "finish/compare.jpg"), [looks.get(k) for k in ("composite", "comet", "hdr")
                                                        if k in looks]))
     except Exception as e:  # noqa: BLE001
         notes.append(f"compare.jpg not made ({e})")
@@ -667,7 +668,7 @@ def _animation(colour, fdir, fs, gains, images, noise, notes, r_coma, rep, rx, r
     """Step 6: the animation and the tail series."""
     # 6. animation
     anim = []
-    adir = sdir / "animation"
+    adir = layout.at(sdir, "animation")
 
     def label(tm):
         if t0 is None:
@@ -681,7 +682,7 @@ def _animation(colour, fdir, fs, gains, images, noise, notes, r_coma, rep, rx, r
             notes.append(f"animation not made ({type(e).__name__}: {e})")
             rep.warning(notes[-1])
     # tail series: comet-aligned windows over the night
-    tdir = sdir / "tail_series"
+    tdir = layout.at(sdir, "tail_series")
     if ts["enabled"] and (tdir / "frames.json").exists():
         try:
             from .tail import series
@@ -705,26 +706,25 @@ def _run_finish(out: Path, sdir: Path, settings: dict, reporter, object_name: st
     rep = reporter
     fs = settings["finish"]
     t_start = time.time()
-    loc = json.loads((out / "locate.json").read_text(encoding="utf-8"))
-    st = json.loads((sdir / "stacks.json").read_text(encoding="utf-8"))
-    fdir = out / "finished"
-    fdir.mkdir(parents=True, exist_ok=True)
+    loc = json.loads(layout.at(out, "locate.json").read_text(encoding="utf-8"))
+    st = json.loads(layout.at(sdir, "stacks.json").read_text(encoding="utf-8"))
+    fdir = out                                          # its files are the finish stage's (astrocore.layout)
     ref = next(f for f in loc["frame_list"] if f["path"] == loc["reference"])
     cx, cy = ref["comet"]["x"], ref["comet"]["y"]
     r_coma = float(loc["comet"]["r_coma_px"])
-    C = read_float(sdir / "comet" / "stack_float32.tif")
-    cm = load_npz(sdir / "comet" / "maps.npz")
+    C = read_float(layout.at(sdir / "comet", "stack_float32.tif"))
+    cm = load_npz(layout.at(sdir / "comet", "maps.npz"))
     c_hole = cm["hole"].astype(bool)
     c_cov = cm["coverage"].astype(np.float32)
     c_depth = cm["depth"].astype(np.float32)
-    have_stars = bool(st.get("star_stack")) and (sdir / "stars" / "stack_float32.tif").exists()
+    have_stars = bool(st.get("star_stack")) and layout.at(sdir / "stars", "stack_float32.tif").exists()
     if have_stars:
-        S = read_float(sdir / "stars" / "stack_float32.tif")
-        smaps = load_npz(sdir / "stars" / "maps.npz")
+        S = read_float(layout.at(sdir / "stars", "stack_float32.tif"))
+        smaps = load_npz(layout.at(sdir / "stars", "maps.npz"))
         s_cov = smaps["coverage"].astype(np.float32)
         s_hole = smaps["hole"].astype(bool)
         s_depth = _seen_share(smaps)
-        smask = load_npz(sdir / "star_mask.npz")["mask"].astype(bool)
+        smask = load_npz(layout.at(sdir, "star_mask.npz"))["mask"].astype(bool)
     else:
         S = s_cov = s_hole = s_depth = smask = None                  # no star stack
     notes = []
@@ -761,8 +761,8 @@ def _run_finish(out: Path, sdir: Path, settings: dict, reporter, object_name: st
               "filled_px": int(fill.sum()), "notes": notes, "sky": sky, "objects": known,
               "images": images, "animation": anim, "seconds": round(time.time() - t_start, 1),
               "diagnosis": (dg.get("outputs") or {}).get("diagnosis")}
-    write_json(fdir / "finish.json", report)
-    return clean({**report, "out": str(fdir)})
+    write_json(layout.to(fdir, "finish/finish.json"), report)
+    return clean({**report, "out": str(fdir / layout.FINISHED)})
 
 
 def _diagnose(fdir: Path, composite, looks: dict, valid, fs: dict, rep, object_name: str) -> dict:

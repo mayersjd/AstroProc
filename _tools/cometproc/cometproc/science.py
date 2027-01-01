@@ -30,6 +30,7 @@ from pathlib import Path
 import numpy as np
 
 from astrocore import dither
+from astrocore import layout
 from astrocore.gaia import VIZIER, fetch_catalog, gaia_v, parse_vizier  # noqa: F401  (now astrocore's)
 from astrocore.horizons import comet_command
 
@@ -304,7 +305,7 @@ def _phase_angle(out: Path, sky: dict) -> float | None:
     from . import ephem as _ephem
     phase = None
     try:
-        e = json.loads((out / "ephemeris.json").read_text(encoding="utf-8"))
+        e = json.loads(layout.at(out, "ephemeris.json").read_text(encoding="utf-8"))
         t_ref = dt.datetime.fromisoformat(sky["utc_reference"])
         rows = [{"time": dt.datetime.fromisoformat(r["time"]), "phase": r.get("phase")} for r in e["rows"]]
         phase = _ephem.at(rows, t_ref).get("phase")
@@ -319,11 +320,11 @@ def _photometry(sdir, fdir, loc, sc, wcs, cache, cxy, delta, r_h, report) -> dic
     photometry_stars.csv and photometry_comet.csv. None, with a note in report, when it can't."""
     from astrocore.render import load_npz, read_float
     cx, cy = cxy
-    S = read_float(sdir / "stars" / "stack_float32.tif") if (sdir / "stars" / "stack_float32.tif").exists() else None
+    S = read_float(layout.at(sdir / "stars", "stack_float32.tif")) if layout.at(sdir / "stars", "stack_float32.tif").exists() else None
     if S is None:
         report["notes"].append("photometry needs the star stack")
         return None
-    smaps = load_npz(sdir / "stars" / "maps.npz")
+    smaps = load_npz(layout.at(sdir / "stars", "maps.npz"))
     s_valid = (smaps["coverage"].astype(np.float32) >= 0.5) & ~smaps["hole"].astype(bool)
     h, wd = S.shape[:2]
     centre = wcs.pix2world([wd / 2, h / 2])[0]
@@ -338,8 +339,8 @@ def _photometry(sdir, fdir, loc, sc, wcs, cache, cxy, delta, r_h, report) -> dic
     if not zp["ok"]:
         report["notes"].append(f"no zero point: {zp['error']}")
         return None
-    C = read_float(sdir / "comet" / "stack_float32.tif")
-    cmaps = load_npz(sdir / "comet" / "maps.npz")
+    C = read_float(layout.at(sdir / "comet", "stack_float32.tif"))
+    cmaps = load_npz(layout.at(sdir / "comet", "maps.npz"))
     use = (cmaps["coverage"].astype(np.float32) > 0) & ~cmaps["hole"].astype(bool)
     radii = _aperture_radii(sc, delta, h, wd, wcs)
     if not radii:
@@ -359,8 +360,8 @@ def _photometry(sdir, fdir, loc, sc, wcs, cache, cxy, delta, r_h, report) -> dic
     if sat_core > 0.99:
         report["notes"].append("the comet's centre is saturated in every frame: the small-"
                                "aperture magnitudes are too faint (take some short exposures)")
-    _write_rows(fdir / "photometry_stars.csv", zp["matched"])
-    _write_rows(fdir / "photometry_comet.csv", ap)
+    _write_rows(layout.to(fdir, "finish/photometry_stars.csv"), zp["matched"])
+    _write_rows(layout.to(fdir, "finish/photometry_comet.csv"), ap)
     afrho_cm = {r["aperture"]: r["afrho_cm"] for r in ap if r.get("afrho_cm")}
     if afrho_cm:
         report["afrho"] = afrho_cm
@@ -422,7 +423,7 @@ def _tail(sc, sky, settings, hcache, look, fdir, xy, scale, report) -> dict | No
     tm = tail_model(q["rows"], earth, t_obs, sc["betas"], sc["synchrone_days"], days)
     if look is not None:
         try:
-            tm["image"] = draw_tail_model(fdir / "tail_model.jpg", look, xy, tm, sky,
+            tm["image"] = draw_tail_model(layout.to(fdir, "finish/tail_model.jpg"), look, xy, tm, sky,
                                           scale, settings["finish"]["jpeg_quality"])
         except Exception as e:  # noqa: BLE001
             report["notes"].append(f"tail_model.jpg not drawn ({e})")
@@ -432,9 +433,9 @@ def _tail(sc, sky, settings, hcache, look, fdir, xy, scale, report) -> dict | No
 def _write_science(fdir: Path, report: dict, sky: dict, tm: dict | None) -> None:
     """science.txt and science.json (the tail model's curves without its picture's pixels)."""
     lines = science_text(report, sky)
-    (fdir / "science.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    layout.to(fdir, "finish/science.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     from astrocore.events import write_json
-    write_json(fdir / "science.json", {k: v for k, v in report.items() if k != "tail_model"}
+    write_json(layout.to(fdir, "finish/science.json"), {k: v for k, v in report.items() if k != "tail_model"}
                | {"tail_model": None if tm is None else {"syndynes": {str(k): v for k, v in tm["syndynes"].items()},
                                                         "synchrones": {str(k): v for k, v in tm["synchrones"].items()},
                                                         "image": tm.get("image")}})

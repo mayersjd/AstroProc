@@ -61,6 +61,7 @@ import numpy as np
 
 from . import dither as _dither
 from . import frames as _frames
+from . import layout
 from . import presets
 from . import render as _render
 from . import starlight
@@ -2163,7 +2164,7 @@ def _write_prepared(fs, out_dir: Path, x: np.ndarray, wcs) -> list[str]:
     if not fs.get("linear_prepared", True):
         return []
     out_dir.mkdir(parents=True, exist_ok=True)
-    return [_write_linear_fits(out_dir / "linear_prepared.fits", x, wcs, "cropped, background removed, colour calibrated")]
+    return [_write_linear_fits(layout.to(out_dir, "finish/linear_prepared.fits"), x, wcs, "cropped, background removed, colour calibrated")]
 
 
 def _reduce_noise(fs, gx, rep, sky, used, valid, x):
@@ -2227,9 +2228,9 @@ def _sky_clean(cs, fs, out_dir, rep, rs, sat, sky_agreement, valid, valid0, wcs,
 
     out_dir.mkdir(parents=True, exist_ok=True)
     images = []
-    _render.write_float(out_dir / "linear_calibrated_float32.tif", x)
-    images += [str(out_dir / "linear_calibrated_float32.tif"),
-               _write_linear_fits(out_dir / "linear_calibrated.fits", x, wcs, "background removed, colour calibrated")]
+    _render.write_float(layout.to(out_dir, "finish/linear_calibrated_float32.tif"), x)
+    images += [str(layout.at(out_dir, "finish/linear_calibrated_float32.tif")),
+               _write_linear_fits(layout.to(out_dir, "finish/linear_calibrated.fits"), x, wcs, "background removed, colour calibrated")]
 
     # 4a'. a clean sky for the pictures (the linear files above keep it as it was)
     x, _, bgclean = clean_background(x, valid, nz_after, fs, before)
@@ -2273,7 +2274,7 @@ def _star_colour(fs, out_dir, rep, sat, valid, x, star_noise, half, recolour=Non
         x, stars_m = mix(x), mix.stars(stars_m)
     eye_info = None
     for key in sorted(wanted):
-        table = out_dir / "star_colours.csv" if key == ("true", 1.0) else None
+        table = layout.to(out_dir, "finish/star_colours.csv") if key == ("true", 1.0) else None
         vx, vshare, vinfo, _ = recolour_stars(x, valid, sat, fs, key[0], key[1], table, measured=stars_m)
         vx[~valid] = 0
         variants[key] = (vx, vshare, vinfo)
@@ -2322,9 +2323,9 @@ def _looks(amount, fs, images, mode, nz_after, out_dir, rep, stars_m, valid, var
         looks[look] = y
         params[look] = p
         hist = _xmp.with_look(look)
-        images.append(_render.write_jpeg(out_dir / f"{look}.jpg", y, fs["jpeg_quality"], history=hist))
+        images.append(_render.write_jpeg(layout.to(out_dir, f"finish/{look}.jpg"), y, fs["jpeg_quality"], history=hist))
         if fs["tiff16"]:
-            images.append(_render.write_tiff16(out_dir / f"{look}.tif", y, history=hist))
+            images.append(_render.write_tiff16(layout.to(out_dir, f"finish/{look}.tif"), y, history=hist))
     if reduction.get("level") != "off":
         rep.info(f"stars reduced ({reduction['level']}): {reduction['stars']} stars, erosion over "
                  f"{reduction['radius_px']} px")
@@ -2337,7 +2338,9 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
                balance_key: str | None = None, object_name: str = "", scale_hint: float | None = None,
                sky_agreement: tuple[np.ndarray, int] | None = None, focal_hint: float | None = None,
                capture: tuple = (None, "", None), light: dict | None = None, palette: str | None = None) -> dict:
-    """sky_agreement: (keep maps for R-G and B-G at 1/f resolution, f) from the integration's
+    """out_dir: the result folder, which gets finished, linear and details (astrocore.layout).
+
+    sky_agreement: (keep maps for R-G and B-G at 1/f resolution, f) from the integration's
     maps.npz, for finish.sky_colour "compare". capture: when the frames were taken (fieldobjects.middle_of),
     for the asteroids and comets on the chart. light: the camera and filters it was taken with (_light_path).
     palette: the name of a narrowband palette (HOO, SHO) whose channels the picture holds (dualband.balanced)."""
@@ -2418,9 +2421,9 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
         "noise": {"before": nz, "after": nz_after, "reduction": nz / max(nz_after, 1e-12)},
         "looks": params, "diagnosis": _diagnose.summary(dg), "seconds": round(time.time() - t0, 1),
     }
-    write_json(out_dir / "report.json", report)
-    rep.info(f"{src.parent.name}: {', '.join(looks)} in {out_dir} ({report['seconds']:.0f} s)")
-    return {"status": "ok", "out": str(out_dir), "images": images, "engine": used,
+    write_json(layout.to(out_dir, "finish/report.json"), report)
+    rep.info(f"{src.parent.name}: {', '.join(looks)} in {out_dir / layout.FINISHED} ({report['seconds']:.0f} s)")
+    return {"status": "ok", "out": str(out_dir / layout.FINISHED), "images": images, "engine": used,
             "noise_reduction": report["noise"]["reduction"], **(dg.get("outputs") or {})}
 
 
@@ -2476,22 +2479,22 @@ def _diagnostics(img: np.ndarray, valid: np.ndarray, model: np.ndarray, bg: dict
     plot and the star close-up, added to images; returns the chart's record (None when not drawn)."""
     mv = model - np.median(model[valid], axis=0)
     span = float(np.percentile(np.abs(mv[valid]), 99.5)) or 1.0
-    images.append(_render.write_jpeg(out_dir / "background_model.jpg",
+    images.append(_render.write_jpeg(layout.to(out_dir, "finish/background_model.jpg"),
                                      _preview_small(np.clip(0.5 + 0.5 * mv / span, 0, 1)), 90))
     ref_look = looks.get("natural", next(iter(looks.values()), None))
     if ref_look is not None:
-        images.append(_samples_image(ref_look.mean(axis=2), bg, out_dir / "background_samples.jpg"))
-    images.append(_compare(img, valid, looks, out_dir / "compare.jpg", settings))
+        images.append(_samples_image(ref_look.mean(axis=2), bg, layout.to(out_dir, "finish/background_samples.jpg")))
+    images.append(_compare(img, valid, looks, layout.to(out_dir, "finish/compare.jpg"), settings))
     chart = _chart(ref_look, wcs, fs, object_name, out_dir, rep, images, sky_cache, capture)
     if photo.get("ok"):
         from .photocolour import plot
-        pp = plot(photo, out_dir / "colour_calibration.jpg")
+        pp = plot(photo, layout.to(out_dir, "finish/colour_calibration.jpg"))
         if pp:
             images.append(pp)
     if eye_share is not None and "eye" in looks:
         other = looks.get("natural", next((v for k, v in looks.items() if k != "eye"), None))
         if other is not None:
-            images.append(_star_closeup(other, looks["eye"], eye_share, out_dir / "stars_compare.jpg"))
+            images.append(_star_closeup(other, looks["eye"], eye_share, layout.to(out_dir, "finish/stars_compare.jpg")))
     return chart
 
 
@@ -2504,7 +2507,7 @@ def _chart(ref_look: np.ndarray | None, wcs, fs: dict, object_name: str, out_dir
     chart = None
     try:
         extra, note = _chart_extras(wcs, ref_look.shape[:2], fs, cache, capture, rep)
-        chart = draw_chart(ref_look, wcs, out_dir / "chart.jpg", title=object_name,
+        chart = draw_chart(ref_look, wcs, layout.to(out_dir, "finish/chart.jpg"), title=object_name,
                            max_labels=int(fs.get("chart_max_labels", 40)), quality=fs["jpeg_quality"], extra=extra,
                            note=note)
         images.append(chart["path"])
@@ -2622,7 +2625,7 @@ def _solve(x: np.ndarray, valid: np.ndarray, settings: dict, library: Path | Non
     ra, dec = (obj.ra, obj.dec) if obj else (None, None)
     lum = np.where(valid, x.mean(axis=2), 0.0).astype(np.float32)
     # scale_hint: the reference stack's image scale, from the gear setup (or EXIF + the built-in camera list)
-    w, msg = _ps.solve_picture(lum, settings, library, out_dir.parent / "platesolve", scale_hint, ra, dec, rep,
+    w, msg = _ps.solve_picture(lum, settings, library, layout.at(out_dir, "platesolve"), scale_hint, ra, dec, rep,
                                name="integration")
     info = {"status": "solved" if w is not None else "not solved", "message": msg,
             "hint": {"object": obj.label if obj else None, "scale_arcsec_px": scale_hint}}
@@ -2654,13 +2657,13 @@ def catalog_cache(library: Path | None, settings: dict, out_dir: Path) -> Path:
     if library is not None:
         return Path(library) / settings["general"]["output_dirname"] / "_calibration" / SHARED_CALIBRATION_DIR / \
             "gaia_cache"
-    return out_dir.parent / "gaia_cache"
+    return layout.at(out_dir, "gaia_cache")
 
 
 def _reference_stack_report(combined_dir: Path) -> dict | None:
     """The report of this optics' reference stack (camera, scale, a raw frame)."""
     try:
-        rep = json.loads((combined_dir / "report.json").read_text(encoding="utf-8"))
+        rep = json.loads(layout.at(combined_dir, "report.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     for s in rep.get("stacks", []):
@@ -2672,14 +2675,14 @@ def _reference_stack_report(combined_dir: Path) -> dict | None:
 def _night_of(combined_dir: Path, s: dict) -> Path | None:
     """The run folder that holds one stack of an integration, found by name next to the night folders."""
     return next((d for d in sorted(combined_dir.parent.parent.glob(f"{s['night']}*"), reverse=True)
-                 if (d / "stacks" / s["group"] / "report.json").exists()), None)
+                 if layout.at(d / "stacks" / s["group"], "report.json").exists()), None)
 
 
 def _night_stack_report(combined_dir: Path, s: dict) -> dict | None:
     """The report.json of one night's stack in an integration."""
     night = _night_of(combined_dir, s)
     try:
-        return json.loads((night / "stacks" / s["group"] / "report.json").read_text(encoding="utf-8")) if night else None
+        return json.loads(layout.at(night / "stacks" / s["group"], "report.json").read_text(encoding="utf-8")) if night else None
     except (OSError, ValueError):
         return None
 
@@ -2700,7 +2703,7 @@ def _light_path(combined_dir: Path) -> dict | None:
     stacked: a filter added to the setup counts from the next finish on."""
     from . import gearframes as _gf
     try:
-        stacks = json.loads((combined_dir / "report.json").read_text(encoding="utf-8")).get("stacks", [])
+        stacks = json.loads(layout.at(combined_dir, "report.json").read_text(encoding="utf-8")).get("stacks", [])
     except (OSError, ValueError):
         return None
     names = {_setup_of(combined_dir, s) for s in stacks}
@@ -2724,7 +2727,7 @@ def _stacks_of(combined_dir: Path) -> list[str]:
     """The night stacks an integration was made from, as "night group (N frames)", for the pictures'
     processing history (astrocore.xmp)."""
     try:
-        rep = json.loads((combined_dir / "report.json").read_text(encoding="utf-8"))
+        rep = json.loads(layout.at(combined_dir, "report.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
     return [f"{s.get('night', '')} {s.get('group', '')} ({s.get('frames', '?')} frames)".strip()
@@ -2736,7 +2739,7 @@ def _stack_maps(d: Path) -> tuple[np.ndarray | None, tuple | None]:
     maps.npz; the weight is None when the file is missing or doesn't read (the agreement may still be
     there), the agreement None when the stack has none."""
     weight = agreement = None
-    mp = d / "maps.npz"
+    mp = layout.at(d, "maps.npz")
     if mp.exists():
         try:
             maps = _render.load_npz(mp)
@@ -2766,7 +2769,7 @@ def _mono_filter(d: Path, settings: dict) -> tuple[dict, str | None]:
     if not band or band in ("RGB", "LRGB"):
         return settings, None
     try:
-        palette = json.loads((d / "report.json").read_text(encoding="utf-8")).get("palette")
+        palette = json.loads(layout.at(d, "report.json").read_text(encoding="utf-8")).get("palette")
     except (OSError, ValueError):
         palette = None
     if palette:
@@ -2794,7 +2797,7 @@ def _finish_optics(comb, d: Path, out: Path, settings: dict, rep, library: Path 
     hist = _xmp.history(_program(), None, "finish", resolve_options(settings["finish"]),
                         ["combined_float32.tif", *_stacks_of(d)], comb.object, optics=d.name)
     with _xmp.processing(hist):
-        r = finish_one(d / "combined_float32.tif", out / d.name / "finished", settings, rep, raw, weight,
+        r = finish_one(layout.at(d, "combined_float32.tif"), out / d.name, settings, rep, raw, weight,
                        library, balance_key=key, object_name=comb.object,
                        scale_hint=sr.get("stack_scale_arcsec_px") or sr.get("image_scale_arcsec_px"),
                        sky_agreement=agreement, focal_hint=sr.get("focal_mm"), capture=middle_of(d),
@@ -2817,9 +2820,8 @@ def run_finish(comb, integrated: Path, out: Path, settings: dict, library: Path 
     from .events import Reporter
     rep = reporter or Reporter(_program())
     results = [_finish_optics(comb, d, out, settings, rep, library)
-               for d in sorted((p for p in integrated.iterdir() if p.is_dir() and (p / "combined_float32.tif").exists()
+               for d in sorted((p for p in integrated.iterdir() if p.is_dir() and layout.at(p, "combined_float32.tif").exists()
                                 and only in (None, p.name)), key=_mono_order)]
     summary = _finish_summary(comb.object, integrated, results)
-    out.mkdir(parents=True, exist_ok=True)
-    write_json(out / "finish.json", summary)
+    write_json(layout.to(out, "finish.json"), summary)
     return clean(summary)

@@ -32,6 +32,7 @@ from .workers import sensor_pixels
 # --------------------------------------------------------------------------- writers
 
 # astrocore's (16-bit TIFF, JPEG, float TIFF; RGB in, written as the files expect)
+from astrocore import layout as _layout
 from astrocore.render import _bgr, write_float, write_jpeg, write_tiff16  # noqa: E402,F401
 from astrocore.stack import in_order, split_frames  # noqa: E402
 
@@ -1070,9 +1071,9 @@ def _earthshine_outputs(earthshine_src: dict, geo: dict, hs: dict, out: Path, re
         return None
     outputs["earthshine"] = {"frames": layer["frames"], "contrast_to_noise": layer["snr"],
                              "disk_coverage": layer["coverage"],
-                             "stack": write_float(out / "earthshine_stack_float32.tif",
+                             "stack": write_float(_layout.beside(out, "earthshine_stack_float32.tif", True),
                                                   np.repeat(layer["raw"][..., None], 3, -1)),
-                             "flattened": write_float(out / "earthshine_flattened_float32.tif",
+                             "flattened": write_float(_layout.beside(out, "earthshine_flattened_float32.tif", True),
                                                       np.repeat(layer["flattened"][..., None], 3, -1))}
     return layer if earthshine_visible(layer, geo, hs, outputs["earthshine"], rep) else None
 
@@ -1087,7 +1088,7 @@ def _write_looks(looks: dict, hs: dict, layer, moon_c, disk_r: float, r: float, 
             if mode == "earthshine" and layer is None:
                 continue
             res = moon_black(img, moon_c, disk_r) if mode == "black" else moon_earthshine(img, moon_c, r, layer)
-            base = out / f"corona_{look}_{'black-moon' if mode == 'black' else 'earthshine'}"
+            base = _layout.beside(out, f"corona_{look}_{'black-moon' if mode == 'black' else 'earthshine'}.tif", True)
             res = res[ys, xs]
             if hs["outputs"]["tiff16"]:
                 files.append(write_tiff16(base.with_suffix(".tif"), res))
@@ -1162,7 +1163,7 @@ def render_all(rad, valid, geo, hs, out: Path, rep, earthshine_src=None, contact
     moon_c = geo["moon_mid"]
 
     if hs["outputs"]["float32"]:
-        outputs["linear"] = write_float(out / "corona_linear_float32.tif", rad_wb[ys, xs])
+        outputs["linear"] = write_float(_layout.beside(out, "corona_linear_float32.tif", True), rad_wb[ys, xs])
     # from here on for the looks only: the linear file keeps the noise next to the black disk, and dark specks
     rad_wb, valid = _fill_limb(rad_wb, valid, qm, moon_c, r, outputs, rep)
     ratio = chroma(rad_wb, valid, qm["log_snr"], qm["alpha"])
@@ -1184,7 +1185,7 @@ def render_all(rad, valid, geo, hs, out: Path, rep, earthshine_src=None, contact
     outputs["images"] = files
     if hs["contacts"] and contacts_src:
         t_mid = _middle(earthshine_src["run_meta"]) if earthshine_src else 0.0
-        outputs["contacts"] = render_contacts(contacts_src, wb, hs, out / "contacts", t_mid, rep)
+        outputs["contacts"] = render_contacts(contacts_src, wb, hs, _layout.beside(out, "contacts/_.jpg", True).parent, t_mid, rep)
     return outputs
 
 

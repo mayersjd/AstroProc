@@ -33,6 +33,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from astrocore import layout as _layout
 from astrocore import disks
 from astrocore import cvfiles
 from astrocore.phaseshift import phase_correlate
@@ -185,11 +186,11 @@ def _write(out: Path, stem: str, rgb01: np.ndarray, outputs: dict, q: int, linea
     from .render import write_float, write_jpeg, write_tiff16
     files = []
     if outputs.get("tiff16", True):
-        files.append(write_tiff16(out / f"{stem}.tif", rgb01))
+        files.append(write_tiff16(_layout.beside(out, f"{stem}.tif", True), rgb01))
     if outputs.get("jpeg", True):
-        files.append(write_jpeg(out / f"{stem}.jpg", rgb01, q))
+        files.append(write_jpeg(_layout.beside(out, f"{stem}.jpg", True), rgb01, q))
     if linear is not None and outputs.get("float32", False):
-        files.append(write_float(out / f"{stem}_linear.tif", linear))
+        files.append(write_float(_layout.beside(out, f"{stem}_linear.tif", True), linear))
     return files
 
 
@@ -303,7 +304,7 @@ def _beads_at(key: str, tc: float, side: list[dict], mot: dict, n_b: int, cal, c
         crops.append(_contact_zoom(img, s_, m_, half, zoom_half, f"{key} {x['t'] - tc:+.0f} s"))
     if crops:
         strip = np.hstack([np.pad(c_, ((4, 4), (4, 4), (0, 0))) for c_ in crops])
-        p = out / f"beads_{key}.jpg"
+        p = _layout.beside(out, f"beads_{key}.jpg", True)
         cvfiles.imwrite(p, strip, [cv2.IMWRITE_JPEG_QUALITY, q])
         files.append(str(p))
     return {"contact_cam": (t0 + _td(tc)).isoformat(timespec="milliseconds"),
@@ -364,7 +365,7 @@ def _bailys_beads(cal, colour, full, good, half, hs, images, meas, moon, mot, ou
         "outputs": {"ring": str(out), "images": [p for p in images if p.lower().endswith((".jpg", ".jpeg"))],
                     "files": images},
     }
-    (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    _layout.beside(out, "report.json", True).write_text(json.dumps(report, indent=2), encoding="utf-8")
     return report
 
 
@@ -403,8 +404,8 @@ def _sun_prior(session_out: Path) -> float | None:
     """The Sun's radius in half-size pixels: the inventory's, or from its Moon (annular: the Moon is about
     6 % smaller), or None."""
     summ = {}
-    if (session_out / "summary.json").exists():
-        summ = json.loads((session_out / "summary.json").read_text(encoding="utf-8"))
+    if _layout.at(session_out, "summary.json").exists():
+        summ = json.loads(_layout.at(session_out, "summary.json").read_text(encoding="utf-8"))
     ps = summ.get("plate_scale") or {}
     if ps.get("sun_radius_px"):                                        # measured on the Sun (a small Moon, #318)
         return ps["sun_radius_px"] / 2
@@ -429,9 +430,9 @@ def run_ring(session_out: Path, settings: dict, reporter: Reporter | None = None
     rs, hs = settings["ring"], settings["hdr"]
     colour = rs["colour"] or settings["composite"]["colour"]
     full = hs["resolution"] == "full"
-    out = session_out / "ring"
+    out = _layout.at(session_out, "ring")
     out.mkdir(parents=True, exist_ok=True)
-    rows = read_rows(session_out / "manifest.csv")
+    rows = read_rows(_layout.at(session_out, "manifest.csv"))
     for r in rows:
         r["_cam"] = _cam_time(r.get("timestamp", ""))
     cand = sorted((r for r in rows if r.get("cls") in ("annular", "contact") and r["_cam"] is not None),

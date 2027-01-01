@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 
 from astrocore import frames as _frames
+from astrocore import layout
 from astrocore import stack as _dstack
 from astrocore.events import write_json
 from astrocore.values import to_float as _to_float
@@ -54,7 +55,7 @@ def plate_solve(settings, ref, group, cal_dir, out, library, rep, expected, ra=N
     lum = _frames.superpixel(img, meta["cfa"]).mean(axis=2)
     extra = ["-D", str(ps["database"])] if ps.get("database") else []
     rep.info(f"plate solving the reference frame with {Path(exe).name}...")
-    w, msg = _ps.solve(exe, lum, "reference", out / "platesolve", scale_half=2 * expected if expected else None,
+    w, msg = _ps.solve(exe, lum, "reference", layout.at(out, "platesolve"), scale_half=2 * expected if expected else None,
                        ra_deg=ra, dec_deg=dec, radius_deg=float(ps.get("radius_deg", 10)),
                        timeout_s=float(ps.get("timeout_s", 180)), extra=extra)
     if w is None:
@@ -135,7 +136,7 @@ def _ephemeris(es, good, library, out, out_d, ref, rep, session, settings, site,
                     out_d["ephemeris"] = q["error"]
                     rep.warning(f"{q['error']}: no comet position or motion from Horizons")
                 else:
-                    write_json(out / "ephemeris.json", {
+                    write_json(layout.to(out, "ephemeris.json"), {
                         "designation": des, "target": q["target"], "source": q["source"], "center": q["center"],
                         "site": site, "rows": [{**r, "time": r["time"].isoformat()} for r in q["rows"]]})
                     row = _ephem.at(q["rows"], t_ref)

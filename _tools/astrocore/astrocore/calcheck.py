@@ -37,6 +37,8 @@ import math
 
 import numpy as np
 
+from . import layout
+
 DUST_DEPTH = 0.012          # a spot this much darker (or brighter) than its surroundings, at least
 DUST_SIGMA = 5.0            # ... and this many times the map's noise (both after smoothing)
 DUST_MIN_RADIUS = 1 / 300   # smallest spot, as a share of the frame's width (dust shadows are rarely smaller)
@@ -626,7 +628,7 @@ def _group_flat(night_out, group: str) -> np.ndarray | None:
 
     from .sessions import resolve_calibration
     try:
-        cal = resolve_calibration(Path(night_out)) or Path(night_out) / "calibration"
+        cal = resolve_calibration(Path(night_out)) or layout.at(night_out, "calibration")
         info = json.loads((Path(cal) / "calibration.json").read_text(encoding="utf-8"))["groups"][group]
         return np.load(info["flat"]) if info.get("flat") else None
     except (OSError, ValueError, KeyError, TypeError):
@@ -641,16 +643,16 @@ def _plan_row(night_out, group: str) -> tuple[dict | None, dict, str]:
     night_out = Path(night_out)
     row, sets, night = None, {}, ""
     try:
-        with open(night_out / "calibration_plan.csv", newline="", encoding="utf-8") as fh:
+        with open(layout.at(night_out, "calibration_plan.csv"), newline="", encoding="utf-8") as fh:
             row = next((r for r in csv.DictReader(fh) if r.get("group") == group), None)
     except OSError:
         pass
     try:
-        sets = {s["id"]: s for s in json.loads((night_out / "calibration_sets.json").read_text(encoding="utf-8"))["sets"]}
+        sets = {s["id"]: s for s in json.loads(layout.at(night_out, "calibration_sets.json").read_text(encoding="utf-8"))["sets"]}
     except (OSError, ValueError, KeyError, TypeError):
         pass
     try:
-        night = json.loads((night_out / "summary.json").read_text(encoding="utf-8")).get("night") or ""
+        night = json.loads(layout.at(night_out, "summary.json").read_text(encoding="utf-8")).get("night") or ""
     except (OSError, ValueError):
         pass
     return row, sets, night

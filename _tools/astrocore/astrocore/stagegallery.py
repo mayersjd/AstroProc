@@ -28,6 +28,7 @@ import shutil
 from pathlib import Path
 
 from . import cover
+from . import layout
 
 FILE_NAME = "stages.json"
 FOLDER = "stages"
@@ -71,7 +72,7 @@ def _safe(name: str) -> str:
 def read(folder) -> dict | None:
     """The stages.json of the run in `folder` as written, or None (none, or unreadable)."""
     try:
-        rec = json.loads((Path(folder) / FILE_NAME).read_text(encoding="utf-8"))
+        rec = json.loads(layout.at(folder, FILE_NAME).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     return rec if isinstance(rec, dict) and isinstance(rec.get("stages"), list) else None
@@ -92,12 +93,12 @@ def _picture(folder: Path, stage: str, number: int, outputs: dict | None, entry:
     if src_path is None or not src_path.is_file():
         return
     entry["source"] = cover._inside(folder, src_path) or src_path.name
-    gallery = folder / FOLDER
+    gallery = layout.to(folder, FOLDER)
     gallery.mkdir(exist_ok=True)
     dest = gallery / f"{number:02d}_{_safe(stage)}.jpg"
     try:
         _small(src_path, dest)
-        entry["picture"] = f"{FOLDER}/{dest.name}"
+        entry["picture"] = dest.relative_to(folder).as_posix()
     except (OSError, ValueError):
         entry["picture"] = None
 
@@ -116,7 +117,7 @@ def _place(folder: Path, stages: list[dict], at: int | None, entry: dict) -> Non
 
 def _write(folder: Path, tool: str, stages: list[dict]) -> Path:
     """Write stages.json through a temporary file, so a reader never sees half of it."""
-    p = folder / FILE_NAME
+    p = layout.to(folder, FILE_NAME)
     tmp = p.with_name(p.name + ".tmp")
     tmp.write_text(json.dumps({"tool": tool, "stages": stages}, indent=2), encoding="utf-8")
     tmp.replace(p)

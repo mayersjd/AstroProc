@@ -37,6 +37,8 @@ import time
 import traceback as _traceback
 from pathlib import Path
 
+from . import layout
+
 STAGE_TIMES = "stage_times.json"
 CRASH_FILE = "crash.txt"
 # a run folder: <base>_processed-YYYYMMDD-HHMM[-n]_v<version> (astrocore.sessions.new_run_folder)
@@ -325,9 +327,10 @@ def write_stage_times(folder, tool: str, session: str | None, stages: list[dict]
             return
         rec = {"tool": tool, "session": session, "stages": stages,
                "total_seconds": round(sum(float(s.get("seconds") or 0) for s in stages), 1)}
-        tmp = folder / (STAGE_TIMES + ".tmp")
+        path = layout.to(folder, STAGE_TIMES)
+        tmp = path.with_name(STAGE_TIMES + ".tmp")
         tmp.write_text(json.dumps(clean(rec), indent=2), encoding="utf-8")
-        tmp.replace(folder / STAGE_TIMES)
+        tmp.replace(path)
     except (OSError, TypeError, ValueError):
         pass
 
@@ -343,7 +346,7 @@ def write_crash(folder, tool: str, session: str | None, stage: str | None, messa
         head = [f"tool: {tool}", f"time: {dt.datetime.now().isoformat(timespec='seconds')}"]
         head += [f"session: {session}"] if session else []
         head += [f"stage: {stage}"] if stage else []
-        path = folder / CRASH_FILE
+        path = layout.to(folder, CRASH_FILE)
         path.write_text("\n".join(head + [f"error: {message}", "", trace]), encoding="utf-8")
         return path
     except OSError:
@@ -353,7 +356,7 @@ def write_crash(folder, tool: str, session: str | None, stage: str | None, messa
 def read_stage_times(folder) -> dict | None:
     """A run folder's stage_times.json, or None (none written, or unreadable)."""
     try:
-        rec = json.loads((Path(folder) / STAGE_TIMES).read_text(encoding="utf-8"))
+        rec = json.loads(layout.at(folder, STAGE_TIMES).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     return rec if isinstance(rec, dict) and isinstance(rec.get("stages"), list) else None

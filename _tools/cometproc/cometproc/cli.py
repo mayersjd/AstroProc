@@ -36,7 +36,7 @@ import json
 from pathlib import Path
 
 from . import __version__
-from astrocore import clitools, cover, linearfiles, refinish, zips
+from astrocore import clitools, cover, layout, linearfiles, refinish, zips
 from astrocore.folders import walk
 from astrocore.settings import apply_sets
 from .config import DEFAULTS, deepsky_settings, describe_settings, load_config, write_default_config
@@ -48,14 +48,14 @@ EXIT_OK, EXIT_NOTHING, EXIT_ARGS, EXIT_PAUSED, EXIT_FAILED = 0, 1, 2, 3, 4
 
 
 LINEAR_FILES = [
-    linearfiles.entry(linearfiles.UNTOUCHED, "The comet", ("stacks/comet/stack.fits", "stacks/comet/stack_float32.tif"),
+    linearfiles.entry(linearfiles.UNTOUCHED, "The comet", ("stacks/comet/linear/stack.fits", "stacks/comet/linear/stack_float32.tif"),
                       "Calibrated, lined up on the comet and stacked with the stars left out",
                       "Cropping, filling the stars' holes, removing the gradient, colour calibration, noise reduction and the stretch", "stacks"),
-    linearfiles.entry(linearfiles.UNTOUCHED, "The stars", ("stacks/stars/stack.fits", "stacks/stars/stack_float32.tif"),
+    linearfiles.entry(linearfiles.UNTOUCHED, "The stars", ("stacks/stars/linear/stack.fits", "stacks/stars/linear/stack_float32.tif"),
                       "Calibrated, lined up on the stars and stacked with the comet left out",
                       "Cropping, removing the gradient, colour calibration, noise reduction and the stretch", "stacks"),
-    linearfiles.entry(linearfiles.PREPARED, "Ready to stretch", ("finished/composite_linear_float32.tif", "finished/comet_linear_float32.tif",
-                                                                 "finished/stars_linear_float32.tif"),
+    linearfiles.entry(linearfiles.PREPARED, "Ready to stretch", ("linear/composite_linear_float32.tif", "linear/comet_linear_float32.tif",
+                                                                 "linear/stars_linear_float32.tif"),
                       "Cropped, the gradient removed, the colour calibrated and the comet's holes filled and noise reduced. The comet with the "
                       "stars, the comet and the stars, each in a file", "The stretch"),
 ]
@@ -697,7 +697,7 @@ def _stage_inventory(sess, ctx, settings, dsk, rep, library_sets) -> tuple[int, 
         rep.stage_done({k: s[k] for k in ("counts", "light_groups", "calibration_plan")}, s["outputs"])
         return EXIT_NOTHING, s
     g = _gear(sess, ctx, rep)
-    s["outputs"]["gear"] = str(out / "gear.json")
+    s["outputs"]["gear"] = str(layout.at(out, "gear.json"))
     rep.stage_done({**{k: s[k] for k in ("counts", "light_groups", "calibration_plan")},
                     "gear": {k: g.get(k) for k in ("setup", "how", "focal_mm", "pixel_um",
                                                    "expected_scale_arcsec_px", "mismatches")}}, s["outputs"])
@@ -711,7 +711,7 @@ def _stage_calibrate(sess, ctx, dsk, rep) -> tuple[int, dict]:
     from astrocore.calibrate import run_calibrate
     out = sess.out
     for name in ("manifest.csv", "calibration_plan.csv", "calibration_sets.json"):
-        if not (out / name).exists():
+        if not layout.at(out, name).exists():
             rep.error(f"no {name} in {out}; run the inventory first")
             return EXIT_FAILED, {}
     rep.stage_start("calibrate", text="building master calibration frames")
@@ -734,7 +734,7 @@ def _locate_gear(out, s, rep):
     if msg:
         g["mismatches"] = g.get("mismatches", []) + [msg]
     try:
-        frame_list = json.loads((out / "locate.json").read_text(encoding="utf-8")).get("frame_list") or []
+        frame_list = json.loads(layout.at(out, "locate.json").read_text(encoding="utf-8")).get("frame_list") or []
     except (OSError, ValueError):
         frame_list = []
     for m in gearcheck.frame_focal(out, g, frame_list, rep):
@@ -754,7 +754,7 @@ def _stage_locate(sess, ctx, settings, dsk, rep) -> tuple[int, dict]:
     g = _gear(sess, ctx, rep)
     if g["mismatches"] and not ctx["gear_confirmed"]:      # before locate (resumed with --from)
         return EXIT_PAUSED, {"gear_pause": g["mismatches"], "gear_pause_before": True,
-                             "outputs": {"gear": str(out / "gear.json")}}
+                             "outputs": {"gear": str(layout.at(out, "gear.json"))}}
     rep.stage_start("locate", text="finding the comet and the stars, aligning")
     s = run_locate(out, cal, settings, rep, sess, ctx["library"])
     if s.get("status") != "ok":
@@ -778,8 +778,8 @@ def _stage_locate(sess, ctx, settings, dsk, rep) -> tuple[int, dict]:
                     "gear": {k: g.get(k) for k in ("setup", "how", "expected_scale_arcsec_px",
                                                    "measured_scale_arcsec_px", "implied_focal_mm", "scale_off",
                                                    "frame_focal", "scale_pick")}},
-                   {**s["outputs"], "gear": str(out / "gear.json"),
-                    **({"focal_lengths": str(out / gearcheck.FOCAL_CSV)} if g.get("frame_focal") else {}),
+                   {**s["outputs"], "gear": str(layout.at(out, "gear.json")),
+                    **({"focal_lengths": str(layout.at(out, gearcheck.FOCAL_CSV))} if g.get("frame_focal") else {}),
                     "images": [s["outputs"]["track_image"]] if s["outputs"]["track_image"] else []})
     if msg:
         rep.warning("gear: " + msg)
@@ -793,7 +793,7 @@ def _stage_stack(sess, settings, rep) -> tuple[int, dict]:
     from .stack import run_stack
     out = sess.out
     cal = resolve_calibration(out)
-    if cal is None or not (out / "locate.json").exists():
+    if cal is None or not layout.at(out, "locate.json").exists():
         rep.error(f"no calibration or locate.json in {out}; run the earlier stages first")
         return EXIT_FAILED, {}
     rep.stage_start("stack", text="star-aligned and comet-aligned stacks")
@@ -812,7 +812,7 @@ def _stage_finish(sess, settings, rep) -> tuple[int, dict]:
     from .finish import run_finish
     out = sess.out
     sd = resolve_stacks(out)
-    if sd is None or not (out / "locate.json").exists():
+    if sd is None or not layout.at(out, "locate.json").exists():
         rep.error(f"no stacks for {out}; run the stack stage first")
         return EXIT_FAILED, {}
     rep.stage_start("finish", text="composite, comet without stars, structure, chart, animation")

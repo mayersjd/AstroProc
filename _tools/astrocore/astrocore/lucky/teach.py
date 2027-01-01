@@ -24,6 +24,8 @@ from typing import Callable
 
 import numpy as np
 
+from .. import layout
+
 MAX_SHIFT_PX = 3.0
 
 
@@ -312,11 +314,11 @@ def run_fit(t: Teacher, args, load_config, reporter, default_name: str) -> int:
     except (OSError, ValueError) as e:
         return error(f"bad arguments or config: {e}")
     stack, result = Path(args.stack), Path(args.result)
-    noise = Path(args.noise) if args.noise else stack.parent / "noise_linear.tif"
+    noise = Path(args.noise) if args.noise else layout.at(layout.result_of(stack), "noise_linear.tif")
     for f in (stack, result) + ((noise,) if args.noise else ()):
         if not f.is_file():
             return error(f"file not found: {f}")
-    out = Path(args.out) if args.out else result.parent / f"{t.tool}_reference.json"
+    out = Path(args.out) if args.out else layout.result_of(result) / f"{t.tool}_reference.json"
     pairs, name = [], args.name
     if out.is_file():
         try:

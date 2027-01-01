@@ -30,6 +30,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import layout
 from . import skycat as _skycat
 from .skycat import SkyObject
 from .values import finite_float as _f
@@ -286,7 +287,7 @@ def middle_of(combined: str | Path) -> tuple[dt.datetime | None, str, dict | Non
     from . import targetheight
     combined = Path(combined)
     try:
-        stacks = json.loads((combined / "report.json").read_text(encoding="utf-8")).get("stacks") or []
+        stacks = json.loads(layout.at(combined, "report.json").read_text(encoding="utf-8")).get("stacks") or []
         nights = sorted({str(s["night"]) for s in stacks})
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         nights = []
@@ -297,7 +298,7 @@ def middle_of(combined: str | Path) -> tuple[dt.datetime | None, str, dict | Non
     groups = {s.get("group") for s in stacks}
     for folder in sorted(combined.parent.parent.glob(f"{nights[0]}*"), reverse=True):
         try:
-            with open(folder / "manifest.csv", newline="", encoding="utf-8") as fh:
+            with open(layout.at(folder, "manifest.csv"), newline="", encoding="utf-8") as fh:
                 times = [dt.datetime.fromisoformat(r["timestamp"]) for r in csv.DictReader(fh)
                          if r.get("cls") == "light" and r.get("group") in groups and r.get("timestamp")]
         except (OSError, ValueError, KeyError, csv.Error):

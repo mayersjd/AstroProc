@@ -39,6 +39,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from astrocore import layout as _layout
 from astrocore import sunmoon as ephem
 from astrocore import cvfiles, resources
 from astrocore.workers import threads
@@ -666,7 +667,7 @@ def _centre_stacks(S, build_clean, clear_mask, in_sun_t, out, r_out, rep, rr_t, 
         clean, clean_den = build_clean()
         clean_s = cv2.GaussianBlur(clean, (0, 0), 1.0)
     if os.environ.get("ECLIPSEPROC_DEBUG"):
-        (out / "_debug_recentre.json").write_text(json.dumps(
+        _layout.beside(out, "_debug_recentre.json", True).write_text(json.dumps(
             [{"t": st_["t"].isoformat(), "centre": bool(st_.get("centre")),
               "shift": [round(float(v), 2) for v in st_.get("shift", np.zeros(2))],
               "clear": float((clear_mask(st_) & in_sun_t).sum() / max(in_sun_t.sum(), 1))} for st_ in steps], indent=1))
@@ -718,7 +719,7 @@ def _moon_path(H, S, W, build_clean, cd, centre, clean, clean_den, colour, etype
                      "fits' small biases would move the Moon by several pixels; the ephemeris alone places it")
             model = None
         if os.environ.get("ECLIPSEPROC_DEBUG"):
-            (out / "_debug_path.json").write_text(json.dumps(
+            _layout.beside(out, "_debug_path.json", True).write_text(json.dumps(
                 {"resid": [(r[0].isoformat(), round(float(r[1]), 2), round(float(r[2]), 2)) for r in resid],
                  "sides": (model or {}).get("sides")}, indent=1))
         if model:
@@ -790,7 +791,7 @@ def _moon_path(H, S, W, build_clean, cd, centre, clean, clean_den, colour, etype
 def _hdr_geometry(hdr_dir, fmap, centre, contacts, r_out, site, t_mid, totality, utc, view) -> dict:
     """Where the HDR result sits in the video: its Sun, the reference frame's time and the
     video -> HDR grid (ref) and video -> linear file (cropped) affines."""
-    hrep = json.loads((hdr_dir / "report.json").read_text(encoding="utf-8"))
+    hrep = json.loads(_layout.beside(hdr_dir, "report.json").read_text(encoding="utf-8"))
     geo = hrep["geometry"]
     crop = hrep.get("outputs", {}).get("crop") or [0, 0, 0, 0]
     wb = hrep.get("outputs", {}).get("white_balance") or [1.0, 1.0, 1.0]
@@ -818,7 +819,7 @@ def _hdr_in_video(hdr_dir, hg: dict, r_out, W, H):
     """The HDR's linear corona warped into the video frame, or None without the file. The linear file keeps the
     noise of the first pixels next to the black disk; here they are drawn from the corona just outside, as in the
     HDR's own pictures (render.fill_limb_noise), since the video's Moon uncovers them as it moves (#1073)."""
-    lin = cvfiles.imread(hdr_dir / "corona_linear_float32.tif")
+    lin = cvfiles.imread(_layout.beside(hdr_dir, "corona_linear_float32.tif"))
     if lin is None:
         return None
     v2lin = hg["v2lin"]
@@ -990,7 +991,7 @@ def _totality_frames(H, W, cal, cam, centre, contact, contacts, etype, hs, r_out
     tot_track = None
     still = None
     hdr_dir = resolve_hdr(session_out)
-    fm_path = hdr_dir / "frames.json" if hdr_dir else None
+    fm_path = _layout.beside(hdr_dir, "frames.json") if hdr_dir else None
     if etype != "total":
         pass                                 # annular / partial: every frame is a filtered photograph
     elif hdr_dir is None:
@@ -1265,10 +1266,10 @@ def write_videos(videos: list[Video], size: tuple, workers: int, rep) -> tuple[l
 def _write_version(version: str, tl: list, frame, size: tuple, fps, out, site, ts, view, tick) -> tuple[list, dict, str]:
     """One version's video, each frame with its time and phase on it (Video.write)."""
     overlay = ts["overlay"]
-    base = out / f"eclipse_timelapse_{version}"
+    base = _layout.beside(out, f"eclipse_timelapse_{version}.mp4", True)
     sink = VideoSink(base.with_suffix(".mp4") if ts["mp4"] else None, size, fps,
                      base.with_suffix(".gif") if ts["gif"] else None, int(ts["gif_width"]), int(ts["gif_fps"]),
-                     (out / f"frames_{version}") if ts["frame_images"] else None)
+                     _layout.beside(out, f"frames_{version}") if ts["frame_images"] else None)
     for t, kind, payload in tl:
         img8, phase_kind = frame(t, kind, payload)
         # photographs carry the time they were taken; rendered frames the clock's time
@@ -1343,7 +1344,7 @@ def _frame_image(t, kind: str, payload, *, disc_frame, moon_alpha, real_tot, ren
 def _timed_rows(session_out: Path) -> dict:
     """The manifest's frames with a camera time, by class, each list in time order."""
     from .hdr import read_rows
-    rows = read_rows(session_out / "manifest.csv")
+    rows = read_rows(_layout.at(session_out, "manifest.csv"))
     for r in rows:
         r["_cam"] = _cam_time(r.get("timestamp", ""))
     classes = {}
@@ -1429,7 +1430,7 @@ def _realtime(session_out, out, ts, hs, rep, classes, cal, view, contacts, utc, 
     hdr_v = None
     hdr_dir = resolve_hdr(session_out) if view.etype == "total" else None
     if hdr_dir is not None:
-        fm = hdr_dir / "frames.json"
+        fm = _layout.beside(hdr_dir, "frames.json")
         fmap = json.loads(fm.read_text(encoding="utf-8")) if fm.exists() else None
         hg = _hdr_geometry(hdr_dir, fmap, view.c, contacts, view.r_out, view.site, t_mid, classes["totality"], utc, view)
         hdr_v = _hdr_in_video(hdr_dir, hg, view.r_out, int(ts["width"]), int(ts["height"]))
@@ -1441,7 +1442,7 @@ def _realtime(session_out, out, ts, hs, rep, classes, cal, view, contacts, utc, 
 def run_timelapse(session_out: Path, settings: dict, reporter: Reporter | None = None) -> dict:
     rep = reporter or Reporter("eclipseproc")
     ts, cs, hs = settings["timelapse"], settings["composite"], settings["hdr"]
-    out = session_out / "timelapse"
+    out = _layout.at(session_out, "timelapse")
     out.mkdir(parents=True, exist_ok=True)
     W, H = int(ts["width"]), int(ts["height"])
     fps = int(ts["fps"])
@@ -1459,7 +1460,7 @@ def run_timelapse(session_out: Path, settings: dict, reporter: Reporter | None =
         return {"status": "error"}
     cal = (cal_dir, settings["calibrate"]["flat_iso_match"], float(hs["min_flat"]),
            settings["calibrate"]["dark_exposure_tolerance"])
-    comp = json.loads((comp_dir / "report.json").read_text(encoding="utf-8"))
+    comp = json.loads(_layout.beside(comp_dir, "report.json").read_text(encoding="utf-8"))
     r_out = _video_sun_radius(float(ts["sun_radius"]) * H, comp, rep)
     site, offset, tz_h = _site_and_clock(comp, rep)
     contacts = _contacts(comp)
@@ -1507,8 +1508,8 @@ def run_timelapse(session_out: Path, settings: dict, reporter: Reporter | None =
     report = _timelapse_report(files, stats, bursts, steps, real_tot, clean_cov, mode, resid, model, tot_shift,
                                band, tot_track, W, H, fps)
     report["sun_radius_px"] = round(r_out, 2)
-    (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
-    (out / "timeline.json").write_text(json.dumps(timelines, indent=0), encoding="utf-8")
+    _layout.beside(out, "report.json", True).write_text(json.dumps(report, indent=2), encoding="utf-8")
+    _layout.beside(out, "timeline.json", True).write_text(json.dumps(timelines, indent=0), encoding="utf-8")
     return report
 
 

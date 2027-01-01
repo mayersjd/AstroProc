@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
 
+from . import layout
 from . import site as _site
 from . import sunmoon
 from .values import finite_float as _f
@@ -148,14 +149,14 @@ def _position(out: Path, target: str) -> tuple[float | None, float | None, bool]
     """Where the target is (J2000): the middle of the solved field or the comet's place from JPL Horizons
     (a comet's locate.json), else the middle of the first solved stack (its report.json), else the catalogue's object that the target's folder names; and whether it moves (a comet)."""
     try:
-        sky = json.loads((out / "locate.json").read_text(encoding="utf-8")).get("sky") or {}
+        sky = json.loads(layout.at(out, "locate.json").read_text(encoding="utf-8")).get("sky") or {}
     except (OSError, ValueError, AttributeError):
         sky = {}
     for a, d in (("field_centre_ra_deg", "field_centre_dec_deg"), ("ra_deg", "dec_deg")):
         ra, dec = _f(sky.get(a)), _f(sky.get(d))
         if math.isfinite(ra) and math.isfinite(dec):
             return ra, dec, True
-    for rp in sorted((out / "stacks").glob("*/report.json")):
+    for rp in layout.reports(out / "stacks"):
         try:
             sky = json.loads(rp.read_text(encoding="utf-8")).get("sky") or {}
         except (OSError, ValueError, AttributeError):
@@ -174,7 +175,7 @@ def _position(out: Path, target: str) -> tuple[float | None, float | None, bool]
 def first_light(out: Path) -> Path | None:
     """The file of a run folder's first light, from its manifest."""
     try:
-        with open(out / "manifest.csv", newline="", encoding="utf-8") as fh:
+        with open(layout.at(out, "manifest.csv"), newline="", encoding="utf-8") as fh:
             return next((Path(r["path"]) for r in csv.DictReader(fh) if r.get("cls") == "light" and r.get("path")), None)
     except (OSError, KeyError, csv.Error):
         return None

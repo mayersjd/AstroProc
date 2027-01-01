@@ -20,6 +20,7 @@ import json
 import re
 from pathlib import Path
 
+from .. import layout
 from .events import write_json
 
 RESULT_MARKER = "report.json"
@@ -49,7 +50,7 @@ def base_of(folder: Path) -> Path:
 
 
 def has_result(folder: Path, marker: str = RESULT_MARKER) -> bool:
-    return (Path(folder) / marker).exists()
+    return layout.at(folder, marker).exists()
 
 
 def results(base: Path, marker: str = RESULT_MARKER) -> list[Path]:

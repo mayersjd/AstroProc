@@ -43,6 +43,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import layout
 from . import targetheight
 from .events import clean, write_json
 from .values import finite_float as _f
@@ -348,7 +349,7 @@ def dither(xs, ys, ts, fwhm_px: float = float("nan"), group: str = "") -> dict |
 # ============================================================================ nights (deep sky, comets)
 def _manifest(out: Path) -> list[dict]:
     try:
-        with open(Path(out) / "manifest.csv", newline="", encoding="utf-8") as fh:
+        with open(layout.at(out, "manifest.csv"), newline="", encoding="utf-8") as fh:
             return list(csv.DictReader(fh))
     except OSError:
         return []
@@ -366,7 +367,7 @@ def read_noise_floor(out: Path) -> dict[str, dict]:
     typical level), from the group's master bias (else its dark, which adds its dark current) in
     calibration\\calibration.json: {"noise", "from", "frames"}."""
     from .sessions import resolve_calibration
-    cal = resolve_calibration(Path(out)) or Path(out) / "calibration"
+    cal = resolve_calibration(Path(out)) or layout.at(out, "calibration")
     idx = _read(cal / "calibration.json")
     masters = idx.get("masters") or {}
     by_file = {str(e.get("file")): e for e in masters.values()}
@@ -545,8 +546,8 @@ def night_report(out: Path, tool: str, title: str = "", track: targetheight.Trac
     gear = gearframes.read(out)                       # as the tool keeps it, whatever layout the file has
     rows, _t0, _counts = health.night_rows(out)
     reg = {r["name"]: r for r in rows}
-    loc = _read(out / "locate.json") if (out / "locate.json").is_file() else {}
-    stacks = [] if loc else sorted((out / "stacks").glob("*/report.json"))
+    loc = _read(layout.at(out, "locate.json")) if layout.at(out, "locate.json").is_file() else {}
+    stacks = [] if loc else layout.reports(out / "stacks")
     if stacks:                                                # deepskyproc
         advice, groups = _stacks_advice(stacks, reg, lights, floors, gear)
     elif loc:                                                 # cometproc
@@ -1003,9 +1004,9 @@ def write(out_dir: Path, rep: dict) -> dict:
     """Write capture_advice.json and .md into out_dir; returns their paths (the outputs)."""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    write_json(out_dir / FILE_JSON, rep)
-    (out_dir / FILE_MD).write_text(markdown(rep), encoding="utf-8")
-    return {"capture_advice": str(out_dir / FILE_MD), "capture_advice_json": str(out_dir / FILE_JSON)}
+    write_json(layout.to(out_dir, FILE_JSON), rep)
+    layout.to(out_dir, FILE_MD).write_text(markdown(rep), encoding="utf-8")
+    return {"capture_advice": str(layout.at(out_dir, FILE_MD)), "capture_advice_json": str(layout.at(out_dir, FILE_JSON))}
 
 
 def log(rep: dict, reporter, prefix: str = "") -> None:

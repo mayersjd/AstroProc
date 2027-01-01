@@ -32,6 +32,8 @@ from pathlib import Path
 
 import numpy as np
 
+from astrocore import layout
+
 SUBDIR = "frames"
 
 
@@ -79,7 +81,7 @@ def read_final(folder) -> np.ndarray:
     from astrocore.lucky import sources
     folder = Path(folder)
     for name in ("final.tif", "final.png"):
-        p = folder / name
+        p = layout.at(folder, name)
         if p.is_file():
             img = sources._imread(str(p))
             if img is not None:
@@ -148,13 +150,14 @@ def _to8(img: np.ndarray) -> np.ndarray:
 def write(out: Path, frames: list[np.ndarray], fps: float, report: dict) -> list[str]:
     """frames/frame_NNN.png, timelapse.gif and report.json in `out`; the pictures written (relative names)."""
     from astrocore.lucky import sources
-    (out / SUBDIR).mkdir(parents=True, exist_ok=True)
+    frames_dir = layout.at(out, SUBDIR)
+    frames_dir.mkdir(parents=True, exist_ok=True)
     eight = [_to8(f) for f in frames]
     for k, f in enumerate(eight):
-        sources.imwrite(out / SUBDIR / f"frame_{k:03d}.png", f[..., ::-1] if f.ndim == 3 else f)   # imwrite: BGR
-    write_gif(out / "timelapse.gif", eight, fps)
-    (out / "report.json").write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
-    return ["timelapse.gif"]
+        sources.imwrite(frames_dir / f"frame_{k:03d}.png", f[..., ::-1] if f.ndim == 3 else f)   # imwrite: BGR
+    write_gif(layout.to(out, "timelapse.gif"), eight, fps)
+    layout.to(out, "report.json").write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
+    return [f"{layout.FINISHED}/timelapse.gif"]
 
 
 def _folder(parent: Path, version: str, base: str = "timelapse") -> Path:
@@ -170,7 +173,7 @@ def _reports(folders) -> list[dict]:
     out = []
     for f in folders:
         try:
-            r = json.loads((Path(f) / "report.json").read_text(encoding="utf-8"))
+            r = json.loads(layout.at(f, "report.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
         out.append({**r, "output": str(f)})
@@ -216,7 +219,7 @@ def _library_reports(roots) -> list[dict]:
     newest: dict[str, Path] = {}
     for root in roots:
         for f in sorted(Path(root).glob("*/*_processed-*")):
-            if f.is_dir() and (f / "report.json").is_file():
+            if f.is_dir() and layout.at(f, "report.json").is_file():
                 key = str(_runs.base_of(f))
                 if key not in newest or f.name > newest[key].name:
                     newest[key] = f
