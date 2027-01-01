@@ -1056,6 +1056,13 @@ knots 1.5 to 1.9 star widths across are coloured, and more than 95 % of the star
 [[200](#ref-stetson1987)]. A faint star on a bright ridge can fail the test, and then keeps the picture's own colour. The alternative,
 looking each source up in a star catalogue, would need a solved picture and a network connection.
 
+A nebula's or a galaxy's core can be round too, but it is wider than the stars, so a source more than twice as wide as
+they are isn't one. A star that clipped in the camera is the exception: its middle is cut off flat, and what is left
+can be 2.5 times as wide. It may be three times as wide, when it is among the brightest and as bright at a quarter of its
+width as in its middle, which a core that rises to a point isn't. Stars close to the picture's edge count as well, although
+the search for stars to align on leaves them out. In the test, a clipped star 2.7 times as wide as the others counts as a
+star and a core of its width doesn't, and stars 6 pixels from the edge lose their coloured fringes [@astrocore-starcolour-_clipped].
+
 ### Starless and stars-only layers (off by default)
 
 With `finish.star_layers` on, the natural look (or the first look made) is also written as two

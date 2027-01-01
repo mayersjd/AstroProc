@@ -154,7 +154,7 @@ def measure_stars(rgb: np.ndarray, valid: np.ndarray, sat: np.ndarray | None, ma
     fw0 = _stars.shape_stats(st0)["fwhm"] if st0["count"] >= 5 else 2.0
     fw0 = float(fw0) if math.isfinite(fw0) else 2.0
     st = _stars.detect(lum - _glow(lum, fw0), sigma=6, max_stars=max_stars, valid=v2, max_area=20000, noise=noise,
-                       split=fw0)
+                       split=fw0, to_edge=True)
     n = int(st["count"])
     out = {"n": n, "found": int(st["found"]), "x": np.zeros(0), "y": np.zeros(0)}
     if n == 0:
@@ -178,6 +178,7 @@ def measure_stars(rgb: np.ndarray, valid: np.ndarray, sat: np.ndarray | None, ma
             bgs[i] = bg
         if fl is not None:
             flux[i] = fl
+    st["sat"] = st["sat"] | _clipped(lum_full, xs, ys, 2 * np.asarray(st["fwhm"], np.float64), peak, fwhm)
     starlike, satd = _starlike(st, peak, fwhm)
     darkest = float(np.percentile(lum_full[valid][::7], 10))         # (the sky, even where a nebula fills most of it)
     starlike &= ~_nebula_knots(lum_full, valid, xs, ys, starlike & ~satd, peak, bgs.mean(axis=1) - darkest, noise, fwhm)
@@ -332,6 +333,27 @@ def _aperture_flux(rgb: np.ndarray, valid: np.ndarray, sat: np.ndarray | None, x
     if inner.sum() < 3:
         return bg, None
     return bg, (box[inner] - bg).sum(axis=0)
+
+
+FLAT_TOP = 0.97              # a clipped star is this bright at a quarter of its width, over its middle (a whole star: 0.84)
+
+
+def _clipped(lum: np.ndarray, xs: np.ndarray, ys: np.ndarray, width: np.ndarray, peak: np.ndarray,
+             fwhm: float) -> np.ndarray:
+    """Which sources clipped in the camera (#1692): among the brightest of the picture, clearly wider than its stars
+    (`fwhm`), and flat on top. A nebula's or a galaxy's core can be as bright and as wide, but rises to its middle."""
+    out = np.zeros(len(xs), bool)
+    for i in np.flatnonzero((peak > 0.5 * peak.max(initial=0)) & (width > max(6.0, 1.5 * fwhm))):   # (NaN: no)
+        R = int(math.ceil(width[i])) + 1
+        x0, y0 = int(round(xs[i])) - R, int(round(ys[i])) - R
+        box = lum[max(y0, 0):y0 + 2 * R + 1, max(x0, 0):x0 + 2 * R + 1]
+        yy, xx = np.mgrid[max(y0, 0):max(y0, 0) + box.shape[0], max(x0, 0):max(x0, 0) + box.shape[1]]
+        d = np.hypot(xx - xs[i], yy - ys[i])
+        middle, ring, round_it = d < 1, np.abs(d - width[i] / 4) < 0.6, d > 0.9 * width[i]
+        if middle.any() and ring.any() and round_it.any():
+            under = float(np.median(box[round_it]))
+            out[i] = float(box[ring].mean()) - under > FLAT_TOP * (float(box[middle].mean()) - under) > 0
+    return out
 
 
 def _starlike(st: dict, peak: np.ndarray, fwhm: float):

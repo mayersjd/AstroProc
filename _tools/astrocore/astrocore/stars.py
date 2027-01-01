@@ -161,7 +161,7 @@ def _measure_star(k: int, sl, lab: np.ndarray, sm: np.ndarray, res: np.ndarray, 
     py, px = np.unravel_index(int(np.argmax(sub)), sub.shape)
     py += sl[0].start
     px += sl[1].start
-    r = int(min(15, max(3, round(1.5 * math.sqrt(area / math.pi)) + 2)))
+    r = int(min(REACH, max(3, round(1.5 * math.sqrt(area / math.pi)) + 2)))
     if px < border + r or py < border + r or px >= w - border - r or py >= h - border - r:
         return None
     cut = res[py - r:py + r + 1, px - r:px + r + 1]
@@ -183,14 +183,21 @@ def _measure_star(k: int, sl, lab: np.ndarray, sm: np.ndarray, res: np.ndarray, 
     return (px + cx, py + cy, float(cut.sum()), pk / noise, fwhm, math.sqrt(l1 / l2), sat)
 
 
+REACH = 15                  # the furthest from a star's middle that _measure_star looks, px
+
+
 def detect(img: np.ndarray, sigma: float = 5.0, max_stars: int = 300, saturation: float | None = None,
            raw_level: np.ndarray | None = None, border: int = 6, max_area: int = 1500,
            bg: np.ndarray | None = None, valid: np.ndarray | None = None,
-           noise_in_valid: bool = False, noise: float | None = None, split: float = 0.0) -> dict:
+           noise_in_valid: bool = False, noise: float | None = None, split: float = 0.0,
+           to_edge: bool = False) -> dict:
     """Find stars in a single-channel image.
 
     split: the stars' width (FWHM, px): stars that touch are told apart and each measured without its neighbours
     (_split_patches). 0 = a patch of touching stars counts as one, at its brightest.
+
+    to_edge: also the stars close to the edge of the image, for which `border` leaves room, measured as if the sky went
+    on past it (#1692).
 
     noise: the noise to judge the stars by; None = measured in img (a picture smoothed since has too little).
 
@@ -232,8 +239,12 @@ def detect(img: np.ndarray, sigma: float = 5.0, max_stars: int = 300, saturation
     peaks = ndimage.maximum(sm, lab, idx)
     keep = (area >= 3) & (area <= max_area)
     cand = idx[keep][np.argsort(-peaks[keep])][: max_stars * 3]
+    m = REACH if to_edge else 0
+    if m:
+        res, sm, lab, border = np.pad(res, m), np.pad(sm, m), np.pad(lab, m), 0
+        raw_level = None if raw_level is None else np.pad(raw_level, m)
     objs = ndimage.find_objects(lab)
-    h, w = img.shape
+    h, w = res.shape
     rows, tried = [], 0
     for k in cand:
         tried += 1
@@ -249,7 +260,7 @@ def detect(img: np.ndarray, sigma: float = 5.0, max_stars: int = 300, saturation
     a = np.array(rows, dtype=np.float64)
     order = np.argsort(-a[:, 2])
     a = a[order]
-    return {"x": a[:, 0], "y": a[:, 1], "flux": a[:, 2], "peak": a[:, 3], "fwhm": a[:, 4],
+    return {"x": a[:, 0] - m, "y": a[:, 1] - m, "flux": a[:, 2], "peak": a[:, 3], "fwhm": a[:, 4],
             "elong": a[:, 5], "sat": a[:, 6].astype(bool), "noise": noise,
             "background": float(np.median(bg)), "count": int(len(a)),
             "found": int(round(len(a) * int(keep.sum()) / tried))}
