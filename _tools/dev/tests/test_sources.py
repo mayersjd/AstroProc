@@ -145,6 +145,44 @@ BINARY_FOLDERS = ("_tools/astrocore/astrocore/data/", "_tools/astrogui/icons/", 
                   "_tools/astroplan/astroplan/data/maps/", "_tools/cometproc/tests/data/", "_tools/docs/images/", "_tools/eclipseproc/eclipseproc/data/")
 
 
+def _core_comes_too_early(script: Path, tool: str) -> int:
+    """The line of a check script that imports astrocore before anything can have put it on the path, or 0. A tool's package
+    does that as it is imported, so the script's own import of it counts, and so does a module beside the script that does
+    it (`import synthetic_check`), and a line that names astrocore's folder itself."""
+    def finds_it(path: Path, seen: frozenset) -> tuple[bool, int]:
+        text = path.read_text(encoding="utf-8")
+        named = [n for n, ln in enumerate(text.splitlines(), 1) if "sys.path" in ln and "astrocore" in ln.lower()]
+        imports = []
+        for node in ast.parse(text).body:
+            if isinstance(node, ast.Import):
+                imports += [(node.lineno, a.name.split(".")[0]) for a in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                imports.append((node.lineno, node.module.split(".")[0]))
+        for line, name in imports:
+            if any(n < line for n in named) or name == tool:
+                return True, 0
+            if name == "astrocore":
+                return False, line
+            beside = path.with_name(name + ".py")
+            if beside.exists() and beside not in seen:
+                found, early = finds_it(beside, seen | {beside})
+                if found or early:
+                    return found, line if early else 0
+        return bool(named), 0
+    return finds_it(script, frozenset({script}))[1]
+
+
+def test_check_scripts_import_their_tool_before_astrocore():
+    """A check script runs with its tool's .venv, which has no astrocore in it: the tool's package finds the folder beside it.
+    In the other order the script doesn't start, and the quick suite, which leaves the slow ones out, doesn't show it (#1765)."""
+    bad = []
+    for tool in ("astrogui", "astroplan", "cometproc", "deepskyproc", "eclipseproc", "lunarproc", "planetproc", "solarproc"):
+        scripts = [p for p in sorted((ROOT / "_tools" / tool / "tests").glob("*.py")) if not p.name.startswith("test_")]
+        assert scripts, tool
+        bad += [f"_tools/{tool}/tests/{p.name}:{n}" for p in scripts if (n := _core_comes_too_early(p, tool))]
+    assert not bad, "import the tool's package before astrocore:\n" + "\n".join(bad)
+
+
 def test_no_results_are_committed():
     """A check that is given a folder writes its pictures there, and `git add` takes them along (#1144: 45 files,
     16 MB). A picture, video, raw or array file outside the folders that keep them is one of those."""
