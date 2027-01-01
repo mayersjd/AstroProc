@@ -128,13 +128,13 @@ def pct(x: float, digits: int = 0) -> str:
 
 
 def fmt_s(s: float) -> str:
-    """'45 s', '2 min', '1.5 min', '1/250 s'."""
+    """'45 s', '2 min', '1.5 min', '0.8 s', '1/250 s'."""
     if not math.isfinite(s):
         return "?"
-    if s < 1:
+    if s < 0.3:                                             # (as cameras write them: 1/4, then 0.3)
         return f"1/{round(1 / s):.0f} s" if s > 0 else "0 s"
     if s < 90:
-        return f"{s:.0f} s"
+        return f"{s:.1f} s" if s < 0.95 else f"{s:.0f} s"
     m = s / 60
     return f"{m:.0f} min" if abs(m - round(m)) < 0.05 else f"{m:.1f} min"
 

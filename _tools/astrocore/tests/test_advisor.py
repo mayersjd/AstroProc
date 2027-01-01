@@ -127,6 +127,7 @@ def test_dither():
 def test_nice_seconds_and_format():
     assert A.nice_seconds(37) == 40 and A.nice_seconds(37, up=False) == 30
     assert A.fmt_s(90) == "1.5 min" and A.fmt_s(120) == "2 min" and A.fmt_s(0.004) == "1/250 s"
+    assert [A.fmt_s(s) for s in (0.1, 0.5, 0.8, 0.96, 1.3)] == ["1/10 s", "0.5 s", "0.8 s", "1 s", "1 s"]
 
 
 # ---------------------------------------------------------------------------- a deep-sky run folder

@@ -39,6 +39,15 @@ def test_even_field_names_nothing():
     assert len(m["zones_fwhm_px"]) == flatness.GRID
 
 
+def test_a_galaxy_in_one_part_is_named():
+    """The knots of a galaxy were measured as stars 3.5 times as wide, and the field was "even ... within 262 %" (#1682)."""
+    even = [[3.3, 3.4, 3.5, None, 3.3]] * 5
+    assert flatness._verdict([], even) == "even: star size within 6 % across the field"
+    galaxy = [list(row) for row in even]
+    galaxy[2][1] = 11.9
+    assert flatness._verdict([], galaxy).startswith("even: star size within 6 % across the field, but for 1 of its 20 parts, where")
+
+
 def test_tilt_toward_a_corner():
     m = flatness.measure(_field("tilt"))
     assert m["ok"] and not m["flat"]
