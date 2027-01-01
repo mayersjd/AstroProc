@@ -73,6 +73,32 @@ def test_the_sky_round_a_star_adds_no_grain(tmp_path, monkeypatch):
         assert layer[(r > 16) & (r < 26)].mean() < 0.05 * sky, (x, y)       # was 0.4 of the noise: its bright half
 
 
+def test_a_star_on_the_border_of_the_deep_part_is_kept_whole(tmp_path, monkeypatch):
+    """Right of x = 403, where the comet was left out, 40 % of the frames saw the stars. The border cut the first star
+    off in a straight line (#1694). The second's middle is beyond 420, where 10 % did: that part stays out."""
+    monkeypatch.setattr(science, "run_science", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("not part of this test")))
+    h, w = 600, 800
+    out, sdir = _night(tmp_path, h, w)
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    light = sum(3.0 * np.exp(-0.5 * (np.hypot(xx - x, yy - y) / 2.5) ** 2) for x, y in ((400, 120), (424, 480)))
+    stack = (np.random.default_rng(6).normal(0.05, 0.003, (h, w)) + light).astype(np.float32)
+    write_float(sdir / "stars" / "stack_float32.tif", np.repeat(stack[..., None], 3, axis=2))
+    cov = np.ones((h, w), np.float32)
+    depth = np.where(xx <= 403, 1, np.where(xx <= 420, 0.4, 0.1)).astype(np.float32)
+    np.savez(sdir / "comet" / "maps.npz", hole=np.zeros((h, w), bool), coverage=cov, depth=cov)
+    np.savez(sdir / "stars" / "maps.npz", hole=np.zeros((h, w), bool), coverage=cov, depth=depth)
+    np.savez(sdir / "star_mask.npz", mask=light > 0.005)
+    settings = copy.deepcopy(DEFAULTS)
+    settings["tail"]["enabled"] = False
+    settings["finish"].update(animation=False, annotate=False, crop="none", star_white_balance=False)
+    assert F.run_finish(out, sdir, settings, _Quiet())["status"] == "ok"
+    layer = read_float(out / "finished" / "stars_linear_float32.tif").mean(axis=2)
+    near = np.hypot(xx - 400, yy - 120) < 12
+    assert layer[near].sum() > 0.95 * light[near].sum(), layer[near].sum() / light[near].sum()
+    assert np.allclose(layer[120, 404:408], layer[120, 396:392:-1], rtol=0.15, atol=0.02), layer[120, 392:409]
+    assert layer[480, 424] == 0
+
+
 def test_only_small_bright_things_are_compact_sources():
     """Two stars are found, a wide glow and what is kept out aren't, and the mask reaches a little round each star."""
     yy, xx = np.mgrid[0:200, 0:300].astype(np.float32)
