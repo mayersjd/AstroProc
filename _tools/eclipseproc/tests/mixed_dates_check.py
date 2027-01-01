@@ -33,12 +33,15 @@ import sys
 import tempfile
 from pathlib import Path
 
+import numpy as np
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _testenv  # noqa: E402,F401  (no shared gear file)
+from astrocore import readers  # noqa: E402
 from eclipse_sim import Sim  # noqa: E402
 from eclipseproc import cli  # noqa: E402
-from eclipseproc.frames import Frame  # noqa: E402
+from eclipseproc.frames import Frame, read_exif  # noqa: E402
 from eclipseproc.inventory import set_aside_other_days  # noqa: E402
 
 ALBQ = (35.09168, -106.65566, 1520.0)
@@ -143,8 +146,22 @@ def check_outings() -> None:
           "one outing: nothing set aside")
 
 
+def check_zone(folder: Path) -> None:
+    """A FITS file that names its time zone, beside one that doesn't, as a camera's photos never do (#1680)."""
+    frames = []
+    for name, t in (("a", "2024-04-08T14:00:00.500"), ("b", "2024-04-08T14:01:00+00:00"), ("c", "2024-04-08T14:02:00.250Z")):
+        readers.write_fits(folder / f"{name}.fits", np.zeros((16, 16)), {"IMAGETYP": "Light", "EXPTIME": 0.01, "DATE-OBS": t})
+        frames.append(Frame(path=f"{name}.fits", timestamp=read_exif(folder / f"{name}.fits")["timestamp"]))
+        frames[-1].auto_class = "partial"
+    assert [f.time for f in frames] == [dt.datetime(2024, 4, 8, 14, i, 0, us) for i, us in ((0, 500_000), (1, 0), (2, 250_000))]
+    assert set_aside_other_days(frames, []) == 0
+    print("times with and without a zone are put in order")
+
+
 def main() -> None:
     check_outings()
+    with tempfile.TemporaryDirectory() as td:
+        check_zone(Path(td))
     with tempfile.TemporaryDirectory() as td:
         check_folders(Path(td))
     print("mixed dates check passed")

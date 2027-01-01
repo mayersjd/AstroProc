@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import dataclasses
 import math
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -88,8 +89,11 @@ _EXIF_ORDER = ("exposure_s", "iso", "timestamp", "camera", "focal_mm", "gps")
 
 def read_exif(path: Path) -> dict:
     """Exposure, ISO, timestamp, camera model, lens focal length (0 or missing: no lens, as with a
-    telescope on a T-ring) and the camera's GPS position, from astrocore's EXIF reader."""
+    telescope on a T-ring) and the camera's GPS position, from astrocore's EXIF reader. The time is the clock's, without a zone:
+    a FITS file may name one, which a camera's photos never do, and the two couldn't be put in order (#1680)."""
     raw = _core.read_exif(Path(path), gps=True)
+    if raw.get("timestamp"):
+        raw["timestamp"] = re.sub(r"(T.*?)(Z|[+-]\d\d(:?\d\d)?)$", r"\1", raw["timestamp"])
     f = raw.pop("focal_mm", None)
     if f and f > 0:
         raw["focal_mm"] = round(f, 1)
