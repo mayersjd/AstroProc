@@ -568,15 +568,19 @@ group, in cells of 64 pixels, are described together as:
 
 What the last one shows along each edge, up to 512 pixels in, is measured with its uncertainty, from eight
 solutions that each leave out a part of the night. It is held towards zero, so light that the frames can't place
-counts as sky [[96](#ref-deepskyproc-flatedges-measure)].
+counts as sky. How much that is differs: frames that moved by less than a strip's width hardly see one. So the
+same equations are also solved for a strip of known size at each edge, and the share of it that comes back is kept with
+the measurement [[96](#ref-deepskyproc-flatedges-measure)].
 
 The measurements are kept with the flat, in `_processed/_calibration/deepskyproc/flat_edges/`, because an error of
 the flat is the same for every night and target that used it. When nights are combined, all of a flat's
-measurements count together. A strip is taken away when it is at least 0.2 % of the sky and 4 times its
+measurements count together, each divided by the share of a strip that it sees at that edge. One that sees less than
+half doesn't count there: that it found nothing says nothing. A strip is taken away when it is at least 0.2 % of the sky and 4 times its
 uncertainty, or 8 times when only one group of frames speaks for it [[97](#ref-deepskyproc-flatedges-decide)]. In
 the test, two made-up nights with a strip lose it along that edge only, two with nebula as bright as that strip keep
 every pixel as it was, and with both, the strip goes and the nebula stays. Frames that never moved change
-nothing [[98](#ref-deepskyproc-flat_edges_check)].
+nothing, and nights that hardly moved don't keep two others from taking the strip away
+[[98](#ref-deepskyproc-flat_edges_check)].
 
 **Why.** A vignetted corner is noisier once flat-fielded, so it gets less weight. A field's edge often
 keeps a little vignetting the flat missed, so it fades in rather than starting at full weight. The sky's
@@ -1442,9 +1446,9 @@ variance is 10 times the read noise's, the read noise raises the total by √1.1
 93. <a id="ref-deepskyproc-integrate-colour_vignetting"></a>Code: [`deepskyproc/integrate.py, colour_vignetting`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/deepskyproc/deepskyproc/integrate.py#L101).
 94. <a id="ref-deepskyproc-colour-vignetting-skip"></a>Code: [`deepskyproc/integrate.py, colour_vignetting`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/deepskyproc/deepskyproc/integrate.py#L101) and [`_corner_change`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/deepskyproc/deepskyproc/integrate.py#L166). Test: [`deepskyproc/tests/unit_check.py, test_integrate_helpers`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/deepskyproc/tests/unit_check.py#L206).
 95. <a id="ref-astrocore-skycolour-agreementmap"></a>Code: [`astrocore/skycolour.py, AgreementMap`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/skycolour.py#L106).
-96. <a id="ref-deepskyproc-flatedges-measure"></a>Code: [`deepskyproc/flatedges.py, measure`](https://github.com/mayersjd/AstroProc/blob/4a934739de1ff52af4177f52dc2711f422c38bc3/_tools/deepskyproc/deepskyproc/flatedges.py#L183) and [`astrocore/stack.py, _write_sky_cells`](https://github.com/mayersjd/AstroProc/blob/4a934739de1ff52af4177f52dc2711f422c38bc3/_tools/astrocore/astrocore/stack.py#L2003).
-97. <a id="ref-deepskyproc-flatedges-decide"></a>Code: [`deepskyproc/flatedges.py, decide`](https://github.com/mayersjd/AstroProc/blob/4a934739de1ff52af4177f52dc2711f422c38bc3/_tools/deepskyproc/deepskyproc/flatedges.py#L225). Test: [`deepskyproc/tests/flat_edges_check.py, test_together`](https://github.com/mayersjd/AstroProc/blob/4a934739de1ff52af4177f52dc2711f422c38bc3/_tools/deepskyproc/tests/flat_edges_check.py#L132).
-98. <a id="ref-deepskyproc-flat_edges_check"></a>Tests: [`deepskyproc/tests/flat_edges_check.py, test_strip_or_nebula`](https://github.com/mayersjd/AstroProc/blob/4a934739de1ff52af4177f52dc2711f422c38bc3/_tools/deepskyproc/tests/flat_edges_check.py#L99) and [`test_no_movement`](https://github.com/mayersjd/AstroProc/blob/4a934739de1ff52af4177f52dc2711f422c38bc3/_tools/deepskyproc/tests/flat_edges_check.py#L121).
+96. <a id="ref-deepskyproc-flatedges-measure"></a>Code: [`deepskyproc/flatedges.py, measure`](https://github.com/mayersjd/AstroProc/blob/83b5e8a59e669e26380a516d0b8fb1f6b6408bc0/_tools/deepskyproc/deepskyproc/flatedges.py#L198) and [`astrocore/stack.py, _write_sky_cells`](https://github.com/mayersjd/AstroProc/blob/83b5e8a59e669e26380a516d0b8fb1f6b6408bc0/_tools/astrocore/astrocore/stack.py#L2269).
+97. <a id="ref-deepskyproc-flatedges-decide"></a>Code: [`deepskyproc/flatedges.py, decide`](https://github.com/mayersjd/AstroProc/blob/83b5e8a59e669e26380a516d0b8fb1f6b6408bc0/_tools/deepskyproc/deepskyproc/flatedges.py#L242). Test: [`deepskyproc/tests/flat_edges_check.py, test_together`](https://github.com/mayersjd/AstroProc/blob/83b5e8a59e669e26380a516d0b8fb1f6b6408bc0/_tools/deepskyproc/tests/flat_edges_check.py#L161).
+98. <a id="ref-deepskyproc-flat_edges_check"></a>Tests: [`deepskyproc/tests/flat_edges_check.py, test_strip_or_nebula`](https://github.com/mayersjd/AstroProc/blob/83b5e8a59e669e26380a516d0b8fb1f6b6408bc0/_tools/deepskyproc/tests/flat_edges_check.py#L99), [`test_no_movement`](https://github.com/mayersjd/AstroProc/blob/83b5e8a59e669e26380a516d0b8fb1f6b6408bc0/_tools/deepskyproc/tests/flat_edges_check.py#L121) and [`test_nights_that_see_nothing_dont_count`](https://github.com/mayersjd/AstroProc/blob/83b5e8a59e669e26380a516d0b8fb1f6b6408bc0/_tools/deepskyproc/tests/flat_edges_check.py#L132).
 99. <a id="ref-wittman2011"></a>D. Wittman, R. Ryan and P. Thorman (2011), "Ubercalibration of the Deep Lens Survey", [arXiv:1111.2058](https://arxiv.org/abs/1111.2058).
 100. <a id="ref-kuhn1991"></a>J. R. Kuhn, H. Lin and D. Loranz (1991), "Gain calibrating nonuniform image-array data using only the image data", *Publications of the Astronomical Society of the Pacific* 103, 1097-1108, [doi:10.1086/132932](https://doi.org/10.1086/132932).
 101. <a id="ref-astrocore-monofilter"></a>Code: [`astrocore/monofilter.py, of_frame`](https://github.com/mayersjd/AstroProc/blob/85fe5b50600fe7c0b9740545b0a9275f8f2e6f18/_tools/astrocore/astrocore/monofilter.py#L72). Tests: [`astrocore/tests/test_monofilter.py, test_the_ways_a_filter_is_written`](https://github.com/mayersjd/AstroProc/blob/85fe5b50600fe7c0b9740545b0a9275f8f2e6f18/_tools/astrocore/tests/test_monofilter.py#L26), [`test_the_header_names_the_filter_or_else_the_folder`](https://github.com/mayersjd/AstroProc/blob/85fe5b50600fe7c0b9740545b0a9275f8f2e6f18/_tools/astrocore/tests/test_monofilter.py#L41) and [`test_a_mono_frame_keeps_every_pixel`](https://github.com/mayersjd/AstroProc/blob/85fe5b50600fe7c0b9740545b0a9275f8f2e6f18/_tools/astrocore/tests/test_monofilter.py#L97).
