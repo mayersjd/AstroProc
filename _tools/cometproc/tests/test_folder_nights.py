@@ -55,3 +55,25 @@ def test_a_file_that_cannot_be_read_is_still_said(library, capsys):
     main(["inventory", "--root", str(library)])
     said = capsys.readouterr()
     assert "bad cometproc.json" in said.out + said.err
+
+
+@pytest.mark.parametrize("place", ["Comet photos", "comet-c2099-z9-1"])
+def test_a_folder_that_only_holds_comets_is_not_one(library, place):
+    """A folder with no more than the word "comet" in its name was taken for one comet, with the nights of all in it (#1679)."""
+    lib = library.rename(library.with_name(place))                       # as the library itself
+    assert nights(lib) == {ONE: BOTH, TWO: BOTH} and not (lib.parent / "_processed").exists()
+    inside = lib.parent / "Library" / place                              # and as a folder in a library
+    inside.parent.mkdir()
+    lib.rename(inside)
+    assert nights(inside.parent) == {ONE: BOTH, TWO: BOTH}
+
+
+def test_a_comet_without_a_number_keeps_its_own_folders(tmp_path):
+    """"Comet Synthetic" is a comet: its photos lie in it, or in folders that are no comet's."""
+    for name in ("first evening", "C"):
+        folder = tmp_path / "Photos" / "Comet Synthetic" / name
+        folder.mkdir(parents=True)
+        for i in range(6):
+            readers.write_fits(folder / f"{i}.fits", np.zeros((16, 16)), {"IMAGETYP": "Light", "EXPTIME": 60.0, "DATE-OBS": f"2099-01-13T22:0{i}:00"})
+    main(["inventory", "--root", str(tmp_path / "Photos")])
+    assert [p.name for p in (tmp_path / "Photos" / "_processed").iterdir() if p.name.startswith("Comet")] == ["Comet Synthetic"]

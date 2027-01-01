@@ -164,9 +164,32 @@ def _excluded(name: str, gen: dict) -> bool:
     return any(re.search(x, name, re.I) for x in gen["target_exclude"])
 
 
+def _designated(name: str, gen: dict) -> bool:
+    """Whether the name has a target's number in it ("C2022 E3"), and not only a word such as "comet"."""
+    return any(re.search(r"\d", m[0]) for x in gen["target_match"] if (m := re.search(x, name, re.I))) and not _excluded(name, gen)
+
+
+def _holds_targets(folder: Path, gen: dict) -> bool:
+    """Whether a folder that is named like a target is only the place for some (#1679): "Comet photos", with "C2022 E3" in it.
+    Its own name has no target's number, no frame lies in it directly, and one of its folders is named as a target and holds frames."""
+    name = zips.name_of(folder)
+    if _designated(name, gen) or any(name.lower() == x.lower() for x in gen["target_include"]) or _has_raw_here(folder):
+        return False
+    try:
+        names = sorted(zips.listdir(folder))
+    except OSError:
+        return False
+    return any(_designated(d, gen) and not _skip_dir(d, gen) and zips.is_dir(folder / d) and raw_files(folder / d, 1) for d in names)
+
+
+def is_target_folder(folder: Path, gen: dict) -> bool:
+    """Whether a folder is one target's, by its name and by what is in it."""
+    return is_target_name(zips.name_of(folder), gen) and not _holds_targets(folder, gen)
+
+
 def is_target_root(root: Path, gen: dict) -> bool:
     """Whether --root is one target folder (rather than the library)."""
-    if is_target_name(zips.name_of(root), gen):
+    if is_target_folder(root, gen):
         return True
     if gen.get("target_mode", "catalogue") != "any":
         return False
@@ -210,7 +233,7 @@ def _named_targets(root: Path, gen: dict) -> list[Path]:
             if _skip_dir(d, gen):
                 continue
             p = Path(dirpath) / d
-            if is_target_name(d, gen):
+            if is_target_folder(p, gen):
                 if raw_files(p, 1):
                     found.append(p)             # don't descend into a target
                 continue
@@ -233,7 +256,7 @@ def passed_over(root: Path, gen: dict, targets: list[Path]) -> list[Path]:
     for dirpath, dirs, _ in walk(root):
         here = Path(dirpath)
         dirs[:] = sorted(d for d in dirs if not (_skip_dir(d, gen) or _excluded(d, gen) or is_calibration_name(d) or OTHERS.search(d)
-                                                 or is_target_name(d, gen)))
+                                                 or is_target_folder(here / d, gen)))
         if here != root and _has_raw_here(here):
             top = here
             while top.parent != root and top.parent not in inside:

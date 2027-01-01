@@ -235,12 +235,12 @@ def _run_stages(mine: list[str], sess, ctx: dict, settings: dict, dsk: dict, rep
 def _extract_videos(root: Path, dsk: dict, settings: dict, rep) -> None:
     """Videos in the comet folders become frames (averaged) under _processed\\<comet>\\_video_frames\\."""
     from astrocore import readers
-    from astrocore.sessions import is_target_name
+    from astrocore.sessions import is_target_folder
     gen = settings["general"]
-    cands = [root] if is_target_name(zips.name_of(root), dsk["general"]) else []
+    cands = [root] if is_target_folder(root, dsk["general"]) else []
     for dirpath, dirs, _ in walk(root):
         dirs[:] = [d for d in dirs if not d.startswith(("_", ".")) and d not in gen["calibration_dirs"]]
-        cands += [Path(dirpath) / d for d in dirs if is_target_name(d, dsk["general"])]
+        cands += [p for p in (Path(dirpath) / d for d in dirs) if is_target_folder(p, dsk["general"])]
     for t in cands:
         if readers.has_video(t):
             readers.extract_videos(t, readers.VIDEO_ROOT, settings, rep)
