@@ -15,7 +15,7 @@ from astrocore import workers as _workers
 BYTES_PER_PX = {
     "inventory": 15,         # frames.process_file
     "master": 70,            # calibrate._build_job
-    "moon": 45,              # hdr._prepare, _refine_rescued_one and _limb_view_one; lunar._measure and ring._measure
+    "moon": 45,              # hdr._prepare, _refine_rescued_one, _limb_view_one and _corona_run_one; lunar._measure and ring._measure
     "earthshine": 90,        # render._stack_moon
     "phase": 65,             # composite._stack_phase, the timelapse's short stacks too
     "moment": 75,            # lunar._merge_job

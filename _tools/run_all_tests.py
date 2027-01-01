@@ -107,6 +107,7 @@ SUITES = [
                                     ("HDR Moon edge report", ["tests/moon_edge_report_check.py"], False, False),
                                     ("HDR brightness picture", ["tests/matching_picture_check.py"], False, False),
                                     ("HDR Moon direction", ["tests/moon_direction_check.py"], False, False),
+                                    ("HDR Moon direction, two sources", ["tests/direction_choice_check.py"], False, False),
                                     ("HDR stacking memory", ["tests/stack_memory_check.py"], False, False),
                                     ("Workers of each step", ["tests/workers_check.py"], False, False),
                                     ("HDR runs' fade-in", ["tests/fade_in_check.py"], False, False),
