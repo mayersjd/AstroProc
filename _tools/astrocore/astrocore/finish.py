@@ -1511,22 +1511,33 @@ def some_levels(lum: np.ndarray, valid: np.ndarray) -> np.ndarray:
     return lum[valid][::max(1, int(valid.sum()) // 2_000_000)]
 
 
-def level_stats(v: np.ndarray, white_pct: float) -> tuple[float, float, float]:
-    """A stretch's statistics of some_levels(): (median, MAD as a standard deviation, the white_pct percentile)."""
+DARKEST_PCT = 5.0       # a nebula fills the frame: the sky is nearest in this much of the picture
+
+
+def level_stats(v: np.ndarray, white_pct: float, filled: bool = False) -> tuple[float, float, float]:
+    """A stretch's statistics of some_levels(): (the sky's brightness, its spread as a standard deviation, the white_pct
+    percentile). The sky's are the median and the MAD.
+
+    filled: a nebula covers the whole frame, so the median is nebula too, and with that at the sky's place half the
+    picture was drawn as dark as sky (#1733). The sky is then taken halfway between the median and the darkest parts
+    (DARKEST_PCT), and half the spread. Halfway, because from the darkest parts alone the stretch is several times as
+    strong: the faint nebula comes out grey, and its noise shows."""
     med = float(np.median(v))
-    return med, 1.4826 * float(np.median(np.abs(v - med))), float(np.percentile(v, white_pct))
+    mad, white = 1.4826 * float(np.median(np.abs(v - med))), float(np.percentile(v, white_pct))
+    return ((med + float(np.percentile(v, DARKEST_PCT))) / 2, mad / 2, white) if filled else (med, mad, white)
 
 
 def _stretch_stats(rgb, valid, noise, fs, white_pct, lum, levels=None):
-    """The statistics every stretch starts from: (brightness, its median and MAD over the valid pixels, the black
+    """The statistics every stretch starts from: (brightness, its median and MAD over the valid pixels (or what
+    level_stats takes for them under a nebula that fills the frame: fs["_filled"]), the black
     point shadows_mad MADs below the median, the white point at white_pct, the brightness scaled to 0..1 between
     them, and the sky's place on that scale). levels: the some_levels() of the full-size picture, for a smaller copy
     of it, whose own noise and star peaks are lower, or an object that keeps their statistics (again.Levels)."""
     L = rgb.mean(axis=2) if lum is None else lum
     if hasattr(levels, "stats"):
-        med, mad, white = levels.stats(white_pct)
+        med, mad, white = levels.stats(white_pct, bool(fs.get("_filled")))
     else:
-        med, mad, white = level_stats(some_levels(L, valid) if levels is None else levels, white_pct)
+        med, mad, white = level_stats(some_levels(L, valid) if levels is None else levels, white_pct, bool(fs.get("_filled")))
     black = med - fs["shadows_mad"] * max(mad, noise)
     x = (L - black) / max(white - black, 1e-12)
     x0 = (med - black) / max(white - black, 1e-12)
@@ -2339,6 +2350,7 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
 
     filling = _filling(object_name, valid.shape, scale_hint) if fs.get("background_filled", True) else None
     bg, gx, model, used, x = _background(fs, img, library, rep, valid, filling)
+    fs["_filled"] = "filled_by" in bg                       # the stretches then look for the sky elsewhere (level_stats)
     unsharpened = x
     x, deconv_info = _deconvolve(fs, rep, sat, valid, x)
     if not deconv_info["applied"]:
@@ -2367,7 +2379,7 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
     if fs["adjustable"]:
         from . import keep as _keep
         _keep.write(out_dir, {"clean": own}, valid, nz_after, stars_m,
-                    {"finish": settings["finish"], "object": object_name, **kept_meta})
+                    {"finish": settings["finish"], "object": object_name, "filled": fs["_filled"], **kept_meta})
 
     starless, apart = _without_stars(fs, own, valid, stars_m, library, rep)
     if starless is not None and mix is not None:

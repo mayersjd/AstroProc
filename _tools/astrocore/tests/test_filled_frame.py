@@ -7,7 +7,7 @@ import json
 import numpy as np
 import pytest
 
-from astrocore import diagnose, finish, render, skycat
+from astrocore import diagnose, finish, keep, looks, render, skycat
 from astrocore.defaults import DEFAULTS
 from astrocore.events import Reporter
 
@@ -93,12 +93,64 @@ def _finished(tmp_path, img, on: bool, scale: float | None = 3.0, **more) \
     src, out, log = tmp_path / "combined_float32.tif", tmp_path / f"f-{on}", _Log()
     render.write_float(src, img * 1000)
     settings = copy.deepcopy(DEFAULTS)
-    settings["finish"].update(engine="builtin", colour="none", looks=["natural"], crop="none", chart=False,
-                              background_filled=on, **more)
+    settings["finish"].update({"engine": "builtin", "colour": "none", "looks": ["natural"], "crop": "none", "chart": False,
+                               "background_filled": on, **more})
     settings["platesolve"]["enabled"] = False
     finish.finish_one(src, out, settings, log, None, object_name="M42 - Orion Nebula", scale_hint=scale)
     read = [json.loads((out / n).read_text(encoding="utf-8")) for n in ("report.json", diagnose.FILE_JSON)]
     return *read, render.read_float(out / "linear_calibrated_float32.tif"), log.lines
+
+
+def _grey(y: np.ndarray, neb: np.ndarray) -> tuple[float, float, float]:
+    """A finished picture (0..1) in grey levels: (its darkest twentieth, the nebula's middling light, the noise)."""
+    import cv2
+    g = y.mean(axis=2) * 255
+    true = cv2.GaussianBlur(neb.mean(axis=2).astype(np.float32), (0, 0), 6)
+    low, high = np.percentile(true, [40, 60])
+    fine = np.abs(g - cv2.medianBlur(g.astype(np.float32), 5))
+    dark = true < np.percentile(true, 30)
+    return float(np.percentile(g, 5)), float(np.median(g[(true > low) & (true < high)])), 1.4826 * float(np.median(fine[dark]))
+
+
+@pytest.mark.parametrize("seed,method", [(2, "natural"), (5, "natural"), (7, "ghs"), (5, "arcsinh")])
+def test_the_finished_faint_light_stands_above_the_sky(tmp_path, monkeypatch, seed, method):
+    """The stretch doesn't put the nebula's own middle at the sky's place (#1733): the middling light ends well above
+    the darkest parts, which stay dark, and without the noise of a stretch from the darkest parts alone."""
+    img, neb = _field(seed)
+
+    def made(what):
+        _finished(tmp_path / what, img, True, stretch_method=method)
+        return _grey(render.read_float(tmp_path / what / "f-True" / "natural.tif") / 65535, neb)
+    for what in ("now", "before", "darkest"):
+        (tmp_path / what).mkdir()
+    dark, faint, noise = made("now")
+    stats = finish.level_stats
+    monkeypatch.setattr(finish, "level_stats", lambda v, pct, filled=False: stats(v, pct))
+    _, faint_before, _ = made("before")
+
+    def from_the_darkest(v, pct, filled=False):
+        d = v[v <= np.percentile(v, 2 * finish.DARKEST_PCT)]
+        return *stats(d, pct)[:2], stats(v, pct)[2]
+    monkeypatch.setattr(finish, "level_stats", from_the_darkest)
+    _, faint_darkest, noise_darkest = made("darkest")
+    assert dark < 18 and faint > dark + 9, (dark, faint)                            # plain sky is at 18
+    assert faint_before + 4 < faint < faint_darkest - 4, (faint_before, faint, faint_darkest)
+    assert noise < 0.75 * noise_darkest and noise < 2, (noise, noise_darkest)
+
+
+def test_the_finish_tab_draws_the_same(tmp_path):
+    """Each look, drawn from what the finish kept, has the stretch of the finish; one of an earlier run keeps its own."""
+    report, *_ = _finished(tmp_path, _field(3)[0], True, looks=["natural", "hdr", "enhanced"])
+    kept = keep.Kept(tmp_path / "f-True" / keep.FILE)
+    fs = finish.resolve_options(kept.meta["finish"])
+    assert kept.meta["filled"] is True
+    for look in ("natural", "hdr", "enhanced"):
+        _, p = looks.Redraw(kept).draw(look, fs)
+        for k in ("black", "median", "mad", "asinh"):
+            assert p[k] == pytest.approx(report["looks"][look][k], rel=0.02), (look, k)
+    now = looks.Redraw(kept).draw("natural", fs)[1]["asinh"]
+    del kept.meta["filled"]
+    assert looks.Redraw(kept).draw("natural", fs)[1]["asinh"] < 0.7 * now
 
 
 @pytest.mark.parametrize("on,scale,filled", [(True, 3.0, True), (False, 3.0, False), (True, 30.0, False),

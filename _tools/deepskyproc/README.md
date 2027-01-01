@@ -641,7 +641,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `finish.crop_min_depth` | `0.3` | ...and at least this fraction of the full integration (when a weight map exists). Usually 0 to 1. Only when `finish.crop` is `"auto"`. |
 | `finish.crop_margin` | `0.01` | Trim this fraction more on each side. Usually 0 to 0.2. Only when `finish.crop` is `"auto"`. |
 | `finish.background_degree` | `3` | Built-in sky model: polynomial degree (1 plane .. 4); higher follows more, but can eat faint nebulosity that fills the frame. Usually 1 to 4. |
-| `finish.background_filled` | `true` | When the nebula or galaxy the target folder is named after covers the whole picture, by its catalogued size: a plane under the darkest parts instead |
+| `finish.background_filled` | `true` | When the nebula or galaxy the target folder is named after covers the whole picture, by its catalogued size: a plane under the darkest parts instead, and a stretch that takes the sky to be darker than the picture's median |
 | `finish.background_cells` | `32` | Sky sampled in about this many cells across. Usually 8 to 64. |
 | `finish.background_colour_detail` | `true` | Also remove a colour tint the polynomial can't follow (along an edge, in a corner); the sky's brightness and the nebula's colour are left alone |
 | `finish.deband` | `true` | Remove row/column banding (Canon read-out pattern) when it stands out |
