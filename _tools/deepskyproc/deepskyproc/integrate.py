@@ -310,10 +310,11 @@ def _flat_edges(img: np.ndarray, e: dict, ins: dict, settings: dict, found: dict
         return
     from . import flatedges
     info = found[id(e)] = flatedges.correct(img, Path(e["dir"]), settings.get("_flat_edges"))
-    done = [f"{side} {v['percent']:+.1f} %" for side, v in info.get("edges", {}).items() if v["corrected"]]
-    if done:
+    off = {side: v for side, v in info.get("edges", {}).items() if v["corrected"]}
+    if off:
+        done = [f"{side} {v['percent']:+.1f} %" for side, v in off.items()]
         rep.info(f"{e['night']} {e['group']}: light that the flat leaves along an edge taken away ({', '.join(done)} "
-                 f"of the sky; the same in {info['groups']} group(s) of frames with this flat)")
+                 f"of the sky; the same in {max(v['groups'] for v in off.values())} group(s) of frames with this flat)")
 
 
 def _align_one(e: dict, ref_parts: dict, ins: dict, settings: dict, shape, vign: dict, used: list, rep):
