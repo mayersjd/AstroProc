@@ -112,3 +112,12 @@ def test_an_uneven_sky_stays_dark_and_faint_light_keeps_its_colour():
     assert (lum[r > 200] > 0).mean() < 0.2                           # half of it with one threshold for a smooth sky
     faint = look[(r > 40) & (r < 60)].mean(axis=0)
     assert faint.min() > 0.2 and np.ptp(faint) / faint.mean() < 0.02
+
+
+def test_the_tail_series_numbers_its_windows_in_order():
+    """Frames of 0 to 65 minutes in windows of 15: a window without a frame is left out, and the last one takes the rest."""
+    from cometproc.stack import _tail_bins
+    frames = [{"time_min": 100.0 + t} for t in (0, 14, 15, 29, 46, 59, 60, 65)]
+    assert _tail_bins(frames, {"tail_series_min": 15}) == 4
+    assert [f["bin"] for f in frames] == [0, 0, 1, 1, 2, 2, 3, 3]
+    assert _tail_bins(frames[:2], {"tail_series_min": 15}) == 0 and "bin" not in frames[0]

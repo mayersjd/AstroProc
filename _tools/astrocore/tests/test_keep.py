@@ -150,3 +150,30 @@ def test_a_very_bright_star_beside_a_quiet_sky_survives_the_packing():
     assert np.isfinite(data).all()
     back = data.astype(np.float32) * scale
     assert abs(back[5, 5, 0] / 9 - 1) < 1e-3 and abs(back[0, 0, 0] / 3e-6 - 1) < 0.2
+
+
+def test_the_stars_lie_and_measure_as_in_the_smaller_picture():
+    """One star, drawn at full size and then made smaller, against its numbers made smaller."""
+    yy, xx = np.mgrid[0:80, 0:80].astype(np.float32)
+    full = np.exp(-((xx - 31.3) ** 2 + (yy - 44.6) ** 2) / (2 * 3.0 ** 2))
+    stars = {"n": 1, "x": np.array([31.3]), "y": np.array([44.6]), "radius": np.array([8.0]), "fwhm": np.array([7.06]),
+             "flux": np.array([full.sum()]), "colour": np.array([[full.sum()] * 3])}
+    for f in (2, 4):
+        small, got = frames.block_mean(full, f), keep.half_stars(stars, 1 / f)
+        yy, xx = np.mgrid[0:80 // f, 0:80 // f]
+        assert got["x"][0] == pytest.approx((xx * small).sum() / small.sum(), abs=0.02)
+        assert got["y"][0] == pytest.approx((yy * small).sum() / small.sum(), abs=0.02)
+        assert got["flux"][0] == pytest.approx(small.sum(), rel=0.001) and got["colour"][0, 1] == pytest.approx(got["flux"][0])
+        assert got["radius"][0] == 8.0 / f and got["fwhm"][0] == pytest.approx(7.06 / f)
+
+
+def test_a_smaller_copy_knows_its_size(made):
+    kept = keep.Kept(made[2] / keep.FILE)
+    small = kept.smaller(2)
+    assert (kept.px, small.px, small.smaller(2).px) == (0.5, 0.25, 0.125)
+
+
+def test_only_the_eyes_look_has_star_colours_of_its_own():
+    fs = {"star_colour": "natural", "star_colour_amount": 0.4}
+    assert {look: looks.star_key(look, fs) for look in LOOKS} == {
+        "natural": ("natural", 0.4), "hdr": ("natural", 0.4), "enhanced": ("natural", 0.4), "eye": ("true", 1.0)}

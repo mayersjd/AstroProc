@@ -68,6 +68,18 @@ def test_the_dynamic_mix_goes_by_how_bright_the_lines_are():
         "SII alone, without OIII, isn't shown"
 
 
+def test_the_dynamic_mixs_numbers():
+    """Worked by hand: each line's sky is 0 and its brightest light 0.04, so light of 0.01 is shown at 0.5, the root of a
+    quarter. Red has 0.5 ** 0.5 = 0.7071 of SII beside H-alpha, green 0.25 ** 0.75 = 0.3536 of H-alpha beside OIII."""
+    x = np.full((40, 40, 3), 0.01, np.float32) * np.float32([1.2, 1, 1])                        # SII, H-alpha, OIII
+    y = palettes.mixed(x, "SHO", {"palette": "dynamic", "palette_ha": 1.0}, dict.fromkeys(("SII", "Ha", "OIII"), (0.0, 0.04)))
+    assert np.allclose(y[20, 20], [0.7071 * 0.012 + 0.2929 * 0.01, 0.01, 0.01], atol=2e-6)
+    x[..., 2] = 0.0025                                                                          # OIII shown at 0.25
+    y = palettes.mixed(x, "SHO", {"palette": "dynamic"}, dict.fromkeys(("SII", "Ha", "OIII"), (0.0, 0.04)))
+    red, green = 0.25 ** 0.75, 0.125 ** 0.875
+    assert np.allclose(y[20, 20], [red * 0.012 + (1 - red) * 0.01, green * 0.01 + (1 - green) * 0.0025, 0.0025], atol=2e-6)
+
+
 def stack() -> np.ndarray:
     rng = np.random.default_rng(4)
     yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)

@@ -282,9 +282,10 @@ def test_a_paused_run_is_carried_on_with_its_copies(tmp_path):
     zips.keep()
     zips.end()
     assert copy.exists()
-    zips.use(tmp_path / "_processed", "other", tmp_path)                       # another tool leaves them
-    zips.end()
-    assert copy.exists()
+    for tool, root in (("other", tmp_path), ("tool", tmp_path / "M31")):       # another tool leaves them, and the same one elsewhere
+        zips.use(tmp_path / "_processed", tool, root)
+        zips.end()
+        assert copy.exists(), (tool, root)
     zips.use(tmp_path / "_processed", "tool", tmp_path)
     assert zips.local(z / "a.fit") == copy
     zips.end()
