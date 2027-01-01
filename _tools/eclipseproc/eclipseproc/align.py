@@ -801,6 +801,18 @@ def _moon_run_report(frames, maps, method, byid, outliers) -> dict:
             "moon_run_outliers": outliers}
 
 
+def _track_report(limb: dict | None, check: dict | None, moon_speed: float | None, speed_fit: float, cx, cy, ct, residuals, resid: dict) -> dict:
+    """The Moon's track for solve's report. residuals: the trusted frames' distance from it, x then y; resid: every frame's."""
+    return {"moon_velocity_px_s": [float(cx[1]), float(cy[1])],
+            "moon_speed_fitted_px_s": speed_fit, "moon_speed_ephemeris_px_s": moon_speed or None,
+            "moon_direction_from_limb": limb if limb and "runs" in limb else None,
+            "moon_direction_from_phases": limb if limb and "runs" not in limb else None,
+            "moon_direction_check": check,
+            "moon_track_rms_px": float(np.sqrt(np.mean(residuals ** 2))),
+            "rotation_rate_deg_s": float(ct[1]), "rotation_at_mid_deg": float(ct[0]),
+            "residual_px_median": float(np.median(list(resid.values()))) if resid else None}
+
+
 def solve(frames: list[dict], min_cc: float = 0.5, moon_tol: float = 1.5, log=None,
           moon_speed: float | None = None, limb: dict | None = None) -> dict:
     """Align all totality frames to one Sun-fixed reference (work-grid coords).
@@ -859,16 +871,9 @@ def solve(frames: list[dict], min_cc: float = 0.5, moon_tol: float = 1.5, log=No
            "methods": _method_counts(method),
            "time_placed_runs": time_info,
            "within_run_rejected": ctx.get("within_rejected", []),
-           "moon_velocity_px_s": [float(cx[1]), float(cy[1])],
-           "moon_speed_fitted_px_s": speed_fit, "moon_speed_ephemeris_px_s": moon_speed or None,
-           "moon_direction_from_limb": limb if limb and "runs" in limb else None,
-           "moon_direction_from_phases": limb if limb and "runs" not in limb else None,
-           "moon_direction_check": check,
+           **_track_report(limb, check, moon_speed, speed_fit, cx, cy, ct, np.r_[rx, ry], resid),
            "trusted_span_s": [float(ts.min()), float(ts.max())],
            **_moon_run_report(frames, maps, method, byid, outliers),
-           "moon_track_rms_px": float(np.sqrt(np.mean(np.r_[rx, ry] ** 2))),
-           "rotation_rate_deg_s": float(ct[1]), "rotation_at_mid_deg": float(ct[0]),
-           "residual_px_median": float(np.median(list(resid.values()))) if resid else None,
            "link_info": _str_keys(link_info)}
     return {"maps": maps, "method": method, "ref": ref_id, "moon_track": (cx.tolist(), cy.tolist(), t_mid),
             "rot_track": ct.tolist(), "moon_resid": resid, "cc": cc_of, "report": rep}

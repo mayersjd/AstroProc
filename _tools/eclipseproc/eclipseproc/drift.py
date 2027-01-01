@@ -184,6 +184,29 @@ def apart(a: dict, b: dict, speed: float, t0: float, span: float, r: float) -> f
     return _size(motion(a) - motion(b), r, span)
 
 
+def _best_matches(placed: list[list[dict]], at: list[list[np.ndarray]], ts: list[float], pairs: list[tuple[int, int]], r: float) -> list[tuple]:
+    """The patches found in both runs of each pair: (correlation, sector, seconds between the runs, its place in the first
+    run's frames and in the second's, the two runs). placed, r: as in left; at: each track's map of the grid at each run's
+    time. A track that is far off puts a patch out of the search's reach, where something else may look a little alike: of
+    the places found for one patch under the different tracks, the best match counts, for all of them."""
+    best: dict = {}
+    for runs, maps in zip(placed, at, strict=True):
+        for i, j in pairs:
+            for which, sector, pa, pb, cc in match(runs[i], runs[j], r):
+                if cc > best.get((i, j, which), (0,))[0]:
+                    best[i, j, which] = (cc, sector, ts[j] - ts[i], maps[i] @ [*pa, 1], maps[j] @ [*pb, 1], i, j)
+    return list(best.values())
+
+
+def _drift_under(maps: list[np.ndarray], rows: list[tuple], half: int, picks: list[np.ndarray], soft: float) -> list[np.ndarray]:
+    """The drift (_fit) that one track leaves the patches (_best_matches) with: from all of them, then from each of picks."""
+    back = [np.linalg.inv(m) for m in maps]
+    pa = np.array([(back[b[5]] @ b[3])[:2] for b in rows])
+    pb = np.array([(back[b[6]] @ b[4])[:2] for b in rows])
+    dt = np.array([b[2] for b in rows])
+    return [_fit(pa[p] - half, (pb - pa)[p], dt[p], soft) for p in (slice(None), *(p for p in picks if len(p) >= 10))]
+
+
 def left(placed: list[list[dict]], tracks: list[dict], speed: float, t0: float, r: float) -> dict | None:
     """How far the corona drifts from the first run to the last under each of `tracks`. placed[k]: the runs placed by
     tracks[k] (place_run). speed (px/s) and r, the Moon's radius, are on the frames' own grid, as is what comes back: for
@@ -196,27 +219,16 @@ def left(placed: list[list[dict]], tracks: list[dict], speed: float, t0: float, 
     pairs = [(i, j) for j in range(len(ts)) for i in range(j) if abs(ts[j] - ts[i]) >= MIN_APART * span]
     if span <= 0 or not pairs:
         return None
-    todo = [(k, i, j) for k in range(len(tracks)) for i, j in pairs]
-    # a track that is far off puts a patch out of the search's reach, where something else may look a little alike: of the
-    # places found for one patch under the different tracks, the best match counts, for all of them
     at = [[np.vstack([grid_map(tr, speed, t, t0, 2 * half + 1, half), [0, 0, 1]]) for t in ts] for tr in tracks]
-    best: dict = {}
-    for k, i, j in todo:
-        for which, sector, pa, pb, cc in match(placed[k][i], placed[k][j], r):
-            if cc > best.get((i, j, which), (0,))[0]:
-                best[i, j, which] = (cc, sector, ts[j] - ts[i], at[k][i] @ [*pa, 1], at[k][j] @ [*pb, 1], i, j)
-    rows = list(best.values())
+    rows = _best_matches(placed, at, ts, pairs, r)
     sectors = np.array([b[1] for b in rows])
     if len(rows) < MIN_MATCHES or len(set(sectors.tolist())) < MIN_SECTORS:
         return None
-    dt, out = np.array([b[2] for b in rows]), {"px": [], "err": [], "patches": len(rows)}
+    out = {"px": [], "err": [], "patches": len(rows)}
     rng = np.random.default_rng(1750)
     picks = [np.concatenate([np.flatnonzero(sectors == s) for s in rng.integers(0, 18, 18)]) for _ in range(60)]
-    for k in range(len(tracks)):
-        back = [np.linalg.inv(m) for m in at[k]]
-        pa = np.array([(back[b[5]] @ b[3])[:2] for b in rows])
-        pb = np.array([(back[b[6]] @ b[4])[:2] for b in rows])
-        fits = [_fit(pa[p] - half, (pb - pa)[p], dt[p], 0.002 * r) for p in (slice(None), *(p for p in picks if len(p) >= 10))]
+    for maps in at:
+        fits = _drift_under(maps, rows, half, picks, 0.002 * r)
         out["px"].append(_size(fits[0], r, span) / scale)
         out["err"].append(float(np.sqrt(np.mean([_size(f - fits[0], r, span) ** 2 for f in fits[1:]]))) / scale)
     return out

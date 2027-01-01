@@ -160,6 +160,25 @@ def _fetch(table: str, columns, timeout_s: float) -> list[dict]:
     raise OSError(f"VizieR's {table} didn't come ({why})")
 
 
+def _kept_lists(path: Path | None) -> dict:
+    """The lists that an earlier run kept in the cache: {} without any."""
+    if path is None or not path.is_file():
+        return {}
+    try:
+        d = json.loads(path.read_text(encoding="utf-8"))
+        return d["lists"] if d.get("format") == LISTS_FORMAT else {}
+    except (OSError, ValueError, KeyError, AttributeError):
+        return {}
+
+
+def _fetch_list(kind: str, timeout_s: float) -> list[dict]:
+    """One list's nebulae from VizieR, as the cache keeps them."""
+    rows = _fetch(*TABLES[kind], timeout_s)
+    got = (_abell(rows, _fetch(*ABELL_SIZES, timeout_s)) if kind == ABELL else
+           {SHARPLESS: _sharpless, BARNARD: _barnard, LYNDS: _lynds}[kind](rows))
+    return [e for e in got if e]
+
+
 def nebulae(cache: str | Path | None, kinds=NEBULAE, timeout_s: float = VIZIER_TIMEOUT_S,
             say: Callable[[str], None] | None = None) -> tuple[list[FieldObject], str]:
     """(the wanted lists' nebulae, what is missing and why or ""). Lists fetched once stay in cache. When no server
@@ -167,13 +186,7 @@ def nebulae(cache: str | Path | None, kinds=NEBULAE, timeout_s: float = VIZIER_T
     global _FAILED
     from . import gaia
     path = Path(cache) / LISTS_FILE if cache else None
-    have: dict = {}
-    if path is not None and path.is_file():
-        try:
-            d = json.loads(path.read_text(encoding="utf-8"))
-            have = d["lists"] if d.get("format") == LISTS_FORMAT else {}
-        except (OSError, ValueError, KeyError, AttributeError):
-            have = {}
+    have = _kept_lists(path)
     problems, fetched = [], False
     for k in kinds:
         if k not in TABLES or k in have:
@@ -186,10 +199,7 @@ def nebulae(cache: str | Path | None, kinds=NEBULAE, timeout_s: float = VIZIER_T
         if say and not fetched:
             say("looking up the nebula lists (VizieR; up to a minute, once)")
         try:
-            rows = _fetch(*TABLES[k], timeout_s)
-            got = (_abell(rows, _fetch(*ABELL_SIZES, timeout_s)) if k == ABELL else
-                   {SHARPLESS: _sharpless, BARNARD: _barnard, LYNDS: _lynds}[k](rows))
-            have[k] = [e for e in got if e]
+            have[k] = _fetch_list(k, timeout_s)
             fetched = True
         except (OSError, ValueError, KeyError) as e:
             _FAILED = str(e)

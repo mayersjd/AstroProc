@@ -339,6 +339,15 @@ def _named_calibration(p: Path, t: Path, by_folder: bool = True) -> bool:
     return bool(by_folder and kind_from_text(" / ".join(p.relative_to(t).parts[:-1]))) or _frames.declared_frame_type(p) in CAL_KINDS
 
 
+def _with_files(nights: dict[str, list[str]]) -> dict[str, list[str]]:
+    return {n: fs for n, fs in nights.items() if fs}
+
+
+def _without_photos(own: dict[str, list[str]], calibration) -> set[str]:
+    """The nights, among a target's, that hold nothing but darks, flats and bias frames. None when there is only one night."""
+    return {n for n, fs in own.items() if fs and all(calibration(f) for f in fs)} if len(own) > 1 else set()
+
+
 def _nights_near(t: Path, files: list[str], nights: dict[str, list[str]], calibration) -> dict[str, list[str]]:
     """The nights that each calibration file in a target's folder is for: those of the photos lying nearest to it.
     That is its own folder's, else the one above's, and so on up to the target's, which has every night. So
@@ -372,16 +381,16 @@ def _share_calibration(t: Path, nights: dict[str, list[str]], exif: dict[str, di
         return known[f]
     made = {f for fs in nights.values() for f in fs if exif.get(f, {}).get("master")}
     own = {n: [f for f in fs if f not in made] for n, fs in nights.items()}
-    apart = {n for n, fs in own.items() if len(nights) > 1 and fs and all(calibration(f) for f in fs)}
+    apart = _without_photos(own, calibration)
     moving = {f: n for n, fs in nights.items() for f in fs if f in made or n in apart}
     if not moving:
         return nights
-    serve = _nights_near(t, list(moving), {n: fs for n, fs in own.items() if fs and n not in apart}, calibration)
+    serve = _nights_near(t, list(moving), {n: fs for n, fs in _with_files(own).items() if n not in apart}, calibration)
     out = {n: [] if n in apart else list(fs) for n, fs in own.items()}
     for f, date in moving.items():
         for n in serve[f] or [date]:
             out[n].append(f)
-    return {n: fs for n, fs in out.items() if fs}
+    return _with_files(out)
 
 
 def _target_sessions(t: Path, gen: dict, out_base: Path, cache, progress, by_folder: bool = True) -> list[Session]:
