@@ -69,7 +69,7 @@ def test_no_dark_or_bias_for_the_lights_leaves_the_scores_as_they_were():
 
 def test_a_flat_is_questioned_only_when_the_lights_are_clearly_flatter_without_it():
     """On a target that fills the frame, no flat explains the background: with and without the flat it is as uneven (#1780)."""
-    flat = SimpleNamespace(id="flat right", date="2026-01-01", files=[])
+    flat = I.CL.CalSet("flat right", "flat", "Cam", 100, 1.0, date="2026-01-01")
 
     def notes(none, with_flat):
         out = []
