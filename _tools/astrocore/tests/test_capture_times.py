@@ -84,3 +84,28 @@ def test_a_ser_without_frame_times_starts_at_its_header_date(tmp_path):
     assert record("jupiter.ser", t0)["start_utc"] == "2026-01-10T03:00:05Z"
     assert record("2026-01-10-0512_0.ser", t0)["start_utc"] == "2026-01-10T05:12:00Z"
     assert record("old_clock.ser", 0.0)["start_utc"] is None
+
+def _cube(path: Path, n: int = 4, **cards) -> Path:
+    """A FITS cube of a textured surface, its file's date COPIED."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    g = np.random.default_rng(n)
+    readers.write_fits(path, np.rint(g.normal(20000, 1500, (n, 48, 64))), cards)
+    os.utime(path, (COPIED, COPIED))
+    return path
+
+
+def test_a_fits_cube_without_an_end_time_keeps_its_start(tmp_path):
+    """#1727: DATE-OBS alone dates a cube, so captures of two days are neither filed under the day their files were
+    copied nor joined into one mosaic."""
+    sun = tmp_path / "Sun"
+    _cube(sun / "a.fits", **{"DATE-OBS": "2024-06-01T10:00:00"})
+    _cube(sun / "b.fits", **{"DATE-OBS": "2024-06-09T15:00:00"})
+    _cube(sun / "c.fits", **{"DATE-OBS": "2024-06-09T15:02:00", "DATE-END": "2024-06-09T15:02:04"})
+    cat = captures.scan(tmp_path, {"Sun": []})
+    got = {Path(c["id"]).name: c for c in cat["captures"]}
+    assert {k: (c["date"], c["start_utc"]) for k, c in got.items()} == {
+        "a": ("2024-06-01", "2024-06-01T10:00:00Z"), "b": ("2024-06-09", "2024-06-09T15:00:00Z"),
+        "c": ("2024-06-09", "2024-06-09T15:02:00Z")}
+    assert all(c["frame_kind"] == "surface" for c in got.values())
+    groups = captures.mosaic_groups(cat["captures"])
+    assert [[Path(c["id"]).name for c in g] for g in groups] == [["b", "c"]]

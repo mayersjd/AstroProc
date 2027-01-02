@@ -184,6 +184,9 @@ def test_fits_cube_and_end_time(tmp_path):
     assert np.allclose(np.diff(src.timestamps()), 1.0)
     no_end = S.open_source(_cube(tmp_path / "c2.fits", cube, **{"DATE-OBS": "2026-11-17T14:00:00"}))
     assert no_end.n_frames == 5 and no_end.timestamps() is None     # no end time: no per-frame times
+    start = S.parse_iso_utc("2026-11-17T14:00:00")                  # but the start is known (#1727)
+    assert no_end.start_utc == src.start_utc == start and S.describe(no_end)["start_utc"] == start
+    assert S.open_source(_cube(tmp_path / "c3.fits", cube)).start_utc is None
 
 
 def test_fits_other_sizes_are_left_out(tmp_path):

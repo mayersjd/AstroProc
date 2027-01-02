@@ -213,9 +213,11 @@ def _file_time(p: Path, kind: str, exif: dict | None = None):
     S = _sources()
     try:
         if kind == "fits":
-            ts = S.FitsSource([p]).timestamps()
-            if ts is not None and len(ts):
-                return float(ts[0])
+            src = S.FitsSource([p])
+            start = src.start_utc
+            src.close()
+            if start is not None:
+                return float(start)
         else:
             from .. import frames as F
             from .. import readers
