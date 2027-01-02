@@ -371,11 +371,12 @@ main window, whichever of its tabs is open. With a dialog or the Help window in 
 | **A**, **R**, **T** | Accepts the frame, rejects it, or gives it back to the tool's choice | **Check frames…** |
 | **Ctrl+W** | Closes the tab | The file viewer |
 | **Enter**, **Shift+Enter** | Adds the typed run to the queue, or starts it now | The command line under the run pane |
-| **Tab**, **Up**, **Down** | Completes the word, or goes through what you typed before | The command line under the run pane |
+| **Tab**, **Up**, **Down** | Completes the word (from an empty line, **Tab** goes on), or goes through what you typed before | The command line under the run pane |
 | **Esc** | Closes the command line's answer | The command line under the run pane |
 | **Left**, **Right**, **Esc** | The previous or next step of the tour, or closes it | The tour |
 
-Moving with **Tab** shows an outline around the control that has the keyboard focus.
+**Tab** and **Shift+Tab** go through the controls in the order on the page, and show an outline around the one that has the
+keyboard focus. In a list or a table, the arrow keys go through its rows.
 
 ## References
 

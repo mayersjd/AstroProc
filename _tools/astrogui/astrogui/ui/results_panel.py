@@ -173,6 +173,7 @@ class ResultsPanel(QWidget):
         self.model = QFileSystemModel(self)
         self.model.setFilter(QDir.Filter.AllDirs | QDir.Filter.NoDotAndDotDot)
         self.tree = QTreeView()
+        self.tree.setAccessibleName("Folders of results")
         self.tree.setModel(self.model)
         for c in (1, 2, 3):
             self.tree.hideColumn(c)
@@ -194,6 +195,7 @@ class ResultsPanel(QWidget):
         head.addWidget(self.starred_cb)
         ll.addLayout(head)
         self.latest = QListWidget()
+        self.latest.setAccessibleName("Latest runs")
         self.latest.setWordWrap(True)            # two short lines each, not one that scrolls sideways
         self.latest.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.latest.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -329,6 +331,7 @@ class ResultsPanel(QWidget):
         self._diag_run: Path | None = None
         trl.addWidget(self.diag_box)
         self.images = QListWidget()
+        self.images.setAccessibleName("Pictures")
         self.images.setViewMode(QListWidget.ViewMode.IconMode)
         self.images.setIconSize(QSize(THUMB, THUMB))
         self.images.setGridSize(QSize(THUMB + 24, THUMB + 44))
@@ -341,6 +344,7 @@ class ResultsPanel(QWidget):
         trl.addWidget(self.images, 1)
         right.addWidget(top_right)
         self.files = QListWidget()
+        self.files.setAccessibleName("Other files")
         self.files.itemDoubleClicked.connect(lambda it: self.open_file(it.data(Qt.ItemDataRole.UserRole)))
         self.files.setToolTip("Double-click a file to open it in AstroProc's file viewer (a CSV list a tool asks "
                               "you to check can be edited and saved there); each file there can also open in "

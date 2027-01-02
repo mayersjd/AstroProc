@@ -132,8 +132,10 @@ class _SideScroll(QScrollArea):
         return QSize(min(need, 520), super().minimumSizeHint().height())
 
 
-def _table(headers: list[str], key: str = "") -> QTableWidget:
+def _table(name: str, headers: list[str], key: str = "") -> QTableWidget:
+    """A table to read, not to edit; name: what a screen reader calls it."""
     t = QTableWidget(0, len(headers))
+    t.setAccessibleName(name)
     t.setHorizontalHeaderLabels(headers)
     t.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
     t.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -276,6 +278,7 @@ class PlannerPanel(QWidget):
 
         # -- shared: night, gear, offline
         self.night = QDateEdit()
+        self.night.setAccessibleName("Night of")
         self.night.setCalendarPopup(True)
         self.night.setDisplayFormat("yyyy-MM-dd")
         self.night.setDate(self._tonight())
@@ -299,6 +302,7 @@ class PlannerPanel(QWidget):
         self.gear_btn.setMenu(self.gear_menu)
         self.gear_actions: list[QAction] = []
         self.site_box = relax_combo(QComboBox(), 22)
+        self.site_box.setAccessibleName("Site")
         self.site_box.setToolTip("Which of your saved sites (Site tab) the planner uses. Auto = the locked site, else the first.")
         self.site_box.addItem(SITE_AUTO, "auto")
         self.site_box.currentIndexChanged.connect(self._site_picked)
@@ -388,6 +392,7 @@ class PlannerPanel(QWidget):
         self.at_time.setToolTip("Off: rate targets over the whole night. On: what's up at the slider's time")
         self.at_time.toggled.connect(self._time_toggled)
         self.slider = QSlider(Qt.Orientation.Horizontal)
+        self.slider.setAccessibleName("The time on the night")
         self.slider.setRange(0, 48)
         self.slider.setValue(16)
         self.slider.valueChanged.connect(self._slider_moved)
@@ -408,17 +413,20 @@ class PlannerPanel(QWidget):
             kinds.addWidget(cb)
         form.addRow("Show:", kinds)
         self.min_alt = QSpinBox()
+        self.min_alt.setAccessibleName("Lowest altitude")
         self.min_alt.setRange(0, 80)
         self.min_alt.setValue(20)
         self.min_alt.setSuffix("°")
         self.min_alt.valueChanged.connect(lambda _=0: self.timers["sky"].start())
         form.addRow("Lowest altitude:", self.min_alt)
         self.limit = QSpinBox()
+        self.limit.setAccessibleName("Targets listed")
         self.limit.setRange(5, 500)
         self.limit.setValue(40)
         self.limit.valueChanged.connect(lambda _=0: self.timers["sky"].start())
         form.addRow("Targets listed:", self.limit)
         self.fill_box = relax_combo(QComboBox(), 14)     # a long choice doesn't widen the controls
+        self.fill_box.setAccessibleName("Field")
         for lab, want in FILL_CHOICES:
             self.fill_box.addItem(lab, want)
         self.fill_box.setToolTip("Keep only the targets that fill your best setup's field this way: fits (a "
@@ -441,7 +449,7 @@ class PlannerPanel(QWidget):
         lv.addStretch(1)
         left.setMaximumWidth(330)
 
-        self.sky_table = _table(["#", "Target", "Kind", "Mag", "Size", "Hours", "Highest", "When", "Moon", "Score",
+        self.sky_table = _table("What's up", ["#", "Target", "Kind", "Mag", "Size", "Hours", "Highest", "When", "Moon", "Score",
                                  "Best setup (fit)"])
         self.sky_table.cellDoubleClicked.connect(lambda r, c: self._plan_selected())
         self.sky_table.itemSelectionChanged.connect(self._sky_selected)
@@ -479,6 +487,7 @@ class PlannerPanel(QWidget):
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)   # the box takes the row
         lv.addLayout(form)
         self.target = QLineEdit()
+        self.target.setAccessibleName("Target")
         self.target.setPlaceholderText("Jupiter, M 42, C/2023 A3, 4 Vesta, 83.8,-5.4…")
         self.names_model = QStringListModel(self)
         comp = QCompleter(self.names_model, self)
@@ -498,6 +507,7 @@ class PlannerPanel(QWidget):
         self.recent_btn.setMenu(self.recent_menu)
         form.addRow("Target:", self.target)
         self.days = QSpinBox()
+        self.days.setAccessibleName("Days")
         self.days.setRange(1, 366)
         self.days.setValue(14)
         self.days.valueChanged.connect(lambda _=0: self.timers["plan"].start() if self.target.text().strip() else None)
@@ -528,7 +538,7 @@ class PlannerPanel(QWidget):
         lv.addStretch(1)
         left.setMaximumWidth(330)
 
-        self.nights_table = _table(["Night", "Hours", "Behind horizon", "Up (dark)", "Highest", "Towards", "Mag", "Moon",
+        self.nights_table = _table("The target's nights", ["Night", "Hours", "Behind horizon", "Up (dark)", "Highest", "Towards", "Mag", "Moon",
                                     "Nearest bright star"])
         self.nights_table.setColumnHidden(2, True)      # shown when the site has a horizon profile
         self.plan_empty = EmptyOverlay(self.nights_table, PLAN_EMPTY)
@@ -559,6 +569,7 @@ class PlannerPanel(QWidget):
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         lv.addLayout(form)
         self.f_target = QLineEdit()
+        self.f_target.setAccessibleName("Target")
         self.f_target.setPlaceholderText("M 42, NGC 7000, Jupiter, C/2023 A3…")
         comp = QCompleter(self.names_model, self)
         comp.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
@@ -569,12 +580,15 @@ class PlannerPanel(QWidget):
         self.f_target.returnPressed.connect(self._request_frame)
         form.addRow("Target:", self.f_target)
         self.f_setup = relax_combo(QComboBox(), 14)      # a long setup name doesn't widen the controls
+        self.f_setup.setAccessibleName("Gear setup")
         self.f_setup.setToolTip("The setup the mosaic and the camera's view are for (the others are drawn too)")
         self.f_setup.currentIndexChanged.connect(self._frame_changed)
         form.addRow("Setup:", self.f_setup)
         self.f_angle = QSlider(Qt.Orientation.Horizontal)
+        self.f_angle.setAccessibleName("Camera angle")
         self.f_angle.setRange(0, 359)
         self.f_angle_box = QSpinBox()
+        self.f_angle_box.setAccessibleName("Camera angle")
         self.f_angle_box.setRange(0, 359)
         self.f_angle_box.setSuffix("°")
         self.f_angle.valueChanged.connect(self.f_angle_box.setValue)
@@ -588,6 +602,7 @@ class PlannerPanel(QWidget):
         ang.addWidget(self.f_angle_box)
         form.addRow("Angle:", ang)
         self.f_panels = QComboBox()
+        self.f_panels.setAccessibleName("Panels")
         self.f_panels.setEditable(True)
         self.f_panels.addItems(["1 × 1", "auto", "2 × 1", "1 × 2", "2 × 2", "3 × 2", "2 × 3", "3 × 3", "4 × 3"])
         self.f_panels.setToolTip("Mosaic panels, columns × rows (the frame's width × height), or auto to cover the "
@@ -595,18 +610,21 @@ class PlannerPanel(QWidget):
         self.f_panels.currentTextChanged.connect(self._frame_changed)
         form.addRow("Panels:", self.f_panels)
         self.f_overlap = QSpinBox()
+        self.f_overlap.setAccessibleName("Overlap")
         self.f_overlap.setRange(0, 60)
         self.f_overlap.setValue(15)
         self.f_overlap.setSuffix(" %")
         self.f_overlap.valueChanged.connect(self._frame_changed)
         form.addRow("Overlap:", self.f_overlap)
         self.f_survey = relax_combo(QComboBox(), 14)     # nor does "Mellinger panorama (wide fields)"
+        self.f_survey.setAccessibleName("Picture from")
         for key, label in (("auto", "Automatic (by field size)"), ("panstarrs", "Pan-STARRS colour (small fields)"),
                            ("dss", "DSS2 colour"), ("mellinger", "Mellinger panorama (wide fields)")):
             self.f_survey.addItem(label, key)
         self.f_survey.currentIndexChanged.connect(self._frame_changed)
         form.addRow("Sky image:", self.f_survey)
         self.f_filter = relax_combo(QComboBox(), 14)     # nor do the filters' names
+        self.f_filter.setAccessibleName("Filter")
         self.f_filter.setEditable(True)
         self.f_filter.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         self.f_filter.setToolTip("Also show what a filter does to the target's colours: yours first, then the built-in "
@@ -668,7 +686,7 @@ class PlannerPanel(QWidget):
         self.f_text = QPlainTextEdit()
         self.f_text.setReadOnly(True)
         self.f_text.setFont(scaled_font(mono=True, rel=0.9))      # the base size, as the run log
-        self.f_panels_table = _table(["Panel", "Row", "Col", "RA", "Dec"])
+        self.f_panels_table = _table("Panels", ["Panel", "Row", "Col", "RA", "Dec"])
         pics = QTabWidget()
         pics.addTab(self.f_all, "All setups")
         pics.addTab(self.f_camera, "As the camera sees it")
@@ -706,6 +724,7 @@ class PlannerPanel(QWidget):
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         lv.addLayout(form)
         self.months = QSpinBox()
+        self.months.setAccessibleName("Months")
         self.months.setRange(1, 240)
         self.months.setValue(24)
         self.months.setSuffix(" months")
@@ -728,6 +747,7 @@ class PlannerPanel(QWidget):
         lv.addStretch(1)
         left.setMaximumWidth(330)
         self.ecl_list = QListWidget()
+        self.ecl_list.setAccessibleName("Eclipses")
         self.ecl_list.setWordWrap(True)
         self.ecl_list.currentItemChanged.connect(self._eclipse_selected)
         self.ecl_empty = EmptyOverlay(self.ecl_list)
@@ -759,6 +779,7 @@ class PlannerPanel(QWidget):
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         lv.addLayout(form)
         self.hl_days = QSpinBox()
+        self.hl_days.setAccessibleName("Days")
         self.hl_days.setRange(1, 120)
         self.hl_days.setValue(45)
         self.hl_days.setSuffix(" days")
@@ -781,6 +802,7 @@ class PlannerPanel(QWidget):
         lv.addStretch(1)
         left.setMaximumWidth(330)
         self.hl_list = QListWidget()
+        self.hl_list.setAccessibleName("Highlights")
         self.hl_list.setWordWrap(True)
         self.hl_list.currentItemChanged.connect(self._highlight_selected)
         self.hl_list.itemDoubleClicked.connect(lambda _it: self.plan_highlight())

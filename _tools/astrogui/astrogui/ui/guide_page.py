@@ -66,6 +66,7 @@ class GuidePage(QWidget):
         v = QVBoxLayout(box)
         row = FlowLayout()
         self.root = QLineEdit()
+        self.root.setAccessibleName("Folder")
         self.root.setMinimumWidth(160)
         self.root.setAccessibleName("Folder with your photos")
         self.root.setPlaceholderText("Your photo library, or one folder inside it")

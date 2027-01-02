@@ -84,9 +84,9 @@ class ConsoleLine(QWidget):
         if k == Qt.Key.Key_Down:
             self.edit.setText(self.history.down(self.edit.text()))
             return True
-        if k == Qt.Key.Key_Tab:
+        if k == Qt.Key.Key_Tab and self.edit.text():
             self.complete()
-            return True                         # Tab never leaves the line
+            return True                         # with something typed, Tab never leaves the line
         if k == Qt.Key.Key_Escape and self.output.isVisible():
             self.say("")
             return True

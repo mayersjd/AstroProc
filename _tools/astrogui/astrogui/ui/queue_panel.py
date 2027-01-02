@@ -152,6 +152,7 @@ class QueuePanel(QWidget):
         lay.addWidget(self.at_label)
 
         self.tree = _QueueTree()
+        self.tree.setAccessibleName("Runs in the queue")
         self.tree.dropped.connect(self._dropped)
         self.tree.setRootIsDecorated(True)       # a continued run's earlier part folds under it
         self.tree.setColumnCount(5)

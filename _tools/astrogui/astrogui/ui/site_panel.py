@@ -80,6 +80,7 @@ class SitePanel(QWidget):
             head.addWidget(b)
 
         self.list = QListWidget()
+        self.list.setAccessibleName("Your sites")
         self.list.setMaximumHeight(110)
         self.list.currentRowChanged.connect(self._select)
         side = FlowLayout()
@@ -125,6 +126,7 @@ class SitePanel(QWidget):
         hl = QVBoxLayout(self.horizon_box)
         hl.setContentsMargins(0, 0, 0, 0)
         self.horizon_edit = QPlainTextEdit()
+        self.horizon_edit.setAccessibleName("Horizon")
         self.horizon_edit.setPlaceholderText("Optional: what blocks the sky here, one azimuth and altitude a line, in "
                                              "degrees (azimuth from north through east), e.g.\n0 10\n90 25\n"
                                              "180 5\nLeave empty for a flat horizon.")

@@ -134,6 +134,7 @@ class EditRow(QWidget):
         for w in (self.name, field, self.slider):
             if w is not None:
                 w.setToolTip(f"{edit['help']}.\nSetting: {self.key}")
+                w.setAccessibleName(edit["label"])
         self.set_value(self.start, quiet=True)
 
     def _number(self, lay: QVBoxLayout) -> NumberBox:
@@ -260,10 +261,12 @@ class AdjustPage(QWidget):
         self.head = ElidedLabel(min_width=80, hint_cap=480)
         top.addWidget(self.head, 1)
         self.folder_box = relax_combo(QComboBox(), 14)
+        self.folder_box.setAccessibleName("Which of the run's pictures")
         self.folder_box.setToolTip("Which of the run's pictures: a run can have one for each telescope or lens")
         self.folder_box.currentIndexChanged.connect(lambda _i: self._open())
         top.addWidget(self.folder_box)
         self.look_box = relax_combo(QComboBox(), 14)
+        self.look_box.setAccessibleName("Look")
         self.look_box.setToolTip("Which look of the picture to see")
         self.look_box.currentIndexChanged.connect(lambda _i: self._look_changed())
         top.addWidget(self.look_box)

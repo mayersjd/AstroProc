@@ -213,6 +213,7 @@ class PartEditor(QWidget):
         self._loading = False
 
         self.list = QListWidget()
+        self.list.setAccessibleName(f"Your {PART_TITLES[part].lower()}")
         self.list.currentRowChanged.connect(self._show)
         left = QWidget()
         lv = QVBoxLayout(left)
@@ -222,6 +223,7 @@ class PartEditor(QWidget):
         self.empty = EmptyOverlay(self.list, self._empty_text())     # until the list is filled
         pick = FlowLayout()
         self.db_combo = QComboBox()
+        self.db_combo.setAccessibleName("The built-in list")
         self.db_combo.setEditable(True)
         self.db_combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         relax_combo(self.db_combo, 10)
@@ -872,6 +874,7 @@ class FoldersEditor(QWidget):
             self.table.insertRow(r)
             self.table.setItem(r, 0, QTableWidgetItem(folder))
             combo = QComboBox()
+            combo.setAccessibleName(f"Gear setup for {folder}")
             combo.addItems(names if setup in names else names + [setup])
             combo.setCurrentText(setup)
             combo.currentTextChanged.connect(lambda t, f=folder: self._set(f, t))
