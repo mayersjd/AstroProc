@@ -343,3 +343,29 @@ def test_a_mono_camera_s_filters_are_told_apart_and_said():
     assert said("L", "L") == [] == said("", "")
     (w,) = said("G", "R", "G", "B")
     assert "3 filters (B, G, R)" in w and "one grey picture" in w
+
+
+def test_frames_are_compared_through_one_aperture():
+    """One comet under an even sky, whose middle comes out a pixel smaller in some frames: none is faint (#1681). Cloud still is."""
+    from astrocore.frames import Frame
+    from cometproc import inventory as I
+    from cometproc.config import DEFAULTS
+    yy, xx = np.mgrid[0:300, 0:300].astype(np.float32)
+    def picture(x, y, light=1.0, seed=0):
+        r = np.hypot(xx - x, yy - y)
+        return light * (900 * np.exp(-0.5 * (r / 1.0) ** 2) + 400 / (1 + r / 4)) + 1000 + np.random.default_rng(seed).normal(0, 4, r.shape)
+    frames, comets = [], {}
+    for i in range(12):
+        m = comet.measure(picture(150 + i / 12, 150 - i / 17, 0.3 if i == 11 else 1.0, i).astype(np.float32), 150, 150)
+        f = Frame(path=f"{i}.fits", sky=1000.0, stars=50, elong=1.1)
+        f.auto_class = "light"
+        frames.append(f)
+        comets[f.path] = {**m, "found": True, "r_half": 2 * m["r_half"]}
+    steps = {c["r_half"] for c in comets.values()}
+    assert len(steps) > 1, steps                                       # (what the fault needs)
+    flux = [c["flux"] for c in comets.values()]
+    assert min(flux[:11]) < 0.75 * max(flux[:11]), flux
+    I.grade({"a": frames}, comets, DEFAULTS["inventory"])
+    flux = [c["flux"] for c in comets.values()]
+    assert min(flux[:11]) > 0.97 * max(flux[:11]), flux
+    assert [f.auto_class for f in frames] == ["light"] * 11 + ["reject"] and "comet faint" in frames[11].quality

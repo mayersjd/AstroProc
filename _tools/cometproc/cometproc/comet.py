@@ -359,6 +359,9 @@ def _radii(prof: np.ndarray, peak: float, noise: float, rmax: int) -> tuple[floa
     return r_half, r_coma, r_bright
 
 
+FLUX_RADII = tuple(3.0 * k for k in range(1, 9))         # px: the apertures of a comet whose r_half is 1 to 8
+
+
 def measure(lum: np.ndarray, x: float, y: float, valid: np.ndarray | None = None, search: float = 6.0,
             bg: float | None = None, noise: float | None = None) -> dict:
     """Refine the comet's centre near (x, y) and measure it (half-resolution pixels).
@@ -366,7 +369,8 @@ def measure(lum: np.ndarray, x: float, y: float, valid: np.ndarray | None = None
     Returns x, y (centroid of the central condensation), peak (above sky), bg, noise (pixel),
     r_half (radius where the profile falls to half its peak), r_coma (where it falls to the
     pixel noise), fwhm and elong (second moments of the central condensation; trailing shows
-    as elongation), angle (deg, of the long axis), flux (fixed aperture 3 r_half)."""
+    as elongation), angle (deg, of the long axis), flux (aperture 3 r_half) and fluxes (in each of
+    FLUX_RADII, to compare frames whose r_half differs)."""
     h, w = lum.shape
     img = np.nan_to_num(lum.astype(np.float32))
     if noise is None:
@@ -426,9 +430,10 @@ def measure(lum: np.ndarray, x: float, y: float, valid: np.ndarray | None = None
     except (NameError, ValueError, ZeroDivisionError):
         pass
     ap = max(3.0, 3.0 * r_half)
-    flux = float(_stars.aperture_flux(img, np.array([cx]), np.array([cy]), ap)[0])
+    flux, *fluxes = (float(_stars.aperture_flux(img, np.array([cx]), np.array([cy]), r)[0]) for r in (ap, *FLUX_RADII))
     return {"ok": True, "x": cx, "y": cy, "peak": peak, "bg": bg, "noise": float(noise), "r_half": r_half,
             "r_coma": r_coma, "r_bright": r_bright, "fwhm": fwhm, "elong": elong, "angle": angle, "flux": flux, "aperture": ap,
+            "fluxes": fluxes,
             "peak_snr": peak / noise if noise > 0 else float("nan")}
 
 
