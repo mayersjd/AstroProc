@@ -226,8 +226,8 @@ DEFAULTS: dict = {
                                       # as pictures of their own and an HOO picture of the two: "auto" or "off"
         "dualband_oiii": None,        # how much OIII is strengthened in the HOO picture (1 = as strong as the stars'
                                       # light in it says); None = until faint OIII shows beside H-alpha
-        "palette": "own",             # the colours of a mono camera's narrowband pictures: "own" (as each is named), "SHO",
-                                      # "HSO", "OHS", "HOO" (the lines that are red, green and blue: S is SII, H is H-alpha,
+        "palette": "own",             # the colours of narrowband pictures, a mono camera's or a dual-band filter's HOO: "own" (as
+                                      # each is named), "SHO", "HSO", "OHS", "HOO" (the lines that are red, green and blue: S is SII, H is H-alpha,
                                       # O is OIII) or "dynamic" (the mix goes by how bright the lines are in each place)
         "palette_ha": 1.0,            # how strong H-alpha is in them (1 = as balanced, 0 = left out)
         "palette_oiii": 1.0,          # how strong OIII is in them

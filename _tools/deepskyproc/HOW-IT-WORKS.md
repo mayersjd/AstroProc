@@ -906,8 +906,8 @@ half the threshold is used, so stars give up less light.
 
 A speck is judged by its own neighbourhood because light has noise of its own, which grows with its brightness, and because fine detail and
 the flanks of stars go up and down as well. How much is measured in eight fields round the pixel, and most of them have to agree: a hot pixel that the stack
-didn't reject has a dark ring round it, and would otherwise be kept by the stir it makes itself. Judged by the sky's noise alone, thousands of ordinary pixels there were filled, which doubled the
-error in the bright parts. In the test, on three drawn stacks, what noise reduction leaves of the stack's error is less than a tenth on the sky and
+didn't reject has a dark ring round it, and would otherwise be kept by the stir it makes itself. Judged by the sky's noise alone, ordinary pixels there would be filled too, which adds error to
+the bright parts. In the test, on three drawn stacks, what noise reduction leaves of the stack's error is less than a tenth on the sky and
 less than 0.85 in bright nebulosity, the stars stay as they were, and such hot pixels go [[169](#ref-astrocore-finish-_unrest)].
 
 A stack is noisier toward its edges, where vignetting took light away and, after dithering, fewer frames overlap. The
@@ -988,8 +988,9 @@ here the sky, and falls off on either side, exponential for `finish.ghs_b` 0, ha
 sky above that and toward a logarithm below 0. Below `finish.ghs_lp` and above `finish.ghs_hp` it goes on as a
 straight line, which keeps the shadows or the star cores from being compressed. Its strength D is chosen so the
 sky lands at `finish.sky_level` [[183](#ref-ghs-primer), [184](#ref-astrocore-finish-stretch_methods)]. Siril's tutorial by the curve's authors
-advises the same for faint detail: the symmetry point at the background's brightness with a high shape value, and the highlight
-point brought down when stars or cores swell [[185](#ref-siril-ghs)]. **Faint detail** on AstroProc's Adjust page has these as sliders.
+advises the same for faint detail: the symmetry point at the background's brightness with a high shape value. When stars or cores swell, a
+lower highlight point helps, though its authors would sooner stretch less [[185](#ref-siril-ghs)]. The recipe **Faint detail** in AstroProc's
+**Finish** tab has these as sliders.
 `arcsinh` is the asinh curve alone, as Siril's asinh stretch: each pixel above the black point is scaled by the
 same factor in every colour, so the colour ratios stay as they were and `finish.saturation` isn't used
 [[184](#ref-astrocore-finish-stretch_methods)]. The tests check that each curve rises everywhere, keeps black and
@@ -1003,7 +1004,7 @@ as `natural` is, a map of its smooth brightness is made with the stars left out,
 midtones curve darkens the picture there. That curve is steep near white, so small differences inside a bright core become larger
 ones. The colours go on after it, so a core that the stretch had bleached has its colour back. The guide is written for PixInsight and
 says nothing of colour cameras. So the test draws a nebula with a known fine pattern, a core over 100 times brighter than its faint parts, and
-a colour camera's noise: `midtones` must show at least 1.3 times as much of the pattern in the core as `log` does, with the faint parts
+a colour camera's noise, and sets `finish.hdr_strength` to 0.9: `midtones` must show at least 1.3 times as much of the pattern in the core as `log` does, with the faint parts
 within 0.005 of where they were and no dark ring round the core [[188](#ref-astrocore-finish-hdr_midtones)].
 
 **Why.** A linear image shows only the brightest few percent of its range. The asinh curve is linear for
@@ -1161,8 +1162,8 @@ the picture of the two lines in the same way.
   the curves are taken from those.
 - **Settings in pixels** are halved with the picture.
 - **How close it is:** in the test, on a drawn nebula in the middle of the frame and on one that fills it, each look drawn from the
-  copy must be within 1 of 255 brightness levels of the full-size finish on average, and within 15 for 99 % of the values. The
-  largest differences are at the edges of stars.
+  copy with the run's settings must be within 1 of 255 brightness levels of the full-size finish on average, and with other settings within
+  1.2. In both, 99 % of the values must be within 15. The largest differences are at the edges of stars.
 - **Noise reduction** can't be judged on the copy: half size averages most of the noise away. So a change of it isn't drawn, and shows in the
   picture that is saved.
 - **What is saved** isn't the copy enlarged. `refinish` runs the whole finish on the stack again with the changed settings, so a look
@@ -1523,7 +1524,7 @@ variance is 10 times the read noise's, the read noise raises the total by √1.1
 182. <a id="ref-deepskyproc-synthetic_check-24"></a>Test: [`deepskyproc/tests/synthetic_check.py, the natural stretch`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/deepskyproc/tests/synthetic_check.py#L637-L640).
 183. <a id="ref-ghs-primer"></a>D. Payne and M. Cranfield, *Generalised Hyperbolic Stretch script primer*, [ghsastro.co.uk/doc/scripts/GeneralisedHyperbolicStretch/GeneralisedHyperbolicStretch.html](https://www.ghsastro.co.uk/doc/scripts/GeneralisedHyperbolicStretch/GeneralisedHyperbolicStretch.html).
 184. <a id="ref-astrocore-finish-stretch_methods"></a>Code: [`astrocore/finish.py, ghs_base`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/finish.py#L1497), [`ghs_curve`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/finish.py#L1515), [`stretch_ghs`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/finish.py#L1548) and [`stretch_arcsinh`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/finish.py#L1476). Tests: [`astrocore/tests/test_stretch_methods.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_stretch_methods.py).
-185. <a id="ref-siril-ghs"></a>D. Payne, *Generalized Hyperbolic Stretch (GHS) Transformations*, Siril tutorial, [siril.org/tutorials/ghs](https://siril.org/tutorials/ghs/).
+185. <a id="ref-siril-ghs"></a>D. Payne and M. Cranfield, *Generalized Hyperbolic Stretch (GHS) Transformations*, Siril tutorial, [siril.org/tutorials/ghs](https://siril.org/tutorials/ghs/).
 186. <a id="ref-astrocore-finish-hdr_compress"></a>Code: [`astrocore/finish.py, hdr_compress`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/finish.py#L1576).
 187. <a id="ref-nightphotons-hdr"></a>Night Photons, *HDR* (a guide), [nightphotons.com/guides/hdr](https://www.nightphotons.com/guides/hdr).
 188. <a id="ref-astrocore-finish-hdr_midtones"></a>Code: [`astrocore/finish.py, hdr_midtones`](https://github.com/mayersjd/AstroProc/blob/740d75d04975014dcb1143bae5b6668bae3e9ea0/_tools/astrocore/astrocore/finish.py#L1625). Test: [`astrocore/tests/test_hdr.py`](https://github.com/mayersjd/AstroProc/blob/740d75d04975014dcb1143bae5b6668bae3e9ea0/_tools/astrocore/tests/test_hdr.py).

@@ -16,7 +16,7 @@ comes with a **fix:** line [[1](#ref-repo-doctor-2)]. **Copy report** copies the
 No folder in your library has a name that starts with a catalogue name, such as `M42` or `NGC 7000`.
 Rename the object's folder, or see *Other folder names* in [Library folders](LIBRARY.md#deep-sky-objects).
 
-**"no planetary captures found under … (folders named after a planet: …)"**, or the same for the Sun or the Moon [[3](#ref-planetproc-cli-_nothing_found)]
+**"no planetary captures found under … (folders or files named after a planet: …)"**, or the same for the Sun or the Moon [[3](#ref-planetproc-cli-_nothing_found)]
 
 Neither a folder on the way to your videos nor a file's own name says the planet, the Sun or the Moon. Put the videos in a folder named after the target, or process one video
 with **Process one capture file** (see the [user guide](USER-GUIDE.md#5-process-one-file)).

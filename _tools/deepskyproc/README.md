@@ -68,8 +68,8 @@ FITS, XISF, JPEG and video frames carry no camera colour matrix, so their colour
 
 ## Targets and nights
 
-- **Targets** are folders whose names start with a catalogue designation: M, NGC, IC, Sh2, B, LDN,
-  LBN, vdB, Mel, Cr, Abell, Arp, UGC, PGC or Caldwell. Planet, Moon, Sun, comet and eclipse folders
+- **Targets** are folders whose names start with a catalogue designation: M (or Messier), NGC, IC, Sh2 (or
+  Sharpless), C (or Caldwell), B (or Barnard), LDN, LBN, vdB, Mel (or Melotte), Cr (or Collinder), Abell, Arp, UGC or PGC. Planet, Moon, Sun, comet and eclipse folders
   are left alone [[10](#ref-astrocore-sessions-is_target_name)].
 - **Other folder names:** add them to `general.target_include`, or set `general.target_mode` to `any`
   to make every top-level folder with raw files a target [[10](#ref-astrocore-sessions-is_target_name), [11](#ref-deepskyproc-unit_check-2)].
@@ -672,7 +672,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `finish.starnet_args` | `["{input}", "{output}", "256"]` | StarNet's arguments ({input}/{output}: 16-bit TIFFs). Only when `finish.star_layers` is `"auto"` or `"starnet"`, or `finish.apart` is `true`. |
 | `finish.dualband` | `"auto"` | Behind a dual-band filter (named in the gear setup), also write H-alpha and OIII as pictures of their own and an HOO picture of the two: "auto" or "off". Choices: `"auto"`, `"off"`. |
 | `finish.dualband_oiii` | `null` | How much OIII is strengthened in the HOO picture (1 = as strong as the stars' light in it says); None = until faint OIII shows beside H-alpha. Usually 0.1 to 10. Only when `finish.dualband` is `"auto"`. |
-| `finish.palette` | `"own"` | The colours of a mono camera's narrowband pictures: "own" (as each is named), "SHO", "HSO", "OHS", "HOO" (the lines that are red, green and blue: S is SII, H is H-alpha, O is OIII) or "dynamic" (the mix goes by how bright the lines are in each place). Choices: `"own"`, `"SHO"`, `"HSO"`, `"OHS"`, `"HOO"`, `"dynamic"`. |
+| `finish.palette` | `"own"` | The colours of narrowband pictures, a mono camera's or a dual-band filter's HOO: "own" (as each is named), "SHO", "HSO", "OHS", "HOO" (the lines that are red, green and blue: S is SII, H is H-alpha, O is OIII) or "dynamic" (the mix goes by how bright the lines are in each place). Choices: `"own"`, `"SHO"`, `"HSO"`, `"OHS"`, `"HOO"`, `"dynamic"`. |
 | `finish.palette_ha` | `1.0` | How strong H-alpha is in them (1 = as balanced, 0 = left out). Usually 0 to 3. |
 | `finish.palette_oiii` | `1.0` | How strong OIII is in them. Usually 0 to 3. |
 | `finish.palette_sii` | `1.0` | How strong SII is in them. Usually 0 to 3. |
