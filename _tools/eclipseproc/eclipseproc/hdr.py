@@ -1575,8 +1575,17 @@ def moon_direction(frames_in: list, prepared: dict, cal, b: int, moon_speed: flo
     return limb_direction(list(run_map(_limb_view_one, args)), moon_speed * b, run_map=run_map, at_once=at_once)
 
 
-def _align_frames(b, frames_in, full, hs, prepared, rep, shape_raw, moon_speed=None, limb=None):
-    """Step 2: every frame aligned on the Moon, from the work grid to the output grid."""
+def _speed_off(report: dict, moon_speed: float | None) -> float:
+    """How far off the ephemeris the speed of the Moon's fitted track is (0.15: 15 % too fast), when nothing else gave its
+    direction. A speed that is far off says that the direction is wrong too."""
+    known = report.get("moon_direction_from_limb") or report.get("moon_direction_from_phases")
+    fitted = report.get("moon_speed_fitted_px_s")
+    return fitted / moon_speed - 1 if moon_speed and fitted and not known else 0.0
+
+
+def _align_frames(b, frames_in, full, hs, prepared, rep, shape_raw, moon_speed=None, limb=None, from_phases=None):
+    """Step 2: every frame aligned on the Moon, from the work grid to the output grid. from_phases: gives the Moon's direction
+    from the partial phases (composite.moon_direction), asked only when the frames themselves don't show it."""
     # ---- 2. align
     solve_in = []
     for f in frames_in:
@@ -1586,12 +1595,13 @@ def _align_frames(b, frames_in, full, hs, prepared, rep, shape_raw, moon_speed=N
                          "reg": (p["reg"][0].astype(np.float32), p["reg"][1]), "moon": p["moon"]})
     sol = solve(solve_in, min_cc=hs["min_cc"], moon_tol=hs["moon_tol_px"], log=rep.info, moon_speed=moon_speed,
                 limb=limb)
-    sr = sol["report"]
-    if moon_speed and not sr.get("moon_direction_from_limb") and sr.get("moon_speed_fitted_px_s"):
-        off = sr["moon_speed_fitted_px_s"] / moon_speed - 1
-        if abs(off) > MOON_SPEED_WARN:
-            rep.warning(f"the Moon's fitted speed is {off * 100:+.0f}% off the ephemeris, and no detail next to the limb "
-                        "shows its direction: runs placed by the Moon may drift off the Sun")
+    off = _speed_off(sol["report"], moon_speed)
+    if abs(off) > MOON_SPEED_WARN and from_phases is not None and (limb := from_phases()):
+        sol = solve(solve_in, min_cc=hs["min_cc"], moon_tol=hs["moon_tol_px"], log=rep.info, moon_speed=moon_speed, limb=limb)
+        off = _speed_off(sol["report"], moon_speed)
+    if abs(off) > MOON_SPEED_WARN:
+        rep.warning(f"the Moon's fitted speed is {off * 100:+.0f}% off the ephemeris, and neither the detail next to the limb "
+                    "nor the partial phases show its direction: runs placed by the Moon may drift off the Sun")
     rep.info(f"alignment: {sol['report'].get('methods')}; reference {sol['ref']}")
     for k_, d_ in (sol["report"].get("moon_run_max_offset_px") or {}).items():
         if d_ > 2 * hs["moon_tol_px"]:
@@ -1985,6 +1995,7 @@ def run_hdr(session_out: Path, settings: dict, reporter=None) -> dict:
     from astrocore.events import Reporter
 
     from .composite import contact_clock
+    from .composite import moon_direction as moon_from_phases
     rep = reporter or Reporter("eclipseproc")
     hs = settings["hdr"]
     out = session_out / HDR_DIR
@@ -2009,12 +2020,13 @@ def run_hdr(session_out: Path, settings: dict, reporter=None) -> dict:
             requested=int(hs["workers"]))
 
     speed = moon_speed_px(hs.get("moon_speed", "auto"), r_guess, summary_inv, settings, rep)
-    limb = None
+    limb, from_phases = None, None
     if speed and hs.get("moon_direction", "auto") == "auto":
+        from_phases = lambda: moon_from_phases(session_out, rows, settings, cal, float(np.median([f["t"] for f in frames_in])))    # noqa: E731
         workers = worker_count("moon", int(shape_raw[0]) * int(shape_raw[1]), hs["workers"], rep=rep)
         with worker_pool(max_workers=workers) as pool:
             limb = moon_direction(frames_in, prepared, cal, b, speed, pool.map, workers)
-    o_, pt_out, s_, shape, sol, to_out = _align_frames(b, frames_in, full, hs, prepared, rep, shape_raw, speed, limb)
+    o_, pt_out, s_, shape, sol, to_out = _align_frames(b, frames_in, full, hs, prepared, rep, shape_raw, speed, limb, from_phases)
     for p in prepared.values():
         p["reg"] = None                   # the registration images: stacking needs the memory (#900)
 

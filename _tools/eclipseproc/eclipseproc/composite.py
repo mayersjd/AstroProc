@@ -816,6 +816,44 @@ def contact_clock(rows: list[dict], settings: dict) -> dt.timedelta | None:
     return offset - dt.timedelta(hours=label_zone_hours(offset, lc["max"], site, settings["general"], settings["composite"]))
 
 
+DIRECTION_PHASES = 6             # partial phases that moon_direction measures: three before totality and three after
+DIRECTION_FRAMES = 3             # frames of each
+DIRECTION_MAX_DEG = 2.0          # their Moons must agree on the camera's angle this well
+
+
+def moon_direction(session_out: Path, rows: list[dict], settings: dict, cal: tuple, t_mid: float) -> dict | None:
+    """The way the Moon crosses the Sun in the picture, from the partial phases (#1686): each shows where the Moon stands
+    beside the Sun, which gives the camera's angle on the sky, and the ephemeris says the rest. For the HDR stage, where
+    nothing in the totality frames themselves shows it. As align.limb_direction gives it: angle_deg (x right, y down) and
+    rot_deg_s (the sky's turn in the picture) at t_mid, the middle of totality in the frames' own seconds. None without a
+    site, or when the phases are too few or don't agree."""
+    quiet = Reporter("eclipseproc", stream_human=io.StringIO())
+    rows = [dict(r) for r in rows]
+    partial, totality = _timed(rows, "partial"), _timed(rows, "totality")
+    site = _site_of(settings["general"], quiet)
+    if not site or len(partial) < 4 or not totality:
+        return None
+    cs = {**settings["composite"], "phases": DIRECTION_PHASES, "max_frames": DIRECTION_FRAMES, "faint_max_frames": DIRECTION_FRAMES}
+    (note, span, _contacts, etype, lc, offset, _ring, after, before, site, _ignored, summ) = _eclipse_timeline(
+        cs, partial, quiet, rows, session_out, site, totality)
+    if not site or offset is None:
+        return None
+    groups, _n, _nb = _target_groups(cs, etype, partial, quiet, after, before)
+    phases, _r_sun, _ratio = _stack_phases(cal, cs, groups, lc, offset, partial, quiet, site, summ)
+    if not phases:
+        return None
+    cam, _clock, _mode, offset = _clock_and_angle(note, span, cs, etype, settings["general"], offset, phases, quiet, session_out, site)
+    seen = sum(p.get("pa_sky") is not None and p.get("moon_vec") is not None and p.get("moon_from") != "ephemeris" for p in phases)
+    if cam is None or seen < 4 or cam["rms_deg"] > DIRECTION_MAX_DEG:
+        return None
+    mid = _as_utc(totality[len(totality) // 2]["_cam"], offset)
+    ends = [mid + dt.timedelta(seconds=s) for s in (-60, 60)]
+    at = [moon_offset(cam, t, ephem.circumstances(t, site["lat"], site["lon"], site["h"])) for t in ends]
+    turn = _wrap(_psi_at(cam, ends[1]) - _psi_at(cam, ends[0])) / 120                     # y up; the picture's y is down
+    return {"clear": True, "angle_deg": math.degrees(math.atan2(at[1][1] - at[0][1], at[1][0] - at[0][0])), "rot_deg_s": -turn,
+            "t0": t_mid, "phases": seen, "rms_deg": cam["rms_deg"]}
+
+
 def _camera_clock(site, lc, cam_mid, etype, mid_note, cs, rep):
     """(site, offset, clock note, clock span); the site is dropped when the clock can't be set from it."""
     if not site:
