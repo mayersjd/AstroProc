@@ -53,7 +53,7 @@ In folders whose name says Moon, Lunar, Luna, Mond or Lune (`general.targets`) [
 - **FITS cubes:** many frames in one file.
 - **When each was taken** comes from a video's frame times or settings file, a FITS file's `DATE-OBS`, a photo's EXIF
   data, or the file's name, such as `20260501_093000` [[4](#ref-astrocore-captures-_taken_time)]. Without any of them a capture is filed under
-  `undated`, or under the date in its folder's name. Then the Moon's phase are left out, and close-ups aren't joined
+  `undated`, or under the date in its folder's name. Then the Moon's phase and libration are left out, and close-ups aren't joined
   into a mosaic.
 - **Calibration:** darks, bias frames, flats and flat-darks, in folders named so (`darks`, `flats`,
   `dark flats`), or marked by SharpCap's frame type or a FITS file's `IMAGETYP`.
@@ -84,8 +84,8 @@ picture's colour is looked at; deep red alone is a red or IR-pass filter on a co
 
 **Which way is north:** from `finish.camera_pa_deg` when you give the camera's angle. Otherwise it comes
 from the disc's drift across the frames with the mount's tracking off, less the Moon's own motion among
-the stars. Failing that, it comes from where the lit side lies, at any phase but full, or for a part of the disc, from how its lit part fits the phase, to about 10
-degrees [[8](#ref-astrocore-orient-north_from_lit_part)]. When neither can tell, the picture is left as shot, with a warning [[9](#ref-astrocore-disctool-north)].
+the stars. Failing that, it comes from where the lit side lies, at any phase but full, or for a part of the disc, from how its lit part fits the phase, to within 15
+degrees in the test [[8](#ref-astrocore-orient-north_from_lit_part)]. When neither can tell, the picture is left as shot, with a warning [[9](#ref-astrocore-disctool-north)].
 
 ## Colour from a mono camera
 

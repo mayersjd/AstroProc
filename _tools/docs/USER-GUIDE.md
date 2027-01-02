@@ -135,6 +135,8 @@ it can be organised your way, as long as the folder names tell the tools what is
 - a comet's folder starts with its designation, such as `C2020 F3 NEOWISE`, or contains "comet";
 - an eclipse's folder contains "eclipse".
 
+A zip file named like such a folder works like the folder; you don't have to unpack it.
+
 [Library folders](LIBRARY.md) gives each tool's rules, with examples, and where to keep darks, flats
 and bias frames.
 

@@ -132,7 +132,7 @@ fitted to them is loose. Every run placed by the track drifts off the Sun with i
 in time, which doubles prominences and leaves arcs where runs hand over. Aligning short and long exposures
 directly doesn't settle it, since they share only the smooth corona. Detail at the limb stands still on the
 Sun and shows in most exposures, and with the speed known only the direction is left to find. In the test, features
-at the limb wander by up to 6.7 px between runs with the direction 30° off, and by up to 0.55 px with the
+at the limb wander by more than 4 px between runs with the direction 30° off, and by under 1 px with the
 one found; in a corona without detail, none is claimed [[33](#ref-eclipseproc-moon_direction_check)].
 
 A direction that stands out at the limb can still be wrong by some degrees: anything there that doesn't stand still on
@@ -140,8 +140,8 @@ the Sun, such as glare, pulls the search with it. The camera's angle on the sky 
 within 0.3° in the test [[34](#ref-eclipseproc-composite_check-3)], so it comes first. A camera turned between the partial phases
 and totality spoils it, and nothing in the phases shows that. The corona does: it stands still on the Sun, and what
 misled the limb's search is left out of the patches. In the test, with detail at the limb that moves 7° another way, the
-corona by the limb drifts by 3.9 px from the first run to the last with the limb's direction alone, and by 0.12 px with the
-one chosen; with a camera turned by 15° after the partial phases, by 0.02 px [[35](#ref-eclipseproc-direction_choice_check)].
+corona by the limb drifts by more than 3 px from the first run to the last with the limb's direction alone, and by under 1 px
+with the one chosen, also with a camera turned by 15° after the partial phases [[35](#ref-eclipseproc-direction_choice_check)].
 Fitting the drift in every eclipse and correcting it would need neither source, but a corona that shows too little
 detail would then be placed by noise. Between two directions, only which one is nearer has to be seen.
 
@@ -170,14 +170,15 @@ a neighbour's position is refined the same way: it is a short exposure, so it ne
 give an edge, they scatter by under 0.6 % of the radius, and the centre moves by under 3 % of it. Every
 fitted frame of a run then moves by the run's median refinement, when at least half of the run's frames
 were refined [[39](#ref-eclipseproc-hdr-refine_moon_centre)].
+
 **Why.** The coarse fit runs on a grid 4 to 8 times coarser than the frame, where a bright chromosphere
 on one side pulls the circle toward it. A centre a few pixels off puts the dark edge farther out than
 fitted on one side and closer in on the other, so the Moon masks and the correction for the blurred
 edge come out too small on one side and too large on the other, and a frame placed by the Moon is off
 by as much. The half-way point needs no slope, so it holds in short exposures, where the corona next to
 the Moon is faint and the steepest rise lands on noise. In the test, with a blurred edge, a bright
-chromosphere arc and a prominence, coarse fits 5 to 6.5 px off are refined to within 0.23 px, and a
-frame whose corona is only three times its noise to within 0.31 px [[40](#ref-eclipseproc-moon_centre_check)]. A
+chromosphere arc and a prominence, coarse fits 5 to 6.5 px off are refined to within 0.3 px, and a
+frame whose corona is only three times its noise to within 0.6 px [[40](#ref-eclipseproc-moon_centre_check)]. A
 run's frames share the coarse fit's bias, while each frame's own refinement carries its noise, so the
 run's median is the better estimate for each of them. The alternatives were to fit the blur of the
 Moon's edge in sectors around the limb, which would absorb an off-centre Moon without finding it and
@@ -253,7 +254,7 @@ the expected photon and read noise [[54](#ref-eclipseproc-hdr-_stack_run)].
 limb as the Moon moves. Seeing and the optics blur the Moon's dark edge into the corona, so the corona just past
 each frame's Moon reads low, and a run with a longer exposure outweighs the shorter runs there in the
 merge. Without the rim weight, each run then leaves a thin dark arc along its Moon's edge. In the test, a
-run 4 times longer than its neighbour leaves an arc 2.5 % deep without the rim weight and 0.57 % with it
+run 4 times longer than its neighbour leaves an arc more than 2 % deep without the rim weight and under 0.7 % with it
 [[55](#ref-eclipseproc-moon_rim_check)]. Lowering the weight lowers the run's count there, so the merge takes the
 corona from runs whose Moon was elsewhere, and still keeps it where no other run sees it, as at the base
 of a prominence. A wider margin would instead leave nothing there. Measuring the blur in each frame
@@ -280,8 +281,8 @@ The ratio of the two, by distance from the first frame's Moon edge, is fitted wi
 exponential wings and a shift for a fitted edge that falls short of the dark one. Each frame's corona next
 to its Moon is then divided by the fraction of it the blurred Moon leaves, never by less than 0.4
 (`hdr.moon_edge_correction`) [[54](#ref-eclipseproc-hdr-_stack_run)]. In the test, with a 3 px core and 8 % of the light in wings
-6 px wide, the corona just past the margin, where only one run has data, reads up to 16 % low without
-the correction and within 2.1 % with it [[59](#ref-eclipseproc-moon_edge_check-runs)]. Where the runs' Moons never overlap that way, nothing is
+6 px wide, the corona just past the margin, where only one run has data, reads more than 8 % low without
+the correction and within 2.5 % with it [[59](#ref-eclipseproc-moon_edge_check-runs)]. Where the runs' Moons never overlap that way, nothing is
 corrected, and the log says so.
 
 **Why.** Without it a thin dark ring hugs the black Moon wherever only rim data exists. Growing the black
@@ -300,9 +301,9 @@ shared blur.
 fitted radius falls short of the dark edge by more in a short exposure. One blur for all then corrects
 some runs too little and others too much, which shows as a dark ring on one side of the Moon and a bright
 one on the other. In the test, two runs with cores of 3 and 5 px and dark edges 0.8 and 4 px past the
-fitted ones are corrected wrong by up to 34 % under one blur, and within 3.3 % each under its own, though
+fitted ones are corrected wrong by more than 8 % under one blur, and within 5 % each under its own, though
 one of them has only about 15 ADU of corona under 8 ADU of read noise. With no data within 9 px of the
-edge, a free fit is off by up to 24 % closer in, and the held one by 3 %
+edge, a free fit is off by more than 10 % closer in, and the held one by under 5 %
 [[59](#ref-eclipseproc-moon_edge_check-runs)]. The alternatives were a blur per sector of the limb, which most
 sectors have too little overlap for, and a blur read from each frame's own profile, which needs no overlap
 but can't tell the blur from the corona flattening toward the Sun's limb.
@@ -332,8 +333,8 @@ a smoothstep; in the first few pixels, where that is still under 0.02, it rises 
 still read a few percent high or low, since thin haze spreads light wider than the correction for the Moon's
 blurred edge follows. A longer exposure has many times the weight of the run already there, so with a plain
 smoothstep it took over within those pixels, and the step showed as a thin arc around the Moon. In the test, a run
-20 times better exposed, 5 % off next to its Moon, draws an arc of 0.68 % with the plain ramp and 0.29 % with this one, and the
-noise further out is the same [[70](#ref-eclipseproc-fade_in_check)]. Correcting each run from the runs that see the
+20 times better exposed, 5 % off next to its Moon, draws an arc of more than 0.5 % with the plain ramp and under half as strong with this one, and the
+noise further out grows by under 5 % [[70](#ref-eclipseproc-fade_in_check)]. Correcting each run from the runs that see the
 same corona further from their own Moons would remove more, but where only faint short exposures are clear of the Moon
 their own errors, larger than the arc, would be copied into the good runs.
 
@@ -355,6 +356,7 @@ out one by one, scattered as clipping leaves them, hardly shift the window's cen
 is still measured. In the test, a clean run next to its moving Moon read 2.2 times its noise model at
 the Moon's edge when lopsided windows were counted, and 1.0 without them
 [[72](#ref-eclipseproc-noisy_run_check-moving_moon)].
+
 **Why.** Speckle that the noise model doesn't know about gets too much weight in the merge, and the enhanced look
 then shows it above the limb. The test leaves out 6 % of a long
 run's frames pixel by pixel where they compress: the merged corona there drops from 0.40 % to 0.32 %
@@ -376,7 +378,7 @@ of 0.05 in level, and the brightest part of a picture can compress before the fi
 run still weighted just below its knee then adds data that is already a few percent low, and the merge
 steps along the handover, which the enhanced look shows as a thin dark line. The test measures a long
 run's knee at 0.6 over the field while a quarter of the field compresses from 0.42: with the weight
-ending at the knee the merged radiance is up to 2.1 % off the truth, ending 0.1 below it 0.18 %
+ending at the knee the merged radiance is more than 1 % off the truth, ending 0.1 below it under 0.3 %
 [[74](#ref-eclipseproc-merge_taper_check)]. The cost is a little more noise where the shorter run takes over
 sooner. The alternative, measuring the knee in each part of the picture, needs overlap between the two
 runs at every level in every part, which the corona's steep fall with distance rarely gives.
