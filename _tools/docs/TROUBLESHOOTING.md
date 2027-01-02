@@ -112,10 +112,12 @@ from a star catalogue. Without them, they use the stars' own balance [[7](#ref-a
   [`astroplan prepare`](../astroplan/README.md#prepare-for-a-trip) fetches them ahead, with the positions and eclipses.
 - A chart's nebula lists come from VizieR and its asteroids and comets from JPL, once each, and are kept. Without them the
   chart has the NGC, IC and Messier objects and the named stars only, and the log says so. JPL's search can take a minute.
+- Stacking on a graphics card needs a package that setup adds. If it's missing, a deep-sky run with `stack.graphics_card` on `auto`
+  downloads it once. Without a connection, the processor makes the stacks, and a warning says so [[21](#ref-astrocore-gpucheck-provide)].
 
 ## How a run ended
 
-The **Queue** tab and the log say how each run ended. The same codes come back from the command line [[21](#ref-astrocore-clitools)]:
+The **Queue** tab and the log say how each run ended. The same codes come back from the command line [[22](#ref-astrocore-clitools)]:
 
 | Code | Meaning |
 |---|---|
@@ -128,7 +130,7 @@ The **Queue** tab and the log say how each run ended. The same codes come back f
 ## Reporting a bug
 
 Press **Bug report** beside the run's log. (For an earlier run, select it in the **Queue** tab first.)
-It saves a zip in AstroProc's data folder with the run's log, settings, reports and the versions [[22](#ref-astrogui-bundle)].
+It saves a zip in AstroProc's data folder with the run's log, settings, reports and the versions [[23](#ref-astrogui-bundle)].
 It leaves out your photos, your gear and site files, and it takes your user name, your folder paths
 and your site out of the text. Nothing is sent. Look through the zip first: the names of folders and
 files inside your library are kept. Then open an [issue](https://github.com/mayersjd/AstroProc/issues)
@@ -156,5 +158,6 @@ and attach it. [`CONTRIBUTING.md`](../../CONTRIBUTING.md) says what else helps.
 18. <a id="ref-planetproc-config-4"></a>[`planetproc/config.py`, `use_horizons`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/config.py#L36).
 19. <a id="ref-astrocore-horizons-2"></a>[`astrocore/horizons.py`, its cache](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/horizons.py#L15-L16).
 20. <a id="ref-astrocore-gaia-cache"></a>Code: [`astrocore/gaia.py, _cached`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/gaia.py#L227). Test: [`astrocore/tests/test_gaia_mirrors.py, test_a_moved_solve_downloads_nothing`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_gaia_mirrors.py#L133).
-21. <a id="ref-astrocore-clitools"></a>Code: [`astrocore/clitools.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/clitools.py#L13); the rule: [the pipeline interface, *Exit codes*](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astro-pipeline-interface.md#L259).
-22. <a id="ref-astrogui-bundle"></a>Code: [`astrogui/core/bundle.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/astrogui/core/bundle.py#L4-L6). Test: [`astrogui/tests/bundle_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/tests/bundle_check.py#L1).
+21. <a id="ref-astrocore-gpucheck-provide"></a>Code: [`astrocore/gpucheck.py, provide`](https://github.com/mayersjd/AstroProc/blob/14842200e723822cd17c8bfe8107eb2a11172868/_tools/astrocore/astrocore/gpucheck.py#L86) and [`_tools/setup_all.py, setup_tool`](https://github.com/mayersjd/AstroProc/blob/14842200e723822cd17c8bfe8107eb2a11172868/_tools/setup_all.py#L109). Tests: [`astrocore/tests/test_gpucheck.py, test_a_real_environment_gets_the_package`](https://github.com/mayersjd/AstroProc/blob/14842200e723822cd17c8bfe8107eb2a11172868/_tools/astrocore/tests/test_gpucheck.py#L151) and [`dev/tests/test_packaging.py, test_setup_adds_the_graphics_card_package`](https://github.com/mayersjd/AstroProc/blob/14842200e723822cd17c8bfe8107eb2a11172868/_tools/dev/tests/test_packaging.py#L77).
+22. <a id="ref-astrocore-clitools"></a>Code: [`astrocore/clitools.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/clitools.py#L13); the rule: [the pipeline interface, *Exit codes*](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astro-pipeline-interface.md#L259).
+23. <a id="ref-astrogui-bundle"></a>Code: [`astrogui/core/bundle.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/astrogui/core/bundle.py#L4-L6). Test: [`astrogui/tests/bundle_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/tests/bundle_check.py#L1).
