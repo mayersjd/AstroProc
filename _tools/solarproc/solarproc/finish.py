@@ -8,8 +8,8 @@
              takes an assumed blur (reported)
 3. tone      the limb darkening divided out by finish.flatten_limb (0: as it looks, 1: evenly lit), the
              contrast of sunspots, faculae and granulation raised by finish.contrast (local contrast at
-             the granules' scale and above), black at the sky, white at the disc's brightest, the gamma,
-             and the colour (neutral grey, a warm solar tint, or as shot)
+             the granules' scale and above), black at the sky (in a close-up without sky, at the darkest
+             part of a spot), white at the disc's brightest, the gamma, and the colour (neutral grey, a warm solar tint, or as shot)
 4. orient    turned to the Sun's north or celestial north (the pipeline works out the angle) about the
              disc's centre, and a whole disc cropped square with finish.margin around it
 
@@ -29,6 +29,7 @@ from astrocore.lucky.imgutil import to_lum
 
 ASSUMED_SIGMA_PX = SH.ASSUMED_SIGMA_PX   # a close-up's blur when there is no limb to measure it on
 SOLAR_TINT_BGR = (0.42, 0.78, 1.0)
+TOE = 0.3                       # a surface without sky: how much of the scale its spots get, when they are much darker than it
 CONTRAST_GAIN = 0.4             # finish.contrast 1 adds this much of the detail at the granules' scale
 
 
@@ -93,7 +94,7 @@ def tone(img, fc, geo, moon=None) -> tuple[np.ndarray, dict]:
     if c > 0:
         x, s = _local_contrast(x, lx, fit, disc, c)
         rep["contrast"] = {"strength": c, "scale_px": round(s, 1)}
-    y, white = _to_display(x, disc, fc)
+    y, white = _to_display(x, disc, fc, spots=not fit.get("ok"))
     g = float(fc["gamma"])
     colour = fc["colour"]
     rep.update(black=round(sky, 6), white=round(white + sky, 6), gamma=g, colour=colour)
@@ -138,14 +139,24 @@ def _local_contrast(x, lx, fit: dict, disc, c: float):
     return x * (ratio[..., None] if x.ndim == 3 else ratio), s
 
 
-def _to_display(x, disc, fc: dict):
+def _spots_in_view(y, lv, white: float):
+    """A surface without sky has its darkest 0.5 % at 0, and its spots, which usually cover less than that, below it:
+    drawn in steps down to black in the lowest TOE of the scale, so that a penumbra isn't as black as its umbra (#1779).
+    Less than TOE where the darkest part is hardly darker than the rest, and nothing on a surface without spots."""
+    depth = -float(np.percentile(lv, 0.01)) / white
+    toe = TOE * float(np.clip((depth - 0.3) / 0.4, 0, 1))
+    return y if toe <= 0 else np.where(y > 0, toe + (1 - toe) * y, toe * (1 + y / depth))
+
+
+def _to_display(x, disc, fc: dict, spots=False):
     """White point (99.95th percentile on the disc), gamma and colour (as shot, grey or the solar tint):
-    0..1, and the white point used."""
+    0..1, and the white point used. spots: a surface without sky (see _spots_in_view)."""
     lv = to_lum(x) if x.ndim == 3 else x
     vals = lv[disc] if disc.any() else lv.ravel()
     white = float(np.percentile(vals, 99.95)) if vals.size else 1.0
     white = white if white > 1e-9 else 1.0
-    y = np.clip(x / white, 0, 1)
+    y = x / white
+    y = np.clip(_spots_in_view(y, lv, white) if spots else y, 0, 1)
     g = float(fc["gamma"])
     if g and abs(g - 1) > 1e-6:
         y = y ** (1.0 / g)
