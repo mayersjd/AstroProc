@@ -113,7 +113,7 @@ def _bright_limb(result, rep, geo, covered=None):
     else:
         b = orient.north_from_lit_part(geo["lit"], fit["cx"], fit["cy"], fit["r"], rep["phase_angle_deg"],
                                        rep["bright_limb_pa_deg"], valid=covered)
-        how = "how the lit part in the frame fits the Moon's phase (to about 10 degrees; finish.camera_pa_deg is exact)"
+        how = "how the lit part in the frame fits the Moon's phase (to within about 15 degrees; finish.camera_pa_deg is exact)"
     if not b.get("ok"):
         result.setdefault("north_lit_side", b)
         return None

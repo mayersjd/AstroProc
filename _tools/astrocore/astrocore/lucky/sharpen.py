@@ -153,7 +153,8 @@ def sharpen_disc(img, noise, fit, strength=1.0, cut=0.5, noise_k=2.0, *, edge_lu
     nl = None if noise is None else to_lum(np.asarray(noise, np.float32))
     if sig is None or not math.isfinite(sig) or sig <= 0.3:
         sig = blur_from_detail(lum, nl, inner)
-        why = "no limb in the frame" if not limb else "the limb's profile could not be measured"
+        why = ("the limb's profile could not be measured" if limb else "no limb in the frame" if not fit.get("ok")
+               else f"only {fit.get('span_deg', 0):.0f} degrees of the limb are in the frame, too little to measure it there")
         if sig is not None:
             sig, how = float(np.clip(sig, *(s * scale for s in DETAIL_SIGMA_PX))), f"measured from the detail ({why})"
         else:

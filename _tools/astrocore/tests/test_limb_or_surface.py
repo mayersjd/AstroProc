@@ -153,3 +153,30 @@ def test_the_gear_gives_a_close_ups_radius_only_when_it_agreed():
     assert disctool._close_up_radius(sun, {"expected_scale_arcsec_px": 1.0, "mismatches": ["too small"]}, t, 1, None) is None
     assert disctool._close_up_radius(sun, None, t, 1, None) is None
     assert disctool._close_up_radius(sun, {"expected_scale_arcsec_px": 1.0}, None, 1, None) is None
+
+
+def test_a_short_piece_of_limb_is_called_that():
+    """#1781: under 60 degrees of limb the blur comes from the detail, but the limb is there."""
+    im = np.random.default_rng(1).normal(1000, 5, (200, 200)).astype(np.float32)
+    noise = np.random.default_rng(2).normal(0, 2, im.shape).astype(np.float32)
+    short = {"ok": True, "cx": 100.0, "cy": 900.0, "r": 800.0, "span_deg": 14.3}
+    assert "only 14 degrees of the limb are in the frame" in sharpen.sharpen_disc(im, noise, short)[1]["blur"]
+    assert "no limb in the frame" in sharpen.sharpen_disc(im, noise, {"ok": False})[1]["blur"]
+
+
+def test_a_mosaics_warnings_name_the_captures():
+    from astrocore.lucky import disctool
+    result = {"panels": ["Sun/2026-05-01/sun_0900", "Sun/2026-05-01/sun_0902", "Sun/2026-05-01/sun_0904"], "warnings": []}
+    disctool._mosaic_warnings(result, {"left_out": [{"panel": 2, "reason": "overlaps no other panel"}], "seams_flagged": [[0, 1]]})
+    assert result["warnings"] == ["left out of the mosaic: sun_0904 (overlaps no other panel)",
+                                  "a seam is still visible between sun_0900 and sun_0902"]
+
+
+def test_a_file_without_exif_data_says_nothing(tmp_path, caplog):
+    import logging
+
+    from astrocore import frames
+    logging.getLogger("exifread").setLevel(logging.NOTSET)
+    (tmp_path / "a.ser").write_bytes(b"LUCAM-RECORDER" + bytes(4000))
+    frames.read_exif(tmp_path / "a.ser")
+    assert "not recognized" not in caplog.text
