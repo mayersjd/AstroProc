@@ -58,6 +58,15 @@ class Net:
         return io.BytesIO(HEAD.format(names=names, units="\t".join([" "] * n), dashes="\t".join(["---"] * n), rows="\n".join(rows)).encode())
 
 
+@pytest.fixture(autouse=True)
+def fresh_run(monkeypatch):
+    """Each test starts as a new run does: no server known to answer or to be down."""
+    monkeypatch.setattr(FO, "_FAILED", "")
+    monkeypatch.setattr(gaia, "_OFFLINE", "")
+    monkeypatch.setattr(gaia, "_ANSWERED", "")
+    monkeypatch.setattr(gaia, "_DOWN", set())
+
+
 @pytest.fixture
 def net(monkeypatch):
     n = Net()
@@ -155,6 +164,40 @@ def test_a_mirror_without_gaia_has_the_lists(monkeypatch, tmp_path):
     monkeypatch.setattr("urllib.request.urlopen", net)
     objects, missing = FO.nebulae(tmp_path)
     assert {o.source for o in objects} == set(FO.NEBULAE) and missing == ""
+
+
+def test_two_charts_wait_for_vizier_once(monkeypatch, tmp_path):
+    """No server gives the lists: the run's next chart says so without asking again (#1732)."""
+    net, said = Net(down=("vizier",)), []
+    monkeypatch.setattr("urllib.request.urlopen", net)
+    _, first = FO.nebulae(tmp_path, say=said.append)
+    asked = len(net.asked)
+    objects, again = FO.nebulae(tmp_path, say=said.append)
+    assert objects == [] and again == first and "sharpless, barnard, ldn, abell not labelled" in again
+    assert asked == len(gaia.TABLE_MIRRORS) == len(net.asked)
+    assert len(said) == 1 and "nebula lists" in said[0]                         # said before the one wait
+
+
+def test_no_wait_after_gaia_found_no_connection(net, monkeypatch, tmp_path):
+    monkeypatch.setattr(gaia, "_OFFLINE", "no Gaia server could be reached")
+    said = []
+    _, why = FO.nebulae(tmp_path, say=said.append)
+    assert net.asked == said == [] and "no Gaia server could be reached" in why
+
+
+def test_a_list_kept_from_before_needs_no_server(net, monkeypatch, tmp_path):
+    FO.nebulae(tmp_path, [FO.SHARPLESS])
+    monkeypatch.setattr(FO, "_FAILED", "VizieR's table didn't come")
+    objects, why = FO.nebulae(tmp_path, [FO.SHARPLESS, FO.BARNARD])
+    assert {o.source for o in objects} == {FO.SHARPLESS} and why.startswith("barnard not labelled")
+
+
+def test_a_server_that_is_down_is_asked_once(monkeypatch, tmp_path):
+    """The first mirror fails for the first list; the other lists start with one that answered."""
+    net = Net(down=("unistra",))
+    monkeypatch.setattr("urllib.request.urlopen", net)
+    assert FO.nebulae(tmp_path)[1] == ""
+    assert sum("unistra" in h for h, _ in net.asked) == 1 and len(net.asked) == 6
 
 
 def test_what_jpl_is_asked(net, tmp_path):

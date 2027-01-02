@@ -2516,7 +2516,8 @@ def _chart_extras(wcs, shape: tuple[int, int], fs: dict, cache: Path, capture: t
     when, why, site = capture
     if when is not None and {FO.ASTEROIDS, FO.COMETS} & set(kinds):
         rep.info("chart: looking up the asteroids and comets in the field (JPL; up to a minute the first time)")
-    extra, notes = FO.gather(wcs, shape, kinds, cache, when, why, site, float(fs.get("chart_moving_mag", 16.0)))
+    extra, notes = FO.gather(wcs, shape, kinds, cache, when, why, site, float(fs.get("chart_moving_mag", 16.0)),
+                             say=lambda text: rep.info(f"chart: {text}"))
     for n in notes:
         rep.info(f"chart: {n}")
     moving = any(o.source in (FO.ASTEROIDS, FO.COMETS) for o in extra)
