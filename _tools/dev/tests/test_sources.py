@@ -183,6 +183,17 @@ def test_check_scripts_import_their_tool_before_astrocore():
     assert not bad, "import the tool's package before astrocore:\n" + "\n".join(bad)
 
 
+def test_a_processing_tools_tests_do_without_the_windows_packages():
+    """Only astrogui requires PySide6 and astropy. CI has every tool's packages in one Python, so a test of another tool that
+    imports one of them passes there and doesn't start with the tool's own .venv (#1766). Where one is needed, dev/borrowed.py
+    takes it from astrogui's."""
+    window_only = re.compile(r"\s*(?:import|from)\s+(?:PySide6|astropy)\b")
+    bad = [f"{p.relative_to(ROOT).as_posix()}:{n}" for tool in ("astroplan", "cometproc", "deepskyproc", "eclipseproc", "lunarproc", "planetproc", "solarproc")
+           for p in sorted((ROOT / "_tools" / tool / "tests").rglob("*.py"))
+           for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1) if window_only.match(line)]
+    assert not bad, "write FITS files with astrocore.readers.write_fits(), or ask dev/borrowed.py for the package:\n" + "\n".join(bad)
+
+
 def test_no_results_are_committed():
     """A check that is given a folder writes its pictures there, and `git add` takes them along (#1144: 45 files,
     16 MB). A picture, video, raw or array file outside the folders that keep them is one of those."""
