@@ -8,6 +8,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QHBoxLayout, QListWidget, QListWidgetItem, QMenu, QPushButton, QVBoxLayout, QWidget
 
+from ..core import outputs
 from . import look
 from .common import ElidedLabel, copy_path, set_applies, show_in_folder
 
@@ -69,7 +70,9 @@ class FileList(QWidget):
         """Lists these files, named from `folder`."""
         self.list.clear()
         for p in files:
-            it = QListWidgetItem(os.path.relpath(p, folder) if folder else os.path.basename(p))
+            what = outputs.title(p)
+            name = os.path.relpath(p, folder) if folder else os.path.basename(p)
+            it = QListWidgetItem(f"{name}   ({what})" if what else name)
             icon = look.icon(ICONS.get(os.path.splitext(p)[1].lower(), "file"))
             if icon is not None:
                 it.setIcon(icon)

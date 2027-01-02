@@ -161,6 +161,7 @@ SUITES = [
                               ("frame browser (real Qt)", ["tests/frames_check.py"], False, False),
                               ("a target over time (real Qt)", ["tests/overtime_check.py"], False, False),
                               ("a run's buttons on one line (real Qt)", ["tests/runrow_check.py"], False, False),
+                              ("a run's files in their groups (real Qt)", ["tests/outputs_check.py"], False, False),
                               ("pause, reorder and start time (real Qt)", ["tests/hold_check.py"], False, False),
                               ("setup launcher", ["tests/launcher_check.py"], False, False),
                               ("programs outside get the system's libraries (real Qt)", ["tests/outsideenv_check.py"], False, False),

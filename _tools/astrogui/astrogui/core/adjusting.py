@@ -7,12 +7,12 @@ import json
 from functools import lru_cache
 from pathlib import Path
 
-from . import runs
+from . import outputs, runs
 from .jobs import Job
 from .live import interactive
 
 PROTOCOL = "adjust/1"
-KEPT = "adjust.npz"              # the half-size copy that a finish keeps beside its pictures (astrocore.keep)
+KEPT = "adjust.npz"              # the half-size copy that a finish keeps with its records (astrocore.keep)
 FINISHED = "finished"            # the folder of finished pictures, in every tool that can draw them again
 DEPTH = 3                        # <run>/<optics>/finished is 2 deep; a run of several nights or panels one more
 
@@ -36,8 +36,9 @@ def _folders(run_folder: Path, wanted) -> list[Path]:
 
 
 def kept_folders(run_folder: Path) -> list[Path]:
-    """The folders of finished pictures in a run that can be drawn again, in name order."""
-    return _folders(run_folder, lambda d: (d / KEPT).is_file())
+    """The folders of finished pictures in a run that can be drawn again, in name order: those with a kept copy, in the folder itself (a run
+    from before AstroProc 2.0) or in the details beside it."""
+    return _folders(run_folder, lambda d: d.name != "finish" and (d / KEPT).is_file() or d.name == FINISHED and outputs.find_finish(d, KEPT).is_file())
 
 
 def _finished(run_folder: Path) -> bool:

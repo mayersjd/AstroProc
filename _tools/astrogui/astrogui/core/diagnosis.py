@@ -8,10 +8,11 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import outputs
 from .jobs import Job
 
 FILE = "diagnosis.json"
-MAX_DEPTH = 3                     # <run>/<optics>/finished/diagnosis.json is the deepest
+MAX_DEPTH = 3                     # <run>/<optics>/details/finish/diagnosis.json is the deepest
 
 
 @dataclass
@@ -43,6 +44,12 @@ def _files(folder: Path, depth: int = 0):
             yield from _files(p, depth + 1)
 
 
+def _part(d: Path, run: Path) -> str:
+    """The optics folder whose picture it is, "" for the run's own."""
+    top = outputs.result_of(d.parent if d.name == "finish" else d)
+    return top.name if top != run and top != d else ""
+
+
 def find(folder: Path) -> list[Diagnosis]:
     """Every picture diagnosis under folder (a run, or one of its folders), in folder order. A file that can't be
     read is left out."""
@@ -55,7 +62,7 @@ def find(folder: Path) -> list[Diagnosis]:
             continue
         if not isinstance(rep, dict) or rep.get("kind") != "picture":
             continue
-        where = p.parent.parent.name if p.parent.name == "finished" and p.parent.parent != folder else ""
+        where = _part(p.parent, folder)
         look = str(rep.get("look") or "picture")
         out.append(Diagnosis(p, f"{where}, {look}" if where else look, list(rep.get("findings") or []),
                              _changes(rep)))

@@ -11,6 +11,8 @@ import math
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import outputs
+
 NEAR_PX = 24.0                    # a click this near an object's middle on the screen finds it
 CHART = "chart.jpg"
 TURNED = ("tail_sun_right",)      # pictures of the same size that are turned
@@ -52,11 +54,11 @@ def _read(path: Path) -> dict:
 
 def _found(folder: Path) -> tuple[list, tuple[float, float] | None, float | None]:
     """(the folder's objects, the finished picture's width and height, its arcseconds per pixel)."""
-    rep = _read(folder / "report.json")
+    rep = _read(outputs.find_finish(folder, "report.json"))
     chart, crop = rep.get("chart"), rep.get("crop")
     if isinstance(chart, dict) and isinstance(crop, dict):
         return chart.get("objects") or [], crop.get("size"), chart.get("scale_arcsec_px")
-    rep = _read(folder / "finish.json")
+    rep = _read(outputs.find_finish(folder, "finish.json"))
     crop, sky = rep.get("crop"), rep.get("sky")
     if isinstance(rep.get("objects"), list) and isinstance(crop, dict):
         size = (crop["x"][1] - crop["x"][0], crop["y"][1] - crop["y"][0])

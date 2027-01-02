@@ -20,6 +20,8 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import outputs
+
 MANIFEST = "manifest.csv"
 SHEETS = "contact_sheets"
 TILES_FILE = "tiles.json"
@@ -96,11 +98,11 @@ def _f(v) -> float:
 
 
 def manifest_of(folder) -> Path | None:
-    """The manifest.csv of the run `folder` is, or is in: in it, or in a folder above it (a run's `stacks`
+    """The manifest.csv of the run `folder` is, or is in: in its details folder, in it (a run from before AstroProc 2.0), or in a folder above it (a run's `stacks`
     folder shows its run's frames), or, for a folder above the runs, None."""
     p = Path(folder)
     for d in (p, *list(p.parents)[:4]):
-        m = d / MANIFEST
+        m = outputs.find(d, MANIFEST)
         if m.is_file():
             return m
     return None

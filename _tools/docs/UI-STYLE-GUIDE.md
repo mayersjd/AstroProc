@@ -303,6 +303,9 @@ periwinkle border and a dot in its ring, so it doesn't rest on the colour. The i
 ones are in a **More** menu, which isn't there otherwise. The Results tab's buttons for a run are the example. Where the buttons are few, use a
 `FlowLayout`.
 
+**Many items of a few kinds** get a `QTabBar` above their list, with how many each tab has, a line beside it that says what the kind is, and a last tab
+for everything: the Results tab's **Finished**, **Linear**, **Details** and **Everything**. With one kind only the tabs aren't there.
+
 **A list whose items open** is an `OpenList` (`ui/file_list.py`): a double-click and Enter open an item, and the mouse is a hand over it. Say how in a
 heading, not only in a tooltip, and give it an **Open** button.
 
