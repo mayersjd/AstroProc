@@ -3,6 +3,7 @@ faults that no test noticed (the release audit, area 5).
 
     python dev/small_faults.py astrocore/astrocore/deconv.py                        # ten faults, the module's own tests
     python dev/small_faults.py astrocore/astrocore/deconv.py --faults 30 --seed 2   # other places, more of them
+    python dev/small_faults.py astrocore/astrocore/deconv.py --since v1.9.0         # only where the code changed since then
     python dev/small_faults.py deepskyproc/deepskyproc/finish.py deepskyproc/tests/test_finish.py deepskyproc/tests/unit_check.py
 
 A fault turns a comparison round, swaps a plus and a minus (or times and divided by), or changes a constant by half. The
@@ -20,6 +21,7 @@ import argparse
 import ast
 import os
 import random
+import re
 import shutil
 import subprocess
 import sys
@@ -121,6 +123,14 @@ def copy_tree(to: Path, tools_dir: Path = TOOLS_DIR) -> None:
             shutil.copyfile(tools_dir / name, to / name)
 
 
+def changed_lines(module: str, since: str, tools_dir: Path = TOOLS_DIR) -> set[int]:
+    """The module's lines, as they are in the working tree, that are new or other since the commit or tag."""
+    diff = subprocess.run(["git", "diff", "-U0", since, "--", module], cwd=tools_dir, capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", check=True).stdout
+    hunks = re.findall(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", diff, re.M)
+    return {n for start, many in hunks for n in range(int(start), int(start) + int(many or 1))}
+
+
 def noticed(tests: list[str], copy: Path, tools_dir: Path, limit: float | None) -> str | None:
     """What the first failing test says, or None when all pass. Each runs with its tool's own Python."""
     for test in tests:
@@ -140,10 +150,10 @@ def noticed(tests: list[str], copy: Path, tools_dir: Path, limit: float | None) 
 
 
 def try_faults(module: str, tests: list[str], count: int, seed: int, tools_dir: Path = TOOLS_DIR,
-               say=lambda s: None) -> tuple[int, list[Fault]]:
-    """How many faults were tried, and those that no test noticed. RuntimeError when the tests fail without a fault."""
+               say=lambda s: None, lines: set[int] | None = None) -> tuple[int, list[Fault]]:
+    """How many faults were tried, and those that no test noticed. lines: only in these. RuntimeError when the tests fail without a fault."""
     source = (tools_dir / module).read_bytes()
-    places = faults(source)
+    places = [f for f in faults(source) if lines is None or f.line in lines]
     chosen = sorted(random.Random(seed).sample(places, min(count, len(places))), key=lambda f: f.start)
     missed = []
     with tempfile.TemporaryDirectory(prefix="small_faults_", ignore_cleanup_errors=True) as tmp:
@@ -171,6 +181,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("tests", nargs="*", help="its test files, from _tools (default: the test_*.py that name the module)")
     ap.add_argument("--faults", type=int, default=10, help="how many to try (default 10)")
     ap.add_argument("--seed", type=int, default=1, help="another number picks other places")
+    ap.add_argument("--since", metavar="TAG", help="only in the lines that changed since this tag or commit")
     a = ap.parse_args(argv)
     module = Path(a.module).as_posix()
     tests = [Path(t).as_posix() for t in a.tests] or tests_of(module)
@@ -180,7 +191,11 @@ def main(argv: list[str] | None = None) -> int:
     if not tests:
         ap.error(f"no test_*.py names {Path(module).stem}: name the test files")
     try:
-        tried, missed = try_faults(module, tests, a.faults, a.seed, say=lambda s: print(s, flush=True))
+        lines = changed_lines(module, a.since) if a.since else None
+    except subprocess.CalledProcessError as e:
+        ap.error(f"git doesn't know {a.since}: {e.stderr.strip()}")
+    try:
+        tried, missed = try_faults(module, tests, a.faults, a.seed, say=lambda s: print(s, flush=True), lines=lines)
     except RuntimeError as e:
         print(e)
         return 1

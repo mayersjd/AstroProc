@@ -188,10 +188,16 @@ def _cut_short(ser: Path, dst: Path, keep: int) -> Path:
     return dst
 
 
+NO_TIME = "no capture time in the file or its name"
+
+
 def test_a_capture_cut_short_is_stacked_with_a_warning(tmp_path, sample_ser):
     """A SER that ends before its header's frame count, as after a crash or a full disk (#109): the
     frames that are there are stacked, and the report and the log say the capture was cut short."""
     short = _cut_short(sample_ser, tmp_path / "cut.ser", 12)
+    data = bytearray(short.read_bytes())
+    data[162:178] = bytes(16)                                       # ... and a header without a date, as some programs leave it
+    short.write_bytes(data)
     out = tmp_path / "out"
     env = dict(os.environ, ASTRO_GEAR=str(HERE.parents[1] / "sample_data" / "sample_gear.json"),
                ASTRO_SITE=str(HERE.parents[1] / "sample_data" / "sample_site.json"), PYTHONUTF8="1")
@@ -202,6 +208,7 @@ def test_a_capture_cut_short_is_stacked_with_a_warning(tmp_path, sample_ser):
     report = json.loads(layout.at(out, "report.json").read_text(encoding="utf-8"))
     assert any(w.startswith(want) for w in report["warnings"]), report["warnings"]
     assert want in r.stdout + r.stderr
+    assert any(w.startswith(NO_TIME) for w in report["warnings"]), report["warnings"]
 
 
 def test_best_frames_written_as_a_ser(tmp_path, sample_ser):
@@ -215,6 +222,7 @@ def test_best_frames_written_as_a_ser(tmp_path, sample_ser):
     assert r.returncode == 0, r.stderr[-2000:]
     report = json.loads(layout.at(out, "report.json").read_text(encoding="utf-8"))
     assert report["best_frames"]["frames"] == 10 and report["best_frames"]["file"] == "best_frames.ser", report
+    assert not any(w.startswith(NO_TIME) for w in report["warnings"]), report["warnings"]
     from astrocore.lucky import sources
     src = sources.open_source(out / "linear" / "best_frames.ser")
     t = src.timestamps()

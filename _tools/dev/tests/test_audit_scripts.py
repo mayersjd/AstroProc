@@ -62,6 +62,17 @@ def test_faults_that_no_test_notices_are_listed(small_repo):
     assert (small_repo / module).read_bytes() == before                      # the working tree is never touched
 
 
+def test_faults_only_where_the_code_changed(small_repo):
+    module = "faketool/faketool/clip.py"
+    git(small_repo, "commit", "-qm", "first")
+    path = small_repo / module
+    path.write_bytes(path.read_bytes().replace(b"x * 2", b"x * 3") + b"\n\ndef more(x):\n    return x - 1\n")
+    lines = F.changed_lines(module, "HEAD", small_repo)
+    assert 6 in lines and 10 in lines and 2 not in lines
+    tried, missed = F.try_faults(module, ["faketool/tests/test_clip.py"], 100, 1, small_repo, lines=lines)
+    assert tried == 4 and [(f.line, f.old) for f in missed] == [(6, "*"), (6, "3"), (10, "-"), (10, "1")]
+
+
 def test_tests_that_fail_without_a_fault_stop_it(small_repo):
     (small_repo / "faketool" / "tests" / "test_clip.py").write_text("def test_clip():\n    assert False\n")
     with pytest.raises(RuntimeError, match="the tests fail without a fault"):
