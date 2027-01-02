@@ -172,8 +172,11 @@ def test_a_mosaics_warnings_name_the_captures():
                                   "a seam is still visible between sun_0900 and sun_0902"]
 
 
-def test_a_file_without_exif_data_says_nothing(tmp_path, capfd):
+def test_a_file_without_exif_data_says_nothing(tmp_path, caplog):
+    import logging
+
     from astrocore import frames
+    logging.getLogger("exifread").setLevel(logging.NOTSET)
     (tmp_path / "a.fits").write_bytes(b"SIMPLE  =                    T" + b" " * 4000)
     frames.read_exif(tmp_path / "a.fits")
-    assert "not recognized" not in "".join(capfd.readouterr())
+    assert "not recognized" not in caplog.text
