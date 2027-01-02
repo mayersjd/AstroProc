@@ -207,9 +207,9 @@ def _sources():
     return sources
 
 
-def _file_time(p: Path, kind: str, exif: dict | None = None):
-    """A still file's time (UNIX seconds, UTC): FITS DATE-OBS, else EXIF (camera clock, this
-    computer's zone), else the filename, else the file's date. exif: its EXIF data, when already read."""
+def _taken_time(p: Path, kind: str, exif: dict | None = None) -> float | None:
+    """When a still file was taken (UNIX seconds, UTC): FITS DATE-OBS, else EXIF (camera clock, this
+    computer's zone), else the filename; None when none of them says. exif: its EXIF data, when already read."""
     S = _sources()
     try:
         if kind == "fits":
@@ -230,7 +230,7 @@ def _file_time(p: Path, kind: str, exif: dict | None = None):
     except Exception:  # noqa: BLE001 - an odd header is no reason to drop the file
         pass
     t = S.filename_time(p)
-    return float(t) if t is not None else zips.stat(p).st_mtime
+    return float(t) if t is not None else None
 
 
 def _meta_of(src) -> dict:
@@ -372,7 +372,7 @@ def _still_key(it) -> tuple:
 
 
 def _bursts(items: list[tuple], gap_s: float) -> list[list[tuple]]:
-    """Still files (time, name, path, family, meta) in bursts: the same family, size, exposure,
+    """Still files (time, name, path, family, meta, when it was taken or None) in bursts: the same family, size, exposure,
     filter and frame type, each file within gap_s of the one before."""
     items = sorted(items, key=lambda x: (x[3], x[0], x[1]))
     groups, cur = [], []
@@ -389,7 +389,9 @@ def _bursts(items: list[tuple], gap_s: float) -> list[list[tuple]]:
 def still_groups(folder: Path, names, gap_s: float = BURST_GAP_S,
                  layouts: dict | None = None) -> tuple[list[dict], list[dict]]:
     """A folder's still files grouped into captures: (groups, ignored). Each group is a dict with
-    "files", "times", "meta" (the first file's), "family"; a FITS cube is a group of its own.
+    "files", "taken" (when each was taken, None for those that don't say), "meta" (the first file's),
+    "family"; a FITS cube is a group of its own. Files that don't say when they were taken are grouped by
+    their own dates, which tell what was written together but not when it was taken (#1728).
     layouts: for calibration frames, of which a library can hold thousands: a dict to share between folders, so
     that one camera raw file of each camera and size is decoded, not every one (sources.RawSource)."""
     S = _sources()
@@ -409,13 +411,13 @@ def still_groups(folder: Path, names, gap_s: float = BURST_GAP_S,
             continue
         if fam == "images":
             meta.update(exif_meta(p))
-        t = _file_time(p, fam, src.exif(p) if fam == "raw" else None)
+        taken = _taken_time(p, fam, src.exif(p) if fam == "raw" else None)
         if fam == "fits" and n_frames > 1:
-            cubes.append({"files": [str(p)], "times": [t], "meta": meta, "family": fam, "cube": True})
+            cubes.append({"files": [str(p)], "taken": [taken], "meta": meta, "family": fam, "cube": True})
             continue
-        items.append((t, n, p, fam, meta))
+        items.append((taken if taken is not None else zips.stat(p).st_mtime, n, p, fam, meta, taken))
     groups = _bursts(items, gap_s)
-    out = [{"files": [str(i[2]) for i in g], "times": [i[0] for i in g], "meta": g[0][4], "family": g[0][3],
+    out = [{"files": [str(i[2]) for i in g], "taken": [i[5] for i in g], "meta": g[0][4], "family": g[0][3],
             "cube": False} for g in groups]
     return out + cubes, ignored
 
@@ -481,6 +483,14 @@ def _folder_videos(folder: Path, names, video_exts, ignored: list) -> dict:
     return vids
 
 
+def taken_span(g: dict) -> tuple[float | None, float | None]:
+    """A group of stills' start (UNIX seconds; None when no file says when it was taken) and how long it lasted (s;
+    None for one file, or when a file doesn't say)."""
+    known = [t for t in g["taken"] if t is not None]
+    lasted = round(max(known) - min(known), 3) if len(g["files"]) > 1 and len(known) == len(g["files"]) else None
+    return (min(known) if known else None), lasted
+
+
 def _group_record(g: dict, rel: Path):
     """(record, stem) for a group of stills: a cube, a single image or a burst."""
     m, files = g["meta"], g["files"]
@@ -491,9 +501,9 @@ def _group_record(g: dict, rel: Path):
         kind, stem = "single", first.stem
     else:
         kind, stem = "burst", f"{first.stem}_burst{len(files)}"
-    t0, t1 = min(g["times"]), max(g["times"])
+    start, lasted = taken_span(g)
     rec = {**m, "files": files, "kind": kind, "relpath": str(rel / first.name),
-           "start_utc": fmt_utc(t0), "duration_s": round(t1 - t0, 3) if len(files) > 1 else None}
+           "start_utc": fmt_utc(start), "duration_s": lasted}
     if not g["cube"]:
         rec["n_frames"] = len(files)
     return rec, stem
@@ -627,6 +637,18 @@ def mosaic_groups(captures: list[dict], max_gap_s: float = MOSAIC_GAP_S, min_pan
     if cur:
         groups.append(cur)
     return [g for g in groups if len(g) >= min_panels]
+
+
+def undated_close_ups(captures: list[dict]) -> dict:
+    """{folder: how many} close-ups to process without a start time lie in one folder, for folders with two or more:
+    they could be a mosaic's panels, but which were taken one after another isn't known."""
+    n: dict = {}
+    for c in captures:
+        if (c.get("frame_kind") == "surface" and not c.get("error") and c.get("process", "yes") != "no"
+                and utc_of(c) is None):
+            folder = str(Path(c["id"]).parent).replace("\\", "/")
+            n[folder] = n.get(folder, 0) + 1
+    return {k: v for k, v in n.items() if v >= 2}
 
 
 def mosaic_id(group: list[dict]) -> str:
