@@ -556,6 +556,25 @@ def norm_for(co: Checkout, lib: Path | None, tmp: Path, versions: bool, zipped: 
     return Norm(roots, versions, zipped=zipped)
 
 
+def _run_commands(co, tool, commands, extra, gear, site, timeout, folder, also) -> tuple[dict, list[dict]]:
+    """A tool's commands at one version: ({command: its events}, the ones that failed). What each said is kept in `folder`."""
+    events, failed = {}, []
+    for command in commands:
+        name = tool if command[0] == "run" else f"{tool} {command[0]}"
+        args = [*command, "--json", *extra, *((also or {}).get(co.label, []) if command[0] == "run" else [])]
+        if command[0] == "run" and takes_workers(co, tool, gear, site) and "--workers" not in extra:
+            args += ["--workers", "1"]
+        print(f"  {name} at {co.label} ({co.sha}) ...", flush=True)
+        code, out, err = co.run(tool, args, gear, site, timeout)
+        stem = name.replace(" ", ".")
+        (folder / f"{stem}.events.txt").write_text(out, encoding="utf-8")
+        (folder / f"{stem}.stderr.txt").write_text(err, encoding="utf-8")
+        if code != 0:
+            failed.append({"failed": [f"{name} at {co.label}: exit {code}: {err.strip()[-300:]}"]})
+        events[name] = out
+    return events, failed
+
+
 def run_tool_pair(cos, tool, lib_for, extra, gear, site, timeout, keep, versions, tmp, *, samples=False,
                   limit=None, zipped=(), also=None) -> dict:
     """Run one tool at both versions on a library and compare _processed and the events. also: more options for one
@@ -574,20 +593,8 @@ def run_tool_pair(cos, tool, lib_for, extra, gear, site, timeout, keep, versions
             commands = run_samples.commands(tool, lib) if samples else [["run", "--root", str(lib)]]
             dest = keep / co.label / tool
             dest.parent.mkdir(parents=True, exist_ok=True)
-            events = {}
-            for command in commands:
-                name = tool if command[0] == "run" else f"{tool} {command[0]}"
-                args = [*command, "--json", *extra, *((also or {}).get(co.label, []) if command[0] == "run" else [])]
-                if command[0] == "run" and takes_workers(co, tool, gear, site) and "--workers" not in extra:
-                    args += ["--workers", "1"]
-                print(f"  {name} at {co.label} ({co.sha}) ...", flush=True)
-                code, out, err = co.run(tool, args, gear, site, timeout)
-                stem = name.replace(" ", ".")
-                (dest.parent / f"{stem}.events.txt").write_text(out, encoding="utf-8")
-                (dest.parent / f"{stem}.stderr.txt").write_text(err, encoding="utf-8")
-                if code != 0:
-                    results.append({"failed": [f"{name} at {co.label}: exit {code}: {err.strip()[-300:]}"]})
-                events[name] = out
+            events, failed = _run_commands(co, tool, commands, extra, gear, site, timeout, dest.parent, also)
+            results += failed
             if processed.exists():
                 shutil.move(str(processed), str(dest))
             else:

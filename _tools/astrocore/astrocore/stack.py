@@ -2154,6 +2154,12 @@ def _more_report(report: dict, frames, ss, scale, cal_dir, group, images, masked
     report["local_normalization"] = _ln_report(frames, ss, group, rep)
 
 
+def _image_scale(gear_info: dict | None, ref_row: dict, binned: int) -> tuple[float | None, float | None, float | None]:
+    """(pixel size in um, focal length in mm, arcseconds per pixel) of a group: the last is None when one of them isn't known."""
+    cam_px, focal = _gear_pixel(gear_info, ref_row), _gear_focal(gear_info, ref_row)
+    return cam_px, focal, 206.265 * cam_px * binned / focal if cam_px and focal else None
+
+
 def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, settings: dict, rep,
                 object_name: str = "", gear_info: dict | None = None, night_out: Path | None = None) -> dict:
     """gear_info: this group's gear from the shared gear file ({"setup", "pixel_um", "focal_mm"}),
@@ -2215,8 +2221,7 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
     images += pv["images"]
     bg_noise, one = _noise(stack, valid, dz, frames, meas, ref)
     binned = int(meas[ref["path"]].get("binned", 1) or 1)
-    cam_px, focal = _gear_pixel(gear_info, ref_row), _gear_focal(gear_info, ref_row)
-    scale = 206.265 * cam_px * binned / focal if cam_px and focal else None
+    cam_px, focal, scale = _image_scale(gear_info, ref_row, binned)
     report = {
         "group": group, "reference": ref["path"], "reference_choice": why_ref, "dark_current": dark_current,
         "camera": ref_row.get("camera", ""), "pixel_um": cam_px, "binned": binned,

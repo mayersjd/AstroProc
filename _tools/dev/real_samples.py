@@ -425,6 +425,23 @@ def check_settings(name: str, text: str) -> list[str]:
     return [] if fine else [f"{name}: a sample's settings may hold only numbers and yes or no, and no site"]
 
 
+def _check_file(z: zipfile.ZipFile, i: zipfile.ZipInfo, stamp: dict, cameras: set[str], site: bool) -> list[str]:
+    """What is wrong with one file of a set, by its kind."""
+    name, p = i.filename, PurePosixPath(i.filename)
+    if p.suffix == ".dng":
+        return check_dng(name, z.read(i), f"{stamp['credit']}, {stamp['licence']}", cameras)
+    if p.suffix == ".fits":
+        return check_fits(name, z.read(i), cameras)
+    if p.suffix == ".ser":
+        with z.open(i) as f:
+            return check_ser(name, f.read(_SER.size), i.file_size, cameras)
+    if name in (README, STAMP, GEAR, SITE) or p.name.endswith(".CameraSettings.txt"):
+        return check_text(name, z.read(i).decode("utf-8"), site)
+    if p.name == f"{stamp.get('tool')}.json" and len(p.parts) == 2:
+        return check_settings(name, z.read(i).decode("utf-8"))
+    return [f"{name}: a kind of file that a set doesn't have"]
+
+
 def check(path: Path, site: bool = False) -> list[str]:
     """What keeps a set from being published: every file in it read back. [] when it is fit. `site`: this set may name
     the place that its photos were taken from."""
@@ -435,25 +452,12 @@ def check(path: Path, site: bool = False) -> list[str]:
             return [f"{n} is missing" for n in missing]
         bad = ["the zip has a comment"] if z.comment else []
         stamp, gear = (json.loads(z.read(n)) for n in (STAMP, GEAR))
-        rights = f"{stamp['credit']}, {stamp['licence']}"
         cameras = {str(m) for c in gear.get("cameras", []) for m in c.get("exif", [])}
         for i in z.infolist():
             p = PurePosixPath(i.filename)
             if p.is_absolute() or ".." in p.parts or "\\" in i.filename or i.date_time != ZIP_DATE or i.comment or i.extra:
                 bad.append(f"{i.filename}: its entry in the zip has a date, a comment or a path that it shouldn't")
-            if p.suffix == ".dng":
-                bad += check_dng(i.filename, z.read(i), rights, cameras)
-            elif p.suffix == ".fits":
-                bad += check_fits(i.filename, z.read(i), cameras)
-            elif p.suffix == ".ser":
-                with z.open(i) as f:
-                    bad += check_ser(i.filename, f.read(_SER.size), i.file_size, cameras)
-            elif i.filename in (README, STAMP, GEAR, SITE) or p.name.endswith(".CameraSettings.txt"):
-                bad += check_text(i.filename, z.read(i).decode("utf-8"), site)
-            elif p.name == f"{stamp.get('tool')}.json" and len(p.parts) == 2:
-                bad += check_settings(i.filename, z.read(i).decode("utf-8"))
-            else:
-                bad.append(f"{i.filename}: a kind of file that a set doesn't have")
+            bad += _check_file(z, i, stamp, cameras, site)
     return bad
 
 
