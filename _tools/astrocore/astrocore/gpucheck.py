@@ -1,8 +1,8 @@
 """The tools' `graphics` command: is there a graphics card that stacking can use, does it give the right answer, and
 how fast is it (#1266).
 
-    deepskyproc graphics --install     add the wgpu package to the tool's own Python, then look
-    deepskyproc graphics               look: the card's name, a small stack checked against the processor's, its speed
+    python -m deepskyproc graphics --install     add the wgpu package to the tool's own Python, then look
+    python -m deepskyproc graphics               look: the card's name, a small stack checked against the processor's, its speed
 
 The check makes frames of its own (a sky with noise, a trail in one of them), stacks them on the card with
 astrocore.gpustack, and runs the processor's own two passes (astrocore.stack) on a strip of the same frames. Standard
@@ -57,6 +57,7 @@ def package() -> str:
 def run(args, tool: str) -> int:
     """0: a card works. 1: none can be used, with the reason. 4: the install or the card failed, or its answer is wrong."""
     from . import gpu
+    from .clitools import command
     from .events import Reporter
     rep = Reporter(tool, json_mode=args.json)
     if args.install and not gpu.installed() and not install(rep):
@@ -68,7 +69,7 @@ def run(args, tool: str) -> int:
     except gpu.Unavailable as e:
         rep.warning(f"stacking stays on the processor: {e}")
         if not gpu.installed():
-            rep.info(f"{tool} graphics --install adds it ({package()}, from the Python Package Index)")
+            rep.info(f"{command(tool)} graphics --install adds it ({package()}, from the Python Package Index)")
         rep.run_done("nothing", {})
         return 1
     rep.info(f"found {card.name}")

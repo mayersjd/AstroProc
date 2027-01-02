@@ -429,9 +429,16 @@ stacked in bands of rows, which gives the same result and takes longer; the log 
 
 If the computer has a graphics card, the stack can be made on it. It is off until you turn it on:
 
-1. Run `graphics --install`. It adds the `wgpu` package to deepskyproc's own Python, then looks for your card, checks its answer
-   against the processor's and times it. In AstroProc it is on the Run tab, under *Other*: **Graphics card**, with **--install**
-   ticked.
+1. In AstroProc, choose **Other** and **Graphics card** on the Run tab, tick **--install**, and press **Run now**. Or, in the
+   `_tools/deepskyproc` folder, run:
+
+   | System | Command |
+   |---|---|
+   | Windows | `.venv\Scripts\python.exe -m deepskyproc graphics --install` |
+   | macOS and Linux | `.venv/bin/python -m deepskyproc graphics --install` |
+
+   It adds the `wgpu` package to deepskyproc's own Python, then looks for your card, checks its answer against the processor's
+   and times it.
 2. Set `stack.graphics_card` to `auto`.
 
 Each stack then says in the log, and in its `report.json` under `engine`, whether the card or the processor made it, and why. The
@@ -573,7 +580,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 
 | Setting | Default | What it does |
 |---|---|---|
-| `stack.graphics_card` | `"off"` | "auto": stack on the computer's graphics card when it can (it needs the wgpu package: `deepskyproc graphics --install`; other work, and the outlier methods other than "sigma", stay on the processor), or "off". Choices: `"off"`, `"auto"`. |
+| `stack.graphics_card` | `"off"` | "auto": stack on the computer's graphics card when it can (it needs the wgpu package, which the command `graphics --install` adds: in AstroProc, Graphics card under Other on the Run tab; other work, and the outlier methods other than "sigma", stay on the processor), or "off". Choices: `"off"`, `"auto"`. |
 | `stack.bands` | `"auto"` | Stack in bands of rows so a large sensor fits in memory: "auto" (only when one worker wouldn't fit whole), or a number (1 = the whole frame at once) |
 | `stack.min_frames` | `5` | Light groups with fewer frames are not stacked |
 | `stack.max_stars` | `150` | Stars used for registration |

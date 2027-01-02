@@ -83,8 +83,9 @@ DEFAULTS: dict = {
     },
     "stack": {
         "graphics_card": "off",       # "auto": stack on the computer's graphics card when it can (it needs the wgpu
-                                      # package: `deepskyproc graphics --install`; other work, and the outlier methods
-                                      # other than "sigma", stay on the processor), or "off"
+                                      # package, which the command `graphics --install` adds: in AstroProc, Graphics card
+                                      # under Other on the Run tab; other work, and the outlier methods other than "sigma",
+                                      # stay on the processor), or "off"
         "bands": "auto",              # stack in bands of rows so a large sensor fits in memory: "auto" (only when
                                       # one worker wouldn't fit whole), or a number (1 = the whole frame at once)
         "min_frames": 5,              # light groups with fewer frames are not stacked
