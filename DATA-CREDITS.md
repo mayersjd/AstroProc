@@ -37,15 +37,17 @@ is MIT licensed (see [`LICENSE`](LICENSE)); the items below keep their own terms
 Nothing here is bundled. The tools ask for it when a run needs it and keep a local cache, so a
 field or an orbit is downloaded once.
 
-- **Gaia DR3 stars**, through the VizieR service (catalogue I/355/gaiadr3), for photometric star
-  colours and magnitude zero points.
+- **Gaia DR3 stars**, for photometric star colours and magnitude zero points, from the first of these that answers:
+  the VizieR service (catalogue I/355/gaiadr3), [ESA's Gaia archive](https://gea.esac.esa.int/archive/) and the
+  [GAVO data center](https://dc.zah.uni-heidelberg.de/tableinfo/gaia.dr3lite) in Heidelberg (table `gaia.dr3lite`), whose
+  [terms](https://dc.zah.uni-heidelberg.de/static/doc/disclaimer.shtml) leave a table's own conditions in force.
   This work has made use of data from the European Space Agency (ESA) mission
   [Gaia](https://www.cosmos.esa.int/gaia), processed by the Gaia Data Processing and Analysis
   Consortium ([DPAC](https://www.cosmos.esa.int/web/gaia/dpac/consortium)). Their
   [licence](https://www.cosmos.esa.int/web/gaia-users/license) is CC BY-NC 3.0 IGO, which allows no commercial use of the
   downloaded stars. The Gaia G and BP-RP to
   Johnson V conversion follows Riello et al. (2021). VizieR: Ochsenbein, Bauer and Marcout (2000),
-  A&AS 143, 23; the tools use the CDS mirrors, including the Harvard (CfA) one. Gaia data are distributed
+  A&AS 143, 23; the tools use the CDS and its mirrors. Gaia data are distributed
   under [CC BY-NC 3.0 IGO](https://www.cosmos.esa.int/web/gaia-users/license), which doesn't cover commercial use:
   the stars are downloaded to measure your own pictures and are not shipped with AstroProc.
 - **Nebula lists for the charts** of deepskyproc and cometproc, through VizieR: Sharpless (1959), *A Catalogue of H II

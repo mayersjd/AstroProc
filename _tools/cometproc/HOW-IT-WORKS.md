@@ -212,7 +212,7 @@ or soft stars, as deepskyproc's pictures are, with cometproc's own `finish` sett
 
 ## Science
 
-**Photometry.** With a plate solve, stars in the star stack are matched to Gaia DR3 through VizieR
+**Photometry.** With a plate solve, stars in the star stack are matched to Gaia DR3 from VizieR, ESA's archive or GAVO's
 [[47](#ref-gaia2023)], and their V magnitudes come from Gaia's G and BP−RP by the relation of Riello and colleagues
 [[48](#ref-riello2021), [49](#ref-astrocore-gaia)]. That gives a zero point for the camera's green channel [[50](#ref-cometproc-science-zero_point)]. The comet is then
 measured in apertures of `science.aperture_arcsec`, and of `science.aperture_km` at the comet's distance

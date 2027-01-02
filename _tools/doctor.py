@@ -568,24 +568,38 @@ class Service:
     tools: tuple[str, ...]          # asked with the first of these tools' Python
     used_for: str
     urls: tuple[str, ...]           # any one answering is enough
-    expect: str                     # "text:<needle>", "image" or "json:<key>"
+    expect: str                     # "text:<needle>" (or several, with | between: any of them), "image" or "json:<key>"
     fallback_certs: bool = False    # the tool also tries other certificate stores (astrocore.skyimage)
     backup_only: bool = False
 
 
 _VIZIER_Q = ("/viz-bin/asu-tsv?-source=I%2F355%2Fgaiadr3&-out=RA_ICRS%2CDE_ICRS%2CGmag%2CBP-RP"
              "&-c=56.75000+%2B24.11670&-c.rd=0.1000&-out.max=1&Gmag=%3C9.0")
-VIZIER_HOSTS = ("vizier.cds.unistra.fr", "vizier.cfa.harvard.edu", "vizier.iucaa.in", "vizier.nao.ac.jp")
+# the servers that astrocore.gaia asks, in its order (test_gaia_mirrors.py checks): VizieR's mirrors with Gaia's table,
+# the archives that aren't VizieR's, and the mirrors with the nebula lists
+VIZIER_HOSTS = ("vizier.cds.unistra.fr", "vizier.cfa.harvard.edu", "vizier.idia.ac.za", "vizier.iucaa.in", "vizier.nao.ac.jp")
+LIST_HOSTS = (*VIZIER_HOSTS[:3], "vizier.china-vo.org", *VIZIER_HOSTS[3:])
+_ADQL_Q = ("?REQUEST=doQuery&LANG=ADQL&FORMAT=csv&QUERY=SELECT+TOP+1+ra%2C+dec%2C+phot_g_mean_mag+FROM+{table}+WHERE+"
+           "1%3DCONTAINS%28POINT%28%27ICRS%27%2C+ra%2C+dec%29%2C+CIRCLE%28%27ICRS%27%2C+56.75%2C+24.1167%2C+0.1%29%29"
+           "+AND+phot_g_mean_mag+%3C+9.0")
+ARCHIVE_URLS = ("https://gea.esac.esa.int/tap-server/tap/sync" + _ADQL_Q.format(table="gaiadr3.gaia_source"),
+                "https://dc.zah.uni-heidelberg.de/tap/sync" + _ADQL_Q.format(table="gaia.dr3lite"))
+_GAIA_URLS = tuple(f"https://{h}{_VIZIER_Q}" for h in VIZIER_HOSTS)
+GAIA_URLS = (*_GAIA_URLS[:2], *ARCHIVE_URLS, *_GAIA_URLS[2:])
+_LIST_Q = "/viz-bin/asu-tsv?-source=VII%2F20%2Fcatalog&-out=Sh2%2CDiam&-out.max=1"
 _SKYVIEW_Q = ("?Position=83.822000%2C-5.391000&Survey=DSS2+Red&Pixels=32&Size=0.500000&Projection=Tan"
               "&Coordinates=J2000&Rotation=0&Return=JPEG")
 _HIPS_Q = ("?hips=CDS%2FP%2FDSS2%2Fcolor&width=32&height=32&fov=0.500000&projection=TAN&coordsys=icrs"
            "&ra=83.822000&dec=-5.391000&rotation_angle=0&format=jpg")
 
 SERVICES = [
-    *[Service(f"vizier-{t}", f"Gaia (VizieR), from {t}", (t,),
-              "star colours and magnitudes (deep-sky photometric colour, comet photometry), and the nebula lists on charts",
-              tuple(f"https://{h}{_VIZIER_Q}" for h in VIZIER_HOSTS), "text:RA_ICRS")
+    # the needles are the tables' header lines: an answer's comments repeat the question, column names and all
+    *[Service(f"gaia-{t}", f"Gaia's stars, from {t}", (t,),
+              "star colours and magnitudes (deep-sky photometric colour, comet photometry)",
+              GAIA_URLS, "text:\nRA_ICRS\tDE_ICRS|ra,dec,phot_g_mean_mag")
       for t in ("deepskyproc", "cometproc")],
+    Service("vizier", "VizieR's nebula lists", ("deepskyproc", "cometproc"), "the nebula names on charts",
+            tuple(f"https://{h}{_LIST_Q}" for h in LIST_HOSTS), "text:\nSh2\tDiam"),
     Service("skyview", "NASA SkyView", ("astroplan",), "the framing preview's sky picture",
             ("https://skyview.gsfc.nasa.gov/current/cgi/runquery.pl" + _SKYVIEW_Q,), "image", True),
     Service("hips2fits", "CDS hips2fits", ("astroplan",), "the framing preview's backup sky picture",
@@ -651,7 +665,7 @@ def good(data):
             return what in json.loads(data.decode("utf-8", "replace"))
         except (ValueError, TypeError):
             return False
-    return what.encode() in data
+    return any(w.encode() in data for w in what.split("|"))
 
 results = []
 for url in spec["urls"]:

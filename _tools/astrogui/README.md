@@ -594,7 +594,7 @@ settings, the reports it wrote, and the versions [[39](#ref-astrogui-bundle-make
   under 2 GB.
 - **Gear and site:** both files read and valid, with at least one setup and one site. A problem is named with
   its place in the file, and a key the tools don't use is a warning.
-- **Online services:** VizieR, NASA SkyView, CDS hips2fits, JPL Horizons and the Small-Body Database, and
+- **Online services:** Gaia's stars (from VizieR, ESA's archive or GAVO's), VizieR's nebula lists, NASA SkyView, CDS hips2fits, JPL Horizons and the Small-Body Database, and
   Helioviewer, each asked with the Python of the tool that uses it. Untick **Check online services** to
   skip them. A service with mirrors passes when one of them answers. When a mirror answered but with an
   error, the row is a warning saying to try again later, not firewall advice; two rows that ask the same

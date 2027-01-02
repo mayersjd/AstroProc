@@ -143,7 +143,7 @@ def _fetch(table: str, columns, timeout_s: float) -> list[dict]:
     query = urllib.parse.urlencode({"-source": table, "-out": ",".join(columns), "-out.add": "_RAJ2000,_DEJ2000",
                                     "-out.max": "unlimited"})
     why = ""
-    for server in gaia._servers():
+    for server in gaia._servers(gaia.TABLE_MIRRORS):
         try:
             with urllib.request.urlopen(f"{server}?{query}", timeout=timeout_s) as r:
                 rows = _table(r.read().decode("utf-8", "replace"), columns)

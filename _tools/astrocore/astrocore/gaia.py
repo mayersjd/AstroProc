@@ -1,8 +1,9 @@
-"""Gaia DR3 stars around a position (VizieR, cached), and what their colours say.
+"""Gaia DR3 stars around a position (downloaded, cached), and what their colours say.
 
 * fetch_catalog: RA, Dec, G and BP-RP of the stars in a circle, from VizieR's Gaia DR3 table
-  (I/355/gaiadr3). A little more than the circle is downloaded and kept in a cache folder, so a
-  later circle inside it (the same field, plate-solved again) needs no download.
+  (I/355/gaiadr3) or one of the archives that hold Gaia's own (ESA's, GAVO's), whichever answers
+  first. A little more than the circle is downloaded and kept in a cache folder, so a later circle
+  inside it (the same field, plate-solved again) needs no download.
 * gaia_v: Johnson V from G and BP-RP (cometproc's photometry).
 * teff_from_bprp: a star's temperature from BP-RP (deepskyproc's photometric colour).
 
@@ -18,9 +19,18 @@ import threading
 from pathlib import Path
 
 VIZIER = "https://vizier.cds.unistra.fr/viz-bin/asu-tsv"
-# VizieR's mirrors, tried in turn when one doesn't answer (Strasbourg, Harvard, Pune, Tokyo)
-MIRRORS = [VIZIER, "https://vizier.cfa.harvard.edu/viz-bin/asu-tsv", "https://vizier.iucaa.in/viz-bin/asu-tsv",
-           "https://vizier.nao.ac.jp/viz-bin/asu-tsv"]
+# VizieR's mirrors that have Gaia's table, tried in turn when one doesn't answer (Strasbourg, Harvard, Cape Town,
+# Pune, Tokyo)
+MIRRORS = [VIZIER, "https://vizier.cfa.harvard.edu/viz-bin/asu-tsv", "https://vizier.idia.ac.za/viz-bin/asu-tsv",
+           "https://vizier.iucaa.in/viz-bin/asu-tsv", "https://vizier.nao.ac.jp/viz-bin/asu-tsv"]
+# VizieR's mirrors for its smaller tables (astrocore.fieldobjects): Beijing's has those, but not Gaia's
+TABLE_MIRRORS = [*MIRRORS[:3], "https://vizier.china-vo.org/viz-bin/asu-tsv", *MIRRORS[3:]]
+# Archives that aren't VizieR's, so one institute's outage doesn't stop everything: ESA's own and GAVO's in
+# Heidelberg, both asked in the Virtual Observatory's ADQL. Address: (table, BP-RP)
+ARCHIVES = {"https://gea.esac.esa.int/tap-server/tap/sync": ("gaiadr3.gaia_source", "bp_rp"),
+            "https://dc.zah.uni-heidelberg.de/tap/sync": ("gaia.dr3lite", "phot_bp_mean_mag - phot_rp_mean_mag AS bp_rp")}
+# every server with Gaia's stars, in the order to ask them: Strasbourg and Harvard, the archives, the other mirrors
+SERVERS = [*MIRRORS[:2], *ARCHIVES, *MIRRORS[2:]]
 _OFFLINE = ""          # set once no server answered: later fields in the same run don't wait again
 _ANSWERED = ""         # the server that answered last: asked first from then on
 AT_ONCE = 4            # cones asked for at the same time (few, to go easy on a free service)
@@ -106,32 +116,96 @@ def _cones(ra: float, dec: float, radius_deg: float) -> tuple[list[tuple[float, 
     return [(*_offset(ra, dec, x, y), TILE_DEG) for x, y in inside], grid[len(inside)][0] - reach
 
 
-def _servers() -> list[str]:
-    """The servers in the order to ask them: the one that answered last, then the others."""
-    return sorted(MIRRORS, key=lambda s: s != _ANSWERED)
+def _servers(servers: list[str] | None = None) -> list[str]:
+    """Servers in the order to ask them (Gaia's unless others are given): the one that answered last, then the others."""
+    return sorted(SERVERS if servers is None else servers, key=lambda s: s != _ANSWERED)
 
 
-def _ask(params: dict, timeout_s: float) -> tuple[str | None, list[str], str]:
-    """One VizieR query, tried on each mirror in turn: (answer text or None, errors, server)."""
+def _url(server: str, params: dict) -> str:
+    """The address that asks a server for the stars of VizieR's query `params`, in its own language."""
+    import urllib.parse
+    if server in ARCHIVES:
+        table, colour = ARCHIVES[server]
+        ra, dec = map(float, params["-c"].split())
+        circle = f"CIRCLE('ICRS', {ra:.5f}, {dec:.5f}, {params['-c.rd']})"
+        params = {"REQUEST": "doQuery", "LANG": "ADQL", "FORMAT": "csv", "MAXREC": params["-out.max"],
+                  "QUERY": f"SELECT TOP {params['-out.max']} ra, dec, phot_g_mean_mag, {colour} FROM {table} "
+                           f"WHERE 1=CONTAINS(POINT('ICRS', ra, dec), {circle}) "
+                           f"AND phot_g_mean_mag < {params['Gmag'].lstrip('<')}"}
+    return server + "?" + urllib.parse.urlencode(params)
+
+
+def _as_vizier(text: str) -> str:
+    """An archive's answer (comma-separated) as VizieR writes it, with as many decimals, so that the stars are the
+    same whoever sent them. "" for anything but a table of stars."""
+    import csv
+    table = csv.DictReader(text.splitlines())
+    if not {"ra", "dec", "phot_g_mean_mag", "bp_rp"} <= set(table.fieldnames or ()):
+        return ""
+    rows = ["RA_ICRS\tDE_ICRS\tGmag\tBP-RP"]
+    for r in table:
+        try:
+            row = f"{float(r['ra']):.11f}\t{float(r['dec']):.11f}\t{float(r['phot_g_mean_mag']):.6f}"
+        except (KeyError, TypeError, ValueError):
+            continue
+        try:
+            row += f"\t{float(r['bp_rp']):.6f}"
+        except (KeyError, TypeError, ValueError):
+            row += "\t"                                  # a star without a colour
+        rows.append(row)
+    return "\n".join(rows) + "\n"
+
+
+def _has_table(text: str) -> bool:
+    """Whether an answer has the table asked for, with or without stars in it. The comments don't count: they repeat
+    the question, column names and all, also on a mirror that hasn't got Gaia's table."""
+    return any("RA_ICRS" in ln for ln in text.splitlines() if not ln.startswith("#"))
+
+
+class _Failure(str):
+    """Why a server gave no stars. `reached`: it did answer, so the computer gets through to it."""
+
+    reached = False
+
+
+def _failure(text: str, reached: bool) -> _Failure:
+    f = _Failure(text)
+    f.reached = reached
+    return f
+
+
+def _ask(params: dict, timeout_s: float) -> tuple[str | None, list[_Failure], str]:
+    """One query, tried on each server in turn: (answer as VizieR writes it or None, failures, server)."""
     global _ANSWERED
+    import urllib.error
     import urllib.parse
     import urllib.request
-    query = urllib.parse.urlencode(params)
     errors = []
     for server in _servers():
         host = urllib.parse.urlparse(server).netloc
         try:
-            with urllib.request.urlopen(server + "?" + query, timeout=timeout_s) as r:
+            with urllib.request.urlopen(_url(server, params), timeout=timeout_s) as r:
                 text = r.read().decode("utf-8", "replace")
-        except Exception as e:  # noqa: BLE001 - try the next mirror
-            errors.append(f"{host}: {type(e).__name__}: {getattr(e, 'reason', e)}")
+        except Exception as e:  # noqa: BLE001 - try the next server
+            errors.append(_failure(f"{host}: {type(e).__name__}: {getattr(e, 'reason', e)}",
+                                   isinstance(e, urllib.error.HTTPError)))
             continue
-        if "RA_ICRS" not in text:
-            errors.append(f"{host}: no Gaia stars in the answer")
+        if server in ARCHIVES:
+            text = _as_vizier(text)
+        if not _has_table(text):
+            errors.append(_failure(f"{host}: no Gaia stars in the answer", True))
             continue
         _ANSWERED = server
         return text, errors, host
     return None, errors, ""
+
+
+def _no_answer(failures: list[_Failure]) -> str:
+    """What to say when no server gave stars. The firewall is worth a look only when none could be reached at all."""
+    why = "; ".join(failures)
+    if any(f.reached for f in failures):
+        return f"no Gaia server gave any stars, though this computer reaches them: try again later ({why})"
+    return f"no Gaia server could be reached -- is there a connection, and is Python allowed through the firewall? ({why})"
 
 
 def _ask_cones(params: dict, cones: list[tuple[float, float, float]],
@@ -165,8 +239,7 @@ def _ask_cones(params: dict, cones: list[tuple[float, float, float]],
             break
     if failed:
         errors = next((g[1] for g in failed if g[1]), [])
-        _OFFLINE = ("Gaia (VizieR) not reachable on any of its servers -- is Python allowed through the "
-                    "firewall? (" + "; ".join(errors) + ")")
+        _OFFLINE = _no_answer(errors)
         return None
     return [g[0] for g in got], list(dict.fromkeys(g[2] for g in got))
 
@@ -201,7 +274,7 @@ COVERS = "#covers "
 
 
 def _params(ra: float, dec: float, radius_deg: float, mag_limit: float) -> dict:
-    """VizieR's query for the stars in a circle; also what a cache file's name is made from."""
+    """The query for the stars in a circle, as VizieR takes it; also what a cache file's name is made from."""
     return {"-source": "I/355/gaiadr3", "-out": "RA_ICRS,DE_ICRS,Gmag,BP-RP", "-c": f"{ra:.5f} {dec:+.5f}",
             "-c.rd": f"{radius_deg:.4f}", "-out.max": str(MAX_ROWS), "Gmag": f"<{mag_limit:.1f}"}
 
@@ -295,7 +368,7 @@ def fetch_catalog(ra: float, dec: float, radius_deg: float, mag_limit: float, ca
             _save(_cache_file(cache_dir, _params(ra, dec, covers, mag_limit)), head + "\n" + text)
     n = len(texts)
     return {"ok": True, "stars": stars,
-            "source": f"VizieR Gaia DR3 ({', '.join(hosts)}" + (f", {n} cones)" if n > 1 else ")")}
+            "source": f"Gaia DR3 ({', '.join(hosts)}" + (f", {n} cones)" if n > 1 else ")")}
 
 
 def teff_from_bprp(bprp: float) -> float:
