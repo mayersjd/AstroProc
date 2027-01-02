@@ -274,7 +274,7 @@ def _draw(x: np.ndarray, m: dict, valid: np.ndarray, sat, noise: float, palette:
     from .starcolour import recolour_stars
     meta, mix = finish._palette_mix(palette, fs, x, valid, rep)
     if fs["adjustable"]:
-        keep.write(out_dir, {"clean": x}, valid, noise, m, meta, keep.LINES_FILE)
+        keep.write(out_dir, {"clean": x}, valid, noise, m, {**meta, "filled": bool(fs.get("_filled"))}, keep.LINES_FILE)
     starless, _ = finish._without_stars(fs, x, valid, m, library, rep)
     if mix is not None:
         x, starless, m = mix(x), None if starless is None else mix(starless), mix.stars(m)

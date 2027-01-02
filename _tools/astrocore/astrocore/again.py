@@ -24,12 +24,12 @@ class Levels:
 
     def __init__(self, values: np.ndarray):
         self.values = values
-        self._stats: dict[float, tuple] = {}
+        self._stats: dict[tuple, tuple] = {}
 
-    def stats(self, white_pct: float) -> tuple[float, float, float]:
-        if white_pct not in self._stats:
-            self._stats[white_pct] = _finish.level_stats(self.values, white_pct)
-        return self._stats[white_pct]
+    def stats(self, white_pct: float, filled: bool = False) -> tuple[float, float, float]:
+        if (white_pct, filled) not in self._stats:
+            self._stats[white_pct, filled] = _finish.level_stats(self.values, white_pct, filled)
+        return self._stats[white_pct, filled]
 
 
 class Whole:
@@ -124,7 +124,7 @@ class Again:
         if levels is None:                          # its statistics need the whole picture
             return _finish.stretch(rgb, valid, noise, fs, white_pct=white_pct, star_share=star_share, tone=tone)
         if isinstance(levels, Levels):
-            levels.stats(white_pct)                 # (once, before the strips ask for it side by side)
+            levels.stats(white_pct, bool(fs.get("_filled")))        # (once, before the strips ask for it side by side)
         y, p = self.by_rows(one, rgb.shape, strips=strips)
         return y, p[0]
 

@@ -189,6 +189,7 @@ class Redraw:
         if look in LINE_LOOKS:
             return self.lines.draw("natural", {**fs, "star_reduction": "off"}, rest and rest.lines)
         k = self.kept
+        fs = {**fs, "_filled": bool(k.meta.get("filled"))}          # a nebula fills the frame (finish.level_stats)
         x, share = self.painted_draft(look, fs, rest) if rest else self.painted(look, fs)
         starless, mix = k.starless("clean", fs) if fs.get("apart") else None, self._mix(fs)
         y, p, _ = draw(look, x, share, k.valid, k.noise, fs, k.stars, k.px,
