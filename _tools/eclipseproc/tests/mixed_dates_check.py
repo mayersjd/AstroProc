@@ -38,12 +38,11 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _testenv  # noqa: E402,F401  (no shared gear file)
-from astrocore import readers  # noqa: E402
 from eclipse_sim import Sim  # noqa: E402
-from eclipseproc import cli  # noqa: E402
+from eclipseproc import cli  # noqa: E402  (before astrocore: it puts that on the path)
 from eclipseproc.frames import Frame, read_exif  # noqa: E402
 from eclipseproc.inventory import set_aside_other_days  # noqa: E402
-from astrocore import layout  # noqa: E402
+from astrocore import layout, readers  # noqa: E402
 
 ALBQ = (35.09168, -106.65566, 1520.0)
 SITE = ["--set", f"general.site_lat={ALBQ[0]}", "--set", f"general.site_lon={ALBQ[1]}",
