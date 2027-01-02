@@ -52,9 +52,9 @@ STEPS: tuple[Step, ...] = (
          "why and what to do.",
          (WINDOW, "The tool list"), "The AstroProc window"),
     Step("run", "run-buttons", "Run a tool",
-         "Choose the folder to process, your gear setup and your site, then press **Run now**. **Add to queue** "
-         "lines up several runs instead.\n\nThe tool finds its frames by itself, and your photos are never "
-         "changed: everything it makes goes into a _processed folder in your photo library.",
+         "Say here what to process, then press this button: **Start** while the tab asks you a few questions, **Run now** once it "
+         "shows all its options. **Add to queue** lines up several runs instead.\n\nThe tool finds its frames by itself, and your "
+         "photos are never changed: everything it makes goes into a _processed folder in your photo library.",
          (GUIDE, "4. Run a tool"), "Run a tool"),
     Step("guide", "guide-button", "Guide me",
          "Not sure where to start? **Guide me** asks where your photos are, how you want to finish the picture (in AstroProc, in "

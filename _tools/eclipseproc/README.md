@@ -26,9 +26,11 @@ How each step works, with its sources and the tests that check it, is in
 
 ## Quick start
 
-**In AstroProc:** pick **Eclipse processing** on the left, keep **All stages**, and press **Run now**.
-With **Pause at the review points** on, the run stops after sorting so that you can check it (see
-[Review](#review)); press **Continue**.
+**In AstroProc:** pick **Eclipse processing** on the left. The first time, the **Run** tab asks where your photos are, how you want to
+finish the picture, and whether to check the frames first: answer **Yes** to that one, and press **Start**. Later, or after
+**Show all options**, keep **All stages** and **Pause at the review points** on, and press **Run now**.
+
+The run stops after sorting so that you can check it (see [Review](#review)); press **Continue**.
 
 **From the command line**, in the `_tools/eclipseproc` folder:
 

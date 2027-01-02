@@ -27,8 +27,11 @@ How each step works, with its sources and the tests that check it, is in
 
 ## Quick start
 
-**In AstroProc:** pick **Deep-sky processing** on the left. Keep **All stages** and **Pause at the review
-points** on, and press **Run now**. The run pauses after sorting the frames and again after stacking,
+**In AstroProc:** pick **Deep-sky processing** on the left. The first time, the **Run** tab asks where your photos are, how you want to
+finish the picture, and whether to check the frames first: answer **Yes** to that one, and press **Start**. Later, or after
+**Show all options**, keep **All stages** and **Pause at the review points** on, and press **Run now**.
+
+The run pauses after sorting the frames and again after stacking,
 so that you can check them (see [Review points](#review-points)); press **Continue** each time.
 
 **From the command line**, in the `_tools/deepskyproc` folder:
