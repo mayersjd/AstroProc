@@ -55,7 +55,9 @@ A tick alone doesn't say what was checked. Each line of the checklist gets one o
 - **Every check is required** unless this page calls it optional. The release isn't tagged while a required
   check is *Part* or *Not run*, unless the maintainer accepts that check by name in the tracking issue.
 - **"Cancelled" isn't passed.** A job that hit its time limit or found no runner has to run again.
-- **A check counts for the code it ran on.** After a fix, the checks it touched run again. The Windows tests and the
+- **A check counts for the code it ran on.** After a fix, the checks it touched run again. When something else was merged during the
+  audit, every area runs again on what it changed, and these run again on the whole: the full suite, the comparison with the last
+  release (area 1), and the pictures (area 11). The Windows tests and the
   dry run of the release count only for the commit that will be tagged, or for one that differs from it in nothing but
   docs and version numbers.
 
@@ -199,7 +201,7 @@ The full suites write several GB of temporary files. Check the free disk space f
 - **Do the tests notice a fault?** In each module that computes a result and changed, make small faults in a scratch copy,
   one at a time: turn a comparison round, swap a plus and a minus, change a constant by half. `python dev/small_faults.py
   astrocore/astrocore/deconv.py` makes ten in that module, in a temporary copy, runs the module's tests after each, and lists
-  those that no test noticed. A listed fault that would change a result is a missing test. Try at least ten in each
+  those that no test noticed. `--since v<previous>` picks only from the lines that changed. A listed fault that would change a result is a missing test. Try at least ten in each
   module, and check those that its own tests miss against the tool's slow end-to-end checks. Never do this in the working tree.
 - **Features that join two stages** have one test that runs both. A test that makes up the file which the stage before
   should have written passes even when that stage never writes it.
@@ -356,6 +358,8 @@ clocks that are wrong. This area runs the program on them and looks at what come
   easy to read past.
 - **Compare the numbers** with the last release's: `python dev/own_results.py save` at both versions, then `compare`. What got
   worse is a finding, unless a CHANGELOG says so.
+- **Made-up subjects** need something much darker and much brighter than the rest: a sunspot on a surface without the limb, a star beside
+  faint nebulosity. A stretch goes wrong there first.
 - **Is a detail real?** Split the frames into two halves that share none, and process each. What is in only one of them is
   noise. What is in both can still come from the camera, the flat or the program, so compare it with another night or a
   published picture of the same object before calling it real.
