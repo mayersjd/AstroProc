@@ -39,7 +39,7 @@ from typing import Callable
 
 import numpy as np
 
-from .. import cover, disks, gearrecord, sunmoon, zips
+from .. import cover, disks, gearrecord, layout, sunmoon, zips
 from ..events import began_at, failure, recorded
 from .. import mosaic as M
 from . import calib, captures, flats, gearcheck, lrgb, orient, runs, sidebyside, sources, stack
@@ -817,7 +817,7 @@ def best_frames_ser(T, fs, cfg, rec, out, result, prog, times=None) -> None:
     if times is None and fs.times is None and T.frame_times:
         times = T.frame_times(rec, fs.n)          # a raw AVI: its frames spread over the capture
     try:
-        info = stack.write_best_ser(fs, Path(out) / stack.BEST_SER, cfg["stack"].get("best_frames"),
+        info = stack.write_best_ser(fs, layout.to(out, stack.BEST_SER), cfg["stack"].get("best_frames"),
                                     str(rec.get("camera") or ""), times, T.tool)
     except Exception as e:  # noqa: BLE001 - the export must not cost the capture its result
         result["warnings"].append(f"best_frames.ser not written: {type(e).__name__}: {e}")
@@ -849,10 +849,10 @@ def finish_result(T: DiscTool, result, out, t0, rec=None, cfg=None):
     result["elapsed_s"] = round(time.time() - t0, 1)
     result["started"] = began_at(t0)                # where it ran: stage_times.json's start (#1051)
     out = Path(out)
-    result["images"] = [str(out / f) for f in IMAGE_FILES if (out / f).exists()]
+    result["images"] = [str(p) for f in IMAGE_FILES if (p := layout.at(out, f)).exists()]
     disk = gearrecord.on_disk(result, T.tool)
     with recorded(result):
-        T.write_json(out / "report.json", disk)
+        T.write_json(layout.to(out, "report.json"), disk)
         if rec is not None:
             extra = {"status": result.get("status"), "previous": result.get("previous"),
                      "settings": T.non_defaults(cfg) if cfg else {}}
@@ -870,9 +870,9 @@ def write_linear(result, out, img, noise, scale, fs=None) -> float:
     what a mosaic's panels don't cover is 0."""
     img = only_covered(img, fs)
     norm = float(np.percentile(img, 99.95)) or 1.0
-    sources.imwrite(out / "stack_linear.tif", (img / norm).astype(np.float32))
+    sources.imwrite(layout.to(out, "stack_linear.tif"), (img / norm).astype(np.float32))
     if noise is not None:
-        sources.imwrite(out / "noise_linear.tif", (noise / norm).astype(np.float32))
+        sources.imwrite(layout.to(out, "noise_linear.tif"), (noise / norm).astype(np.float32))
     result["linear"] = {"stack": "stack_linear.tif", "noise": "noise_linear.tif" if noise is not None else None,
                         "scale": round(float(scale), 4), "normalised_by": norm}
     return norm
@@ -1019,7 +1019,7 @@ def process_mosaic(T: DiscTool, m, panels, cfg, prog, out, prev=None):
         img = M.fill_outside(mos.image, mos.mask)
         r_hint = d.get("r") or exp_r
         T.finish(T, result, out, img, None, scale, cfg, gear, False, _NoFrames(mos.mask), t, site, None, r_hint, prog)
-        sources.imwrite(out / "coverage.png", to_uint8(np.clip(mos.coverage.astype(np.float32) /
+        sources.imwrite(layout.to(out, "coverage.png"), to_uint8(np.clip(mos.coverage.astype(np.float32) /
                                                               max(1, int(mos.coverage.max())), 0, 1)))
         result["status"] = "ok"
         prog.log(f"    mosaic of {len(imgs)} panels done in {time.time() - t0:.0f}s -> {out}")
@@ -1121,7 +1121,7 @@ def capture_end(T: DiscTool, rep, rid, res, out) -> list:
     if g is not None:
         summary["gear_setup"] = g.get("setup")
         summary["gear_check"] = gearcheck.status(g)
-    outputs = {"folder": str(out), "report": str(Path(out) / "report.json"), "images": images}
+    outputs = {"folder": str(out), "report": str(layout.at(out, "report.json")), "images": images}
     if cover.pick(images):
         outputs["cover"] = cover.pick(images)        # final.jpg (IMAGE_FILES order), the run's picture
     rep.stage_done(summary, outputs, seconds=res.get("elapsed_s"),   # timed where it ran (a worker, maybe)

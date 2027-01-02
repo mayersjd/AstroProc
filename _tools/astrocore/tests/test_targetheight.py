@@ -13,6 +13,7 @@ import pytest
 from astrocore import advisor, health, history, targetheight
 from astrocore import site as site_file
 from astrocore.targetheight import Track, airmass
+from astrocore import layout
 
 LAT, LON = 51.4769, -0.0005                        # the Royal Observatory, Greenwich
 SITE = {"name": "Royal Observatory, Greenwich", "latitude": LAT, "longitude": LON, "elevation_m": 46.0, "timezone": "UTC"}
@@ -222,7 +223,7 @@ def test_no_height_goes_into_the_log(tmp_path):
     text = "\n".join(log.lines)
     assert "target was lowest" in text and "target height: the target was low" in text
     assert "°" not in text.replace("°C", "") and "times as much air" not in text and "My garden" not in text, text
-    written = (out / advisor.FILE_MD).read_text(encoding="utf-8")
+    written = (out / "details" / advisor.FILE_MD).read_text(encoding="utf-8")
     assert "sank from 43° to" in written and "My garden" in written
 
 
@@ -237,7 +238,7 @@ def test_the_place_comes_from_the_solve_then_the_name(tmp_path):
     assert targetheight.of_run(out, "My favourite field", SITE).missing == targetheight.NO_POSITION
     tr = targetheight.of_run(out, "M57 - Ring Nebula", SITE)
     assert (tr.ra, tr.dec) == (pytest.approx(283.396, abs=0.01), pytest.approx(33.03, abs=0.01)) and not tr.missing
-    rp = out / "stacks" / GROUP / "report.json"
+    rp = layout.at(out / "stacks" / GROUP, "report.json")
     rp.write_text(json.dumps({**json.loads(rp.read_text(encoding="utf-8")),
                               "sky": {"centre_ra_deg": 100.0, "centre_dec_deg": 5.0}}), encoding="utf-8")
     assert targetheight.of_run(out, "My favourite field", SITE).ra == 100.0

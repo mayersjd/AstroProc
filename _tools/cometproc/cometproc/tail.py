@@ -16,6 +16,8 @@ import math
 from pathlib import Path
 
 import numpy as np
+
+from astrocore import layout
 from scipy import ndimage
 
 SIGMAS = (0.0, 1.0, 2.0, 4.0, 8.0, 16.0)
@@ -215,17 +217,17 @@ def _write_animations(looks: list, ch: list, out_dir: Path, fs: dict) -> list[st
     import cv2
     out = []
     dur = int(1000 / max(float(fs["animation_fps"]), 0.5))
-    looks[0].save(out_dir / "tail_series.gif", save_all=True, append_images=looks[1:], duration=dur, loop=0)
-    out.append(str(out_dir / "tail_series.gif"))
-    ch[0].save(out_dir / "tail_changes.gif", save_all=True, append_images=ch[1:], duration=dur, loop=0)
-    out.append(str(out_dir / "tail_changes.gif"))
+    looks[0].save(layout.to(out_dir, "finish/tail_series.gif"), save_all=True, append_images=looks[1:], duration=dur, loop=0)
+    out.append(str(layout.at(out_dir, "finish/tail_series.gif")))
+    ch[0].save(layout.to(out_dir, "finish/tail_changes.gif"), save_all=True, append_images=ch[1:], duration=dur, loop=0)
+    out.append(str(layout.at(out_dir, "finish/tail_changes.gif")))
     w, h = looks[0].size
     vw, vh = w // 2 * 2, h // 2 * 2
-    vid = cv2.VideoWriter(str(out_dir / "tail_series.mp4"), cv2.VideoWriter_fourcc(*"mp4v"),
+    vid = cv2.VideoWriter(str(layout.to(out_dir, "finish/tail_series.mp4")), cv2.VideoWriter_fourcc(*"mp4v"),
                           float(fs["animation_fps"]), (vw, vh))
     if vid.isOpened():
         for im in looks:
             vid.write(cv2.cvtColor(np.asarray(im)[:vh, :vw], cv2.COLOR_RGB2BGR))
         vid.release()
-        out.append(str(out_dir / "tail_series.mp4"))
+        out.append(str(layout.at(out_dir, "finish/tail_series.mp4")))
     return out

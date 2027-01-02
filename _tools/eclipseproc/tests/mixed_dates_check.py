@@ -43,6 +43,7 @@ from eclipse_sim import Sim  # noqa: E402
 from eclipseproc import cli  # noqa: E402
 from eclipseproc.frames import Frame, read_exif  # noqa: E402
 from eclipseproc.inventory import set_aside_other_days  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 ALBQ = (35.09168, -106.65566, 1520.0)
 SITE = ["--set", f"general.site_lat={ALBQ[0]}", "--set", f"general.site_lon={ALBQ[1]}",
@@ -59,9 +60,9 @@ def inventory(folder: Path) -> tuple[dict, list[dict]]:
     assert code == 0, [e for e in ev if e["event"] == "error"]
     out = Path(next(e for e in ev if e["event"] == "session_start")["out"])
     import csv
-    with open(out / "manifest.csv", newline="", encoding="utf-8") as fh:
+    with open(layout.at(out, "manifest.csv"), newline="", encoding="utf-8") as fh:
         rows = list(csv.DictReader(fh))
-    return json.loads((out / "summary.json").read_text()), rows
+    return json.loads(layout.at(out, "summary.json").read_text()), rows
 
 
 def place(names, folder: Path, sim: Sim, loose: bool) -> None:

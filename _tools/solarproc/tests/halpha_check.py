@@ -30,6 +30,7 @@ import solarproc  # noqa: E402,F401  (finds astrocore next to it)
 from astrocore import sunmoon  # noqa: E402
 from astrocore.lucky import sources, synthetic  # noqa: E402
 from test_narrowband import PROMS, R, halpha_sun  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 PIXEL_UM = 3.0
 FAILS: list[str] = []
@@ -90,7 +91,7 @@ def main() -> int:
     cap = next((e for e in ev if e["event"] == "capture_done"), {})
     check(code == 0 and cap.get("status") == "ok", f"the H-alpha capture is processed (exit {code})")
     out = Path(cap.get("output", tmp))
-    rep = json.loads((out / "report.json").read_text()) if (out / "report.json").is_file() else {}
+    rep = json.loads(layout.at(out, "report.json").read_text()) if layout.at(out, "report.json").is_file() else {}
     light = rep.get("light") or {}
     check(light.get("light") == "h-alpha" and "setup" in light.get("how", ""), f"the H-alpha path, from the setup "
           f"({light})")
@@ -100,7 +101,7 @@ def main() -> int:
     pr = fin.get("prominences") or {}
     check(pr.get("found") and pr.get("boost", 0) > 3, f"the prominences found and raised ({pr})")
     # the flat evens the field: the linear stack's disc, left half against right half, near 1
-    lin = cv2.imread(str(out / "stack_linear.tif"), cv2.IMREAD_UNCHANGED).astype(np.float32)
+    lin = cv2.imread(str(layout.at(out, "stack_linear.tif")), cv2.IMREAD_UNCHANGED).astype(np.float32)
     lin = lin if lin.ndim == 2 else lin.mean(-1)
     from astrocore import disks
     sf = disks.fit_limb(lin)
@@ -111,8 +112,8 @@ def main() -> int:
     r = lf.get("r", R)
     check(abs(ratio - 1) < 0.05, f"the flat evens the etalon's field: right over left {ratio:.3f} (a third uneven "
           "before)")
-    final = cv2.imread(str(out / "final.png"))
-    inv = out / "final_inverted.png"
+    final = cv2.imread(str(layout.at(out, "final.png")))
+    inv = layout.at(out, "final_inverted.png")
     check(final is not None and inv.is_file(), "final.png and final_inverted.png written")
     if final is not None:
         b, g, rr = (float(final[..., k].mean()) for k in range(3))

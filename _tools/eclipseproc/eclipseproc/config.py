@@ -90,7 +90,7 @@ DEFAULTS: dict = {
         "earthshine_levels": [0.02, 0.22],
         "earthshine_check": True,     # make the earthshine pictures only when the Moon's surface shows in the stack
         "jpeg_quality": 95,
-        "keep_work": False,           # keep per-run stacks in hdr/_work
+        "keep_work": False,           # keep per-run stacks in details/hdr/_work
         "save_run_maps": False,       # save small per-run maps (brightness, coverage, level, gain, speckle) for diagnosis
         "workers": 0,                 # 0 = as many as the processor and free memory allow, leaving some of both
     },
@@ -244,7 +244,7 @@ HELP: dict = {
     "hdr.earthshine_levels": "Earthshine Moon: picture brightness (0-1) of its darkest and brightest parts.",
     "hdr.earthshine_check": "Make the pictures with the earthshine Moon only when its surface matches a map of the Moon. Off: make them whatever the long exposures hold, reflections included.",
     "hdr.jpeg_quality": "JPEG quality (1-100).",
-    "hdr.keep_work": "Keep the per-run stacks in hdr/_work (large; for diagnosis).",
+    "hdr.keep_work": "Keep the per-run stacks in details/hdr/_work (large; for diagnosis).",
     "hdr.save_run_maps": "Save small per-run maps (brightness, coverage, level, gain, speckle excess) for diagnosis.",
     "hdr.workers": "Parallel processes for the HDR stage; 0 = as many as the processor and the free memory allow, leaving some of both. Stacking the runs needs the most: for an 18-megapixel camera each needs about 2.8 GB at full resolution and 1.2 GB at half.",
     "ring.max_frames": "Annular eclipse: the sharpest this many frames are stacked into the ring of fire.",

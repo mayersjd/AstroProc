@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import frames as _frames
+from . import layout
 from . import zips
 from .folders import is_results_link, walk
 
@@ -550,7 +551,7 @@ def has_outputs(folder: Path, stage: str, markers: dict | None = None) -> bool:
     """Whether a run folder has a stage's results: its marker file exists (one of them, when a
     stage has several). `markers`: a tool's own {stage: file or (files...)}, default deepskyproc's."""
     m = (markers or STAGE_MARKERS)[stage]
-    return any((folder / x).exists() for x in ((m,) if isinstance(m, str) else m))
+    return any(layout.at(folder, x).exists() for x in ((m,) if isinstance(m, str) else m))
 
 
 def stamped_folder(base: Path, version: str, now: dt.datetime | None = None) -> Path:
@@ -619,8 +620,9 @@ def reuse_earlier_stages(out: Path, source: Path, stages: list[str], all_stages:
     reused = {}
     if "inventory" in earlier and has_inventory(source):
         for name in files:
-            if (source / name).exists() and not _same_file(source / name, out / name):
-                shutil.copy2(source / name, out / name)
+            src, dst = layout.at(source, name), layout.to(out, name)
+            if src.exists() and not _same_file(src, dst):
+                shutil.copy2(src, dst)
         reused["inventory"] = str(source)
     for stage, key, resolve in resolvers:
         if stage in earlier:
@@ -640,13 +642,14 @@ def reuse_note(out: Path, source: Path) -> str:
     return f"new run folder; reusing earlier stages from {source}"
 
 def _resolve(folder: Path, sub: str, marker: str, key: str) -> Path | None:
-    if (folder / sub / marker).exists():
-        return folder / sub
+    own = folder / sub if sub == "stacks" else layout.at(folder, sub)
+    if layout.at(own, marker).exists():
+        return own
     info = folder / "session.json"
     if info.exists():
         try:
             ref = json.loads(info.read_text(encoding="utf-8")).get("reused", {}).get(key)
-            if ref and (Path(ref) / marker).exists():
+            if ref and layout.at(ref, marker).exists():
                 return Path(ref)
         except (OSError, ValueError):
             pass
@@ -671,13 +674,13 @@ def resolve_stacks(folder: Path) -> Path | None:
 
 def resolve_integrated(folder: Path) -> Path | None:
     """The integration a combined run folder uses (its own, or the one a finish-only re-run refers to)."""
-    if (folder / "integrate.json").exists():
+    if layout.at(folder, "integrate.json").exists():
         return folder
     info = folder / "session.json"
     if info.exists():
         try:
             ref = json.loads(info.read_text(encoding="utf-8")).get("reused", {}).get("integrate")
-            if ref and (Path(ref) / "integrate.json").exists():
+            if ref and layout.at(ref, "integrate.json").exists():
                 return Path(ref)
         except (OSError, ValueError):
             pass
@@ -694,7 +697,7 @@ def newest_integrated(base: Path, nights: list[str] | None = None) -> Path | Non
             continue
         if nights is not None:
             try:
-                made = json.loads((it / "integrate.json").read_text(encoding="utf-8")).get("nights")
+                made = json.loads(layout.at(it, "integrate.json").read_text(encoding="utf-8")).get("nights")
             except (OSError, ValueError, AttributeError):
                 made = None
             if made is not None and sorted(made) != sorted(nights):

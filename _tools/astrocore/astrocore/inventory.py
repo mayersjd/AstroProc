@@ -30,6 +30,7 @@ import numpy as np
 
 from . import calib_library as CL
 from . import frames as _frames
+from . import layout
 from . import pointings
 from .events import clean, write_json
 from .frames import JPEG_EXTS, Frame, process_file
@@ -792,7 +793,7 @@ def plan_calibration(groups: dict, sets: list, night: str, settings: dict, small
     stacked, in its notes and as row["stacked"] (which calibration_plan.csv doesn't have). workers: how many
     workers may read the calibration frames ahead (_read_ahead); 1 reads them as the planning goes."""
     global _SMALLS
-    plan_over = load_plan_overrides(out / "calibration_plan.csv")
+    plan_over = load_plan_overrides(layout.at(out, "calibration_plan.csv"))
     flat_cache: dict = {}
     plan = []
     _read_ahead(groups, sets, night, settings, smalls, workers, rep)
@@ -897,11 +898,11 @@ def write_records(frames: list[Frame], plan: list[dict], sets: list, library_set
                   out: Path, manifest_path: Path, inv: dict) -> list[str]:
     """manifest.csv, calibration_plan.csv, calibration_sets.json and (if asked) the contact sheets."""
     write_manifest(frames, manifest_path)
-    write_plan(plan, out / "calibration_plan.csv")
+    write_plan(plan, layout.to(out, "calibration_plan.csv"))
     used = {row[r] for row in plan for r in PLAN_ROLES}
-    write_json(out / "calibration_sets.json", {"sets": [s.as_dict() for s in sets if s.id in used or s.source != "library"],
+    write_json(layout.to(out, "calibration_sets.json"), {"sets": [s.as_dict() for s in sets if s.id in used or s.source != "library"],
                                                 "library_sets": len(library_sets)})
-    return write_contact_sheets(frames, smalls, out / "contact_sheets") if inv["contact_sheets"] else []
+    return write_contact_sheets(frames, smalls, layout.to(out, "contact_sheets")) if inv["contact_sheets"] else []
 
 
 def counts_and_span(frames: list[Frame]) -> dict:
@@ -998,7 +999,7 @@ def run_inventory(session, out: Path, settings: dict, library_sets: list[CL.CalS
     rep = reporter or Reporter(_program())
     gen, inv = settings["general"], settings["inventory"]
     out.mkdir(parents=True, exist_ok=True)
-    manifest_path = out / "manifest.csv"
+    manifest_path = layout.to(out, "manifest.csv")
 
     files = pair_jpegs(session)
     rep.info(f"{len(files)} raw files ({sum(1 for _, j in files if j)} with JPEG pairs)")
@@ -1043,10 +1044,10 @@ def run_inventory(session, out: Path, settings: dict, library_sets: list[CL.CalS
         "calibration_plan": plan_summary(plan),
         "calibration_check": check,
         "warnings": warnings,
-        "outputs": {"manifest": str(manifest_path), "summary": str(out / "summary.json"),
-                    "calibration_plan": str(out / "calibration_plan.csv"), "contact_sheets": sheets},
+        "outputs": {"manifest": str(manifest_path), "summary": str(layout.at(out, "summary.json")),
+                    "calibration_plan": str(layout.at(out, "calibration_plan.csv")), "contact_sheets": sheets},
     }
-    write_json(out / "summary.json", summary)
+    write_json(layout.to(out, "summary.json"), summary)
     return clean(summary)
 
 

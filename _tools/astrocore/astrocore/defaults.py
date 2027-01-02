@@ -148,7 +148,7 @@ DEFAULTS: dict = {
         "jpeg_quality": 95,
         "across_optics": "off",       # a target taken through more than one optics: "off" (a result per optics),
                                       # "align" (also line each up on the widest field and match its brightness:
-                                      # all_optics/report.json, no new picture), "one_scale" (also one picture
+                                      # all_optics/details/report.json, no new picture), "one_scale" (also one picture
                                       # from every optics at the widest field's image scale, in all_optics),
                                       # "inset" (also the widest field with the others blended in, in all_optics)
         "mosaic": "off",              # "on": frames that point at different places are panels of one large picture:

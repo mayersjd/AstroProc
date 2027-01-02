@@ -34,7 +34,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import cometproc  # noqa: E402,F401  (finds astrocore)
 from astrocore import frames as F  # noqa: E402
-from astrocore import gearrecord, untouched  # noqa: E402
+from astrocore import gearrecord, layout, untouched  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _fake_raw  # noqa: E402
@@ -326,7 +326,7 @@ def main(fmt: str = "raw") -> int:
               f"the first run is stamped ({[p.name for p in runs]})", fails)
         night = runs[0] if runs else nbase
         import csv
-        rows = {r["path"]: r for r in csv.DictReader(open(night / "manifest.csv", encoding="utf-8"))}
+        rows = {r["path"]: r for r in csv.DictReader(open(layout.at(night, "manifest.csv"), encoding="utf-8"))}
         cls = {Path(p).name: r["cls"] for p, r in rows.items()}
         check(sum(c == "light" for c in cls.values()) >= 36, f"lights found: {sum(c == 'light' for c in cls.values())}", fails)
         check(cls.get("IMG_0107" + FMT["ext"]) == "reject", f"trailed frame rejected ({cls.get('IMG_0107' + FMT['ext'])})", fails)
@@ -334,22 +334,22 @@ def main(fmt: str = "raw") -> int:
         star_rows = [r for p, r in rows.items() if Path(p).name.startswith("IMG_009")]
         check(len(star_rows) == 5 and all(r["cls"] == "reject" and "star's glare" in r["quality"] for r in star_rows),
               "frames of a bright star (no comet) rejected as star-like", fails)
-        cm = list(csv.DictReader(open(night / "comet.csv", encoding="utf-8")))
+        cm = list(csv.DictReader(open(layout.at(night, "comet.csv"), encoding="utf-8")))
         sl = [float(r["slope"]) for r in cm if not Path(r["path"]).name.startswith("IMG_009") and r["slope"]]
         print(f"  comet profile slope median {np.median(sl):.2f}; bright star "
               f"{np.median([float(r['slope']) for r in cm if Path(r['path']).name.startswith('IMG_009')]):.2f}")
         code = cli(["run", *base, "--from", "calibrate", "--review"])
         check(code == 3, f"paused for review after locate (exit {code})", fails)
-        loc = json.loads((night / "locate.json").read_text())
-        ca = json.loads((night / "capture_advice.json").read_text()) if (night / "capture_advice.json").exists() else {}
+        loc = json.loads(layout.at(night, "locate.json").read_text())
+        ca = json.loads(layout.at(night, "capture_advice.json").read_text()) if layout.at(night, "capture_advice.json").exists() else {}
         kinds = {a["kind"] for a in ca.get("advice", [])}
-        check({"sub_length", "dither", "sampling", "comet_motion"} <= kinds and (night / "capture_advice.md").exists(),
+        check({"sub_length", "dither", "sampling", "comet_motion"} <= kinds and layout.at(night, "capture_advice.md").exists(),
               f"capture advice after locate: sub length, dithering, sampling, the comet's motion "
               f"({[a['message'] for a in ca.get('advice', [])]})", fails)
         from astrocore import history
         hrows = [r for r in history.read(history.path(lib / "_processed")) if r["tool"] == "cometproc"]
         check(len(hrows) >= 1 and {r["night"] for r in hrows} == {"2023-02-15"} and all(r["fwhm_px"] > 0 for r in hrows)
-              and len(history.nights(hrows)) == 1 and (night / "optics_history.json").exists(),
+              and len(history.nights(hrows)) == 1 and layout.at(night, "optics_history.json").exists(),
               f"optics history: the night's rows (one per light group, one night) in "
               f"_processed\\_calibration\\optics_history.csv "
               f"({[(r['night'], r['group'], r['fwhm_px'], r['fwhm_arcsec']) for r in hrows]})", fails)
@@ -372,16 +372,16 @@ def main(fmt: str = "raw") -> int:
         check(np.median(errs) < 0.3 and np.percentile(errs, 90) < 1.0, "star alignment matches the true transforms", fails)
         sp = loc["motion"]["speed_px_min"] if loc["motion"] else 0
         check(abs(sp / float(np.hypot(*V)) - 1) < 0.05, f"comet speed {sp:.3f} px/min (truth {np.hypot(*V):.3f})", fails)
-        check((night / "track.jpg").exists(), "track.jpg drawn", fails)
+        check(layout.at(night, "track.jpg").exists(), "track.jpg drawn", fails)
         es = (loc.get("sky") or {}).get("expected_scale_arcsec_px")
         check(es is not None and abs(es - 206.265 * 5.0 / 300) < 1e-4, f"pixel size and focal length from the gear "
               f"file, not the folder's cometproc.json ({es})", fails)
-        gj = gearrecord.to_check(json.loads((night / "gear.json").read_text()))
+        gj = gearrecord.to_check(json.loads(layout.at(night, "gear.json").read_text()))
         check(gj.get("setup") == "Synthetic 300" and gj.get("how") == "camera locked", f"gear setup matched ({gj.get('setup')}, "
               f"{gj.get('how')})", fails)
         ff = gj.get("frame_focal") or {}
-        rows = list(csv.DictReader(open(night / "focal_lengths.csv", newline="", encoding="utf-8"))) \
-            if (night / "focal_lengths.csv").exists() else []
+        rows = list(csv.DictReader(open(layout.at(night, "focal_lengths.csv"), newline="", encoding="utf-8"))) \
+            if layout.at(night, "focal_lengths.csv").exists() else []
         scs = [float(r["scale_to_reference"]) for r in rows]
         check(len(rows) >= 0.6 * len(loc["frame_list"]) and scs and max(abs(v - 1) for v in scs) < 0.002
               and ff.get("drift_pct", 99) < 1 and not any("focal length changed" in n for n in gj.get("notes", [])),
@@ -389,7 +389,7 @@ def main(fmt: str = "raw") -> int:
               f"{min(scs or [0]):.4f}-{max(scs or [0]):.4f} (truth 1), no drift ({ff.get('drift_pct')}%)", fails)
         if fake_astap is not None:
             sky = loc.get("sky") or {}
-            args = (night / "platesolve" / (Path(loc["reference"]).stem + ".args")).read_text().split()
+            args = (layout.at(night, "platesolve") / (Path(loc["reference"]).stem + ".args")).read_text().split()
             fov = float(args[args.index("-fov") + 1])
             n_exp = 120 - 0.02 * truth["frames"][loc["reference"]]["i"]      # the reference frame's own rotation
             check(sky.get("plate_solve") == "solved" and sky.get("orientation_from") == "plate solve"
@@ -401,7 +401,7 @@ def main(fmt: str = "raw") -> int:
             check(skc.get("status", "").startswith(str(skc.get("status", "x").split()[0])) and skc.get("dropped") == 0
                   and "of" in skc.get("status", ""), f"frames plate solved and checked ({skc})", fails)
             check(abs(fov - 600 / 2 * 2 * es / 3600) < 0.02 * fov, f"ASTAP given the field height ({fov:.3f} deg)", fails)
-            gj = gearrecord.to_check(json.loads((night / "gear.json").read_text()))
+            gj = gearrecord.to_check(json.loads(layout.at(night, "gear.json").read_text()))
             check(gj.get("scale_off", 0) < -0.1 and abs(gj.get("implied_focal_mm", 0) - 344) < 3
                   and any("effective focal length is about 344 mm" in m for m in gj.get("mismatches", [])),
                   f"plate solve vs gear: 3.0\"/px measured, 3.44\"/px expected -> about 344 mm ({gj.get('implied_focal_mm')})",
@@ -420,8 +420,8 @@ def main(fmt: str = "raw") -> int:
             science.fetch_catalog = lambda *a, **k: {"ok": True, "stars": cat, "source": "synthetic catalog"}
         code = cli(["run", *base, "--from", "stack"])
         check(code == 0, f"stack and finish ran (exit {code})", fails)
-        comet = read_float(night / "stacks" / "comet" / "stack_float32.tif")
-        stars = read_float(night / "stacks" / "stars" / "stack_float32.tif")
+        comet = read_float(layout.at(night / "stacks" / "comet", "stack_float32.tif"))
+        stars = read_float(layout.at(night / "stacks" / "stars", "stack_float32.tif"))
         rf = next(f for f in loc["frame_list"] if f["path"] == loc["reference"])
         cx, cy = rf["comet"]["x"], rf["comet"]["y"]
         # HDR: comet centre (saturated in the 10 s frames) against the truth, in reference ADU
@@ -437,7 +437,7 @@ def main(fmt: str = "raw") -> int:
         check(0.85 < ratio < 1.15, f"comet centre brightness (saturated in 10 s frames) {ratio:.3f} x truth", fails)
         check(math.hypot(cx - c_true[0], cy - c_true[1]) < 0.5, f"comet position {cx:.2f},{cy:.2f} vs {c_true[0]:.2f},{c_true[1]:.2f}", fails)
         if fake_astap is not None:
-            sci = json.loads((night / "finished" / "science.json").read_text())
+            sci = json.loads(layout.at(night, "finish/science.json").read_text())
             ph = sci.get("photometry") or {}
             truth_g = comet_e(xx, yy, cx, cy)[..., 1]
             aps = ph.get("apertures", [])               # the truth measured the same way (same sky ring)
@@ -452,14 +452,14 @@ def main(fmt: str = "raw") -> int:
             # on the sky only at the reference time, has none
             from astrocore import readers as _R
             from astrocore.platesolve import wcs_from_keys
-            _img, shdr = _R.read_fits_data(night / "stacks" / "stars" / "stack.fits")
-            _img, chdr = _R.read_fits_data(night / "stacks" / "comet" / "stack.fits")
+            _img, shdr = _R.read_fits_data(layout.at(night / "stacks" / "stars", "stack.fits"))
+            _img, chdr = _R.read_fits_data(layout.at(night / "stacks" / "comet", "stack.fits"))
             sw = wcs_from_keys(shdr)
             want = np.column_stack([SX, SY]) @ mref[:, :2].T + mref[:, 2]
             inside = (want[:, 0] > 0) & (want[:, 0] < W) & (want[:, 1] > 0) & (want[:, 1] < H)
             err = (np.hypot(*(sw.world2pix(rd[inside]) - want[inside]).T).max() if sw is not None and inside.any()
                    else float("inf"))
-            srep = json.loads((night / "stacks" / "stars" / "report.json").read_text())
+            srep = json.loads(layout.at(night / "stacks" / "stars", "report.json").read_text())
             check(err < 1.0 and "CRVAL1" not in chdr and (srep.get("sky") or {}).get("wcs"),
                   f"the star stack's sky coordinates put the stars within {err:.3f} px; the comet stack has none", fails)
         # stars removed from the comet stack: around bright star positions far from the coma
@@ -479,9 +479,9 @@ def main(fmt: str = "raw") -> int:
         check([b["frame"] for b in tl.get("by_frame", [])] == [Path(sat_p).name] and tl.get("trails") == 1,
               f"trail found in its frame only, the comet's tail left alone ({[b['frame'] for b in tl.get('by_frame', [])]})",
               fails)
-        sj = json.loads((night / "stacks" / "stacks.json").read_text())
+        sj = json.loads(layout.at(night / "stacks", "stacks.json").read_text())
         mf = (sj.get("trails") or {}).get("masked_fraction") or {}
-        check(bool(mf.get("stars")) and bool(mf.get("comet")) and (night / "trails.jpg").exists(),
+        check(bool(mf.get("stars")) and bool(mf.get("comet")) and layout.at(night, "trails.jpg").exists(),
               f"trail masked in both stacks ({mf}), trails.jpg drawn", fails)
         a_s = np.vstack([mref, [0, 0, 1]]) @ np.linalg.inv(np.vstack([np.asarray(truth["frames"][sat_p]["m"]), [0, 0, 1]]))
         xs_ = np.arange(60, W - 60, 7.0)
@@ -499,10 +499,10 @@ def main(fmt: str = "raw") -> int:
               f"comet left out of the star stack ({at_comet:.1f} ADU above sky there)", fails)
         fin = night / "finished"
         for name in ("composite.jpg", "comet.jpg", "hdr.jpg", "structure_ls.jpg", "structure_rho.jpg",
-                     "structure_radial.jpg", "composite_chart.jpg", "animation.gif", "comet_linear_float32.tif",
-                     "stars_linear_float32.tif"):
+                     "structure_radial.jpg", "animation.gif"):
             check((fin / name).exists(), f"finished/{name}", fails)
-        check((fin / "science.txt").exists(), "finished/science.txt", fails)
+        for name in ("linear/comet_linear_float32.tif", "linear/stars_linear_float32.tif", "details/finish/composite_chart.jpg", "details/finish/science.txt"):
+            check((night / name).exists(), name, fails)
         from cometproc.cli import tool_info
         check(all((night / f).is_file() for e in tool_info()["linear_files"] for f in e["files"]),
               "the linear pictures that info lists are in the run", fails)
@@ -514,7 +514,7 @@ def main(fmt: str = "raw") -> int:
         # finish-only re-run goes to a new archival folder
         code = cli(["run", *base, "--from", "finish"])
         reruns = [p for p in run_folders(nbase) if p not in (nbase, night)]
-        check(code == 0 and len(reruns) == 1 and (reruns[0] / "finished" / "composite.jpg").exists(),
+        check(code == 0 and len(reruns) == 1 and layout.at(reruns[0], "finish/composite.jpg").exists(),
               "finish-only re-run in a new stamped folder (stacks reused)", fails)
         # an earlier run finished again with its own settings (refinish, #1265): the same pictures, in a new folder
         code = cli(["refinish", "--run", str(night)])
@@ -527,7 +527,7 @@ def main(fmt: str = "raw") -> int:
         before = run_folders(nbase)
         code = cli(["run", *base, "--from", "stack", "--no-finish"])
         left = run_folders(nbase)[-1]
-        check(code == 0 and left not in before and (left / "stacks" / "comet" / "stack_float32.tif").is_file()
+        check(code == 0 and left not in before and layout.at(left / "stacks" / "comet", "stack_float32.tif").is_file()
               and not (left / "finished").exists(), f"--no-finish: the stacks and no finished pictures (exit {code})", fails)
         code = cli(["run", *base, "--from", "finish"])
         check(code == 0 and run_folders(nbase)[-1] == left

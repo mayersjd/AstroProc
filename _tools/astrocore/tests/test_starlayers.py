@@ -8,7 +8,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from astrocore import starlayers as L  # noqa: E402
+from astrocore import layout, starlayers as L  # noqa: E402
 from astrocore.standin import make_program  # noqa: E402
 from astrocore.starcolour import measure_stars  # noqa: E402
 
@@ -84,8 +84,8 @@ def test_make_with_classic_writes_both_layers(tmp_path):
     info, images = L.make(img, valid, "natural", m, {"star_layers": "classic"}, None, tmp_path, rep)
     assert info["engine"] == "classic" and info["look"] == "natural" and info["stars_removed"] >= 20
     for name in ("starless.tif", "stars.tif", "starless.jpg", "stars.jpg"):
-        assert (tmp_path / name).is_file()
-    back = L.screen(L._read_tiff(tmp_path / "starless.tif"), L._read_tiff(tmp_path / "stars.tif"))
+        assert (tmp_path / "finished" / name).is_file()
+    back = L.screen(L._read_tiff(layout.at(tmp_path, "finish/starless.tif")), L._read_tiff(layout.at(tmp_path, "finish/stars.tif")))
     assert np.abs(back - img).max() < 2e-3                          # 16-bit rounding only
 
 
@@ -106,7 +106,7 @@ def test_starnet_used_when_found(tmp_path):
     info, _ = L.make(img, valid, "natural", None, {"star_layers": "auto", "starnet_path": exe}, None,
                      tmp_path, rep)
     assert info["engine"] == "starnet" and info["starnet"] == exe and not rep.warnings
-    starless = L._read_tiff(tmp_path / "starless.tif")
+    starless = L._read_tiff(layout.at(tmp_path, "finish/starless.tif"))
     assert np.median(_on_stars(starless)) < np.median(_on_stars(img))
 
 
@@ -149,13 +149,13 @@ def test_finish_writes_the_layers_only_when_on(tmp_path):
     settings["finish"].update(looks=["natural"], crop="none", chart=False)
     settings["platesolve"]["enabled"] = False
     finish.finish_one(src, tmp_path / "off", settings, Reporter("test"), None)
-    assert json.loads((tmp_path / "off" / "report.json").read_text())["star_layers"] is None
-    assert not (tmp_path / "off" / "starless.tif").exists()
+    assert json.loads(layout.at(tmp_path / "off", "finish/report.json").read_text())["star_layers"] is None
+    assert not layout.at(tmp_path / "off", "starless.tif").exists()
     settings["finish"]["star_layers"] = "classic"
     finish.finish_one(src, tmp_path / "on", settings, Reporter("test"), None)
-    on = json.loads((tmp_path / "on" / "report.json").read_text())["star_layers"]
+    on = json.loads(layout.at(tmp_path / "on", "finish/report.json").read_text())["star_layers"]
     assert on["engine"] == "classic" and on["look"] == "natural" and on["stars_removed"] >= 10
-    assert (tmp_path / "on" / "starless.tif").is_file() and (tmp_path / "on" / "stars.tif").is_file()
+    assert layout.at(tmp_path / "on", "starless.tif").is_file() and layout.at(tmp_path / "on", "stars.tif").is_file()
     said = []
     assert finish.resolve_options({**defaults.DEFAULTS["finish"], "star_layers": "ml"},
                                   said.append)["star_layers"] == "off" and said

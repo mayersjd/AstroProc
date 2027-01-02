@@ -24,6 +24,7 @@ from pathlib import Path
 import numpy as np
 
 from astrocore import calib_library as CL
+from astrocore import layout
 from astrocore import frames as _frames
 from astrocore import inventory as _inv
 from astrocore.events import clean, write_json
@@ -235,7 +236,7 @@ def run_inventory(session, out: Path, settings: dict, dsk_settings: dict, librar
     rep = reporter
     gen, inv = settings["general"], settings["inventory"]
     out.mkdir(parents=True, exist_ok=True)
-    manifest_path = out / "manifest.csv"
+    manifest_path = layout.to(out, "manifest.csv")
 
     files = _inv.pair_jpegs(session)
     rep.info(f"{len(files)} raw files")
@@ -264,7 +265,7 @@ def run_inventory(session, out: Path, settings: dict, dsk_settings: dict, librar
     warnings += _comet_warnings(frames, comets)
 
     sheets = _inv.write_records(frames, plan, sets, library_sets, smalls, out, manifest_path, inv)
-    write_comets(comets, out / "comet.csv")
+    write_comets(comets, layout.to(out, "comet.csv"))
 
     summary = {
         "status": "ok", "source": str(session.target), "night": session.night,
@@ -275,11 +276,11 @@ def run_inventory(session, out: Path, settings: dict, dsk_settings: dict, librar
         "calibration_plan": _inv.plan_summary(plan),
         "calibration_check": check,
         "warnings": warnings,
-        "outputs": {"manifest": str(manifest_path), "comet": str(out / "comet.csv"),
-                    "summary": str(out / "summary.json"),
-                    "calibration_plan": str(out / "calibration_plan.csv"), "contact_sheets": sheets},
+        "outputs": {"manifest": str(manifest_path), "comet": str(layout.at(out, "comet.csv")),
+                    "summary": str(layout.at(out, "summary.json")),
+                    "calibration_plan": str(layout.at(out, "calibration_plan.csv")), "contact_sheets": sheets},
     }
-    write_json(out / "summary.json", summary)
+    write_json(layout.to(out, "summary.json"), summary)
     return clean(summary)
 
 

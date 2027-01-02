@@ -9,7 +9,7 @@ import cv2
 import numpy as np
 
 from . import _lucky  # noqa: F401 - astrocore found and new enough, or a clear error
-from astrocore import dither
+from astrocore import dither, layout
 from astrocore.lucky.imgutil import to_lum
 from astrocore.lucky.sources import imwrite
 
@@ -100,7 +100,7 @@ def _versions_text(vers: list, rel) -> str:
     if not older:
         return ""
     links = " ".join(
-        f'<a href="{html.escape(rel(Path(v) / "final.png"))}" title="{html.escape(Path(v).name)}">'
+        f'<a href="{html.escape(rel(layout.at(v, "final.png")))}" title="{html.escape(Path(v).name)}">'
         f'v{k}</a>' for k, v in enumerate(older, 1))
     return f"<br>result {len(vers)} of {len(vers)} &middot; earlier: {links}"
 
@@ -108,15 +108,15 @@ def _versions_text(vers: list, rel) -> str:
 def _card(r: dict, out_root: Path) -> str:
     """One capture's card in the gallery: its picture, what it is and how it went."""
     out = Path(r.get("output", ""))
-    fin = out / "final.png"
-    prev = out / "preview.jpg"
+    fin = layout.at(out, "final.png")
+    prev = layout.at(out, "preview.jpg")
     rel = lambda p: os.path.relpath(p, out_root).replace(os.sep, "/")
     warn = "; ".join(r.get("warnings", []))
     img = f'<a href="{html.escape(rel(prev))}"><img src="{html.escape(rel(fin))}" loading="lazy"></a>' \
         if fin.exists() else '<div class="na">no result</div>'
     st = r.get("stack") or {}
     vtxt = _versions_text(r.get("versions") or [r.get("output", "")], rel)
-    gif = out / "timelapse.gif"
+    gif = layout.at(out, "timelapse.gif")
     tl = f'<br><a href="{html.escape(rel(gif))}">rotation timelapse</a>' if gif.exists() else ""
     cm = ephem.central_meridian_text(r.get("central_meridian"))
     cm = f" &middot; {html.escape(cm)}" if cm else ""
@@ -124,7 +124,7 @@ def _card(r: dict, out_root: Path) -> str:
     det = f"<br>{html.escape(det)}" if det else ""
     mo = r.get("moons") or {}
     if mo.get("checked"):
-        det += f'<br><a href="{html.escape(rel(out / str(mo.get("picture"))))}">moons</a>: {html.escape(str(mo.get("text")))}'
+        det += f'<br><a href="{html.escape(rel(layout.at(out, str(mo.get("picture")))))}">moons</a>: {html.escape(str(mo.get("text")))}'
     over = ('<br><span class=w><b>Overexposed</b>: listed after the other captures of its night</span>'
             if overexposed(r) else "")
     return f"""<figure class="card {html.escape(str(r.get('status','')))}{' overexposed' if over else ''}">{img}

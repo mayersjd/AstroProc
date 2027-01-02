@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _testenv  # noqa: E402,F401  (no shared gear file)
 from eclipseproc import render  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 H, W = 160, 240
 
@@ -46,8 +47,7 @@ def check_picture() -> None:
     gains = {r["key"]: np.log1p(0.02 * (i - 1) * x) for i, r in enumerate(runs)}
     counts = {r["key"]: np.where(np.hypot(*np.mgrid[-80:80, -120:120]) > 40, 10.0, 0.0) for r in runs}
     with tempfile.TemporaryDirectory() as td:
-        p = Path(td) / "K\u00f6rrektur" / "brightness_matching.jpg"     # a folder name outside ASCII, as on Windows
-        p.parent.mkdir()
+        p = layout.to(Path(td) / "K\u00f6rrektur", "brightness_matching.jpg")     # a folder name outside ASCII, as on Windows
         assert render.matching_picture(runs, gains, counts, p)
         with Image.open(p) as im:
             a = np.asarray(im.convert("RGB")).astype(int)

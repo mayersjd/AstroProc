@@ -11,6 +11,7 @@ from cometproc import stack as S  # noqa: E402  (first: cometproc finds astrocor
 from astrocore import resources as R  # noqa: E402
 from astrocore import stack as _dstack  # noqa: E402
 from cometproc.config import DEFAULTS  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 H, W = 300, 420
 
@@ -110,7 +111,7 @@ def test_animation_keeps_bright_weighted_means_finite(tmp_path):
 
     S._stack_records(1, [], {}, None, results, sdir, [frame], {"animation_scale": 0.25})
 
-    with np.load(sdir / "animation" / "frames.npz") as frames:
+    with np.load(layout.at(sdir, "animation") / "frames.npz") as frames:
         image = frames["f000"]
     assert image.dtype == np.float32
     assert np.isfinite(image).all()

@@ -44,6 +44,7 @@ _os.environ["ASTRO_GEAR"] = _os.path.join(_tempfile.mkdtemp(prefix="dsp_gear_"),
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from deepskyproc import frames as F  # noqa: E402  (first: importing deepskyproc finds astrocore beside it)
 from astrocore import render, untouched  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 H, W = 800, 1200                      # sensor (Bayer) size
 BLACK, CLIP = 128.0, 4095.0
@@ -307,43 +308,43 @@ def main() -> int:
         check(not b1.exists() and len(runs_of(b1)) == 1 and runs_of(b1)[0].name.endswith(f"_v{ver}"),
               f"the first run is stamped with the date and version: {[p.name for p in runs_of(b1)]}")
         n1, n2 = first_run(b1), first_run(b2)
-        s1 = json.loads((n1 / "summary.json").read_text())
-        s2 = json.loads((n2 / "summary.json").read_text())
+        s1 = json.loads(layout.at(n1, "summary.json").read_text())
+        s2 = json.loads(layout.at(n2, "summary.json").read_text())
         check(s2["night"] == "2024-01-13", "frames after midnight belong to the night before")
         c = s1["counts"]
         check(c.get("dark") == 6, f"6 darks found in the target folder by their pixels ({c})")
         check(c.get("reject") == 2, f"2 frames rejected ({c})")
         import csv
-        rows = {Path(r["path"]).name: r for r in csv.DictReader(open(n1 / "manifest.csv"))}
+        rows = {Path(r["path"]).name: r for r in csv.DictReader(open(layout.at(n1, "manifest.csv")))}
         check(rows["IMG_1005.CR2"]["cls"] == "reject" and "elongated" in rows["IMG_1005.CR2"]["quality"],
               f"trailed frame rejected: {rows['IMG_1005.CR2']['quality']} (elongation {rows['IMG_1005.CR2']['elong']}, "
               f"others ~{rows['IMG_1004.CR2']['elong']})")
         check(rows["IMG_1008.CR2"]["cls"] == "reject" and "few stars" in rows["IMG_1008.CR2"]["quality"],
               f"cloudy frame rejected: {rows['IMG_1008.CR2']['quality']}")
         check(rows["IMG_1011.CR2"]["cls"] == "light", "satellite frame kept (the stack rejects the trail)")
-        plan = {r["group"]: r for r in csv.DictReader(open(n1 / "calibration_plan.csv"))}
+        plan = {r["group"]: r for r in csv.DictReader(open(layout.at(n1, "calibration_plan.csv")))}
         g30, g2 = plan["300mm_ISO800_30s"], plan["300mm_ISO800_4s"]
         check(g30["dark"].startswith("night 2024-01-10/dark"), f"30 s lights use the same night's darks: {g30['dark']}")
         check(g30["flat"].endswith("Iso-800_300mm"), f"flat check picks the matching flat over the closer decoy: "
                                                       f"{g30['flat']} ({g30['flat_alternatives']})")
         check(g30["flat_dark"].endswith("Iso-800_1by50"), f"flat calibrated with the dark flats: {g30['flat_dark']}")
         check(g2["dark_scale"] not in ("", None), f"4 s lights get a scaled dark: {g2['dark']} x{g2['dark_scale']}")
-        check((n1 / "contact_sheets" / "light.jpg").exists(), "contact sheets written")
-        tiles = json.loads((n1 / "contact_sheets" / "tiles.json").read_text(encoding="utf-8"))["sheets"]
+        check(layout.at(n1, "contact_sheets/light.jpg").exists(), "contact sheets written")
+        tiles = json.loads(layout.at(n1, "contact_sheets/tiles.json").read_text(encoding="utf-8"))["sheets"]
         check({t["name"] for t in tiles.get("reject.jpg", [])} == {"IMG_1005.CR2", "IMG_1008.CR2"}
               and all(t["w"] > 0 and t["h"] > 0 for t in tiles["reject.jpg"]),
               "tiles.json says where each rejected frame is on its sheet (#225)")
-        rows2 = {Path(r["path"]).name: r for r in csv.DictReader(open(n2 / "manifest.csv", encoding="utf-8"))}
+        rows2 = {Path(r["path"]).name: r for r in csv.DictReader(open(layout.at(n2, "manifest.csv"), encoding="utf-8"))}
         leaks = [rows2[f"IMG_{2100 + i}.CR2"] for i in range(6)]
         check(all(r["cls"] == "reject" and "caught light" in r["notes"] for r in leaks),
               f"'darks' with a light leak rejected ({[r['cls'] for r in leaks]}, lit "
               f"{[round(float(r['lit']), 1) for r in leaks][:3]} ADU)")
-        plan2 = {r["group"]: r for r in csv.DictReader(open(n2 / "calibration_plan.csv", encoding="utf-8"))}
+        plan2 = {r["group"]: r for r in csv.DictReader(open(layout.at(n2, "calibration_plan.csv"), encoding="utf-8"))}
         check(plan2["300mm_ISO800_60s"]["dark"].startswith("Cameras/"),
               f"night 2 uses the library dark instead: {plan2['300mm_ISO800_60s']['dark']}")
 
         # hand edit survives: mark one more frame as skip
-        lines = (n1 / "manifest.csv").read_text().splitlines()
+        lines = layout.at(n1, "manifest.csv").read_text().splitlines()
         hdr = lines[0].split(",")
         ci = hdr.index("cls")
         for k, ln in enumerate(lines):
@@ -351,16 +352,16 @@ def main() -> int:
                 parts = ln.split(",")
                 parts[ci] = "skip"
                 lines[k] = ",".join(parts)
-        (n1 / "manifest.csv").write_text("\n".join(lines) + "\n")
+        layout.at(n1, "manifest.csv").write_text("\n".join(lines) + "\n")
 
         code = run_cli(["run", *base, "--from", "calibrate", "--review"])
         check(code == 3, f"run --from calibrate --review pauses after stacking (exit {code})")
-        st = list(csv.DictReader(open(n1 / "stacks" / "stacks.csv")))
+        st = list(csv.DictReader(open(layout.at(n1 / "stacks", "stacks.csv"))))
         by = {r["group"]: r for r in st}
         check(set(by) == {"300mm_ISO800_30s", "300mm_ISO800_4s"}, f"night 1 stacks: {sorted(by)}")
         check(by["300mm_ISO800_30s"]["frames"] == "11", f"30 s stack uses 11 frames (14 - 2 rejected - 1 skipped): "
                                                          f"{by['300mm_ISO800_30s']['frames']}")
-        rep = json.loads((n1 / "stacks" / "300mm_ISO800_30s" / "report.json").read_text())
+        rep = json.loads(layout.at(n1 / "stacks" / "300mm_ISO800_30s", "report.json").read_text())
         # registration vs truth: the true sensor->reference transform maps star positions exactly
         ref_m = next(t["m"] for t in truth["n1_30"] if t["path"] == rep["reference"])
         errs = []
@@ -376,7 +377,7 @@ def main() -> int:
         check(rep["noise_reduction"] > 0.75 * rep["noise_reduction_ideal"],
               f"noise reduction x{rep['noise_reduction']:.2f} (ideal x{rep['noise_reduction_ideal']:.2f})")
         from deepskyproc.render import read_float
-        stack = read_float(n1 / "stacks" / "300mm_ISO800_30s" / "stack_float32.tif")
+        stack = read_float(layout.at(n1 / "stacks" / "300mm_ISO800_30s", "stack_float32.tif"))
         # satellite trail position in the reference frame: y - 100 = 0.5 (x - 50) in the satellite frame's sensor coords
         def trail_residual(stack, ref_m, sat_m):
             a = np.vstack([np.asarray(ref_m), [0, 0, 1]]) @ np.linalg.inv(np.vstack([np.asarray(sat_m), [0, 0, 1]]))
@@ -399,10 +400,10 @@ def main() -> int:
               f"trail report (11 frames): {t30.get('frames_with_trails')} frame(s) {[b['frame'] for b in t30.get('by_frame', [])]}, "
               f"{100 * (t30.get('masked_fraction') or 0):.2f} % of values masked")
         nt2 = sum((json.loads(p.read_text()).get("trails") or {}).get("trails", 0)
-                  for p in (n2 / "stacks").glob("*/report.json")) if n2.exists() else -1
+                  for p in (n2 / "stacks").glob("*/details/report.json")) if n2.exists() else -1
         check(nt2 == 0, f"no trails found on night 2, which has none ({nt2}; the nebula's core is not one)")
-        rep4 = json.loads((n1 / "stacks" / "300mm_ISO800_4s" / "report.json").read_text())
-        st4 = read_float(n1 / "stacks" / "300mm_ISO800_4s" / "stack_float32.tif")
+        rep4 = json.loads(layout.at(n1 / "stacks" / "300mm_ISO800_4s", "report.json").read_text())
+        st4 = read_float(layout.at(n1 / "stacks" / "300mm_ISO800_4s", "stack_float32.tif"))
         ref4 = next(t["m"] for t in truth["n1_4"] if t["path"] == rep4["reference"])
         sat4 = next(t["m"] for t in truth["n1_4"] if t["i"] == 3)
         diff4 = trail_residual(st4, ref4, sat4)
@@ -410,8 +411,8 @@ def main() -> int:
         check(abs(diff4) < 3 * noise4, f"satellite trail removed (6 frames): on-trail minus beside = {diff4:.2f} ADU "
                                        f"(pixel noise ~{noise4:.2f}; the trail is ~1200 ADU in its frame)")
         # fixed sensor pattern measured from the drifting night-1 lights
-        rep30 = json.loads((n1 / "stacks" / "300mm_ISO800_30s" / "report.json").read_text())
-        pf = n1 / "stacks" / "300mm_ISO800_30s" / "pattern.npy"
+        rep30 = json.loads(layout.at(n1 / "stacks" / "300mm_ISO800_30s", "report.json").read_text())
+        pf = n1 / "stacks" / "300mm_ISO800_30s" / "details" / "pattern.npy"
         if pf.exists():
             pat = np.load(pf).astype(np.float32)
             truth_p = FPN / VIG["right"]                # in flat-fielded units, as the pattern is
@@ -427,53 +428,53 @@ def main() -> int:
         dust = [f for f in rep30.get("calibration_check", []) if f["kind"] == "dust_uncovered"]
         spots = [sp for f in dust for sp in f["spots"]]
         near = [sp for sp in spots if abs(sp["x"] - 520 / W) < 0.04 and abs(sp["y"] - 610 / H) < 0.04]
-        inv_cc = json.loads((n1 / "summary.json").read_text()).get("calibration_check", [])
+        inv_cc = json.loads(layout.at(n1, "summary.json").read_text()).get("calibration_check", [])
         age = [f for f in inv_cc if f["kind"] == "flat_age" and f["group"] == "300mm_ISO800_30s"]
         check(bool(age) and age[0]["days_from_lights"] == 6 and age[0]["level"] == "info"
               and "shot 6 days from the lights" in dust[0]["message"] if dust else False,
               f"calibration check: the flat's age against the lights, in the inventory and with the dust "
               f"({[f['message'] for f in age]})")
         check(bool(near) and len(spots) == 1 and near[0]["where"] == "bottom-centre" and dust[0]["level"] == "warning"
-              and (n1 / "stacks" / "300mm_ISO800_30s" / "calibration_check.jpg").exists(),
+              and (n1 / "stacks" / "300mm_ISO800_30s" / "details" / "calibration_check.jpg").exists(),
               f"calibration check: the dust shadow the flat misses is found where it is, nothing else "
               f"(the nebula's core is left out) "
               f"({[(sp['where'], sp['x'], sp['y'], sp['depth']) for sp in spots]})")
         # the session health report: night 1's 30 s frames drift steadily, never dithered
-        sh = json.loads((n1 / "session_health.json").read_text()) if (n1 / "session_health.json").exists() else {}
+        sh = json.loads(layout.at(n1, "session_health.json").read_text()) if layout.at(n1, "session_health.json").exists() else {}
         drift = [f for f in sh.get("findings", []) if f["kind"] == "drift" and f["group"] == "300mm_ISO800_30s"]
         check(sh.get("stage") == "stack" and bool(drift) and 35 < drift[0]["drift_px"] < 60
-              and "never dithered" in drift[0]["message"] and (n1 / "session_health.md").exists(),
+              and "never dithered" in drift[0]["message"] and layout.at(n1, "session_health.md").exists(),
               f"session health: the steady drift without dithering is found after stacking "
               f"({[f['message'] for f in sh.get('findings', [])]})")
         # the capture advice: night 1's 4 s subs are read-noise limited, its frames never dithered
-        ca = json.loads((n1 / "capture_advice.json").read_text()) if (n1 / "capture_advice.json").exists() else {}
+        ca = json.loads(layout.at(n1, "capture_advice.json").read_text()) if layout.at(n1, "capture_advice.json").exists() else {}
         by = {(a["group"], a["kind"]): a for a in ca.get("advice", [])}
         s4, s30 = by.get(("300mm_ISO800_4s", "sub_length"), {}), by.get(("300mm_ISO800_30s", "sub_length"), {})
         check(s4.get("level") == "change" and s4.get("sky_to_read_variance", 99) < 3 and s4.get("suggested_s", 0) >= 20
               and s30.get("sky_to_read_variance", 0) > s4.get("sky_to_read_variance", 99)
               and by.get(("300mm_ISO800_30s", "dither"), {}).get("level") == "change"
               and by.get(("300mm_ISO800_30s", "sampling"), {}).get("verdict") == "well"
-              and (n1 / "capture_advice.md").exists(),
+              and layout.at(n1, "capture_advice.md").exists(),
               f"capture advice: the 4 s subs are read-noise limited, longer subs advised, dithering advised "
               f"({[a['message'] for a in ca.get('advice', []) if a['level'] == 'change']})")
         # the optics history (astrocore.history): a row per night and light group in the library's CSV
         from astrocore import history
         hrows = history.read(history.path(lib / "_processed"))
         n1rows = [r for r in hrows if r["run"].endswith(n1.name) and r["tool"] == "deepskyproc"]
-        oh = json.loads((n1 / "optics_history.json").read_text()) if (n1 / "optics_history.json").exists() else {}
+        oh = json.loads(layout.at(n1, "optics_history.json").read_text()) if layout.at(n1, "optics_history.json").exists() else {}
         check({r["group"] for r in n1rows} >= {"300mm_ISO800_30s", "300mm_ISO800_4s"}
               and all(r["fwhm_px"] > 0 and r["frames"] >= 3 for r in n1rows)
               and len({history._key(r) for r in hrows}) == len(hrows)
-              and oh.get("rows") and (n1 / "optics_history.md").exists(),
+              and oh.get("rows") and layout.at(n1, "optics_history.md").exists(),
               f"optics history: night 1's light groups in _processed\\_calibration\\optics_history.csv "
               f"({[(r['night'], r['group'], round(r['fwhm_px'], 2)) for r in hrows]})")
-        r60 = json.loads((n2 / "stacks" / "300mm_ISO800_60s" / "report.json").read_text())
+        r60 = json.loads(layout.at(n2 / "stacks" / "300mm_ISO800_60s", "report.json").read_text())
         ks = [f["dark_k"] for f in r60["frames"] if f.get("dark_k") is not None]
         check(ks and 1.35 < float(np.median(ks)) < 1.65,
               f"dark current fitted to a warmer night: x{float(np.median(ks)) if ks else float('nan'):.2f} "
               "the library dark (truth x1.5)")
-        check((n1 / "stacks" / "300mm_ISO800_30s" / "preview.jpg").exists() and
-              (n1 / "stacks" / "300mm_ISO800_30s" / "stack.fits").stat().st_size > H * W * 12,
+        check(layout.at(n1 / "stacks" / "300mm_ISO800_30s", "preview.jpg").exists() and
+              layout.at(n1 / "stacks" / "300mm_ISO800_30s", "stack.fits").stat().st_size > H * W * 12,
               "stack outputs: preview and FITS")
 
         code = run_cli(["run", *base, "--from", "integrate", "--set",
@@ -482,7 +483,7 @@ def main() -> int:
         cbase = lib / "_processed" / "M99 - Test Nebula" / "combined"
         check(not cbase.exists() and len(runs_of(cbase)) == 1, f"combined is stamped too: {runs_of(cbase)}")
         cdir = first_run(cbase) / "300mm"
-        rep = json.loads((cdir / "report.json").read_text())
+        rep = json.loads(layout.at(cdir, "report.json").read_text())
         check(len(rep["stacks"]) == 3, f"3 stacks integrated: {[(s['night'], s['group']) for s in rep['stacks']]}")
         refrow = next(s for s in rep["stacks"] if s["is_reference"])
         check(refrow["group"] == "300mm_ISO800_60s", f"reference = most total exposure: {refrow['group']}")
@@ -498,31 +499,31 @@ def main() -> int:
                                        f"ratio / scale^2 {want:.3f} (x{ratio:.3f}; sky transparency differs)")
             # truth: night 2 is turned 2.5 deg; the night-1 stack's reference frame has its own small rotation
             key = "n1_30" if s["group"].endswith("30s") else "n1_4"
-            r1 = json.loads((n1 / "stacks" / s["group"] / "report.json").read_text())["reference"]
+            r1 = json.loads(layout.at(n1 / "stacks" / s["group"], "report.json").read_text())["reference"]
             m1 = next(t["m"] for t in truth[key] if t["path"] == r1)
             want = 2.5 - math.degrees(math.atan2(m1[1][0], m1[0][0]))
             check(abs(s["rotation_deg"] - want) < 0.02, f"{s['group']}: rotation between nights "
                                                         f"{s['rotation_deg']:.3f} deg (truth {want:.3f})")
-        comb = read_float(cdir / "combined_float32.tif")
+        comb = read_float(layout.at(cdir, "combined_float32.tif"))
         # the calibration check: FPN's dust shadow (520, 610), which the flat doesn't have, is found there
         dust = [f for f in rep30.get("calibration_check", []) if f["kind"] == "dust_uncovered"]
         spots = [sp for f in dust for sp in f["spots"]]
         near = [sp for sp in spots if abs(sp["x"] - 520 / W) < 0.04 and abs(sp["y"] - 610 / H) < 0.04]
-        inv_cc = json.loads((n1 / "summary.json").read_text()).get("calibration_check", [])
+        inv_cc = json.loads(layout.at(n1, "summary.json").read_text()).get("calibration_check", [])
         age = [f for f in inv_cc if f["kind"] == "flat_age" and f["group"] == "300mm_ISO800_30s"]
         check(bool(age) and age[0]["days_from_lights"] == 6 and age[0]["level"] == "info"
               and "shot 6 days from the lights" in dust[0]["message"] if dust else False,
               f"calibration check: the flat's age against the lights, in the inventory and with the dust "
               f"({[f['message'] for f in age]})")
         check(bool(near) and len(spots) == 1 and near[0]["where"] == "bottom-centre" and dust[0]["level"] == "warning"
-              and (n1 / "stacks" / "300mm_ISO800_30s" / "calibration_check.jpg").exists(),
+              and (n1 / "stacks" / "300mm_ISO800_30s" / "details" / "calibration_check.jpg").exists(),
               f"calibration check: the dust shadow the flat misses is found where it is, nothing else "
               f"(the nebula's core is left out) "
               f"({[(sp['where'], sp['x'], sp['y'], sp['depth']) for sp in spots]})")
-        r60 = json.loads((n2 / "stacks" / "300mm_ISO800_60s" / "report.json").read_text())
+        r60 = json.loads(layout.at(n2 / "stacks" / "300mm_ISO800_60s", "report.json").read_text())
         ref_m = next(t["m"] for t in truth["n2_60"] if t["path"] == r60["reference"])
         cx, cy = np.asarray(ref_m) @ [NEB[0], NEB[1], 1]
-        with np.load(n2 / "stacks" / "300mm_ISO800_60s" / "maps.npz") as maps:   # closed: Windows can't
+        with np.load(layout.at(n2 / "stacks" / "300mm_ISO800_60s", "maps.npz")) as maps:   # closed: Windows can't
             sat_core = float(maps["saturated"][int(cy), int(cx)])                # delete an open file
         check(sat_core > 0.9, f"nebula core saturated in the 60 s frames (saturated fraction {sat_core:.2f})")
         # truth in reference units: core profile relative to a point 25 px out (both from the scene model)
@@ -544,38 +545,38 @@ def main() -> int:
         meas = float((v0 - bgv).mean() / max((v1 - bgv).mean(), 1e-9))
         check(abs(meas / true_ratio - 1) < 0.1, f"HDR core: centre/25px brightness {meas:.1f} (truth {true_ratio:.1f}) "
                                                 "filled from the 4 s stack")
-        check((cdir / "preview_hdr.jpg").exists() and (cdir / "contribution.jpg").exists(),
+        check(layout.at(cdir, "preview_hdr.jpg").exists() and layout.at(cdir, "contribution.jpg").exists(),
               "integrate outputs: previews and contribution map")
         from astrocore import xisf as _xisf
-        xa, xh, _xi = _xisf.read(cdir / "combined.xisf")
+        xa, xh, _xi = _xisf.read(layout.at(cdir, "combined.xisf"))
         check(xa.shape == (3, *comb.shape[:2]) and np.allclose(xa, np.moveaxis(np.clip(comb, 0, 1), -1, 0), atol=1e-6)
-              and xh.get("PROGRAM") == "deepskyproc" and not (n1 / "stacks" / "300mm_ISO800_30s" / "stack.xisf").exists(),
+              and xh.get("PROGRAM") == "deepskyproc" and not layout.at(n1 / "stacks" / "300mm_ISO800_30s", "stack.xisf").exists(),
               "integrate.outputs.xisf: combined.xisf for PixInsight, the same pixels (stacks keep the default, no XISF)")
 
         # ---- finish (ran after integrate in the same run)
-        fdir = cdir / "finished"
-        frep = json.loads((fdir / "report.json").read_text())
+        fdir = cdir
+        frep = json.loads(layout.at(fdir, "finish/report.json").read_text())
         check(frep["chromatic_aberration"].get("applied") is False,
               f"no colour-fringe correction where there are no fringes ({frep['chromatic_aberration']})")
-        check(all((fdir / f).exists() for f in ("natural.jpg", "hdr.jpg", "enhanced.jpg", "natural.tif",
+        check(all(layout.at(fdir, f"finish/{f}").exists() for f in ("natural.jpg", "hdr.jpg", "enhanced.jpg", "natural.tif",
                                                "linear_calibrated_float32.tif", "compare.jpg",
-                                               "background_model.jpg")) and (cdir.parent / "finish.json").exists(),
+                                               "background_model.jpg")) and layout.at(cdir.parent, "finish.json").exists(),
               "finish outputs: natural, hdr, enhanced, linear calibrated, diagnostics")
         from astrocore import xmp
         for f, look in (("natural.jpg", "natural"), ("natural.tif", "natural"), ("hdr.jpg", "hdr")):
-            hx = xmp.read(fdir / f) or {}
+            hx = xmp.read(layout.at(fdir, f"finish/{f}")) or {}
             check(hx.get("tool") == "deepskyproc" and hx.get("step") == "finish" and hx.get("look") == look
                   and hx.get("inputs", [""])[0] == "combined_float32.tif" and len(hx.get("inputs", [])) > 1
                   and hx.get("options", {}).get("stretch"),
                   f"finished/{f} carries its processing history as XMP ({hx.get('event', {}).get('parameters')})")
-        with np.load(cdir / "maps.npz") as z:
+        with np.load(layout.at(cdir, "maps.npz")) as z:
             wmap = z["weight"].astype(np.float32)
         (r0, r1), (c0, c1) = frep["crop"]["rows"], frep["crop"]["cols"]
         inside_w = wmap[r0:r1, c0:c1]
         check(wmap.shape == comb.shape[:2] and float(np.percentile(inside_w, 0.5)) >= 0.25,
               f"crop keeps only well-covered sky (weight map; lowest kept depth "
               f"{float(np.percentile(inside_w, 0.5)):.2f} of full)")
-        lin = read_float(fdir / "linear_calibrated_float32.tif")
+        lin = read_float(layout.at(fdir, "finish/linear_calibrated_float32.tif"))
         ncx, ncy = cx - c0, cy - r0
 
         def sky_cells(img, ox, oy):
@@ -610,8 +611,8 @@ def main() -> int:
               f"star balance {frep['colour']['star_gains']})")
         # stars in their true colour (the natural look's default, and the 'eye' look): each star
         # recoloured from its temperature; hotter (bluer) stars must come out hotter
-        sc_rows = list(csv.DictReader(open(fdir / "star_colours.csv", encoding="utf-8"))) \
-            if (fdir / "star_colours.csv").exists() else []
+        sc_rows = list(csv.DictReader(open(layout.at(fdir, "finish/star_colours.csv"), encoding="utf-8"))) \
+            if layout.at(fdir, "finish/star_colours.csv").exists() else []
         pts_c = pts[:, :2] - [c0, r0]
         tt, ci_true = [], []
         for row in sc_rows:
@@ -625,7 +626,7 @@ def main() -> int:
         check(rho > 0.8,
               f"true star colours: star temperatures follow the true star colours (correlation {rho:.2f}, {len(tt)} stars; "
               f"{frep['star_colour'].get('temperature_k')})")
-        nat = read_float(fdir / "natural.tif") / 65535.0
+        nat = read_float(layout.at(fdir, "finish/natural.tif")) / 65535.0
         if True:
             skyv = float(np.median(nat.mean(axis=2)))
             core = float(nat[int(round(ncy)), int(round(ncx))].mean())
@@ -651,7 +652,7 @@ def main() -> int:
             info = json.loads((n2.parent / reruns[0] / "session.json").read_text())
             check("calibration" in info["reused"] and "inventory" in info["reused"],
                   f"re-run reuses inventory and calibration: {sorted(info['reused'])}")
-        check((n2 / "stacks" / "stacks.csv").exists(), "original night folder kept")
+        check(layout.at(n2 / "stacks", "stacks.csv").exists(), "original night folder kept")
         combs = [p.name for p in runs_of(cbase)]
         check(len(combs) == 2 and combs[0] == cdir.parent.name, f"integrate re-run in a new combined folder: {combs}")
 
@@ -664,8 +665,8 @@ def main() -> int:
         if new_dirs:
             nd = cdir.parent.parent / new_dirs[0]
             info = json.loads((nd / "session.json").read_text())
-            check(info["reused"].get("integrate") == str(newest_int) and (nd / "300mm" / "finished" / "natural.jpg").exists()
-                  and not (nd / "integrate.json").exists() and (newest_int / "300mm" / "finished" / "hdr.jpg").exists(),
+            check(info["reused"].get("integrate") == str(newest_int) and layout.at(nd / "300mm", "finish/natural.jpg").exists()
+                  and not layout.at(nd, "integrate.json").exists() and layout.at(newest_int / "300mm", "finish/hdr.jpg").exists(),
                   f"it finishes the newest integration ({Path(info['reused'].get('integrate', '')).name}) "
                   "and keeps the earlier finish")
 
@@ -681,7 +682,7 @@ def main() -> int:
         before = {p.name for p in runs_of(cbase)}
         code = run_cli(["run", *base, "--from", "integrate", "--no-finish"])
         (left,) = [p for p in runs_of(cbase) if p.name not in before]
-        check(code == 0 and (left / "300mm" / "combined_float32.tif").is_file() and not list(left.rglob("finished"))
+        check(code == 0 and layout.at(left / "300mm", "combined_float32.tif").is_file() and not list(left.rglob("finished"))
               and "finish" not in json.loads((left / "session.json").read_text())["stages_run"],
               f"--no-finish: the stack and no finished pictures (exit {code})")
         code = run_cli(["run", *base, "--from", "finish"])
@@ -693,15 +694,15 @@ def main() -> int:
 
         # the other stretches (finish.stretch_method, #206): the sky about as bright as natural's, the parameters
         # in the report
-        nat_rep = json.loads((cdir / "finished" / "report.json").read_text())["looks"]["natural"]
-        nat_img = np.asarray(__import__("PIL.Image", fromlist=["Image"]).open(cdir / "finished" / "natural.jpg"),
+        nat_rep = json.loads(layout.at(cdir, "finish/report.json").read_text())["looks"]["natural"]
+        nat_img = np.asarray(__import__("PIL.Image", fromlist=["Image"]).open(layout.at(cdir, "finish/natural.jpg")),
                              np.float32) / 255
         for meth, keys in (("ghs", ("D", "b", "SP", "LP", "HP")), ("arcsinh", ("beta",))):
             code = run_cli(["run", *base, "--from", "finish", "--set", "finish.looks=[\"natural\"]",
                             "--set", f'finish.stretch_method="{meth}"'])
             md = cdir.parent.parent / [p.name for p in runs_of(cbase)][-1]
-            mrep = json.loads((md / "300mm" / "finished" / "report.json").read_text())["looks"].get("natural", {})
-            img = np.asarray(__import__("PIL.Image", fromlist=["Image"]).open(md / "300mm" / "finished" / "natural.jpg"),
+            mrep = json.loads(layout.at(md / "300mm", "finish/report.json").read_text())["looks"].get("natural", {})
+            img = np.asarray(__import__("PIL.Image", fromlist=["Image"]).open(layout.at(md / "300mm", "finish/natural.jpg")),
                              np.float32) / 255
             sky_n, sky_m = float(np.median(nat_img.mean(axis=2))), float(np.median(img.mean(axis=2)))
             check(code == 0 and mrep.get("method") == meth and all(k in mrep for k in keys)
@@ -727,7 +728,7 @@ def main() -> int:
         code = run_cli(["integrate", *base, "--only", "M99 - Test Nebula/2024-01-13"])
         new_c = [p for p in runs_of(cbase) if p.name not in before]
         info = json.loads((new_c[0] / "session.json").read_text()) if new_c else {}
-        ij = json.loads((new_c[0] / "integrate.json").read_text()) if new_c and (new_c[0] / "integrate.json").exists() else {}
+        ij = json.loads(layout.at(new_c[0], "integrate.json").read_text()) if new_c and layout.at(new_c[0], "integrate.json").exists() else {}
         check(code == 0 and len(new_c) == 1 and info.get("nights") == ["2024-01-13"] and info.get("nights_chosen") is True
               and ij.get("nights") == ["2024-01-13"],
               f"--only one night: combined from that night alone ({info.get('nights')}, {ij.get('nights')}, "
@@ -747,7 +748,7 @@ def main() -> int:
                         "--set", "finish.looks=[\"natural\"]"])
         n3 = first_run(lib / "_processed" / "M98 - Late Target" / "2024-02-02")
         info = json.loads((n3 / "session.json").read_text()) if (n3 / "session.json").exists() else {}
-        check(code == 0 and (n3 / "manifest.csv").exists() and (n3 / "stacks" / "stacks.csv").exists()
+        check(code == 0 and layout.at(n3, "manifest.csv").exists() and layout.at(n3 / "stacks", "stacks.csv").exists()
               and "inventory" in info.get("stages_run", []),
               f"a target with no inventory yet runs it when resuming from calibrate (exit {code}, "
               f"stages {info.get('stages_run')})")
@@ -757,9 +758,9 @@ def main() -> int:
 
         # sorting again goes to a new folder and keeps the hand edits
         newest2 = runs_of(b2)[-1]
-        mf = newest2 / "manifest.csv"
+        mf = layout.at(newest2, "manifest.csv")
         if not mf.exists():
-            mf = n2 / "manifest.csv"
+            mf = layout.at(n2, "manifest.csv")
         rows = list(csv.DictReader(open(mf, encoding="utf-8")))
         target = next(r for r in rows if r["cls"] == "light")
         target["cls"] = "skip"
@@ -772,7 +773,7 @@ def main() -> int:
         new_dirs = [p for p in n2.parent.iterdir() if p.name not in before_dirs and p.name.startswith("2024-01-13")]
         kept = False
         if new_dirs:
-            rows_new = {r["path"]: r for r in csv.DictReader(open(new_dirs[0] / "manifest.csv", encoding="utf-8"))}
+            rows_new = {r["path"]: r for r in csv.DictReader(open(layout.at(new_dirs[0], "manifest.csv"), encoding="utf-8"))}
             kept = rows_new[target["path"]]["cls"] == "skip"
         check(code in (0, 1) and len(new_dirs) == 1 and kept,
               f"re-sorting into a new folder keeps a hand edit ({[p.name for p in new_dirs]}, kept={kept})")
@@ -794,9 +795,9 @@ def main() -> int:
         code = run_cli(["run", "--root", str(lib2), "--workers", "2", "--set", "general.target_mode=\"any\"",
                         "--set", "finish.looks=[\"natural\"]"])
         n4 = first_run(lib2 / "_processed" / "Backyard try" / "2024-03-05")
-        plan4 = list(csv.DictReader(open(n4 / "calibration_plan.csv", encoding="utf-8"))) \
-            if (n4 / "calibration_plan.csv").exists() else []
-        rep4 = next((n4 / "stacks").glob("*/report.json"), None) if (n4 / "stacks").exists() else None
+        plan4 = list(csv.DictReader(open(layout.at(n4, "calibration_plan.csv"), encoding="utf-8"))) \
+            if layout.at(n4, "calibration_plan.csv").exists() else []
+        rep4 = next((n4 / "stacks").glob("*/details/report.json"), None) if (n4 / "stacks").exists() else None
         used4 = json.loads(rep4.read_text())["frames_used"] if rep4 else 0
         check(code == 0 and used4 == 3, f"any folder name, 3-frame target stacked (exit {code}, {used4} frames)")
         check(bool(plan4) and "Calibration" in plan4[0]["dark"],
@@ -815,7 +816,7 @@ def main() -> int:
         check(tr4.get("frames_with_trails") == 1 and hit == [Path(sat_path).name] and tr4.get("masked_fraction"),
               f"trail found in the 3-frame stack and masked ({hit}, masked {tr4.get('masked_fraction')})")
         if rep4:
-            st5 = read_float(rep4.parent / "stack_float32.tif")
+            st5 = read_float(layout.at(layout.result_of(rep4), "stack_float32.tif"))
             diff5 = trail_residual(st5, truth4[r4["reference"]][1], truth4[sat_path][1])
             noise5 = float(np.median(r4["stack_noise_rgb_8px"])) * 8
             check(abs(diff5) < 3 * noise5, f"satellite trail removed (3 frames, no clipping): on-trail minus beside = "
@@ -854,12 +855,12 @@ def main() -> int:
         code = run_cli(["stack", *base, "--night", "2024-01-10", "--set", "stack.drizzle=2"])
         dz_runs = runs_of(b1)
         dz_dir = dz_runs[-1] / "stacks" / "300mm_ISO800_30s"
-        if code == 0 and (dz_dir / "report.json").exists():
+        if code == 0 and layout.at(dz_dir, "report.json").exists():
             from deepskyproc.render import read_float
-            r0 = json.loads((n1 / "stacks" / "300mm_ISO800_30s" / "report.json").read_text())
-            rd = json.loads((dz_dir / "report.json").read_text())
-            st0 = read_float(n1 / "stacks" / "300mm_ISO800_30s" / "stack_float32.tif")
-            std = read_float(dz_dir / "stack_float32.tif")
+            r0 = json.loads(layout.at(n1 / "stacks" / "300mm_ISO800_30s", "report.json").read_text())
+            rd = json.loads(layout.at(dz_dir, "report.json").read_text())
+            st0 = read_float(layout.at(n1 / "stacks" / "300mm_ISO800_30s", "stack_float32.tif"))
+            std = read_float(layout.at(dz_dir, "stack_float32.tif"))
             dzi = rd.get("drizzle") or {}
             check(dzi.get("scale") == 2 and std.shape[:2] == (2 * st0.shape[0], 2 * st0.shape[1])
                   and (rd["image_scale_arcsec_px"] is None and rd["stack_scale_arcsec_px"] is None
@@ -879,15 +880,15 @@ def main() -> int:
         # rejection methods (stack.rejection, #204): Winsorized and ESD give the plain stack's sky, name the method,
         # and reject about as little of the plain sky; drizzle keeps sigma clipping and says so
         from deepskyproc.render import read_float
-        st0 = read_float(n1 / "stacks" / "300mm_ISO800_30s" / "stack_float32.tif")
-        r0 = json.loads((n1 / "stacks" / "300mm_ISO800_30s" / "report.json").read_text())
+        st0 = read_float(layout.at(n1 / "stacks" / "300mm_ISO800_30s", "stack_float32.tif"))
+        r0 = json.loads(layout.at(n1 / "stacks" / "300mm_ISO800_30s", "report.json").read_text())
         check(r0.get("rejection") == {"asked": "sigma", "method": "sigma"}, f"the default is sigma: {r0.get('rejection')}")
         for meth in ("winsorized", "esd"):
             code = run_cli(["stack", *base, "--night", "2024-01-10", "--set", f'stack.rejection="{meth}"'])
             rj_dir = runs_of(b1)[-1] / "stacks" / "300mm_ISO800_30s"
-            if code == 0 and (rj_dir / "report.json").exists():
-                rr = json.loads((rj_dir / "report.json").read_text())
-                stj = read_float(rj_dir / "stack_float32.tif")
+            if code == 0 and layout.at(rj_dir, "report.json").exists():
+                rr = json.loads(layout.at(rj_dir, "report.json").read_text())
+                stj = read_float(layout.at(rj_dir, "stack_float32.tif"))
                 core = (slice(60, -60), slice(60, -60))
                 lvl0, lvlj = float(np.median(st0[core])), float(np.median(stj[core]))
                 check(rr.get("rejection", {}).get("method") == meth and abs(lvlj / lvl0 - 1) < 0.02
@@ -901,12 +902,12 @@ def main() -> int:
         # level stays the plain stack's
         code = run_cli(["stack", *base, "--night", "2024-01-10", "--set", 'stack.local_normalization="smooth"'])
         ln_dir = runs_of(b1)[-1] / "stacks" / "300mm_ISO800_30s"
-        if code == 0 and (ln_dir / "report.json").exists():
+        if code == 0 and layout.at(ln_dir, "report.json").exists():
             from deepskyproc.render import read_float
-            rl = json.loads((ln_dir / "report.json").read_text())
+            rl = json.loads(layout.at(ln_dir, "report.json").read_text())
             ln = rl.get("local_normalization") or {}
-            st0 = read_float(n1 / "stacks" / "300mm_ISO800_30s" / "stack_float32.tif")
-            stl = read_float(ln_dir / "stack_float32.tif")
+            st0 = read_float(layout.at(n1 / "stacks" / "300mm_ISO800_30s", "stack_float32.tif"))
+            stl = read_float(layout.at(ln_dir, "stack_float32.tif"))
             core = (slice(60, -60), slice(60, -60))
             lvl0, lvll = float(np.median(st0[core])), float(np.median(stl[core]))
             check(ln.get("mode") == "smooth" and ln.get("frames") == ln.get("of") == rl["frames_used"]

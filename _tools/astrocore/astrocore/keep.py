@@ -16,6 +16,7 @@ import numpy as np
 
 from . import finish as _finish
 from . import frames as _frames
+from . import layout
 from .events import clean
 from .render import load_npz
 
@@ -24,6 +25,12 @@ LINES_FILE = "adjust_lines.npz"             # the same for the picture of a dual
 FORMAT = 1
 STAR_ARRAYS = ("x", "y", "flux", "radius", "bg", "peak", "sat", "starlike", "colour")
 SPARE = 60000.0                             # the largest value written as a 16-bit float (they end at 65504)
+
+
+def find(folder: str | Path) -> Path:
+    """adjust.npz of a folder of finished pictures, as the finish stage names it, or of the result folder that it is in."""
+    beside = Path(folder) / FILE                # a run from before AstroProc 2.0, or a folder that someone made
+    return beside if beside.is_file() else layout.at(layout.result_of(folder), f"finish/{FILE}")
 
 
 def _pack(a: np.ndarray, noise: float) -> tuple[np.ndarray, float]:
@@ -45,7 +52,7 @@ def half_stars(m: dict, by: float = 0.5) -> dict:
 
 def write(folder: Path, pictures: dict, valid: np.ndarray, noise: float, stars: dict | None = None,
           meta: dict | None = None, file: str = FILE) -> Path:
-    """Keep linear pictures ({name: H x W x 3}, all of one size) in folder/adjust.npz (or `file`). stars: measure_stars()'s.
+    """Keep linear pictures ({name: H x W x 3}, all of one size) in the result folder's details/finish/adjust.npz (or `file`). stars: measure_stars()'s.
     meta: anything else to give back."""
     head = {"format": FORMAT, "noise": float(noise), "size": [int(valid.shape[1]), int(valid.shape[0])], "scale": {},
             "stars": None, "meta": meta or {}}
@@ -57,7 +64,7 @@ def write(folder: Path, pictures: dict, valid: np.ndarray, noise: float, stars: 
     if stars and stars.get("n"):
         head["stars"] = {"n": int(stars["n"]), "found": int(stars.get("found", stars["n"])), "fwhm": float(stars["fwhm"])}
         arrays |= {f"star_{k}": np.asarray(stars[k]) for k in STAR_ARRAYS}
-    path = Path(folder) / file
+    path = layout.to(folder, f"finish/{file}")
     np.savez(path, head=np.frombuffer(json.dumps(clean(head)).encode(), np.uint8), **arrays)
     return path
 

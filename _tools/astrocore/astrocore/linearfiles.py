@@ -18,6 +18,6 @@ def entry(kind: str, of: str, files: tuple[str, ...], done: str, left: str, stag
     return {"kind": kind, "of": of, "files": list(files), "done": done, "left": left, **({"stage": stage} if stage else {})}
 
 
-DISC = (entry(UNTOUCHED, "The stack", ("stack_linear.tif",),
+DISC = (entry(UNTOUCHED, "The stack", ("linear/stack_linear.tif",),
               "The best frames, calibrated, aligned and stacked. Brightness scaled to fit the file",
               "Sharpening, colour balance and the stretch"),)

@@ -41,6 +41,7 @@ from pathlib import Path
 import numpy as np
 
 from . import focus as _focus
+from . import layout
 from . import targetheight
 from .events import clean, write_json
 from .values import finite_float as _f
@@ -593,7 +594,7 @@ def night_rows(out: Path, track: targetheight.Track | None = None) -> tuple[list
     deepskyproc's stacks\\*\\report.json frames, cometproc's locate.json frame_list. track: the target's heights."""
     out = Path(out)
     try:
-        with open(out / "manifest.csv", newline="", encoding="utf-8") as fh:
+        with open(layout.at(out, "manifest.csv"), newline="", encoding="utf-8") as fh:
             man = list(csv.DictReader(fh))
     except OSError:
         return [], None, {}
@@ -631,12 +632,12 @@ def _registered_frames(out: Path) -> list[dict]:
     """registration: the frames the stacks' reports and locate.json (comet runs) list, each with its
     path, transform m and brightness scale k; files that don't read are skipped."""
     frames: list[dict] = []
-    for rp in sorted((out / "stacks").glob("*/report.json")):
+    for rp in layout.reports(out / "stacks"):
         try:
             frames += json.loads(rp.read_text(encoding="utf-8")).get("frames") or []
         except (OSError, ValueError):
             pass
-    lj = out / "locate.json"
+    lj = layout.at(out, "locate.json")
     if lj.is_file():
         try:
             for f in json.loads(lj.read_text(encoding="utf-8")).get("frame_list") or []:
@@ -947,7 +948,7 @@ def _corona_findings(runs_: list[dict], t0: dt.datetime, clock: Clock) -> list[d
 def _eclipse_lights(out: Path) -> list[dict]:
     """The manifest's light frames with a time, in time order."""
     try:
-        with open(out / "manifest.csv", newline="", encoding="utf-8") as fh:
+        with open(layout.at(out, "manifest.csv"), newline="", encoding="utf-8") as fh:
             man = list(csv.DictReader(fh))
     except OSError:
         man = []
@@ -1123,13 +1124,13 @@ def write(out_dir: Path, rep: dict) -> dict:
     chart = None
     if rep.get("focus"):            # the focus and temperature chart (#233); a report without it still stands
         try:
-            chart = _focus.chart(out_dir / _focus.FILE_CHART, rep["focus"], (rep.get("session") or {}).get("start"))
+            chart = _focus.chart(layout.to(out_dir, _focus.FILE_CHART), rep["focus"], (rep.get("session") or {}).get("start"))
         except Exception:  # noqa: BLE001 - a chart must not stop the report
             chart = None
         rep["focus_chart"] = _focus.FILE_CHART if chart else None
-    write_json(out_dir / FILE_JSON, rep)
-    (out_dir / FILE_MD).write_text(markdown(rep), encoding="utf-8")
-    out = {"session_health": str(out_dir / FILE_MD), "session_health_json": str(out_dir / FILE_JSON)}
+    write_json(layout.to(out_dir, FILE_JSON), rep)
+    layout.to(out_dir, FILE_MD).write_text(markdown(rep), encoding="utf-8")
+    out = {"session_health": str(layout.at(out_dir, FILE_MD)), "session_health_json": str(layout.at(out_dir, FILE_JSON))}
     if chart:
         out["session_health_focus_chart"] = chart
     return out

@@ -21,6 +21,7 @@ from solarproc import pipeline as P  # noqa: E402
 from astrocore.lucky import teach as T  # noqa: E402
 from solarproc.teach import TEACHER, colour_of  # noqa: E402
 from solarproc.config import DEFAULTS  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 HAND = {"sharpen_strength": 1.6, "sharpen_cut": 0.7, "flatten_limb": 0.5, "contrast": 2.0, "gamma": 1.4}
 
@@ -68,7 +69,7 @@ def test_the_colour_given_is_recognised():
 
 
 def test_a_resized_or_unrelated_result_is_refused(pair):
-    stack = T.read_picture(pair / "stack_linear.tif")
+    stack = T.read_picture(layout.at(pair, "stack_linear.tif"))
     with pytest.raises(ValueError, match="resized"):
         T.align_to_stack(stack, cv2.resize(stack, (500, 500)))
     with pytest.raises(ValueError, match="does not match"):
@@ -102,13 +103,13 @@ def test_the_finish_starts_from_the_reference_and_explicit_settings_win(tmp_path
 
 def test_fit_command_writes_and_adds_to_a_reference(pair, tmp_path):
     out = tmp_path / "ref.json"
-    assert cli.main(["fit", str(pair / "stack_linear.tif"), str(pair / "hand.tif"), "--out", str(out),
+    assert cli.main(["fit", str(layout.at(pair, "stack_linear.tif")), str(pair / "hand.tif"), "--out", str(out),
                      "--name", "a test"]) == 0
     ref = json.loads(out.read_text())
     assert ref["name"] == "a test" and len(ref["pairs"]) == 1 and "white-light" in ref["lights"]
     # the same pair again replaces itself; another kind of light is added beside it
-    assert cli.main(["fit", str(pair / "stack_linear.tif"), str(pair / "hand.tif"), "--out", str(out)]) == 0
-    assert cli.main(["fit", str(pair / "stack_linear.tif"), str(pair / "hand.tif"), "--out", str(out),
+    assert cli.main(["fit", str(layout.at(pair, "stack_linear.tif")), str(pair / "hand.tif"), "--out", str(out)]) == 0
+    assert cli.main(["fit", str(layout.at(pair, "stack_linear.tif")), str(pair / "hand.tif"), "--out", str(out),
                      "--light", "h-alpha"]) == 0
     ref = json.loads(out.read_text())
     assert len(ref["pairs"]) == 2 and set(ref["lights"]) == {"white-light", "h-alpha"}

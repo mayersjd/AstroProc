@@ -42,6 +42,8 @@ import math
 from collections import Counter
 from pathlib import Path
 
+from . import layout
+
 GEAR_JSON = "gear.json"
 SCALE_TOLERANCE = 0.10              # a measured image scale this far from the setup's is a mismatch
 FOCAL_DRIFT_TOLERANCE = 0.01        # a focal length changing more than this in a session is reported
@@ -416,13 +418,13 @@ def write(out, info: dict, tool: str = "") -> None:
     """gear.json in the one layout every tool writes (astrocore.gearrecord, #335)."""
     from . import gearrecord
     from .events import write_json
-    write_json(Path(out) / GEAR_JSON, gearrecord.from_check(tool, info))
+    write_json(layout.to(out, GEAR_JSON), gearrecord.from_check(tool, info))
 
 
 def read(out) -> dict:
     """gear.json back in the shape the tool keeps while it runs (a file from before #335 as it was)."""
     from . import gearrecord
-    p = Path(out) / GEAR_JSON
+    p = layout.at(out, GEAR_JSON)
     if not p.exists():
         return {}
     try:

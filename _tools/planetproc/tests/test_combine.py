@@ -17,6 +17,7 @@ from planetproc import combine, combine_scales, config, post, stack  # noqa: E40
 from astrocore import gearrecord  # noqa: E402
 from astrocore.lucky import sources  # noqa: E402
 from astrocore.lucky.disctool import release  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 TOOL_DIR = Path(__file__).resolve().parents[1]
 rng = np.random.default_rng(11)
@@ -187,7 +188,7 @@ def test_run_writes_a_combined_result():
         out = lib / "_processed" / "Jupiter" / "2026-01-10"
         comb = sorted(out.glob("combined_0300-0304_processed-*"))
         assert len(comb) == 1, sorted(p.name for p in out.iterdir())
-        rep = json.loads((comb[0] / "report.json").read_text())
+        rep = json.loads(layout.at(comb[0], "report.json").read_text())
         assert rep["status"] == "ok" and rep["kind"] == "combined"
         assert rep["members"] == [f"Jupiter/2026-01-10/2026-01-10-{t}_0_" for t in ("0300", "0302", "0304")]
         used = [c["frames_used"] for c in rep["combined"]["captures"]]
@@ -195,10 +196,10 @@ def test_run_writes_a_combined_result():
         assert not [w for w in rep["warnings"] if "were used" in w], rep["warnings"]
         k, w = zip(*[(c["brightness_scale"], c["weight"]) for c in rep["combined"]["captures"]], strict=True)
         assert abs(k[2] / 4 - 1) < 0.1 and max(k[:2]) < 1.1 and w[2] < 0.5 < min(w[:2]), (k, w)
-        assert (comb[0] / "final.png").exists() and (comb[0] / "session.json").exists()
+        assert layout.at(comb[0], "final.png").exists() and (comb[0] / "session.json").exists()
         cm = rep["central_meridian"]                              # in the middle of the combined captures
         assert set(cm) == {"at_utc", "system_I", "system_II"} and cm["at_utc"].startswith("2026-01-10T03:0"), cm
-        singles = [json.loads(p.read_text()) for p in out.glob("2026-01-10-0*_processed-*/report.json")]
+        singles = [json.loads(p.read_text()) for p in out.glob("2026-01-10-0*_processed-*/details/report.json")]
         assert len(singles) == 4 and all(s["status"] == "ok" and "_combine" not in s for s in singles)
         assert all(0 <= s["central_meridian"]["system_II"] < 360 for s in singles)
         assert all(s["stack"]["drizzle"] == 1.0 for s in singles), [s["stack"]["drizzle"] for s in singles]
@@ -213,7 +214,7 @@ def test_run_writes_a_combined_result():
         done = [e for e in ev if e["event"] == "run_done"][0]
         assert done["status"] == "ok"
         assert not list(work.iterdir()), f"frames left behind: {list(work.rglob('*'))}"
-        index = (lib / "_processed" / "index.html").read_text(encoding="utf-8")
+        index = layout.at(lib / "_processed", "index.html").read_text(encoding="utf-8")
         assert "combined_0300-0304" in index and f"CM I {cm['system_I']:.1f}°" in index
         # switched off: no combined result
         r, ev = _run("process", "--root", lib, "--json", "--set", "combine.enabled=false", "--planet", "Jupiter")
@@ -336,7 +337,7 @@ def test_run_combines_across_image_scales():
         out = lib / "_processed" / "Jupiter" / "2026-01-10"
         found = sorted(out.glob("combined_0300-0302_scales_processed-*"))
         assert len(found) == 1, sorted(p.name for p in out.iterdir())
-        rep = json.loads((found[0] / "report.json").read_text())
+        rep = json.loads(layout.at(found[0], "report.json").read_text())
         assert rep["status"] == "ok" and rep["kind"] == "combined", rep.get("reason")
         cs = rep["combined_scales"]
         assert cs["target"] == "Jupiter/2026-01-10/2026-01-10-0302_0_", cs["target"]
@@ -348,12 +349,12 @@ def test_run_combines_across_image_scales():
         assert 0.8 < coarse["gain"][0] < 1.25 and coarse["registered"] and coarse["match"] > 0.9
         assert abs(abs(coarse["rotation_deg"]) - 30.0) < 1.0, coarse
         for f in ("final.png", "stack_linear.tif", "noise_linear.tif", "session.json"):
-            assert (found[0] / f).exists(), f
+            assert layout.at(found[0], f).exists(), f
         assert rep["members"] == ids
         assert set(fine["rgb_shift_native_px"]) >= {"R", "B"} and "rgb_shift_before" not in rep
         assert rep["linear"]["rgb_shift_before"] == fine["rgb_shift_native_px"], rep["linear"]
-        a = sources._imread(str(found[0] / "stack_linear.tif"))
-        t = sources._imread(str(Path(fine["output"]) / "stack_linear.tif"))
+        a = sources._imread(str(layout.at(found[0], "stack_linear.tif")))
+        t = sources._imread(str(layout.at(Path(fine["output"]), "stack_linear.tif")))
         assert a.shape == t.shape
         assert [e for e in ev if e["event"] == "run_done"][0]["status"] == "ok"
         r, ev = _run("process", "--root", lib, "--json", "--set", "combine.across_scales=false")
@@ -391,7 +392,7 @@ def test_run_with_a_gear_setup():
         assert r.returncode == 0, (r.returncode, r.stderr[-2000:])
         comb = sorted((lib / "_processed" / "Jupiter" / "2026-01-10").glob("combined_0300-0302_processed-*"))
         assert len(comb) == 1
-        rep = json.loads((comb[0] / "report.json").read_text())
+        rep = json.loads(layout.at(comb[0], "report.json").read_text())
         assert rep["gear"]["format"] == gearrecord.FORMAT and rep["gear"]["tool"] == "planetproc"     # the one layout (#335)
         rep["gear"] = gearrecord.capture(rep["gear"])
         assert rep["status"] == "ok" and rep["gear"]["setup"] and "how" in rep["gear"], rep.get("gear")

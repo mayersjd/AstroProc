@@ -79,7 +79,7 @@ def test_report_writes_pictures_and_json(tmp_path):
     assert sorted(p.split("/")[-1].split("\\")[-1] for p in m["images"]) == ["flatness.png",
                                                                              "flatness_corners.jpg"]
     from PIL import Image
-    tile = Image.open(tmp_path / "flatness_corners.jpg")
+    tile = Image.open(tmp_path / "details" / "flatness_corners.jpg")
     assert tile.size == (3 * flatness.TILE + 8,) * 2
     json.dumps(m)                                    # goes into report.json as it is
     assert flatness.message("lights_1", m).startswith("lights_1: field flatness: stars toward the top-left")

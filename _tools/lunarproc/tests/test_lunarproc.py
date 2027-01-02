@@ -23,6 +23,7 @@ from lunarproc.config import DEFAULTS, describe_settings, load_config  # noqa: E
 
 sys.path.insert(0, str(HERE.parents[1] / "sample_data"))
 from run_samples import python_for  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 
 def _fc(**kw):
@@ -203,7 +204,7 @@ def test_a_capture_cut_short_is_stacked_with_a_warning(tmp_path, sample_ser):
                        capture_output=True, text=True, env=env, cwd=str(HERE.parent))
     assert r.returncode == 0, r.stderr[-2000:]
     want = "capture cut short: 12 of 30 frames"
-    report = json.loads((out / "report.json").read_text(encoding="utf-8"))
+    report = json.loads(layout.at(out, "report.json").read_text(encoding="utf-8"))
     assert any(w.startswith(want) for w in report["warnings"]), report["warnings"]
     assert want in r.stdout + r.stderr
 
@@ -236,7 +237,7 @@ def test_captures_side_by_side_give_the_same_results(tmp_path, sample_ser):
         assert not last or [Path(k).name for k in last[0]["outputs"]["captures"]][:2] == ["a_1400", "b_1410"]
     assert said[1] == said[2]
     for cap in made[1]:
-        for name in ("final.png", "stack_linear.tif", "noise_linear.tif"):
+        for name in ("finished/final.png", "linear/stack_linear.tif", "details/noise_linear.tif"):
             assert (made[1][cap] / name).read_bytes() == (made[2][cap] / name).read_bytes(), (cap, name)
 
 
@@ -253,6 +254,6 @@ def test_a_library_given_as_a_relative_path_keeps_its_results(tmp_path, sample_s
         r = subprocess.run([sys.executable, "-m", "lunarproc", "run", "--root", root, "--review"],
                            capture_output=True, text=True, env=env, cwd=str(cwd))
         assert r.returncode == 3, r.stdout[-2000:] + r.stderr[-2000:]         # paused after the scan
-        assert (lib / "_processed" / "Moon" / "catalog.csv").is_file()
+        assert layout.at(lib / "_processed" / "Moon", "catalog.csv").is_file()
         assert sorted(p.name for p in lib.iterdir()) == ["Moon", "_processed"]
         assert not (lib / "Moon" / "_processed").exists()

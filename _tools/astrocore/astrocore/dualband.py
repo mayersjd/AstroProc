@@ -21,6 +21,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from . import curves
+from . import layout
 
 RED_LINES = {"H-alpha": 656.3, "SII": 672.4}
 BLUE_LINES = {"OIII": 500.7, "H-beta": 486.1}
@@ -298,7 +299,7 @@ def make(raw: np.ndarray, valid: np.ndarray, sat, light: dict, normal: dict | No
     head = {"PROGRAM": finish._program(), "NOTE": "background removed"} | (wcs_header(wcs) if wcs is not None else {})
     files = []
     for ch, name, stem in ((red, names["red"], _stem(lines.red)), (oiii, names["oiii"], "oiii")):
-        files.append(render.write_fits(out_dir / f"{stem}.fits", ch, {**head, "FILTER": name}))
+        files.append(render.write_fits(layout.to(out_dir, f"finish/{stem}.fits"), ch, {**head, "FILTER": name}))
     r_gain, boost, gains = palette_gains(red, oiii, valid, sat, fs.get("dualband_oiii"))
     x = np.dstack([r_gain * red, boost * oiii, boost * oiii]).astype(np.float32)
     del red, oiii
@@ -315,9 +316,9 @@ def make(raw: np.ndarray, valid: np.ndarray, sat, light: dict, normal: dict | No
     x, m, n = natural_stars(x, valid, normal, sat, half, boost)
     y = _draw(x, m, valid, sat, noise, lines.palette, fs, library, out_dir, rep)
     stem, hist = lines.palette.lower(), xmp.with_look(lines.palette.lower())
-    files.append(render.write_jpeg(out_dir / f"{stem}.jpg", y, fs["jpeg_quality"], history=hist))
+    files.append(render.write_jpeg(layout.to(out_dir, f"finish/{stem}.jpg", layout.FINISHED), y, fs["jpeg_quality"], history=hist))
     if fs["tiff16"]:
-        files.append(render.write_tiff16(out_dir / f"{stem}.tif", y, history=hist))
+        files.append(render.write_tiff16(layout.to(out_dir, f"finish/{stem}.tif", layout.FINISHED), y, history=hist))
     rep.info(f"dual-band filter: {names['red']} and {names['oiii']} taken apart "
              + ("with the camera's light curves" if info["method"] == "responses" else
                 f"the simple way ({info['curve']})") + f"; {stem}.jpg has OIII x{boost:.2f}")

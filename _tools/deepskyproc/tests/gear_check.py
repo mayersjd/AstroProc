@@ -25,6 +25,7 @@ os.environ["ASTRO_GEAR"] = str(Path(tempfile.mkdtemp(prefix="dsp_gear_")) / "no_
 
 import synthetic_check as S  # noqa: E402
 from astrocore import gearrecord  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 FAILS: list[str] = []
 NIGHT = "2024-01-13"
@@ -110,7 +111,7 @@ def unit_checks(td: Path) -> None:
           f"expected scale from the setup: {gr['telescope_ISO800_30s']['expected_scale_arcsec_px']}\"/px")
     check(gr["135mm_ISO800_30s"]["setup"] is None and any("no gear setup matches" in m for m in g["mismatches"]),
           f"auto: a 135 mm lens no setup matches is a mismatch ({g['mismatches']})")
-    check((night / "gear.json").exists(), "gear.json written")
+    check(layout.at(night, "gear.json").exists(), "gear.json written")
     gg = gearcheck.group_gear(g)
     check(gg.get("300mm_ISO800_60s", {}).get("focal_mm") == 300.0 and "135mm_ISO800_30s" not in gg,
           f"group_gear for the stack stage: {gg}")
@@ -154,7 +155,7 @@ def unit_checks(td: Path) -> None:
           f"frame_focal: drifting group measured ({f2})")
     check(len(fm) == 1 and fm[0].startswith("g2:") and "focal length changed" in fm[0],
           f"frame_focal: only the drifting group is reported ({fm})")
-    rows = (fd / "stacks" / "focal_lengths.csv").read_text().splitlines()
+    rows = layout.at(fd / "stacks", "focal_lengths.csv").read_text().splitlines()
     check(len(rows) == 13 and rows[0] == "frame,group,time,scale_to_reference,focal_mm" and
           "2024-01-13T21:00:00" in rows[1] and rows[1].endswith(",302.00"),
           f"focal_lengths.csv: one row per frame with its time ({rows[:2]})")
@@ -210,8 +211,8 @@ def chosen_after_stacking(lib: Path, base: list[str], nights: Path) -> None:
         platesolve.solve_picture = orig
     check(code == 0, f"the run goes through (exit {code})")
     night = run_folders(nights)[-1]
-    (grp, e), = gearrecord.to_check(json.loads((night / "gear.json").read_text()))["groups"].items()
-    rep = json.loads((night / "stacks" / grp / "report.json").read_text())
+    (grp, e), = gearrecord.to_check(json.loads(layout.at(night, "gear.json").read_text()))["groups"].items()
+    rep = json.loads(layout.at(night / "stacks" / grp, "report.json").read_text())
     check(e["setup"] == "Test scope + reducer" and e["how"] == gear.BY_SCALE_DONE, f"the scale chose the reducer ({e['how']})")
     check((rep["gear_setup"], rep["focal_mm"], rep["pixel_um"], rep["gear_source"]) ==
           ("Test scope + reducer", 800.0, 3.0, "gear file"), f"the stack's report names it ({rep['gear_setup']})")
@@ -242,7 +243,7 @@ def main() -> int:
         code, ev = run_json(["inventory", *base])
         check(code == 0, f"inventory with matching gear does not pause (exit {code})")
         n2 = S.first_run(n2b)
-        g = gearrecord.to_check(json.loads((n2 / "gear.json").read_text()))
+        g = gearrecord.to_check(json.loads(layout.at(n2, "gear.json").read_text()))
         check(g["groups"]["300mm_ISO800_60s"]["setup"] == "Test 300 mm lens",
               f"light group -> 'Test 300 mm lens' ({g['groups']})")
         sj = json.loads((n2 / "session.json").read_text())
@@ -259,25 +260,25 @@ def main() -> int:
         check(any(e.get("event") == "run_done" and e.get("status") == "paused" for e in ev), "run_done paused")
         from astrocore.sessions import run_folders
         latest = run_folders(n2b)[-1]
-        check(not (latest / "calibration").exists(), "nothing calibrated before the confirmation")
+        check(not layout.at(latest, "calibration").exists(), "nothing calibrated before the confirmation")
 
         print("\n-- continue with --gear-confirmed")
         code, ev = run_json(["run", *base, "--from", "calibrate", "--gear-setup", "Test scope", "--gear-confirmed",
                              "--review"])
         check(code == 3 and "stacks" in review_text(ev), f"confirmed: calibrates, stacks, pauses at the stack "
                                                          f"review (exit {code})")
-        rep = json.loads((latest / "stacks" / "300mm_ISO800_60s" / "report.json").read_text())
+        rep = json.loads(layout.at(latest / "stacks" / "300mm_ISO800_60s", "report.json").read_text())
         check(rep.get("gear_setup") == "Test scope" and abs(rep["image_scale_arcsec_px"] - 0.619) < 0.002,
               f"stack report: gear setup and image scale from it ({rep.get('gear_setup')}, "
               f"{rep.get('image_scale_arcsec_px')}\"/px, {rep.get('focal_mm')} mm)")
-        g = gearrecord.to_check(json.loads((latest / "gear.json").read_text()))
+        g = gearrecord.to_check(json.loads(layout.at(latest, "gear.json").read_text()))
         check(g["confirmed"] is True, "gear.json: confirmed")
-        t_stacks = (latest / "stacks" / "stacks.csv").stat().st_mtime
+        t_stacks = layout.at(latest / "stacks", "stacks.csv").stat().st_mtime
 
         code, ev = run_json(["run", *base, "--from", "calibrate", "--gear-setup", "Test scope", "--gear-confirmed",
                              "--review"])
         check("already done up to stack" in messages(ev) and
-              (latest / "stacks" / "stacks.csv").stat().st_mtime == t_stacks,
+              layout.at(latest / "stacks", "stacks.csv").stat().st_mtime == t_stacks,
               f"continuing again skips the night that already finished (exit {code})")
 
         print("\n-- the measured image scale disagrees (fake plate solve: 1250 mm)")
@@ -297,19 +298,19 @@ def main() -> int:
         from astrocore import readers as _R
         import numpy as np
         from astrocore.render import read_float
-        simg, shdr = _R.read_fits_data(sdir / "stack.fits")
+        simg, shdr = _R.read_fits_data(layout.at(sdir, "stack.fits"))
         same = np.array_equal(np.moveaxis(np.asarray(simg, np.float32), 0, -1),
-                              np.nan_to_num(read_float(sdir / "stack_float32.tif")))
-        srep = json.loads((sdir / "report.json").read_text())
+                              np.nan_to_num(read_float(layout.at(sdir, "stack_float32.tif"))))
+        srep = json.loads(layout.at(sdir, "report.json").read_text())
         check(abs(float(shdr.get("CRVAL1", 0)) - 185.0) < 1e-9 and same
               and (srep.get("sky") or {}).get("scale_arcsec_px") == round(206.265 * 3.0 / 1250, 5),
               "the solve's sky coordinates are in stack.fits (its pixels unchanged) and report.json (#1226)")
-        g = gearrecord.to_check(json.loads((newest / "gear.json").read_text()))
+        g = gearrecord.to_check(json.loads(layout.at(newest, "gear.json").read_text()))
         e = g["groups"]["300mm_ISO800_60s"]
         check(e.get("implied_focal_mm") == 1250 and e.get("scale_check") == "disagrees" and not g["confirmed"],
               f"gear.json records the measurement ({e.get('implied_focal_mm')} mm, {e.get('scale_check')})")
         ff = e.get("frame_focal") or {}
-        check(ff.get("reference_focal_mm") == 1250 and (newest / "stacks" / "focal_lengths.csv").exists(),
+        check(ff.get("reference_focal_mm") == 1250 and layout.at(newest / "stacks", "focal_lengths.csv").exists(),
               f"per-frame focal lengths from the plate-solved reference ({ff})")
 
         chosen_after_stacking(lib, base, n2b)

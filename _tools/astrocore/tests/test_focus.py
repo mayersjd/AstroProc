@@ -172,12 +172,12 @@ def test_report_section_and_chart(tmp_path):
     rep = health.night_report(tmp_path, "deepskyproc", "inventory", "M42")
     assert rep["focus"] and rep["focus"][0]["refocus_every_min"]
     out = health.write(tmp_path, rep)
-    png = tmp_path / focus.FILE_CHART
+    png = tmp_path / "details" / focus.FILE_CHART
     assert out["session_health_focus_chart"] == str(png) and png.is_file()
     from PIL import Image
     with Image.open(png) as im:
         assert im.size[0] == 1000 and im.size[1] >= 300
-    md = (tmp_path / health.FILE_MD).read_text(encoding="utf-8")
+    md = (tmp_path / "details" / health.FILE_MD).read_text(encoding="utf-8")
     assert "## Focus and temperature" in md and f"]({focus.FILE_CHART})" in md and "refocus about every" in md
     logged = []
     health.log(rep, SimpleNamespace(info=logged.append))

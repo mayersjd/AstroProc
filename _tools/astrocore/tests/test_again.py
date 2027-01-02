@@ -32,7 +32,7 @@ def kept(tmp_path_factory) -> keep.Kept:
     assert stars["n"] > 30
     tmp = tmp_path_factory.mktemp("kept")
     keep.write(tmp, {"clean": img}, valid, NOISE, stars)
-    return keep.Kept(tmp / keep.FILE)
+    return keep.Kept(keep.find(tmp))
 
 
 def options(changes: dict) -> dict:

@@ -17,6 +17,7 @@ sys.path.insert(0, str(HERE.parent))
 import deepskyproc  # noqa: E402, F401  (finds astrocore)
 from astrocore import localnorm  # noqa: E402
 from deepskyproc import flatedges  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 FAILS: list[str] = []
 H, W = 2348, 3522
@@ -82,7 +83,7 @@ def put(root: Path, name: str, cells: dict, flat: str = "flat_Flats_0123456789ab
     folder = root / name / "stacks" / "g"
     folder.mkdir(parents=True)
     np.savez_compressed(folder / "sky_cells.npz", **cells)
-    cal = root / name / "calibration"
+    cal = layout.to(root / name, "calibration")
     cal.mkdir()
     (cal / "calibration.json").write_text(json.dumps(
         {"groups": {"g": {"sets": {"flat": "F"}}}, "masters": {"F": {"file": "D:\\masters\\" + flat + ".npy"}}}),
@@ -137,7 +138,7 @@ def test_nights_that_see_nothing_dont_count() -> None:
         nights = [night(60 + i, move, True, False, n) for i, (move, n) in enumerate(
             (((450, 300), 24), ((-350, 400), 24), ((20, 300), 12), ((-15, 250), 12), ((10, -20), 12)))]
         folders = [put(root, f"night {i}", c) for i, c in enumerate(nights)]
-        seen = [json.loads((f / "flat_edges.json").read_text(encoding="utf-8"))["seen"][0] for f in folders]
+        seen = [json.loads(layout.at(f, "flat_edges.json").read_text(encoding="utf-8"))["seen"][0] for f in folders]
         check("each night says what it can see of the left edge", min(seen[:2]) > 0.7 and max(seen[2:]) < 0.3, str(seen))
         stack, clean = stack_of(nights[0], True, False)
         before = stack.copy()
@@ -195,13 +196,13 @@ def test_files() -> None:
         found = sorted(p.relative_to(root / "shared").as_posix() for p in (root / "shared").rglob("*.json"))
         check("each measurement is kept with its flat", found == [
             "0123456789ab/Target_A_2024-01-02_g.json", "ffffffffffff/Target_B_2024-01-03_g.json"], str(found))
-        cal = root / "Target A/2024-01-02" / "calibration"
+        cal = layout.at(root / "Target A" / "2024-01-02", "calibration")
         flatedges.measure_night(a.parent, ["g"], cal, root / "shared", "Target A/2024-01-02", Quiet())
         check("a new run replaces the night's measurement", len(list((root / "shared").rglob("*"))) == 4)
         info = flatedges.correct(np.zeros((H, W, 3), np.float32), a, root / "shared")
         check("only measurements of the same flat count", info["measured_in"] == ["Target A/2024-01-02 g"],
               str(info["measured_in"]))
-        own = a / "flat_edges.json"
+        own = layout.at(a, "flat_edges.json")
         kept = root / "shared" / "0123456789ab" / "Target_A_2024-01-02_g.json"
         old = json.loads(own.read_text(encoding="utf-8"))
         del old["seen"]
@@ -211,7 +212,7 @@ def test_files() -> None:
         check("an earlier version's measurement is made again, and the run's own file stays as it was",
               again == info and "seen" in json.loads(kept.read_text(encoding="utf-8"))
               and "seen" not in json.loads(own.read_text(encoding="utf-8")))
-        (a / "flat_edges.json").unlink()
+        own.unlink()
         check("a stack from an earlier version is used as it is",
               flatedges.correct(np.zeros((H, W, 3), np.float32), a, root / "shared") == {})
         check("too few frames: nothing measured",

@@ -93,6 +93,8 @@ TMPDIR = re.compile(re.escape(tempfile.gettempdir()).replace("\\\\", r"[\\/]+") 
 # sizes and times. A test that builds its library afresh in a new temporary folder gets new keys every
 # run, so they are taken out; the files they name are still compared.
 CACHE_KEY = re.compile(r"_[0-9a-f]{12}(?=(_mask)?\.(npy|npz|json|fits|tif)\b)")
+# the folders inside a result that say only which group or stage a file is of: the three of 2.0 (astrocore.layout), and the stages' of before
+GROUP_DIRS = re.compile(r"(?<![^\\/\"' ])(finished|linear|details|finish|hdr|ring|lunar|composite|timelapse)[\\/]+(?=[^\\/ ])")
 VERSION = re.compile(r"\bv?\d+\.\d+\.\d+(?:[.\w-]*)?\b")
 IMAGE = {".tif", ".tiff", ".png", ".jpg", ".jpeg", ".bmp"}
 ARRAYS = {".npy", ".npz"}
@@ -110,6 +112,8 @@ CACHE_DIRS = {"horizons", "gaia", "skyimage", "skyview", "hips2fits", "sbdb", "h
 # ----------------------------------------------------------------------------------- normalising
 class Norm:
     """What to take out of strings: the run's own folders, the current time, versions."""
+
+    moved = False               # --moved: a file that is in another of a result's folders counts as the same file
 
     def __init__(self, roots: dict[str, str], versions: bool, now: dt.datetime | None = None, zipped: bool = False):
         self.zipped = zipped                    # photos in `M 42.zip` count as the ones in `M 42`
@@ -129,6 +133,8 @@ class Norm:
         s = CACHE_KEY.sub("_<key>", s)
         s = self._times(s)
         s = ONLINE_ERROR.sub(r"\1: <online error>", s)
+        if self.moved:
+            s = GROUP_DIRS.sub("", s)
         if not self.versions:
             s = VERSION.sub("<version>", s)
         return s
@@ -704,6 +710,9 @@ def _parser() -> argparse.ArgumentParser:
         p.add_argument("--report", help="write the comparison as JSON to this file")
         p.add_argument("--versions", action="store_true",
                        help="also compare version numbers (normally taken out, so a version bump is not a difference)")
+        p.add_argument("--moved", action="store_true",
+                       help="a file that only moved to another of a result's folders (finished, linear, details, or a stage's) "
+                            "is the same file: its contents are compared")
         p.add_argument("--tolerance", nargs="?", type=_limit, const=tolerance.LIMIT, metavar="NOISE",
                        help="ask whether the differences are small enough, not whether there are any: pictures may "
                             f"differ by this share of their own noise (default {tolerance.LIMIT:g})")
@@ -832,7 +841,7 @@ def _compare_graphics(a, cos, gear, site, keep, tmp) -> dict | None:
             print(f"  not judged  {d['file']}: {d.get('how') or d}")
         results.append(r)
         used = [json.loads(p.read_text(encoding="utf-8")).get("engine", {}).get("used")
-                for p in sorted((keep / "new" / tool).rglob("stacks/*/report.json"))]
+                for p in sorted((keep / "new" / tool).rglob("stacks/*/details/report.json"))]
         print(f"  {tool}: {used.count('graphics card')} of {len(used)} stacks made by the graphics card")
         if "graphics card" not in used:
             results.append({"failed": [f"{tool}: the graphics card made no stack"]})
@@ -902,6 +911,7 @@ def main(argv=None) -> int:
     if argv is None:
         _reexec_with_numpy()
     a = _parser().parse_args(argv)
+    Norm.moved = a.moved
 
     if a.cmd == "trees":
         return _compare_folders(a)

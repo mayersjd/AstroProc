@@ -43,6 +43,7 @@ import _testenv  # noqa: E402,F401  (no shared gear file)
 from lunar_sim import LunarSim  # noqa: E402
 from eclipseproc import cli  # noqa: E402
 from astrocore import sunmoon as ephem  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 SITE = (32.7767, -96.7970, 131.0)
 CLOCK_FAST, ZONE = 83.0, -6
@@ -92,7 +93,7 @@ def model_check(out: Path, tl: dict) -> None:
     moment, draws that moment's Moon: its brightness and its shadow's edge."""
     from eclipseproc import imaging, lunar_timelapse as LT, shadowmodel
     from eclipseproc.sessions import resolve_composite, resolve_lunar
-    rep = json.loads((out / "timelapse" / "report.json").read_text())
+    rep = json.loads(layout.at(out, "timelapse/report.json").read_text())
     n_r = sum(e["rendered"] for e in tl["smooth"])
     print(f"smooth: {n_r} of {len(tl['smooth'])} frames rendered from the shadow model, gains "
           f"{min(rep['shadow_model']['gains']):.2f}-{max(rep['shadow_model']['gains']):.2f}")
@@ -172,7 +173,7 @@ def main() -> None:
         assert inv["eclipse_type"] == "total" and inv["counts"].get("lunar") == n_light, inv
 
         # stage 3: coverage of every moment against the ephemeris at its true time
-        lr = json.loads((out / "lunar" / "report.json").read_text())
+        lr = json.loads(layout.at(out, "lunar/report.json").read_text())
         errs = []
         for m in lr["moments"]:
             t_true = (dt.datetime.fromisoformat(m["cam_time"]) - dt.timedelta(seconds=CLOCK_FAST)) \
@@ -188,8 +189,8 @@ def main() -> None:
         assert set(lr["picks"]) == {"partial", "totality"}
         for name in ("moon_partial_natural.jpg", "moon_partial_enhanced.jpg", "moon_totality_natural.jpg",
                      "moon_totality_enhanced.jpg"):
-            assert (out / "lunar" / name).exists(), name
-        img = cv2.imread(str(out / "lunar" / "moon_partial_natural.jpg")).astype(np.float32)
+            assert layout.at(out, f"lunar/{name}").exists(), name
+        img = cv2.imread(str(layout.at(out, "lunar/moon_partial_natural.jpg"))).astype(np.float32)
         h, w = img.shape[:2]
         yy, xx = np.indices((h, w))
         disc = np.hypot(xx - w / 2, yy - h / 2) < 0.6 * (w / 2.5)
@@ -200,7 +201,7 @@ def main() -> None:
         assert r[dark].mean() > 1.5 * b[dark].mean() and img[disc].sum(-1)[dark].mean() / 3 > 20
 
         # composite: clock and camera
-        comp = json.loads((out / "composite" / "report.json").read_text())
+        comp = json.loads(layout.at(out, "composite/report.json").read_text())
         clk, ca = comp["clock"], comp["camera_angle"]
         psi_t0 = PSI0 + DRIFT * (dt.datetime.fromisoformat(ca["t0"]) - sim.ecl["P1"]).total_seconds() / 3600
         print(f"composite: zone {clk['assumed_zone_hours']}, clock error {clk['camera_clock_error_s']} s "
@@ -210,12 +211,12 @@ def main() -> None:
         assert sorted(Path(x).name for x in comp["images"]) == ["phases_arc.jpg", "phases_arc.tif",
                                                                 "phases_shadow.jpg", "phases_shadow.tif",
                                                                 "phases_sky.jpg", "phases_sky.tif"]
-        shadow_check(out / "composite" / "phases_shadow.tif", comp["layouts"]["shadow"])
+        shadow_check(layout.at(out, "composite/phases_shadow.tif"), comp["layouts"]["shadow"])
         # timelapse: Moon held still, labels in daylight time
-        tdir = out / "timelapse"
+        tdir = out / "details" / "timelapse"
         tl = json.loads((tdir / "timeline.json").read_text())
         for version in ("stepping", "smooth"):
-            cap = cv2.VideoCapture(str(tdir / f"lunar_timelapse_{version}.mp4"))
+            cap = cv2.VideoCapture(str(out / "finished" / f"lunar_timelapse_{version}.mp4"))
             cs_, rs_ = [], []
             k = 0
             while True:

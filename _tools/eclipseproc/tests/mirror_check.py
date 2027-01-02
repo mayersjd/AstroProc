@@ -44,6 +44,7 @@ from eclipseproc import cli, gearcheck  # noqa: E402
 from astrocore import gearrecord  # noqa: E402
 from astrocore import sunmoon as ephem  # noqa: E402
 from eclipseproc.composite import solve_camera_angle  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 U = dt.timezone.utc
 NYC = dict(day=dt.date(2024, 4, 8), lat=40.7128, lon=-74.0060, h=10.0, tz=-4.0)
@@ -197,9 +198,9 @@ def check_pipeline(td: Path) -> None:
     assert done == ["inventory", "calibrate", "hdr", "composite"], done
     assert "after composite" in msg and "isn't ticked Mirrored" in msg, msg
     out = Path(next(e for e in ev if e["event"] == "session_start")["out"])
-    cam = json.loads((out / "composite" / "report.json").read_text())["camera_angle"]
+    cam = json.loads(layout.at(out, "composite/report.json").read_text())["camera_angle"]
     assert cam["mirrored"] and cam["mirroring"]["from"] == "measured" and cam["mirroring"]["clear"], cam
-    g = gearrecord.to_check(json.loads((out / "gear.json").read_text()))
+    g = gearrecord.to_check(json.loads(layout.at(out, "gear.json").read_text()))
     assert g["mirroring"]["used"] and any("Mirrored" in x for x in g["mismatches"]), g
     assert any("the image is mirrored" in x for x in messages(ev, "info")), messages(ev, "info")
 
@@ -210,9 +211,9 @@ def check_pipeline(td: Path) -> None:
     out2 = Path(next(e for e in ev if e["event"] == "session_start")["out"])
     print(f"  continued: stages {done}, same folder {out2 == out}")
     assert code == 0 and done == ["timelapse"] and out2 == out, (code, done, out2, messages(ev))
-    assert gearrecord.to_check(json.loads((out / "gear.json").read_text()))["confirmed"]
+    assert gearrecord.to_check(json.loads(layout.at(out, "gear.json").read_text()))["confirmed"]
     from annular_check import check_video
-    w = check_video(sim, out / "timelapse", "stepping", {})
+    w = check_video(sim, layout.at(out, "timelapse"), "stepping", {})
     print(f"  the video: {w}")
     # turned the wrong way, the Moon would be tens of degrees off here (the two fits differ by 45 deg);
     # the few degrees allowed are a thin crescent near greatest eclipse, whose own limb fit places
@@ -232,7 +233,7 @@ def check_pipeline(td: Path) -> None:
     assert code == 0 and done == ["composite", "timelapse"], (code, done, messages(ev))
     assert not any("Mirrored" in x for x in messages(ev)), messages(ev)
     out3 = Path(next(e for e in ev if e["event"] == "session_start")["out"])
-    assert out3 != out and json.loads((out3 / "composite" / "report.json").read_text())["camera_angle"]["mirrored"]
+    assert out3 != out and json.loads(layout.at(out3, "composite/report.json").read_text())["camera_angle"]["mirrored"]
 
 
 def check_lunar(td: Path) -> None:
@@ -256,7 +257,7 @@ def check_lunar(td: Path) -> None:
     rv = [e for e in ev if e["event"] == "review_needed"]
     done = [e["stage"] for e in ev if e["event"] == "stage_done"]
     out = Path(next(e for e in ev if e["event"] == "session_start")["out"])
-    cam = json.loads((out / "composite" / "report.json").read_text())["camera_angle"]
+    cam = json.loads(layout.at(out, "composite/report.json").read_text())["camera_angle"]
     print(f"lunar: stages {done}, exit {code}; mirroring {cam['mirroring']}")
     assert cam["mirrored"] and cam["mirroring"]["from"] == "measured", cam
     assert code == cli.EXIT_PAUSED and len(rv) == 1 and "after composite" in rv[0]["message"], (code, rv)

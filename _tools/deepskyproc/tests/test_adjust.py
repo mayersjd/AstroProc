@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from deepskyproc import adjust  # noqa: E402  (before astrocore: it finds the folder that holds it)
 from deepskyproc.config import DEFAULTS  # noqa: E402
 from astrocore import adjust as live_adjust  # noqa: E402
-from astrocore import finish, keep, limits, render  # noqa: E402
+from astrocore import finish, keep, layout, limits, render  # noqa: E402
 from astrocore.events import Reporter  # noqa: E402
 
 
@@ -33,7 +33,7 @@ def folder(tmp_path_factory):
     s = copy.deepcopy(DEFAULTS)
     s["finish"].update(chart=False, colour="matrix", crop="none")
     s["platesolve"]["enabled"] = False
-    finish.finish_one(tmp / "combined_float32.tif", tmp / "finished", s, Reporter("test"), None)
+    finish.finish_one(tmp / "combined_float32.tif", tmp, s, Reporter("test"), None)
     return tmp / "finished"
 
 
@@ -48,7 +48,7 @@ def other_value(e: dict):
 def check_the_edits(folder, only=None):
     """Every edit changes the looks that it says and no other. only: the group to check."""
     tool = adjust.tool()
-    redraw = tool.redraw(keep.Kept(folder / keep.FILE))
+    redraw = tool.redraw(keep.Kept(keep.find(folder)))
     looks, groups = tool.fits(redraw.kept)
     run = {**DEFAULTS["finish"], **redraw.kept.meta["finish"]}
 
@@ -110,8 +110,8 @@ def test_a_mono_camera_s_lines_have_a_recipe_of_their_own(tmp_path):
 
 def test_a_dual_band_filter_s_lines_have_a_picture_and_a_recipe_of_their_own(folder, tmp_path):
     """The recipe for the lines changes their picture only."""
-    k = keep.Kept(folder / keep.FILE)
-    shutil.copy(folder / keep.FILE, tmp_path)
+    k = keep.Kept(keep.find(folder))
+    shutil.copy(keep.find(folder), layout.to(tmp_path, f"finish/{keep.FILE}"))
     x = k.pictures["clean"]
     keep.write(tmp_path, {"clean": np.repeat(np.repeat(x[..., [0, 2, 2]], 2, 0), 2, 1)}, np.ones((360, 540), bool), k.noise,
                None, {"palette": "HOO", "ranges": {"Ha": [0, 0.05], "OIII": [0, 0.02]}}, keep.LINES_FILE)

@@ -31,6 +31,7 @@ sys.path.insert(0, str(HERE.parent))
 import lunarproc  # noqa: E402,F401  (finds astrocore next to it)
 from astrocore import disks, gearrecord, sunmoon, untouched  # noqa: E402
 from astrocore.lucky import orient, sources, synthetic  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 PIXEL_UM, R_PX = 3.0, 110.0
 SITE = {"lat": 51.48, "lon": 0.0, "h": 0.0}
@@ -100,7 +101,7 @@ def reports(events):
 
 
 def report_of(caps, sid):
-    rep = json.loads((Path(caps[sid]["output"]) / "report.json").read_text())
+    rep = json.loads(layout.at(Path(caps[sid]["output"]), "report.json").read_text())
     if rep.get("gear") is not None:                # the one layout (#335), read in the tool's working shape
         rep["gear"] = gearrecord.capture(rep["gear"])
     return rep
@@ -178,14 +179,14 @@ def main():
     out = Path(caps[sid]["output"])
     rep = report_of(caps, sid)
     from lunarproc.cli import tool_info
-    for f in ("final.png", "final.tif", "final.jpg", "noise_linear.tif", "session.json",
+    for f in ("finished/final.png", "finished/final.tif", "finished/final.jpg", "details/noise_linear.tif", "session.json",
               *(f for e in tool_info()["linear_files"] for f in e["files"])):
         check((out / f).is_file(), f"{f} written")
     check(out.name.startswith("moon_0200_processed-") and out.parent.name == "2026-05-26"
           and out.parent.parent.name == "Moon", f"run folder {out.relative_to(lib)}")
     check((rep.get("calibration") or {}).get("type") == "dark", "the dark is used")
     check((rep.get("flat") or {}).get("darkest", 1) < 0.85, f"the flat is used ({rep.get('flat')})")
-    check("advice" in (rep.get("capture_advice") or {}) and (out / "capture_advice.md").is_file(),
+    check("advice" in (rep.get("capture_advice") or {}) and layout.at(out, "capture_advice.md").is_file(),
           f"the capture's advice ({(rep.get('capture_advice') or {}).get('summary')})")
     fc = [sp for f in (rep.get("flat") or {}).get("check", []) for sp in f.get("spots", [])]
     check(len(fc) == 1 and abs(fc[0]["x"] - 230 / 400) < 0.03 and abs(fc[0]["y"] - 150 / 340) < 0.03,
@@ -206,7 +207,7 @@ def main():
           f"north from the drift, less the Moon's own motion ({nh['how']})")
     check(abs(wrap(rep["orientation"]["rotation_deg"] + P)) < 2.5,
           f"turned to the Moon's north by -P ({rep['orientation']['rotation_deg']} against P {P:.1f})")
-    fin = sources._imread(out / "final.png")
+    fin = sources._imread(layout.at(out, "final.png"))
     f = disks.fit_limb(fin.astype(np.float32))
     check(f["ok"] and f["whole_disc"] and abs(fin.shape[0] - 2 * R_PX * 1.08) < 12, f"final is the disc, cropped "
           f"({fin.shape})")
@@ -216,7 +217,7 @@ def main():
     check((ld.get("terminator_lift") or {}).get("largest_gain", 0) > 1.5, f"the terminator lifted "
           f"({ld.get('terminator_lift')})")
     # the lift brings the dim ground near the terminator up against the bright limb
-    lin = sources._imread(out / "stack_linear.tif").astype(np.float32)
+    lin = sources._imread(layout.at(out, "stack_linear.tif")).astype(np.float32)
     lin_lit = lin[lin > 0.2 * lin.max()]
     fin_l = fin.astype(np.float32)
     fin_lit = fin_l[fin_l > 0.2 * fin_l.max()]
@@ -229,7 +230,7 @@ def main():
     check(crep["north"]["how"].startswith("where the lit side lies"), f"north from the lit side ({crep['north']['how']})")
     check(abs(wrap(crep["orientation"]["rotation_deg"] - (-25.0 - P))) < 4.0,
           f"turned the camera's 25 deg back and by -P ({crep['orientation']['rotation_deg']} against {-25 - P:.1f})")
-    cfin = sources._imread(Path(caps[cid]["output"]) / "final.png")
+    cfin = sources._imread(layout.at(Path(caps[cid]["output"]), "final.png"))
     check(crep["finish"]["colour"] == "neutral" and (cfin.ndim == 2 or chroma(cfin) < 0.01),
           "a colour camera's capture is grey by default")
 
@@ -262,7 +263,7 @@ def main():
               f"what is left between the channels taken out ({[reg[c].get('residual_px_after') for c in 'RGB']} px)")
         check(all(v is not None for v in th.values()) and abs(abs(th["R"] - th["B"]) - 1.2) < 0.5,
               f"the field rotation between filters taken out ({th})")
-        sfin = sources._imread(Path(caps[sset]["output"]) / "final.png")
+        sfin = sources._imread(layout.at(Path(caps[sset]["output"]), "final.png"))
         check(sfin.ndim == 3 and srep["finish"]["colour"] == "mineral" and chroma(sfin) > 0.008,
               f"a mineral Moon from the colour set (chroma {chroma(sfin) if sfin.ndim == 3 else 0:.3f})")
         for ch in ("R", "G", "B", "L"):
@@ -271,17 +272,17 @@ def main():
     check(caps.get(eid, {}).get("status") == "handoff", "the eclipse capture is handed to eclipseproc")
     warns = [e["message"] for e in ev1 if e["event"] == "message" and e["level"] == "warning"]
     check(any("eclipseproc" in w and "lunar eclipse" in w for w in warns), "a warning names eclipseproc")
-    cat = (lib / "_processed" / "Moon" / "catalog.csv").read_text()
+    cat = layout.at(lib / "_processed" / "Moon", "catalog.csv").read_text()
     check("mosaic_0220-0223" in cat and "colour_0230-0233" in cat and "total lunar eclipse" in cat,
           "catalog.csv lists the mosaic, the colour set and the eclipse")
 
     print("2. a colour camera's capture in mineral and natural colour")
     code, ev = run(["process", "--root", str(lib), *site, "--only", cid, "--colour", "mineral"])
     caps = reports(ev)
-    mfin = sources._imread(Path(caps[cid]["output"]) / "final.png")
+    mfin = sources._imread(layout.at(Path(caps[cid]["output"]), "final.png"))
     code, ev = run(["process", "--root", str(lib), *site, "--only", cid, "--colour", "natural"])
     caps = reports(ev)
-    nfin = sources._imread(Path(caps[cid]["output"]) / "final.png")
+    nfin = sources._imread(layout.at(Path(caps[cid]["output"]), "final.png"))
     check(mfin.ndim == 3 and nfin.ndim == 3 and chroma(mfin) > 1.8 * chroma(nfin),
           f"mineral raises the colour ({chroma(mfin):.3f} against natural {chroma(nfin):.3f})")
     # the mineral colour follows the truth: the maria bluer than the highlands

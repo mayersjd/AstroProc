@@ -17,6 +17,7 @@ from pathlib import Path
 
 import numpy as np
 
+from astrocore import layout
 from astrocore import render as _render
 from astrocore.events import write_json
 from astrocore.frames import FILTER_MARK, block_mean, split_optics
@@ -107,7 +108,7 @@ def _lined_up(base: str, got: dict[str, dict], ref: str, wanted: set[str], setti
 
 
 def _maps(d: dict) -> tuple[np.ndarray, np.ndarray]:
-    m = _render.load_npz(d["out"] / "maps.npz")
+    m = _render.load_npz(layout.at(d["out"], "maps.npz"))
     return m["covered"].astype(bool), m["weight"].astype(np.float32)
 
 
@@ -151,23 +152,23 @@ def _write(base: str, name: str, bands, img, cover, weight, got: dict, ref: str,
     d, ins = out / optics, settings["integrate"]
     d.mkdir(parents=True, exist_ok=True)
     outs, images = ins["outputs"], []
-    reports = {b: json.loads((Path(got[b]["out"]) / "report.json").read_text(encoding="utf-8")) for b in dict.fromkeys(bands)}
+    reports = {b: json.loads(layout.at(got[b]["out"], "report.json").read_text(encoding="utf-8")) for b in dict.fromkeys(bands)}
     total = sum(r["total_exposure_s"] for r in reports.values())
     stacks = [{**s, "filter": b} for b, r in reports.items() for s in r["stacks"]]
     if ref not in reports:                                   # its grid, and with that its plate solve, is the picture's
-        stacks += json.loads((Path(got[ref]["out"]) / "report.json").read_text(encoding="utf-8"))["stacks"]
-    reference = json.loads((Path(got[ref]["out"]) / "report.json").read_text(encoding="utf-8"))["reference"]
+        stacks += json.loads(layout.at(got[ref]["out"], "report.json").read_text(encoding="utf-8"))["stacks"]
+    reference = json.loads(layout.at(got[ref]["out"], "report.json").read_text(encoding="utf-8"))["reference"]
     if outs.get("float32", True):
-        images.append(_render.write_float(d / "combined_float32.tif", img))
+        images.append(_render.write_float(layout.to(d, "combined_float32.tif"), img))
     if outs.get("fits", True):
         from .integrate import _reference_sky
         keys = {"OBJECT": settings.get("_object_name"), "EXPTIME": total, "STACKCNT": sum(s["frames"] for s in stacks),
                 "PROGRAM": "deepskyproc", "NOTE": f"{name} of {', '.join(reports)}", **_reference_sky(got[ref].get("reference_dir"))}
-        images.append(_render.write_fits(d / "combined.fits", img, keys))
-    np.savez_compressed(d / "maps.npz", weight=np.clip(weight, 0, 4).astype(np.float16), covered=cover)
+        images.append(_render.write_fits(layout.to(d, "combined.fits"), img, keys))
+    np.savez_compressed(layout.to(d, "maps.npz"), weight=np.clip(weight, 0, 4).astype(np.float16), covered=cover)
     pv = _render.previews(img, cover, settings["render"], d, "preview", ins["jpeg_quality"], outs.get("tiff16", True))
     images += pv["images"]
-    write_json(d / "report.json", {"optics": optics, "palette": name, "channels": list(bands), "lined_up_on": ref,
+    write_json(layout.to(d, "report.json"), {"optics": optics, "palette": name, "channels": list(bands), "lined_up_on": ref,
                                    "reference": reference, "stacks": stacks, "total_exposure_s": total,
                                    "frames": sum(s["frames"] for s in stacks), **info})
     return {"status": "ok", "optics": optics, "palette": name, "stacks": len(stacks), "left_out": 0,

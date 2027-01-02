@@ -23,6 +23,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from astrocore import layout as _layout
 from astrocore import lunarlimb
 from . import imaging as im
 from . import render as rd
@@ -619,8 +620,8 @@ def prepare(ctx: dict, ts: dict, hs: dict, out: Path, rep):
             "clock_moved_s": round(clock, 2), "glare": {"photographs": seen["used"], "scatter": seen["scatter"]}}
 
     def write(tick):
-        path = out / "eclipse_realtime.mp4"
-        sink = VideoSink(path, (W, H), fps, None, 0, 1, (out / "frames_realtime") if ts["frame_images"] else None)
+        path = _layout.beside(out, "eclipse_realtime.mp4", True)
+        sink = VideoSink(path, (W, H), fps, None, 0, 1, _layout.beside(out, "frames_realtime") if ts["frame_images"] else None)
         n = _write(scene, sky, frames, Photos(photos), photos, off_on, sink, view, etype, ts["overlay"], fps, tick)
         sink.close()
         real = [s for _t, s in frames if s <= 1.0001]
