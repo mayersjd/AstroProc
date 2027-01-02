@@ -4,7 +4,7 @@ corona.
 One for each contact that was photographed with the ring showing. A single exposure that keeps the ring small shows
 little of the corona, and the HDR corona has no ring. Here the photograph that shows the ring best is placed on the
 corona, with the corona and the Moon as they stood at its moment (contacts.contact_look). The result joins photographs
-taken at different times, which the report, the log and a note beside the pictures say.
+taken at different times, which the report, the log and a note in the details folder say.
 """
 from __future__ import annotations
 

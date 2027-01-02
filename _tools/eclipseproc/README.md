@@ -157,10 +157,12 @@ Each eclipse's folder, `_processed/Solar Eclipse/<date>_processed-<date and time
 | `finished/corona_enhanced_*.jpg` | The gentle enhanced look: the corona's fine structure brought out |
 | `finished/corona_streamers_*.jpg` | The streamers look: streamers brought out further from the Moon, and only detail that stands above the noise |
 | `linear/corona_linear_float32.tif` | The linear HDR data, for Siril or PixInsight |
+| `linear/earthshine_*_float32.tif` | The Moon's surface lit by earthshine, as it was stacked, when it shows |
 | `details/hdr/brightness_matching.jpg` | How much each exposure run was brightened or dimmed to match the others, for finding haze or a run that doesn't fit |
-| `details/finish/contacts/` | The diamond rings and Baily's beads, photograph by photograph |
+| `finished/contacts/` | The diamond rings and Baily's beads, photograph by photograph |
 | `finished/diamond_ring_C2`, `diamond_ring_C3` (.tif, .jpg) | A finished picture of each photographed diamond ring on the HDR corona. It joins photographs taken at different moments (`details/hdr/diamond_ring.md` says which) |
 | `finished/ring_natural.jpg`, `finished/ring_enhanced.jpg`, `finished/beads_C2.jpg`, `finished/beads_C3.jpg` | An annular eclipse's ring of fire and beads |
+| `finished/phases/` | Each phase that the pictures and videos below are made from |
 | `finished/phases_sky.jpg` | The phases along the Sun's real track across your sky |
 | `finished/phases_arc.jpg` | The phases on an arc around the centre |
 | `finished/phases_shadow.jpg` | A lunar eclipse's Moons against Earth's shadow, drawing the umbra's edge |

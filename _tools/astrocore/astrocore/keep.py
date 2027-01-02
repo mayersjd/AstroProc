@@ -1,4 +1,4 @@
-"""What a finished picture keeps so that its look can be changed at once: adjust.npz, beside the pictures.
+"""What a finished picture keeps so that its look can be changed at once: adjust.npz, in the result's details folder.
 
 It holds the linear picture from just before the star colours and the stretch, at half size, with its stars as they
 were measured. A look is drawn from it (looks.redraw) in well under a second, where a whole finish takes minutes. The

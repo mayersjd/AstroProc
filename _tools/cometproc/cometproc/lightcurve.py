@@ -1,7 +1,7 @@
 """A comet across nights: its brightness and Afρ over time, and the magnitude law they follow.
 
 Each night is processed on its own (the comet changes from night to night). This collects, for
-every night of a comet, the newest run folder that has science results (finished\\science.json,
+every night of a comet, the newest run folder that has science results (details\\finish\\science.json,
 with the time, distances and phase angle from locate.json), and writes to
 <library>\\_processed\\<comet>\\lightcurve_processed-<date-time>_v<version>\\:
 

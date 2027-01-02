@@ -766,7 +766,7 @@ def _run_finish(out: Path, sdir: Path, settings: dict, reporter, object_name: st
 
 
 def _diagnose(fdir: Path, composite, looks: dict, valid, fs: dict, rep, object_name: str) -> dict:
-    """diagnosis.md/.json beside the pictures (#1249): why the composite looks the way it does, and the finish
+    """diagnosis.md/.json in the details folder (#1249): why the composite looks the way it does, and the finish
     setting to change. An older astrocore, without the module, writes none."""
     import importlib
     try:            # by name: cometproc still takes an astrocore without it (the minimum stays as it is)

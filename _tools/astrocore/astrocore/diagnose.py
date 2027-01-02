@@ -23,7 +23,7 @@ pictures.
 A finding has the session health report's shape (astrocore.health.finding): {"kind", "level", "group",
 "message", numbers}, with level "change" (a setting to change: "setting", "now", "to") or "info" (nothing in
 the finish mends it). `write` puts the report in diagnosis.json (for AstroProc) and diagnosis.md (to read),
-beside the picture. It changes nothing in the picture.
+in the result's details folder. It changes nothing in the picture.
 """
 from __future__ import annotations
 

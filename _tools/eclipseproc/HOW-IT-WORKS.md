@@ -319,7 +319,7 @@ Each run's true exposure is measured from where it overlaps the runs up to three
 and the exposures of all runs are solved together by least squares in log brightness; this also corrects
 shutter error and changing haze [[62](#ref-eclipseproc-hdr-exposure_factors), [63](#ref-eclipseproc-hdr-_pair_ratio)]. A smooth correction across the field, on a scale of
 `hdr.gain_match_scale` (0.08 lunar radii), removes differences that haze across the sky or the flat's edge
-leave between runs [[64](#ref-eclipseproc-hdr-gain_fields)]. It is measured right up to where each run starts next to the Moon, in blocks with at least 90 % of the run's frame count, since that is where a mismatch would show as a thin arc; only the frame's outer edges are kept at a distance. `hdr/brightness_matching.jpg` draws each run's correction, all on one scale: blue where the run was made brighter, red where dimmer [[65](#ref-eclipseproc-render-matching_picture)]. Haze shows as a gradient across the field, or, when thin cloud spreads the bright limb's light outward, as a band around the Moon; a band along the frame's edge has another cause. Each run hands over to the next shorter one where its response falls
+leave between runs [[64](#ref-eclipseproc-hdr-gain_fields)]. It is measured right up to where each run starts next to the Moon, in blocks with at least 90 % of the run's frame count, since that is where a mismatch would show as a thin arc; only the frame's outer edges are kept at a distance. `details/hdr/brightness_matching.jpg` draws each run's correction, all on one scale: blue where the run was made brighter, red where dimmer [[65](#ref-eclipseproc-render-matching_picture)]. Haze shows as a gradient across the field, or, when thin cloud spreads the bright limb's light outward, as a band around the Moon; a band along the frame's edge has another cause. Each run hands over to the next shorter one where its response falls
 1.5 % behind it, since a sensor's response compresses before clipping [[66](#ref-eclipseproc-hdr-linearity)]. Its weight reaches zero 0.1 below that knee, in raw level [[67](#ref-eclipseproc-hdr-tapers_from_linearity)]. The runs are combined
 with weights for the least noise, each tapering as it nears saturation and near the edges of its
 coverage [[68](#ref-eclipseproc-hdr-merge)].
@@ -597,7 +597,7 @@ the corona is the natural look's.
 **Why.** An exposure short enough to keep the ring small shows little of the corona, and the glare of a large ring is
 brighter than the corona everywhere, which hides it. Kept at its full strength near the bead, the glare is past the
 picture's white and shows as an even disc instead of a glow. The picture joins photographs taken at different moments, so
-`diamond_ring.md` beside it names them. Drawing a ring where none was photographed would be simpler to make look good, but
+`details/hdr/diamond_ring.md` names them. Drawing a ring where none was photographed would be simpler to make look good, but
 would show something nobody recorded. In the test the bead is within 0.3° and 1 px of its true place, and the corona away
 from it within 2 % of the natural look [[121](#ref-eclipseproc-diamond_check)]; through the whole HDR stage the bead is within 3 %
 of the Moon's radius [[122](#ref-eclipseproc-hdr_check-diamond)].

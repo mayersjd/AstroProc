@@ -137,7 +137,7 @@ the limb so that the step there doesn't ring [[33](#ref-solarproc-finish-tone)].
 camera's own.
 
 **Why.** White light through a solar filter has no colour of its own worth keeping: the filter sets it.
-Grey is the honest default; the tint is a judgement for those who want the Sun to look warm.
+So grey is the default, and the tint is a choice for those who want the Sun to look warm.
 
 ## H-alpha and Ca-K
 
@@ -255,7 +255,7 @@ captures shows them change only if the disc stays put from one picture to the ne
 30 minutes of the one before, are a session when there are at least three. Each capture's finished
 picture is placed on the middle one's: its limb is found, and the picture is moved and scaled so the two
 discs coincide. Its brightness is matched on the middle of the disc, so the animation doesn't flicker. The
-frames go into `timelapse.gif` and `frames/` [[57](#ref-solarproc-timelapse)]. The test places three captures, nudged
+frames go into `finished/timelapse.gif` and `details/frames/` [[57](#ref-solarproc-timelapse)]. The test places three captures, nudged
 by several pixels, to within a few tenths of a pixel [[57](#ref-solarproc-timelapse)].
 
 **Why.** The finished pictures are already turned to the Sun's north, so only the position and a small

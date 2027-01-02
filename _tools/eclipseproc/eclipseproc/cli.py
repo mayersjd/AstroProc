@@ -497,14 +497,14 @@ def _end_of_run(args, rep: Reporter, root: Path, ctx: dict, stages: list[str], p
     if gear_pauses and worst in (EXIT_OK, EXIT_NOTHING):
         nxt = STAGES[min(STAGES.index(st) for _n, st, _m in gear_pauses) + 1]
         what = " | ".join(f"{n} (after {st}): " + "; ".join(m) for n, st, m in gear_pauses)
-        also = ("; also check each session's contact sheets and manifest.csv (edit the cls column to fix a "
-                "class)") if pause else ""
+        also = ("; also check each session's contact sheets and manifest.csv in its details folder (edit the cls column "
+                "to fix a class)") if pause else ""
         return clitools.paused(rep, f"Gear check: {what}{also}. To use this gear anyway, continue with: "
                                     f"{_resume(args, root, nxt, ctx, True)}  -- or run again with another gear "
                                     "setup (or fix the setup in AstroProc's Gear tab)", outputs)
     if pause and worst == EXIT_OK:
         return clitools.paused(
-            rep, "check each session's contact sheets and manifest.csv (edit the cls column to fix a class), "
+            rep, "check each session's contact sheets and manifest.csv in its details folder (edit the cls column to fix a class), "
                  f"then resume with: {_resume(args, root, stages[1], ctx, ctx['confirmed'])}",
             outputs, {name: o.get("inventory", {}) for name, o in outputs.items()})
     rep.run_done({EXIT_OK: "ok", EXIT_NOTHING: "nothing"}.get(worst, "error"), outputs)
