@@ -5,17 +5,19 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from astropy.io import fits
 
 TOOL = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(TOOL))
+import deepskyproc  # noqa: E402,F401  (before astrocore: it finds the folder that holds it)
+from astrocore import readers  # noqa: E402
 
 
 def _night(folder: Path, n: int = 5) -> None:
     folder.mkdir(parents=True)
     rng = np.random.default_rng(1)
     for i in range(n):
-        head = fits.Header([("IMAGETYP", "Light Frame"), ("EXPTIME", 60.0), ("DATE-OBS", f"2026-01-10T22:{i:02d}:00"), ("INSTRUME", "Test camera")])
-        fits.writeto(folder / f"light_{i}.fits", rng.normal(500, 10, (40, 60)).astype(np.uint16), head)
+        head = {"IMAGETYP": "Light Frame", "EXPTIME": 60.0, "DATE-OBS": f"2026-01-10T22:{i:02d}:00", "INSTRUME": "Test camera"}
+        readers.write_fits(folder / f"light_{i}.fits", rng.normal(500, 10, (40, 60)).astype(np.uint16), head)
 
 
 def _list(root: Path, *extra: str) -> tuple[int, list[dict], str]:

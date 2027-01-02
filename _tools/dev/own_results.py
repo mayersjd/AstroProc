@@ -192,8 +192,9 @@ def load(store: Path, name: str) -> dict:
 def changes(old: dict, new: dict) -> tuple[list[dict], int, int]:
     """(each number of each result in both, with its relative change and whether it is worse, results only in
     the old, results only in the new)."""
-    a = {(r["tool"], r["result"]): r for r in old["results"]}
-    b = {(r["tool"], r["result"]): r for r in new["results"]}
+    from astrocore import layout
+    a = {(r["tool"], layout.key(r["result"])): r for r in old["results"]}          # a run from before AstroProc 2.0 has its files elsewhere
+    b = {(r["tool"], layout.key(r["result"])): r for r in new["results"]}
     rows = []
     for i, k in enumerate(sorted(a.keys() & b.keys()), 1):
         for name, _what, worse_way, counts in METRICS:

@@ -23,6 +23,7 @@ from pathlib import Path
 
 import numpy as np
 
+from astrocore import layout
 from astrocore import mosaic as _mosaic
 from astrocore import render as _render
 from astrocore import stars as _stars
@@ -523,16 +524,16 @@ def _place_of(e: dict) -> tuple[tuple | None, float | None]:
     headers say (manifest.csv)."""
     d = Path(e["dir"])
     try:
-        rep = json.loads((d / "report.json").read_text(encoding="utf-8"))
+        rep = json.loads(layout.at(d, "report.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         rep = {}
     sky = rep.get("sky") or {}
     if sky.get("wcs"):
-        with np.load(d / "maps.npz") as m:
+        with np.load(layout.at(d, "maps.npz")) as m:
             side = min(m["coverage"].shape)
         return (sky["centre_ra_deg"], sky["centre_dec_deg"]), side * sky["scale_arcsec_px"] / 3600
     try:
-        with open(d.parent.parent / "manifest.csv", newline="", encoding="utf-8") as fh:
+        with open(layout.at(d.parent.parent, "manifest.csv"), newline="", encoding="utf-8") as fh:
             rows = [r for r in csv.DictReader(fh) if r.get("group") == e["group"] and r.get("cls") == "light"]
     except OSError:
         rows = []
@@ -564,7 +565,7 @@ def _panel_of(name: str, r: dict, stacks: list[dict]) -> Panel:
     headers give (the pixel size and the focal length)."""
     from . import across
     d = across.field_of(r)
-    m = _render.load_npz(d["out"] / "maps.npz")
+    m = _render.load_npz(layout.at(d["out"], "maps.npz"))
     cover, weight = m["covered"].astype(bool), m["weight"].astype(np.float32)
     img = np.where(cover[..., None], np.nan_to_num(d["img"]), 0).astype(np.float32)
     noise = across._own_noise(img.mean(axis=2), cover)
@@ -604,20 +605,20 @@ def _write(optics: str, made: dict[str, dict], img, cover, depth, info: dict, ou
     ins = settings["integrate"]
     outs = ins["outputs"]
     wcs = info.pop("wcs")
-    reports = {n: json.loads((Path(r["out"]) / "report.json").read_text(encoding="utf-8")) for n, r in made.items()}
+    reports = {n: json.loads(layout.at(r["out"], "report.json").read_text(encoding="utf-8")) for n, r in made.items()}
     stacks = [{**s, "panel": n} for n, q in reports.items() for s in q["stacks"]]
     total = sum(q["total_exposure_s"] for q in reports.values())
     first = next(p["name"] for p in info["panels"])                               # the deepest: its camera and scale
-    images = [_render.write_float(out / "combined_float32.tif", img)] if outs.get("float32", True) else []
+    images = [_render.write_float(layout.to(out, "combined_float32.tif"), img)] if outs.get("float32", True) else []
     if outs.get("fits", True) or outs.get("xisf", False):
         keys = {"OBJECT": settings.get("_object_name"), "EXPTIME": total, "STACKCNT": sum(s["frames"] for s in stacks),
                 "PROGRAM": "deepskyproc", "NOTE": f"mosaic of {len(made)} panels", **(wcs_header(wcs) if wcs else {})}
         if outs.get("fits", True):
-            images.append(_render.write_fits(out / "combined.fits", img, keys))
+            images.append(_render.write_fits(layout.to(out, "combined.fits"), img, keys))
         if outs.get("xisf", False):
-            images.append(_render.write_xisf(out / "combined.xisf", img, keys))
+            images.append(_render.write_xisf(layout.to(out, "combined.xisf"), img, keys))
     top = float(np.percentile(depth[cover], 99)) if cover.any() else 1.0
-    np.savez_compressed(out / "maps.npz", weight=np.clip(depth / max(top, 1e-30), 0, 4).astype(np.float16), covered=cover)
+    np.savez_compressed(layout.to(out, "maps.npz"), weight=np.clip(depth / max(top, 1e-30), 0, 4).astype(np.float16), covered=cover)
     pv = _render.previews(img, cover, settings["render"], out, "preview", ins["jpeg_quality"], outs.get("tiff16", True))
     images += pv["images"]
     report = {"optics": optics, "reference": reports[first]["reference"], "stacks": stacks,
@@ -626,7 +627,7 @@ def _write(optics: str, made: dict[str, dict], img, cover, depth, info: dict, ou
               "stack_scale_arcsec_px": info["scale_arcsec_px"]}
     if wcs is not None:
         report["sky"] = sky_record(wcs, img.shape[:2], "mosaic")
-    write_json(out / "report.json", report)
+    write_json(layout.to(out, "report.json"), report)
     h, w = img.shape[:2]
     rep.info(f"{optics}: mosaic of {len(made)} panels, {w} x {h} px, {total / 60:.1f} min in all")
     return {"status": "ok", "optics": optics, "stacks": len(stacks), "left_out": len(report["left_out"]),

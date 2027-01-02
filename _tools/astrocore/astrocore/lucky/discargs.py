@@ -130,7 +130,7 @@ def add_fit_parser(p: argparse.ArgumentParser, tool: str, lights: tuple) -> argp
     fi.add_argument("--light", choices=list(lights), default=lights[0],
                     help=f"the kind of light the pair is (a reference holds settings for each; default {lights[0]})")
     fi.add_argument("--noise", metavar="FILE",
-                    help="the stack's noise (default: noise_linear.tif next to the stack, when there is one)")
+                    help="the stack's noise (default: noise_linear.tif in the run's details folder, or next to the stack, when there is one)")
     fi.add_argument("--out", metavar="FILE",
                     help=f"the reference file (default: {tool}_reference.json next to the result)")
     fi.add_argument("--name", metavar="TEXT", help="what the reference is (telescope, camera, who made it)")

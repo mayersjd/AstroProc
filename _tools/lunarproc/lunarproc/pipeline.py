@@ -21,7 +21,7 @@ from .config import non_defaults, site_of, targets_of
 from .events import TOOL, write_json
 
 need_astrocore()
-from astrocore import disks, dither, sunmoon  # noqa: E402
+from astrocore import disks, dither, layout, sunmoon  # noqa: E402
 from astrocore.lucky import disctool as D  # noqa: E402
 from astrocore.lucky import orient, sources  # noqa: E402
 from astrocore.lucky.imgutil import to_lum, to_uint8, to_uint16  # noqa: E402
@@ -83,10 +83,16 @@ def _moon_state(result, t_mid, site, prog):
     return rep
 
 
-def _check_lit_share(result, rep, img, fit) -> None:
+def _whole_disc(shape, fit, covered) -> bool:
+    """Whether the picture holds the whole disc: in the frame, and for a mosaic, under its panels (covered)."""
+    return bool(fit.get("whole_disc")) and (covered is None or
+                                            bool(covered[disks.circle_mask(shape, fit["cx"], fit["cy"], fit["r"])].all()))
+
+
+def _check_lit_share(result, rep, img, fit, covered=None) -> None:
     """The lit share of the disc measured against the ephemeris's (a warning when they differ by more than
-    15 %, as a wrong capture time does)."""
-    measured = disks.lit_share(to_lum(img), fit) if rep is not None else None
+    15 %, as a wrong capture time does); not for a mosaic with a part of the disc missing."""
+    measured = disks.lit_share(to_lum(img), fit) if rep is not None and _whole_disc(img.shape[:2], fit, covered) else None
     if measured is None:
         return
     rep["lit_fraction_measured"] = round(measured, 3)
@@ -95,16 +101,23 @@ def _check_lit_share(result, rep, img, fit) -> None:
                                   f"{100 * rep['illuminated']:.0f} % lit then: is the capture's time right?")
 
 
-def _bright_limb(result, rep, geo):
-    """North from where the lit side lies (the orientation's fallback); None when it can't be told."""
+def _bright_limb(result, rep, geo, covered=None):
+    """North from where the lit side lies (the orientation's fallback); None when it can't be told. With part of the
+    disc in the frame, from how its lit part fits the phase."""
     fit = geo["fit"]
     if rep is None or not fit.get("ok") or not geo["lit"].any():
         return None
-    b = orient.north_from_bright_limb(geo["lit"], fit["cx"], fit["cy"], fit["r"], rep["bright_limb_pa_deg"])
+    if _whole_disc(geo["lit"].shape, fit, covered):
+        b = orient.north_from_bright_limb(geo["lit"], fit["cx"], fit["cy"], fit["r"], rep["bright_limb_pa_deg"])
+        how = "where the lit side lies (the bright limb's position angle from the ephemeris)"
+    else:
+        b = orient.north_from_lit_part(geo["lit"], fit["cx"], fit["cy"], fit["r"], rep["phase_angle_deg"],
+                                       rep["bright_limb_pa_deg"], valid=covered)
+        how = "how the lit part in the frame fits the Moon's phase (to within about 15 degrees; finish.camera_pa_deg is exact)"
     if not b.get("ok"):
         result.setdefault("north_lit_side", b)
         return None
-    return {"how": "where the lit side lies (the bright limb's position angle from the ephemeris)",
+    return {"how": how,
             "rotation_deg": b["rotation_deg"], "bright_limb": b}
 
 
@@ -123,7 +136,7 @@ def write_and_finish(T, result, out, img, noise, scale, cfg, gear, disc, fs, t_m
     """stack_linear.tif, noise_linear.tif, the light path, the Moon's report, orientation and the
     finished pictures."""
     fc = cfg["finish"]
-    D.write_linear(result, out, img, noise, scale)
+    D.write_linear(result, out, img, noise, scale, fs)
     lp = D.light_path(T, result, img, gear, r_hint)
     kind = result.get("kind")
     if lp["light"] == "colour" and kind != "colour" and not result.get("colour_set"):
@@ -132,19 +145,21 @@ def write_and_finish(T, result, out, img, noise, scale, cfg, gear, disc, fs, t_m
     fc = _with_reference(fc, lp["light"], result)
     rep = _moon_state(result, t_mid, site, prog)
     geo = F.measure(to_lum(img), r_hint)
-    _check_lit_share(result, rep, img, geo["fit"])
+    covered = getattr(fs, "covered", None)
+    _check_lit_share(result, rep, img, geo["fit"], covered)
     offset = _drift_offset(disc, t_mid, fc, site)
     rot = D.rotation(T, result, fc["orientation"], fs, gear, fc, disc, t_mid, body_pa=_moon_pa(rep),
-                     offset=offset, fallback=lambda: _bright_limb(result, rep, geo))
+                     offset=offset, fallback=lambda: _bright_limb(result, rep, geo, covered))
     cname = cfg["colour_sets"]["colour"] if kind == "colour" else None
     final, frep, _geo = F.finish_stack(img, noise, fc, r_hint=r_hint, rotation_deg=rot, scale=scale, geo=geo,
                                        colour_name=cname)
+    final = D.only_covered(final, fs, _geo["fit"], rot, fc["margin"])
     result["finish"] = frep
     if frep.get("psf_sigma_px"):
         prog.log(f"    sharpened by {frep['psf_sigma_px']:.2f} px ({frep.get('blur', '')}); colour {frep.get('colour')}")
-    sources.imwrite(out / "final.tif", to_uint16(final))
-    sources.imwrite(out / "final.png", to_uint8(final))
-    sources.imwrite(out / "final.jpg", dither.to_uint8(final))
+    sources.imwrite(layout.to(out, "final.tif"), to_uint16(final))
+    sources.imwrite(layout.to(out, "final.png"), to_uint8(final))
+    sources.imwrite(layout.to(out, "final.jpg"), dither.to_uint8(final))
     _labels(result, rep, frep, final, out, cfg["labels"], prog)
 
 
@@ -164,7 +179,7 @@ def _labels(result, rep, frep, final, out, lc, prog) -> None:
         result["warnings"].append("labels.picture: the features can only be named on a whole disc turned to the "
                                   "Moon's or the sky's north (finish.orientation, and north known)")
         return
-    sources.imwrite(out / "final_labels.jpg", L.draw(dither.to_uint8(final), feats, where, rep["P_deg"]))
+    sources.imwrite(layout.to(out, "final_labels.jpg"), L.draw(dither.to_uint8(final), feats, where, rep["P_deg"]))
 
 
 def _with_reference(fc: dict, light, result) -> dict:

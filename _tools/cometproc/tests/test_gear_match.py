@@ -13,6 +13,7 @@ from cometproc import gearcheck  # noqa: E402
 from cometproc.config import IGNORED, load_config  # noqa: E402
 from astrocore import gear as G  # noqa: E402
 from astrocore import gearrecord  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 
 @pytest.fixture
@@ -54,7 +55,7 @@ def test_auto_match(gear_file):
     g = gearcheck.prepare(out, gear_file / "comet", "auto", False)
     assert g["setup"] == "Mak" and g["how"] == "camera locked" and g["focal_mm"] == 1250 and not g["mismatches"]
     assert g["pixel_um"] == pytest.approx(4.3) and g["expected_scale_arcsec_px"] == pytest.approx(0.7096, abs=1e-3)
-    on_disk = json.loads((out / "gear.json").read_text())                 # the one layout (#335)
+    on_disk = json.loads(layout.at(out, "gear.json").read_text())                 # the one layout (#335)
     assert on_disk["format"] == gearrecord.FORMAT and on_disk["tool"] == "cometproc" and on_disk["groups"]["all frames"]["setup"] == "Mak"
     out = night(gear_file, [("Canon EOS 4000D", "", 10)], "r")
     g = gearcheck.prepare(out, gear_file / "comet" / "reduced", "auto", False)

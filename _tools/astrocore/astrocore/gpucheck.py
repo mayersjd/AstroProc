@@ -7,14 +7,21 @@ how fast is it (#1266).
 The check makes frames of its own (a sky with noise, a trail in one of them), stacks them on the card with
 astrocore.gpustack, and runs the processor's own two passes (astrocore.stack) on a strip of the same frames. Standard
 library only until it runs: `info` and `--help` load it.
+
+It also looks after the package: setup adds it to the tools that can use it (`setup_all.py`), and a run with
+stack.graphics_card = auto adds it when it's missing, or another version than AstroProc's (provide(), #1719).
 """
 from __future__ import annotations
 
+import importlib
+import importlib.metadata
 import subprocess
 import sys
 import time
 from pathlib import Path
 
+PIP_SECONDS = 180          # a download of a few MB: longer than this, and a run goes on without it
+_ONCE: dict = {}           # what this run has done already: looked for the package, warned that no card is used
 REQUIREMENTS = Path(__file__).resolve().parents[1] / "requirements-gpu.txt"
 COMMAND = {"name": "graphics", "title": "Graphics card",
            "description": "Looks for a graphics card that can stack photos (the setting stack.graphics_card), checks its answer "
@@ -38,15 +45,77 @@ def add_parser(sub):
 def install(rep) -> bool:
     """wgpu in this Python (the tool's .venv)."""
     rep.info(f"adding {package()} to {sys.prefix}")
-    r = subprocess.run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "-r", str(REQUIREMENTS)],
-                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    why = _pip()
+    if why:
+        rep.error(f"couldn't add it: {why}")
+    return why is None
+
+
+def _pip() -> str | None:
+    """Put the package in this Python with pip. Why it couldn't, None when it did."""
+    try:
+        r = subprocess.run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "--no-input", "--retries", "1",
+                            "-r", str(REQUIREMENTS)], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           timeout=PIP_SECONDS, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except subprocess.TimeoutExpired:
+        return f"it took longer than {PIP_SECONDS} s"
+    except OSError as e:
+        return str(e)
     if r.returncode != 0:
-        last = [ln for ln in (r.stderr or r.stdout).splitlines() if ln.strip()][-3:]
-        rep.error("couldn't add it: " + (" ".join(last) or f"pip ended with code {r.returncode}"))
-        return False
-    import importlib
+        said = r.stderr or r.stdout
+        if "connection broken" in said.lower() or "connection error" in said.lower():     # pip ends with "No matching distribution"
+            return "the Python Package Index couldn't be reached"
+        last = [ln.strip() for ln in said.splitlines() if ln.strip()][-3:]
+        return " ".join(last) or f"pip ended with code {r.returncode}"
     importlib.invalidate_caches()
-    return True
+    return None
+
+
+def have() -> str | None:
+    """The package's version in this Python, None without it."""
+    try:
+        return importlib.metadata.version("wgpu")
+    except importlib.metadata.PackageNotFoundError:
+        return None
+
+
+def up_to_date() -> bool:
+    return f"wgpu=={have()}" == package()
+
+
+def provide(rep) -> str | None:
+    """Before the first stack with stack.graphics_card = auto, and before wgpu is imported (Windows can't replace a
+    library in use): the package at AstroProc's version in the tool's own Python, added when it isn't there (#1719).
+    Tried once a run. Returns why there is none, None when there is."""
+    if "why" not in _ONCE:
+        _ONCE["why"] = _provide(rep)
+    return _ONCE["why"]
+
+
+def _provide(rep) -> str | None:
+    if up_to_date() or "wgpu" in sys.modules:
+        return None
+    had = have()
+    if sys.prefix == sys.base_prefix:                 # not a .venv: a Python that other programs use too
+        why = "this Python isn't the tool's own, so nothing is added to it"
+    else:
+        rep.info(f"adding {package()}, which the graphics card needs, from the Python Package Index to {sys.prefix}")
+        why = _pip()
+    if why and had:
+        rep.info(f"wgpu stays at {had}: {why}")
+        return None
+    return why
+
+
+def warn_unused(rep, why: str, missing: bool) -> None:
+    """Once a run: the card was asked for (stack.graphics_card = auto), and can't be used. missing: for want of the package."""
+    if _ONCE.get("warned"):
+        return
+    _ONCE["warned"] = True
+    from .clitools import command
+    todo = f"To add it by hand: {command(rep.tool)} graphics --install" if missing else \
+        "An update of the graphics driver may help; to leave the card alone, set stack.graphics_card to off"
+    rep.warning(f"the graphics card isn't used, and the processor makes the stacks: {why}. {todo}")
 
 
 def package() -> str:
@@ -60,7 +129,7 @@ def run(args, tool: str) -> int:
     from .clitools import command
     from .events import Reporter
     rep = Reporter(tool, json_mode=args.json)
-    if args.install and not gpu.installed() and not install(rep):
+    if args.install and not up_to_date() and not install(rep):
         rep.run_done("error", {})
         return 4
     gpu.forget()
@@ -69,7 +138,8 @@ def run(args, tool: str) -> int:
     except gpu.Unavailable as e:
         rep.warning(f"stacking stays on the processor: {e}")
         if not gpu.installed():
-            rep.info(f"{command(tool)} graphics --install adds it ({package()}, from the Python Package Index)")
+            rep.info(f"{command(tool)} graphics --install adds it ({package()}, from the Python Package Index), and so does "
+                     f"a run with stack.graphics_card = auto")
         rep.run_done("nothing", {})
         return 1
     rep.info(f"found {card.name}")

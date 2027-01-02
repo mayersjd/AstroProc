@@ -11,6 +11,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from astrocore import defaults, finish, frames, keep, looks, render  # noqa: E402
 from astrocore.events import Reporter  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 H, W = 601, 902                                 # (odd: the last row isn't in the half-size copy)
 LOOKS = ["natural", "hdr", "enhanced", "eye"]
@@ -54,7 +55,7 @@ def made(request, tmp_path_factory):
 
 
 def picture(folder: Path, look: str) -> np.ndarray:
-    return frames.block_mean(render.read_float(folder / f"{look}.tif"), 2) / 65535 * 255
+    return frames.block_mean(render.read_float(layout.at(folder, f"finish/{look}.tif", layout.FINISHED)), 2) / 65535 * 255
 
 
 def apart(folder: Path, redraw: looks.Redraw, fs: dict, look: str) -> np.ndarray:
@@ -63,7 +64,7 @@ def apart(folder: Path, redraw: looks.Redraw, fs: dict, look: str) -> np.ndarray
 
 def test_the_same_settings_give_the_finished_picture(made):
     _, _, folder = made
-    kept = keep.Kept(folder / keep.FILE)
+    kept = keep.Kept(keep.find(folder))
     assert kept.size == (W, H) and kept.pictures["clean"].shape == (H // 2, W // 2, 3)
     redraw = looks.Redraw(kept)
     for look in LOOKS:
@@ -75,7 +76,7 @@ def test_other_settings_give_the_picture_that_a_new_finish_makes(made):
     tmp, kind, folder = made
     changed = {"stretch": "strong", "saturation": 1.6, "star_colour": "measured", "star_colour_amount": 1.5,
                "hdr_strength": 0.9, "enhance_contrast": 1.0, "star_reduction": "light"}
-    redraw = looks.Redraw(keep.Kept(folder / keep.FILE))
+    redraw = looks.Redraw(keep.Kept(keep.find(folder)))
     fs = finish.resolve_options({**defaults.DEFAULTS["finish"], **changed})
     again = run(tmp, kind, "again", **changed)
     before = min(np.abs(picture(again, k) - picture(folder, k)).mean() for k in LOOKS)
@@ -86,7 +87,7 @@ def test_other_settings_give_the_picture_that_a_new_finish_makes(made):
 
 def test_the_stars_shrink_on_the_smaller_copy_as_they_do_in_a_new_finish(made):
     tmp, kind, folder = made
-    redraw = looks.Redraw(keep.Kept(folder / keep.FILE))
+    redraw = looks.Redraw(keep.Kept(keep.find(folder)))
     for amount in (0.3, 0.75, "strong"):
         again = run(tmp, kind, f"stars{amount}", star_reduction=amount, looks=["natural"])
         d = apart(again, redraw, finish.resolve_options({**defaults.DEFAULTS["finish"], "star_reduction": amount}), "natural")
@@ -98,7 +99,7 @@ def test_the_other_way_with_bright_cores_is_the_same_on_the_smaller_copy(made):
     tmp, kind, folder = made
     changed = {"hdr_method": "midtones", "hdr_strength": 0.9, "looks": ["hdr", "enhanced"]}
     again = run(tmp, kind, "midtones", **changed)
-    redraw = looks.Redraw(keep.Kept(folder / keep.FILE))
+    redraw = looks.Redraw(keep.Kept(keep.find(folder)))
     for look in changed["looks"]:
         d = apart(again, redraw, finish.resolve_options({**defaults.DEFAULTS["finish"], **changed}), look)
         assert d.mean() < 1 and np.percentile(d, 99) < 15, (look, d.mean(), np.percentile(d, 99))
@@ -109,8 +110,8 @@ def test_the_stars_apart_are_the_same_on_the_smaller_copy(made):
     changed = {"apart": True, "stretch_level": 0.3, "apart_stretch": 0.12, "apart_brightness": 0.8, "apart_colour": 1.4,
                "looks": ["natural", "hdr"]}
     again = run(tmp, kind, "apart", **changed)
-    assert json.loads((again / "report.json").read_text())["apart"] == "classic"
-    kept = keep.Kept(folder / keep.FILE)
+    assert json.loads(layout.at(again, "finish/report.json").read_text())["apart"] == "classic"
+    kept = keep.Kept(keep.find(folder))
     fs = finish.resolve_options({**defaults.DEFAULTS["finish"], **changed})
     for look in changed["looks"]:
         d = apart(again, looks.Redraw(kept), fs, look)
@@ -122,8 +123,8 @@ def test_the_stars_apart_are_the_same_on_the_smaller_copy(made):
 
 def test_the_brightness_curve_is_the_full_pictures_own(made):
     _, _, folder = made
-    kept = keep.Kept(folder / keep.FILE)
-    was = json.loads((folder / "report.json").read_text())["looks"]
+    kept = keep.Kept(keep.find(folder))
+    was = json.loads(layout.at(folder, "finish/report.json").read_text())["looks"]
     for look in LOOKS:
         _, p = looks.Redraw(kept).draw(look, finish.resolve_options(kept.meta["finish"]))
         assert p["black"] == pytest.approx(was[look]["black"], rel=0.02, abs=1e-6)
@@ -132,13 +133,13 @@ def test_the_brightness_curve_is_the_full_pictures_own(made):
 
 def test_it_can_be_left_out_and_a_file_of_another_version_says_so(tmp_path):
     folder = run(tmp_path, "middle", "without", adjustable=False, looks=["natural"])
-    assert not (folder / keep.FILE).exists() and (folder / "natural.jpg").exists()
+    assert not keep.find(folder).exists() and layout.at(folder, "natural.jpg").exists()
     keep.write(tmp_path, {"a": np.zeros((8, 8, 3), np.float32)}, np.ones((8, 8), bool), 1e-3)
-    assert keep.Kept(tmp_path / keep.FILE).stars["n"] == 0
+    assert keep.Kept(keep.find(tmp_path)).stars["n"] == 0
     was, keep.FORMAT = keep.FORMAT, 99
     try:
         with pytest.raises(ValueError, match="Run the finish again"):
-            keep.Kept(tmp_path / keep.FILE)
+            keep.Kept(keep.find(tmp_path))
     finally:
         keep.FORMAT = was
 
@@ -168,7 +169,7 @@ def test_the_stars_lie_and_measure_as_in_the_smaller_picture():
 
 
 def test_a_smaller_copy_knows_its_size(made):
-    kept = keep.Kept(made[2] / keep.FILE)
+    kept = keep.Kept(keep.find(made[2]))
     small = kept.smaller(2)
     assert (kept.px, small.px, small.smaller(2).px) == (0.5, 0.25, 0.125)
 

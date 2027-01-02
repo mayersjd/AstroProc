@@ -12,8 +12,8 @@
   5. render    natural and structure-enhanced looks, black or earthshine Moon,
                plus the contact (diamond ring / beads) images (render.py)
 
-Outputs go to <session>/hdr/. Run stacks are temporary (hdr/_work) unless
-hdr.keep_work is set.
+The pictures go to the session's finished folder, the linear ones to linear and the records to
+details/hdr (astrocore.layout). Run stacks are temporary (details/hdr/_work) unless hdr.keep_work is set.
 """
 from __future__ import annotations
 
@@ -27,9 +27,11 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+from astrocore import layout as _layout
 from astrocore import resources as R
 from astrocore.values import to_float as _to_float
 
+from . import drift
 from . import frames as _frames
 from . import imaging as im
 from .align import convert, limb_direction, limb_view, reg_image, solve
@@ -1575,6 +1577,90 @@ def moon_direction(frames_in: list, prepared: dict, cal, b: int, moon_speed: flo
     return limb_direction(list(run_map(_limb_view_one, args)), moon_speed * b, run_map=run_map, at_once=at_once)
 
 
+DIRECTION_RUNS = 16          # exposure runs the corona is compared between at most
+DIRECTION_AGREE = 0.002      # lunar radii: two tracks that are no further apart than this, first exposure to last, agree
+DIRECTION_SURE = 0.25        # the drift's error must be below this part of what separates the two, or the corona doesn't tell
+DIRECTION_WARN = 0.004       # lunar radii: with this much drift left under the better of the two, the log warns
+
+
+def _corona_run_one(args) -> list[dict]:
+    """A few frames of one exposure run on the Sun's grid, averaged, once for each track (drift.place_run)."""
+    frames, cal, b, r, tracks, speed, t0 = args
+    views = []
+    for path, iso, exp, (cx, cy), t in frames:
+        w = _work_arrays(path, iso, exp, cal, b)
+        views.append(drift.frame_view(w["lum_sp"], w["bad_sp"], ((cx + 0.5) * b - 0.5, (cy + 0.5) * b - 0.5, r), t))
+        del w                                                # a whole frame, before the next one is read
+    return [drift.place_run(views, tr, speed, t0, r) for tr in tracks]
+
+
+def _corona_frames(frames_in: list, prepared: dict) -> list[list[dict]]:
+    """The frames the corona is compared in: up to three of each exposure run whose Moon is fitted, spread over the run. Of
+    many runs, DIRECTION_RUNS spread over totality, each time the one that shows the most."""
+    runs: dict = {}
+    for f in sorted(frames_in, key=lambda f: f["t"]):
+        if prepared[f["id"]]["moon"]["ok"]:
+            runs.setdefault(f["run"], []).append(f)
+    got = [[fs[i] for i in sorted({len(fs) // 6, len(fs) // 2, len(fs) - 1 - len(fs) // 6})] for fs in runs.values()]
+    if len(got) <= DIRECTION_RUNS:
+        return got
+    shows = [float(np.median([np.asarray(prepared[f["id"]]["reg"][1]).sum() for f in fs])) for fs in got]
+    return [got[max(part, key=lambda i: shows[i])] for part in np.array_split(np.arange(len(got)), DIRECTION_RUNS)]
+
+
+def choose_direction(limb: dict, phases: dict, frames_in: list, prepared: dict, cal, b: int, moon_speed: float, workers: int,
+                     rep) -> dict:
+    """The Moon's direction when both the partial phases and the detail next to the limb give one (#1750): the phases',
+    unless the corona itself says otherwise. The limb's detail can agree best a few degrees off. The phases are wrong when
+    the camera was turned between them and totality. So where the two put the corona apart, the drift it is left with under
+    each is measured (drift.left), and the one that leaves less is used. Returns that one, with what was compared under
+    "check" for the report, in px of the full-resolution picture."""
+    to_full, use = 2.0, _corona_frames(frames_in, prepared)
+    r = b * float(np.median([p["moon"]["r"] for p in prepared.values() if p["moon"]["ok"]]))        # half resolution
+    ts = [f["t"] for fs in use for f in fs]
+    t0, span, tracks, speed = float(np.mean(ts)), max(ts) - min(ts), [phases, limb], moon_speed * b
+    far = drift.apart(phases, limb, speed, t0, span, r)
+    check = {"used": "phases", "apart_px": far * to_full, "phases": phases, "limb": limb, "left_px": None, "error_px": None,
+             "patches": 0}
+    said = (f"the detail next to the limb says {limb['angle_deg']:.1f} deg, the partial phases {phases['angle_deg']:.1f} deg: "
+            f"{far * to_full:.1f} px apart at the limb from the first exposure to the last")
+    if far <= DIRECTION_AGREE * r:
+        rep.info(f"{said}. They agree")
+        return {**phases, "check": check}
+    got = None
+    if r >= drift.R_MIN:
+        jobs = [([(f["path"], f["iso"], f["exp"], (prepared[f["id"]]["moon"]["cx"], prepared[f["id"]]["moon"]["cy"]), f["t"])
+                  for f in fs], cal, b, r, tracks, speed, t0) for fs in use]
+        with worker_pool(max_workers=min(workers, len(jobs))) as pool:
+            placed = list(pool.map(_corona_run_one, jobs))
+        got = drift.left([[p[k] for p in placed] for k in range(len(tracks))], tracks, speed, t0, r)
+    if got is None or max(got["err"]) > DIRECTION_SURE * far:
+        rep.warning(f"{said}. The corona shows too little detail to tell which is right, so the partial phases' is used. If "
+                    "the camera was turned between them and totality, set hdr.moon_direction to fit")
+        return {**phases, "check": check}
+    left_px, err = [v * to_full for v in got["px"]], [v * to_full for v in got["err"]]
+    best = int(left_px[1] < left_px[0])
+    check.update(used=("phases", "limb")[best], left_px={"phases": left_px[0], "limb": left_px[1]},
+                 error_px={"phases": err[0], "limb": err[1]}, patches=got["patches"])
+    whose = ("the partial phases'", "the limb's")[best]
+    rep.info(f"{said}. The corona itself still drifts by {left_px[0]:.1f} px with the partial phases' direction and by "
+             f"{left_px[1]:.1f} px with the limb's (+- {max(err):.1f}), so {whose} is used")
+    if left_px[best] > DIRECTION_WARN * r * to_full and left_px[best] > 2 * err[best]:
+        rep.warning(f"with either direction the corona drifts by {left_px[best]:.1f} px or more through totality: runs placed "
+                    "by the Moon may drift off the Sun")
+    return {**(phases, limb)[best], "check": check}
+
+
+def find_direction(frames_in: list, prepared: dict, cal, b: int, moon_speed: float, from_phases, workers: int, rep) -> dict | None:
+    """The Moon's direction for _align_frames: from the detail next to the limb, and, where that shows one, from the partial
+    phases too (from_phases), compared with it (choose_direction). Without it, _align_frames asks the phases if it needs to."""
+    with worker_pool(max_workers=workers) as pool:
+        limb = moon_direction(frames_in, prepared, cal, b, moon_speed, pool.map, workers)
+    if limb and limb["clear"] and (phases := from_phases()):
+        return choose_direction(limb, phases, frames_in, prepared, cal, b, moon_speed, workers, rep)
+    return limb
+
+
 def _speed_off(report: dict, moon_speed: float | None) -> float:
     """How far off the ephemeris the speed of the Moon's fitted track is (0.15: 15 % too fast), when nothing else gave its
     direction. A speed that is far off says that the direction is wrong too."""
@@ -1585,7 +1671,8 @@ def _speed_off(report: dict, moon_speed: float | None) -> float:
 
 def _align_frames(b, frames_in, full, hs, prepared, rep, shape_raw, moon_speed=None, limb=None, from_phases=None):
     """Step 2: every frame aligned on the Moon, from the work grid to the output grid. from_phases: gives the Moon's direction
-    from the partial phases (composite.moon_direction), asked only when the frames themselves don't show it."""
+    from the partial phases (composite.moon_direction), asked here only when the limb shows none (find_direction) and the
+    frames' own can't be trusted."""
     # ---- 2. align
     solve_in = []
     for f in frames_in:
@@ -1719,7 +1806,7 @@ def _write_frame_maps(out: Path, full, shape, sol, edge, jobs: list[tuple]) -> N
             frame_maps["frames"].append({"file": Path(it["path"]).name, "path": it["path"], "run": j[0],
                                          "iso": it["iso"], "exp": it["exp"], "m": it["m"],
                                          "moon": None if it["moon"] is None else [float(v) for v in it["moon"]]})
-    (out / "frames.json").write_text(json.dumps(frame_maps, indent=1), encoding="utf-8")
+    _layout.beside(out, "frames.json", True).write_text(json.dumps(frame_maps, indent=1), encoding="utf-8")
 
 
 def _merge_runs(frames_in, full, hs, out, prepared, pt_out, r_guess, read_noise, rep, run_meta, runs_rows, s_,
@@ -1742,7 +1829,7 @@ def _merge_runs(frames_in, full, hs, out, prepared, pt_out, r_guess, read_noise,
     if gain_stats:
         worst = max(max(abs(v["p5_pct"]), abs(v["p95_pct"])) for v in gain_stats.values())
         from .render import matching_picture
-        pic = matching_picture(run_meta, gains, small_c, out / "brightness_matching.jpg", hs["jpeg_quality"])
+        pic = matching_picture(run_meta, gains, small_c, _layout.beside(out, "brightness_matching.jpg", True), hs["jpeg_quality"])
         rep.info(f"matched brightness between runs across the field (largest local correction {worst:.1f}%"
                  f"{'; each run is drawn in ' + Path(pic).name if pic else ''})")
     noise: dict = {}
@@ -1792,7 +1879,7 @@ def _noise_notes(noise: dict, run_meta: list[dict], rep) -> None:
 def _moon_edges(out: Path, run_meta, work, ef, r_out: float, rep):
     """The Moon's edge in each run against the others (moon_edge_check), from the frames' Moon
     centres on the output."""
-    fr = json.loads((out / "frames.json").read_text(encoding="utf-8"))["frames"]
+    fr = json.loads(_layout.beside(out, "frames.json").read_text(encoding="utf-8"))["frames"]
     centres: dict = {}
     for f_ in fr:
         if f_["moon"]:
@@ -1814,7 +1901,7 @@ def _save_run_maps(out: Path, run_meta, small, small_c, small_l, ef, gains, nois
         maps[f"gain_{k_}"] = gains.get(k_, np.zeros_like(small[k_])).astype(np.float16)
         if k_ in noise:
             maps[f"noise_{k_}"] = noise[k_]["excess"].astype(np.float16)
-    np.savez_compressed(out / "run_maps.npz", **maps)
+    np.savez_compressed(_layout.beside(out, "run_maps.npz", True), **maps)
     rep.info(f"saved per-run maps for diagnosis: {out / 'run_maps.npz'}")
 
 
@@ -1873,7 +1960,7 @@ def _render_outputs(b, cal, clock, dyn, edge_check, ef, frames_in, full, gain_st
                      "moon_coarse": mo.get("coarse"), "moon_refined": mo.get("refined"),
                      "method": sol["method"].get(f["id"]), "ecc_cc": sol.get("cc", {}).get(f["id"]),
                      "moon_track_residual_px": sol.get("moon_resid", {}).get(f["id"])})
-    (out / "diagnostics.json").write_text(json.dumps(_finite(diag), indent=1), encoding="utf-8")
+    _layout.beside(out, "diagnostics.json", True).write_text(json.dumps(_finite(diag), indent=1), encoding="utf-8")
     per_run = {}
     for d in diag:
         pr = per_run.setdefault(d["run"], {"exposure_s": d["exposure_s"], "iso": d["iso"], "frames": 0, "methods": {}})
@@ -1888,7 +1975,7 @@ def _render_outputs(b, cal, clock, dyn, edge_check, ef, frames_in, full, gain_st
               "linearity": {k_: {**v_, "taper": tapers.get(k_)} for k_, v_ in lin.items()}, "frame_brightness_within_runs": transparency, "dynamic_range": dyn, "dynamic_range_stops": math.log2(dyn) if dyn > 0 else 0,
               "geometry": {k: (list(v) if isinstance(v, tuple) else v) for k, v in geo.items()},
               "resolution": hs["resolution"], "outputs": outputs}
-    (out / "report.json").write_text(json.dumps(_finite(report), indent=2), encoding="utf-8")
+    _layout.beside(out, "report.json", True).write_text(json.dumps(_finite(report), indent=2), encoding="utf-8")
     if not hs["keep_work"]:
         shutil.rmtree(work, ignore_errors=True)
     return report
@@ -1985,7 +2072,7 @@ def corona_runs(session_out: Path, report: dict) -> list[dict]:
     factor, which its frames are divided by)."""
     factor = (report.get("exposure_factors") or {}).get("factor") or {}
     times: dict = {}
-    for key, rows in group_runs(read_rows(session_out / "manifest.csv"), "totality").items():
+    for key, rows in group_runs(read_rows(_layout.at(session_out, "manifest.csv")), "totality").items():
         times[str(key)] = sorted(r["timestamp"] for r in rows if r.get("timestamp"))
     return [{"run": k, "start": times[k][0], "end": times[k][-1], "frames": len(times[k]), "level": float(f)}
             for k, f in factor.items() if times.get(k) and f and float(f) > 0]
@@ -1998,17 +2085,17 @@ def run_hdr(session_out: Path, settings: dict, reporter=None) -> dict:
     from .composite import moon_direction as moon_from_phases
     rep = reporter or Reporter("eclipseproc")
     hs = settings["hdr"]
-    out = session_out / HDR_DIR
+    out = _layout.at(session_out, HDR_DIR)
     work = out / "_work"
     out.mkdir(parents=True, exist_ok=True)
     work.mkdir(parents=True, exist_ok=True)
     from .sessions import resolve_calibration
     cal_path = resolve_calibration(session_out)
-    cal_dir = str(cal_path if cal_path is not None else session_out / CAL_DIR)
+    cal_dir = str(cal_path if cal_path is not None else _layout.at(session_out, CAL_DIR))
     cs = settings["calibrate"]
     cal = (cal_dir, cs["flat_iso_match"], float(hs["min_flat"]), cs["dark_exposure_tolerance"])
-    rows = read_rows(session_out / "manifest.csv")
-    summary_inv = json.loads((session_out / "summary.json").read_text()) if (session_out / "summary.json").exists() else {}
+    rows = read_rows(_layout.at(session_out, "manifest.csv"))
+    summary_inv = json.loads(_layout.at(session_out, "summary.json").read_text()) if _layout.at(session_out, "summary.json").exists() else {}
     runs_rows = group_runs(rows, "totality")
     if not runs_rows:
         rep.warning("no totality frames in the manifest")
@@ -2024,8 +2111,7 @@ def run_hdr(session_out: Path, settings: dict, reporter=None) -> dict:
     if speed and hs.get("moon_direction", "auto") == "auto":
         from_phases = lambda: moon_from_phases(session_out, rows, settings, cal, float(np.median([f["t"] for f in frames_in])))    # noqa: E731
         workers = worker_count("moon", int(shape_raw[0]) * int(shape_raw[1]), hs["workers"], rep=rep)
-        with worker_pool(max_workers=workers) as pool:
-            limb = moon_direction(frames_in, prepared, cal, b, speed, pool.map, workers)
+        limb = find_direction(frames_in, prepared, cal, b, speed, from_phases, workers, rep)
     o_, pt_out, s_, shape, sol, to_out = _align_frames(b, frames_in, full, hs, prepared, rep, shape_raw, speed, limb, from_phases)
     for p in prepared.values():
         p["reg"] = None                   # the registration images: stacking needs the memory (#900)

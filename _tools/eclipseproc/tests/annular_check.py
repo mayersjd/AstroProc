@@ -42,11 +42,13 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _testenv  # noqa: E402,F401  (no shared gear file)
+from _video import Video  # noqa: E402
 from eclipse_sim import Sim  # noqa: E402
 from eclipseproc import cli  # noqa: E402
 from eclipseproc import smallfit as SF  # noqa: E402
 from astrocore import disks  # noqa: E402
 from astrocore import sunmoon as ephem  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 CASES = {
     "annular": dict(day=dt.date(2023, 10, 14), lat=35.09168, lon=-106.65566, h=1520.0, tz=-6.0,
@@ -73,22 +75,12 @@ def run_cli(argv) -> tuple[int, list[dict]]:
     return code, [json.loads(line) for line in buf.getvalue().splitlines() if line.strip()]
 
 
-def decode(path: Path) -> list[np.ndarray]:
-    cap, out = cv2.VideoCapture(str(path)), []
-    while True:
-        ok, f = cap.read()
-        if not ok:
-            cap.release()                   # closed: Windows can't delete an open file
-            return out
-        out.append(f)
-
-
 def check_video(sim: Sim, folder: Path, version: str, rep: dict) -> dict:
-    tl = json.loads((folder / "timeline.json").read_text())[version]
-    frames = decode(folder / f"eclipse_timelapse_{version}.mp4")
+    tl = json.loads(layout.beside(folder, "timeline.json").read_text())[version]
+    frames = Video(layout.beside(folder, f"eclipse_timelapse_{version}.mp4"))
     assert abs(len(frames) - len(tl)) <= 1, (len(frames), len(tl))
-    H, W = frames[0].shape[:2]
-    r_out = json.loads((folder / "report.json").read_text())["sun_radius_px"]     # 0.18 of the height, less for a small Sun
+    H, W = frames.size
+    r_out = json.loads(layout.beside(folder, "report.json").read_text())["sun_radius_px"]     # 0.18 of the height, less for a small Sun
     lc = sim.lc
     t_mid = lc["C2"] + (lc["C3"] - lc["C2"]) / 2 if lc["C2"] else lc["max"]
     q_fix = ephem.circumstances(t_mid, sim.lat, sim.lon, sim.h)["parallactic_deg"]
@@ -166,7 +158,7 @@ def one(case: str, tmp: Path, keep: Path | None) -> None:
     assert ps["body"] == body and abs(ps["arcsec_per_px"] / want - 1) < 0.03, ps
     import csv
     wrong, bad = 0, []
-    with open(out / "manifest.csv", encoding="utf-8") as fh:
+    with open(layout.at(out, "manifest.csv"), encoding="utf-8") as fh:
         manifest = list(csv.DictReader(fh))
     for row in manifest:
         f = sim.files[Path(row["path"]).name]
@@ -203,7 +195,7 @@ def one(case: str, tmp: Path, keep: Path | None) -> None:
     # stage 3
     s3 = done["hdr"]["summary"]
     if sim.type == "annular":
-        rr = json.loads((out / "ring" / "report.json").read_text())
+        rr = json.loads(layout.at(out, "ring/report.json").read_text())
         v_true = []
         for k in (-60, 60):
             t = sim.lc["max"] + dt.timedelta(seconds=k)
@@ -221,7 +213,7 @@ def one(case: str, tmp: Path, keep: Path | None) -> None:
         for want in ("ring_natural.jpg", "ring_enhanced.jpg", "beads_C2.jpg", "beads_C3.jpg",
                      "contact_C2.jpg", "contact_C3.jpg"):
             assert want in names, names
-        img = cv2.imread(str(out / "ring" / "ring_natural.tif"), cv2.IMREAD_UNCHANGED).astype(np.float32).sum(-1)
+        img = cv2.imread(str(layout.at(out, "ring/ring_natural.tif")), cv2.IMREAD_UNCHANGED).astype(np.float32).sum(-1)
         g = rr["geometry"]
         if case == "small":                       # a ring a pixel or two wide: fitted whole from the report's (#318)
             f = SF.refine(img, {"sun": dict(zip(("cx", "cy", "r"), g["sun"], strict=True)),
@@ -239,7 +231,7 @@ def one(case: str, tmp: Path, keep: Path | None) -> None:
         assert s3.get("skipped") and s3.get("eclipse_type") == "partial", s3
 
     # composite
-    comp = json.loads((out / "composite" / "report.json").read_text())
+    comp = json.loads(layout.at(out, "composite/report.json").read_text())
     clk, camang = comp["clock"], comp["camera_angle"]
     t0 = dt.datetime.fromisoformat(camang["t0"])
     psi_t0 = sim.psi_deg(t0)
@@ -253,7 +245,7 @@ def one(case: str, tmp: Path, keep: Path | None) -> None:
     assert sorted(Path(x).name for x in comp["images"]) == ["phases_arc.jpg", "phases_arc.tif",
                                                             "phases_sky.jpg", "phases_sky.tif"]
     # timelapse
-    tdir = out / "timelapse"
+    tdir = out / "details" / "timelapse"
     tl = json.loads((tdir / "timeline.json").read_text())
     for version in ("stepping", "smooth"):
         w = check_video(sim, tdir, version, comp)

@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import frames as _frames
+from . import layout
 from . import zips
 from .folders import is_results_link, walk
 
@@ -331,18 +332,81 @@ def _unique_targets(targets: list[Path], warn) -> list[Path]:
     return [t for t in targets if by_name.get(zips.name_of(t).lower()) == t]
 
 
-def _target_sessions(t: Path, gen: dict, out_base: Path, cache, progress) -> list[Session]:
+def _named_calibration(p: Path, t: Path, by_folder: bool = True) -> bool:
+    """Whether a frame is a dark, flat or bias by its folders' names below the target (by_folder:
+    inventory.folder_hints), or by what it says itself."""
+    from .calib_library import CAL_KINDS, kind_from_text
+    return bool(by_folder and kind_from_text(" / ".join(p.relative_to(t).parts[:-1]))) or _frames.declared_frame_type(p) in CAL_KINDS
+
+
+def _with_files(nights: dict[str, list[str]]) -> dict[str, list[str]]:
+    return {n: fs for n, fs in nights.items() if fs}
+
+
+def _without_photos(own: dict[str, list[str]], calibration) -> set[str]:
+    """The nights, among a target's, that hold nothing but darks, flats and bias frames. None when there is only one night."""
+    return {n for n, fs in own.items() if fs and all(calibration(f) for f in fs)} if len(own) > 1 else set()
+
+
+def _nights_near(t: Path, files: list[str], nights: dict[str, list[str]], calibration) -> dict[str, list[str]]:
+    """The nights that each calibration file in a target's folder is for: those of the photos lying nearest to it.
+    That is its own folder's, else the one above's, and so on up to the target's, which has every night. So
+    `<target>/Masters.zip` and `<target>/Darks` serve the whole target, and `<target>/2026-01-10/Darks` that folder's
+    night. nights: the nights with photos. calibration(file): whether a file among them is a dark, flat or bias."""
+    below: dict[Path, list[str]] = {}
+
+    def lit(folder: Path) -> list[str]:
+        """The nights with a photo somewhere under a folder."""
+        if folder not in below:
+            below[folder] = [n for n, fs in sorted(nights.items())
+                             if any(folder in Path(f).parents and not calibration(f) for f in fs)]
+        return below[folder]
+    near: dict[Path, list[str]] = {}
+    for d in {Path(f).parent for f in files}:
+        up = [x for x in (d, *d.parents) if x == t or t in x.parents]
+        near[d] = next((ns for x in up if (ns := lit(x))), [])
+    return {f: near[Path(f).parent] for f in files}
+
+
+def _share_calibration(t: Path, nights: dict[str, list[str]], exif: dict[str, dict], by_folder: bool = True) -> dict[str, list[str]]:
+    """The nights of a target with the calibration files that have no photos of their own date, in each night that
+    they are for (_nights_near): ready-made masters (#1734), often made months before, and the frames of a date with
+    nothing but darks, flats and bias frames (#1743), which so isn't a night. A night's own darks and flats stay that
+    night's. What no photo is near stays where its date puts it."""
+    known: dict[str, bool] = {}
+
+    def calibration(f: str) -> bool:
+        if f not in known:
+            known[f] = _named_calibration(Path(f), t, by_folder)
+        return known[f]
+    made = {f for fs in nights.values() for f in fs if exif.get(f, {}).get("master")}
+    own = {n: [f for f in fs if f not in made] for n, fs in nights.items()}
+    apart = _without_photos(own, calibration)
+    moving = {f: n for n, fs in nights.items() for f in fs if f in made or n in apart}
+    if not moving:
+        return nights
+    serve = _nights_near(t, list(moving), {n: fs for n, fs in _with_files(own).items() if n not in apart}, calibration)
+    out = {n: [] if n in apart else list(fs) for n, fs in own.items()}
+    for f, date in moving.items():
+        for n in serve[f] or [date]:
+            out[n].append(f)
+    return _with_files(out)
+
+
+def _target_sessions(t: Path, gen: dict, out_base: Path, cache, progress, by_folder: bool = True) -> list[Session]:
     """Every night of one target that is big enough to process, as sessions."""
     files = raw_files(t, exclude=out_base.resolve())
     exif = cache.get_many(files, progress)
-    nights = split_nights(files, exif, gen["night_split_hour"])
+    dated = split_nights(files, exif, gen["night_split_hour"])
+    nights = _share_calibration(t, dated, exif, by_folder)
+    size = {n: len(dated[n]) for n in nights}                # a night isn't bigger for calibration files of another date
     # a target with no full-size night (a handful of frames, or one quick shot) is still
     # processed when general.small_sets is on: every night it has, with relaxed minimums
     small = (bool(nights) and gen.get("small_sets", True)
-             and all(len(fs) < gen["min_session_files"] for fs in nights.values()))
+             and all(k < gen["min_session_files"] for k in size.values()))
     every, name = [], zips.name_of(t)
     for night, fs in sorted(nights.items()):
-        if len(fs) < gen["min_session_files"] and not small:
+        if size[night] < gen["min_session_files"] and not small:
             continue
         s = Session(target=t, object=name, night=night, files=sorted(fs), small=small)
         s.out = s.base = out_base / name / night
@@ -420,7 +484,8 @@ def resolve_sessions(root: Path, settings: dict, cache, out_override: Path | Non
     out_base = lib / gen["output_dirname"]
     sessions, combined, found = [], [], []
     for t in targets:
-        every = _target_sessions(t, (general_of(t) if general_of else None) or gen, out_base, cache, progress)
+        every = _target_sessions(t, (general_of(t) if general_of else None) or gen, out_base, cache, progress,
+                                 settings.get("inventory", {}).get("folder_hints", True))
         name = zips.name_of(t)
         found.append((name, [s.night for s in every]))
         chosen = picked.get(name.lower()) if picked is not None else None
@@ -495,7 +560,7 @@ def has_outputs(folder: Path, stage: str, markers: dict | None = None) -> bool:
     """Whether a run folder has a stage's results: its marker file exists (one of them, when a
     stage has several). `markers`: a tool's own {stage: file or (files...)}, default deepskyproc's."""
     m = (markers or STAGE_MARKERS)[stage]
-    return any((folder / x).exists() for x in ((m,) if isinstance(m, str) else m))
+    return any(layout.at(folder, x).exists() for x in ((m,) if isinstance(m, str) else m))
 
 
 def stamped_folder(base: Path, version: str, now: dt.datetime | None = None) -> Path:
@@ -564,8 +629,9 @@ def reuse_earlier_stages(out: Path, source: Path, stages: list[str], all_stages:
     reused = {}
     if "inventory" in earlier and has_inventory(source):
         for name in files:
-            if (source / name).exists() and not _same_file(source / name, out / name):
-                shutil.copy2(source / name, out / name)
+            src, dst = layout.at(source, name), layout.to(out, name)
+            if src.exists() and not _same_file(src, dst):
+                shutil.copy2(src, dst)
         reused["inventory"] = str(source)
     for stage, key, resolve in resolvers:
         if stage in earlier:
@@ -585,13 +651,14 @@ def reuse_note(out: Path, source: Path) -> str:
     return f"new run folder; reusing earlier stages from {source}"
 
 def _resolve(folder: Path, sub: str, marker: str, key: str) -> Path | None:
-    if (folder / sub / marker).exists():
-        return folder / sub
+    own = folder / sub if sub == "stacks" else layout.at(folder, sub)
+    if layout.at(own, marker).exists():
+        return own
     info = folder / "session.json"
     if info.exists():
         try:
             ref = json.loads(info.read_text(encoding="utf-8")).get("reused", {}).get(key)
-            if ref and (Path(ref) / marker).exists():
+            if ref and layout.at(ref, marker).exists():
                 return Path(ref)
         except (OSError, ValueError):
             pass
@@ -616,13 +683,13 @@ def resolve_stacks(folder: Path) -> Path | None:
 
 def resolve_integrated(folder: Path) -> Path | None:
     """The integration a combined run folder uses (its own, or the one a finish-only re-run refers to)."""
-    if (folder / "integrate.json").exists():
+    if layout.at(folder, "integrate.json").exists():
         return folder
     info = folder / "session.json"
     if info.exists():
         try:
             ref = json.loads(info.read_text(encoding="utf-8")).get("reused", {}).get("integrate")
-            if ref and (Path(ref) / "integrate.json").exists():
+            if ref and layout.at(ref, "integrate.json").exists():
                 return Path(ref)
         except (OSError, ValueError):
             pass
@@ -639,7 +706,7 @@ def newest_integrated(base: Path, nights: list[str] | None = None) -> Path | Non
             continue
         if nights is not None:
             try:
-                made = json.loads((it / "integrate.json").read_text(encoding="utf-8")).get("nights")
+                made = json.loads(layout.at(it, "integrate.json").read_text(encoding="utf-8")).get("nights")
             except (OSError, ValueError, AttributeError):
                 made = None
             if made is not None and sorted(made) != sorted(nights):

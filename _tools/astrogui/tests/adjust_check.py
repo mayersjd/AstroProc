@@ -5,6 +5,8 @@ speaks "adjust/1" and paints a picture whose red is finish.level and whose blue 
 * the Results tab's button is greyed, and says why, for a run whose pictures can't be adjusted;
 * the page shows the looks and the sliders that the tool names, with the run's own values, and a moved slider's picture;
 * many quick moves are few drawings, and the last one is what shows;
+* a click on a slider moves its handle there, a drag goes on from it, and the handle stays under the mouse between two steps;
+* the picture follows a slider while it moves, smaller when the tool can't keep up, and is drawn in full once it is let go;
 * Show before shows the run's own picture, Reset all goes back to it, and what does nothing for a look is greyed;
 * a slow setting waits for Apply;
 * Undo takes back one move of a slider, one choice or one Reset all; undoing everything gives the run's own values;
@@ -29,7 +31,7 @@ os.environ["ASTROGUI_HOME"] = tempfile.mkdtemp(prefix="astrogui_home_")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 try:
-    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtCore import QPoint, QPointF, Qt
     from PySide6.QtGui import QColor
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication
@@ -41,6 +43,7 @@ from astrogui.core import adjusting  # noqa: E402
 from astrogui.core.discovery import Launcher, Tool  # noqa: E402
 from astrogui.core.helpparse import OptionSpec  # noqa: E402
 from astrogui.core.jobs import build_args  # noqa: E402
+from astrogui.core.pace import Pace  # noqa: E402
 from astrogui.ui.common import WrapLabel, apply_dark_theme  # noqa: E402
 from astrogui.ui.finish_panel import FinishPanel  # noqa: E402
 from astrogui.ui.results_panel import ResultsPanel  # noqa: E402
@@ -106,6 +109,8 @@ def answer(req):
         sys.stderr.write("out of memory\n")
         sys.exit(7)
     w = req["width"]
+    if (log.parent / "takes_time").exists():
+        time.sleep(0.3 * (w / 400) ** 2)
     path = tmp / f"{req['id']}.png"
     png(path, w, w // 2, [round(255 * v["finish.level"]), 90 * v["finish.slow"], round(255 * v["finish.glow"]) if req["look"] == "blue" else 0])
     return {"image": str(path), "width": w, "height": w // 2}
@@ -278,6 +283,79 @@ level.slider.setValue(5)
 check(len(page.history.states) == 4, "a move after a pause is a step of its own")
 level.slider.setValue(3)
 check(len(page.history.states) == 3, "a slider moved back to where it began is no step")
+page.reset_btn.click()
+wait(settled)
+
+# ---- the slider itself
+s = level.slider
+s.ensurePolished()
+LEFT, NO = Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier
+
+
+def at(share: float) -> QPoint:
+    return QPoint(round(s._x(share)), s.height() // 2)
+
+
+check(s.height() >= 28 and s.mark == 8 and s.value() == 8, f"large enough to catch ({s.height()} px), with a mark at the run's own value")
+steps = len(page.history.states)
+QTest.mousePress(s, LEFT, NO, at(0.75))
+check(level.value() == 0.75 and s.isSliderDown(), f"a click beside the handle moves it there: {level.value()}")
+step = (s._x(1) - s._x(0)) / s.maximum()
+QTest.mouseMove(s, at(0.5) + QPoint(round(0.3 * step), 0))
+check(level.value() == 0.5 and abs(s.handle_x() - at(0.5).x() - round(0.3 * step)) <= 1, "the handle stays under the mouse, the value takes the setting's steps")
+QTest.mouseMove(s, QPoint(-40, 5))
+check(level.value() == 0.0 and s.handle_x() == s._x(0), "it ends where the range ends")
+QTest.mouseMove(s, at(0.6))
+QTest.mouseRelease(s, LEFT, NO, at(0.6))
+check(level.value() == 0.6 and not s.isSliderDown() and abs(s.handle_x() - s._x(0.6)) < 1, "let go, it stands at its step")
+check(len(page.history.states) == steps + 1, "a press and a drag are one step for Undo")
+QTest.mouseClick(s, LEFT, NO, at(0.6) + QPoint(6, 0))
+check(level.value() == 0.6, "caught beside its middle, the handle doesn't jump")
+QTest.mouseClick(s, Qt.MouseButton.RightButton, NO, at(0.1))
+check(level.value() == 0.6, "only the left button moves it")
+s.setFocus()
+QTest.keyClick(s, Qt.Key.Key_Right)
+check(level.value() == 0.65, "an arrow key moves it by one step")
+QTest.mousePress(s, LEFT, NO, at(0.2))
+page.back.setFocus()
+s.hide()
+check(not s.isSliderDown(), "hidden while it is held, it is let go")
+s.show()
+page.reset_btn.click()
+wait(settled)
+
+# ---- while a slider moves
+pace = Pace()
+check(pace.width(1000) == 1000, "before anything is known, the full preview")
+pace.drawn(1000, 0.3)
+check(pace.width(1000) == 500, "a size that takes too long gives way to half of it, by its area")
+pace.drawn(500, 0.3)
+check(pace.width(1000) == 250, "... or a quarter")
+pace.drawn(500, 0.03)
+pace.drawn(500, 0.03)
+check(pace.width(1000) == 500, "a single slow one doesn't count for long")
+(tmp / "takes_time").touch()
+page.view.zoomed.emit()
+level.number.setValue(0.5)
+wait(settled)
+n, shown, show = len(asked("draw")), [], page.view.show_picture
+page.view.show_picture = lambda img: shown.append(img.width()) or show(img)
+level.slider.setSliderDown(True)
+for i in range(100):
+    level.slider.setValue(1 + i % 15)
+    wait(lambda: False, 0.01)
+check(len(shown) >= 4 and set(shown[-3:]) <= {200, 100}, f"the picture follows while the slider moves: {len(shown)} drawn, the last {shown[-3:]} px wide")
+level.slider.setValue(16)
+level.slider.setSliderDown(False)
+check(wait(settled) and shown[-1] == 400 and near(colour(), (204, 0, 32)), f"let go, it is drawn in full {colour()}")
+said = asked("draw")[n:]
+check([r["draft"] for r in said] == [True] * (len(said) - 1) + [False], "only that one isn't a draft")
+level.slider.setSliderDown(True)
+level.slider.setValue(10)
+check(wait(settled) and shown[-1] == 400, "held still, it is drawn in full too")
+level.slider.setSliderDown(False)
+page.view.show_picture = show
+(tmp / "takes_time").unlink()
 page.reset_btn.click()
 wait(settled)
 

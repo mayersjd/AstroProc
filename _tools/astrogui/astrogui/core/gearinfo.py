@@ -21,11 +21,12 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import outputs
 from .helpers import finite_float
 
 GEAR_JSON = "gear.json"
 MAX_UP = 4                                 # folders above the one shown that are searched
-FOCAL_CSVS = ("focal_lengths.csv", "stacks/focal_lengths.csv")
+FOCAL_CSV = "focal_lengths.csv"            # in the run, or in a deep-sky night's stacks folder
 
 
 @dataclass
@@ -81,13 +82,13 @@ def as_record(d) -> dict | None:
 
 def _record_in(folder: Path) -> tuple[dict, Path] | None:
     """The gear check in a folder, in the one layout, and the file it came from."""
-    p = folder / GEAR_JSON
+    p = outputs.find(folder, GEAR_JSON)
     if p.is_file():
         rec = as_record(_read(p))
         if rec is not None:
             return rec, p
     for name in ("session.json", "report.json"):
-        p = folder / name
+        p = outputs.find(folder, name)
         if p.is_file():
             d = _read(p)
             rec = as_record(d.get("gear")) if isinstance(d, dict) else None
@@ -118,10 +119,8 @@ def find(folder: Path, root: Path | None = None) -> GearInfo | None:
         if hit:
             rec, src = hit
             info = GearInfo(source=src, lines=summary(rec))
-            for c in FOCAL_CSVS:
-                if (src.parent / c).is_file():
-                    info.focal_csv = src.parent / c
-                    break
+            run = outputs.result_of(src.parent)
+            info.focal_csv = next((c for d in (run, run / "stacks") if (c := outputs.find(d, FOCAL_CSV)).is_file()), None)
             return info
         if cur.parent == cur:
             break

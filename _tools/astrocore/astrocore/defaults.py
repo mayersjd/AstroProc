@@ -78,14 +78,14 @@ DEFAULTS: dict = {
                                       # corrects the fall-off toward the corners, not dust)
         "bad_line_fraction": 0.5,     # a row or column with more than this share of bad pixels is dead
         "keep_bad_pixel_maps": True,  # keep each camera's bad-pixel map; a night with no darks uses it
-        "share_library_masters": True,     # masters from the calibration library are built once and shared
+        "share_library_masters": True,     # masters from the calibration library, or from frames in a target's folder that
+                                      # several nights use, are built once and shared
         "workers": 0,                 # 0 = as many as the processor and free memory allow, leaving some of both
     },
     "stack": {
-        "graphics_card": "off",       # "auto": stack on the computer's graphics card when it can (it needs the wgpu
-                                      # package, which the command `graphics --install` adds: in AstroProc, Graphics card
-                                      # under Other on the Run tab; other work, and the outlier methods other than "sigma",
-                                      # stay on the processor), or "off"
+        "graphics_card": "off",       # "auto": stack on the computer's graphics card when it can (other
+                                      # work, and the outlier methods other than "sigma", stay on the processor; the wgpu
+                                      # package that it needs is added when it's missing), or "off"
         "bands": "auto",              # stack in bands of rows so a large sensor fits in memory: "auto" (only when
                                       # one worker wouldn't fit whole), or a number (1 = the whole frame at once)
         "min_frames": 5,              # light groups with fewer frames are not stacked
@@ -148,7 +148,7 @@ DEFAULTS: dict = {
         "jpeg_quality": 95,
         "across_optics": "off",       # a target taken through more than one optics: "off" (a result per optics),
                                       # "align" (also line each up on the widest field and match its brightness:
-                                      # all_optics/report.json, no new picture), "one_scale" (also one picture
+                                      # all_optics/details/report.json, no new picture), "one_scale" (also one picture
                                       # from every optics at the widest field's image scale, in all_optics),
                                       # "inset" (also the widest field with the others blended in, in all_optics)
         "mosaic": "off",              # "on": frames that point at different places are panels of one large picture:
@@ -167,7 +167,8 @@ DEFAULTS: dict = {
         "background_degree": 3,       # built-in sky model: polynomial degree (1 plane .. 4); higher follows more,
                                       # but can eat faint nebulosity that fills the frame
         "background_filled": True,    # when the nebula or galaxy the target folder is named after covers the whole
-                                      # picture, by its catalogued size: a plane under the darkest parts instead
+                                      # picture, by its catalogued size: a plane under the darkest parts instead, and a
+                                      # stretch that takes the sky to be darker than the picture's median
         "background_cells": 32,       # sky sampled in about this many cells across
         "background_colour_detail": True,  # also remove a colour tint the polynomial can't follow (along an edge,
                                       # in a corner); the sky's brightness and the nebula's colour are left alone

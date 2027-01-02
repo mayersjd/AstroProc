@@ -385,8 +385,9 @@ def _gear_of(gear: dict, group: str) -> dict:
 
 def _light_groups(out: Path) -> dict[str, list[dict]] | None:
     """manifest.csv's accepted lights by group; None when there is no manifest."""
+    from . import layout
     try:
-        with open(out / "manifest.csv", newline="", encoding="utf-8") as fh:
+        with open(layout.at(out, "manifest.csv"), newline="", encoding="utf-8") as fh:
             man = list(csv.DictReader(fh))
     except OSError:
         return None
@@ -399,10 +400,11 @@ def _light_groups(out: Path) -> dict[str, list[dict]] | None:
 
 def _stack_reports(out: Path) -> dict:
     """Each stack's report.json, by its light group."""
+    from . import layout
     stacks = {}
-    for rp in sorted((out / "stacks").glob("*/report.json")):
+    for rp in layout.reports(out / "stacks"):
         rep = _read_json(rp)
-        stacks[rep.get("group") or rp.parent.name] = rep
+        stacks[rep.get("group") or layout.result_of(rp).name] = rep
     return stacks
 
 
@@ -465,9 +467,9 @@ def night_rows(out: str | Path, tool: str, version: str, target: str, night: str
     groups = _light_groups(out)
     if groups is None:
         return []
-    from . import gearframes
+    from . import gearframes, layout
     gear = gearframes.read(out)                       # as the tool keeps it, whatever layout the file has
-    loc = _read_json(out / "locate.json") if (out / "locate.json").is_file() else {}
+    loc = _read_json(layout.at(out, "locate.json")) if layout.at(out, "locate.json").is_file() else {}
     stacks = _stack_reports(out)
     if track is None:
         from . import targetheight
@@ -556,13 +558,14 @@ def night(out: str | Path, tool: str, version: str, processed: str | Path, repor
         for name in dict.fromkeys(setup_of(r) for r in rows):
             findings += drift(groups.get(name, []), name)
         rep = {"format": FORMAT, "tool": tool, "title": title, "csv": str(cp), "rows": rows, "findings": findings}
+        from . import layout
         from .events import clean, write_json
-        write_json(out / RUN_FILE, clean(rep))
-        (out / RUN_FILE.replace(".json", ".md")).write_text(markdown(rows, findings, cp), encoding="utf-8")
+        write_json(layout.to(out, RUN_FILE), clean(rep))
+        layout.to(out, RUN_FILE.replace(".json", ".md")).write_text(markdown(rows, findings, cp), encoding="utf-8")
         if reporter is not None:
             _log_night(reporter, title, rows, groups, findings, cp)
-        return {**rep, "outputs": {"optics_history": str(out / RUN_FILE.replace(".json", ".md")),
-                                   "optics_history_json": str(out / RUN_FILE), "optics_history_csv": str(cp)}}
+        return {**rep, "outputs": {"optics_history": str(layout.at(out, RUN_FILE.replace(".json", ".md"))),
+                                   "optics_history_json": str(layout.at(out, RUN_FILE)), "optics_history_csv": str(cp)}}
     except Exception as e:  # noqa: BLE001 - the history must not stop processing
         if reporter is not None:
             reporter.info(f"optics history not written ({type(e).__name__}: {e})")

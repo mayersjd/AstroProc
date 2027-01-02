@@ -1,6 +1,7 @@
 """Ready-made calibration masters, as PixInsight and Siril write them (#1391)."""
 import copy
 import math
+import zipfile
 
 import numpy as np
 import pytest
@@ -10,6 +11,7 @@ from astrocore import calibrate as C
 from astrocore import frames as F
 from astrocore import inventory as I
 from astrocore import readers as R
+from astrocore import sessions as S
 from astrocore import xisf
 from astrocore.defaults import DEFAULTS
 from astrocore.exifcache import ExifCache
@@ -156,6 +158,115 @@ def test_a_master_among_a_nights_own_frames(tmp_path):
               for q, iso in ((p, 0), (tmp_path / "d.fits", 90))]
     sets = CL.session_sets(frames, "2099-01-01")
     assert sorted((bool(s.master), s.optics, len(s.files)) for s in sets) == [(False, "telescope", 1), (True, "", 1)]
+
+
+# ---------------------------------------------------------------------------- masters in a target's folder (#1734)
+def _write(path, kind, when, exp=60.0, band="", **more):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    hdr = {"IMAGETYP": kind, "EXPTIME": exp, "INSTRUME": "Astro Camera (1)", "DATE-OBS": when, **({"FILTER": band} if band else {}), **more}
+    if kind.startswith("Master"):
+        return float_fits(path, (DARK if "Dark" in kind else FLAT) / 65535, hdr)
+    R.write_fits(path, DARK, {**hdr, "GAIN": 90, "FOCALLEN": 1000.0})
+
+
+def _made_months_before(where):
+    """A dark of 60 s and one of 300 s, and a flat for each of three filters."""
+    for exp in (60.0, 300.0):
+        _write(where / f"masterDark_{exp:.0f}.fit", "Master Dark", "2098-10-24T03:00:00", exp)
+    for band in ("Ha", "OIII", "SII"):
+        _write(where / f"masterFlat_{band}.fit", "Master Flat", "2098-10-18T03:00:00", 1.0, band)
+
+
+def _nights(lib, **general):
+    st = copy.deepcopy(DEFAULTS)
+    st["general"].update(general)
+    _, sessions, _ = S.resolve_sessions(lib, st, ExifCache(None))
+    return {s.night: s for s in sessions}
+
+
+def _sets_of(session):
+    """What a night's inventory makes of its masters."""
+    made = [F.Frame(path=p, camera="Astro Camera (1)", cls=F.declared_frame_type(p), optics="telescope") for p in session.files
+            if R.master_info(p)]
+    return CL.session_sets(made, session.night)
+
+
+@pytest.mark.parametrize("zipped", [False, True])
+def test_masters_in_a_targets_folder_serve_all_its_nights(tmp_path, zipped):
+    """Made months before, in a folder or a zip: no night of their own, and every night's lights get the dark of their
+    exposure and the flat of their filter."""
+    target = tmp_path / "M 8"
+    for night in ("2099-01-01", "2099-01-05"):
+        for i, band in enumerate(("Ha", "OIII", "SII") * 4):
+            _write(target / night / f"{band}_{i}.fits", "Light", f"{night}T22:{i:02d}:00", band=band)
+    _made_months_before(tmp_path / "made")
+    if zipped:
+        with zipfile.ZipFile(target / "Masters G90.zip", "w") as z:
+            for p in sorted((tmp_path / "made").iterdir()):
+                z.write(p, p.name)
+    else:
+        (tmp_path / "made").rename(target / "Masters G90")
+    nights = _nights(tmp_path)
+    assert sorted(nights) == ["2099-01-01", "2099-01-05"]
+    for night, session in nights.items():
+        assert len(session.files) == 12 + 5
+        sets = _sets_of(session)
+        assert {s.source for s in sets} == {"target"}
+        for band in ("Ha", "OIII", "SII"):
+            row = _plan(sets, optics=f"1000mm+{band}")
+            assert (row["dark"], row["flat"]) == ("target/masterDark_60.fit", f"target/masterFlat_{band}.fit"), (night, band)
+
+
+def test_masters_beside_one_nights_lights_stay_that_nights(tmp_path):
+    """The photos nearest to a master say which nights it is for, not its date; darks near it aren't photos of the target."""
+    target = tmp_path / "M 8"
+    for night in ("2099-01-01", "2099-01-05"):
+        for i in range(10):
+            _write(target / night / "raw" / f"{i}.fits", "Light", f"{night}T22:{i:02d}:00")
+        _write(target / night / "Masters" / f"flat of {night}.fit", "Master Flat", "2098-10-18T03:00:00", 1.0)
+    for i in range(3):
+        _write(target / "Calibration" / f"{i}.fits", "Dark", f"2099-01-05T23:5{i}:00")
+    _write(target / "Calibration" / "dark for all.fit", "Master Dark", "2098-10-18T03:00:00")
+    for night, session in _nights(tmp_path).items():
+        assert sorted(s.id for s in _sets_of(session)) == ["target/dark for all.fit", f"target/flat of {night}.fit"]
+
+
+def test_a_small_night_is_no_bigger_for_its_masters(tmp_path):
+    """Two lights and five masters aren't a night of seven frames, when the target has a full one."""
+    target = tmp_path / "M 8"
+    for i in range(12):
+        _write(target / f"a{i}.fits", "Light", f"2099-01-01T22:{i:02d}:00")
+    for i in range(2):
+        _write(target / f"b{i}.fits", "Light", f"2099-01-05T22:{i:02d}:00")
+    _made_months_before(target / "Masters")
+    assert list(_nights(tmp_path, min_session_files=6)) == ["2099-01-01"]
+
+
+def test_masters_without_lights_are_still_listed(tmp_path):
+    _made_months_before(tmp_path / "M 8")
+    assert sum(len(s.files) for s in _nights(tmp_path).values()) == 5
+
+
+def test_which_place_comes_first(tmp_path):
+    """The night's own, then the target folder's, then the library's, also when that one is nearer in time. Two masters
+    of one name keep apart."""
+    own, near, far = (_master(n) for n in ("own", "library", "target"))
+    own.source, far.source, near.date = "session", "target", "2099-01-01"
+    got = [s.id for s in CL.candidates([near, far, own], "dark", CAMERA, 90, 60.0, "2099-01-01", size=(W, H))]
+    assert got == ["own", "target", "library"]
+    for folder in ("a", "b"):
+        _write(tmp_path / folder / "m.fit", "Master Dark", "2098-10-24T03:00:00")
+    frames = [F.Frame(path=str(tmp_path / d / "m.fit"), cls="dark") for d in ("a", "b")]
+    assert [s.id for s in CL.session_sets(frames, "2099-01-01")] == ["target/m.fit", "target/b/m.fit"]
+
+
+def test_old_masters_dont_lengthen_the_night():
+    def frame(when, cls):
+        return F.Frame(path=when, timestamp=when, cls=cls)
+    night = [frame("2099-01-01T22:00:00", "light"), frame("2099-01-02T03:00:00", "light"), frame("2099-01-02T05:00:00", "dark")]
+    span = I.time_span([*night, frame("2098-10-18T03:00:00", "flat")])
+    assert (span["first"], span["last"]) == ("2099-01-01T22:00:00", "2099-01-02T05:00:00")
+    assert I.time_span(night[2:])["first"] == "2099-01-02T05:00:00"                 # a night of darks alone
 
 
 def test_each_master_flat_is_a_set_of_its_own(tmp_path):

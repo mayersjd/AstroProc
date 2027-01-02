@@ -18,11 +18,13 @@ What E shows along each edge, up to REACH cells in, beyond the smooth surface th
 brightness for each distance from the edge, which may change evenly along it.
 
 **What the frames can't tell apart counts as sky.** E is held towards zero (PRIOR), S isn't. When the framing
-hardly moved, both would explain a strip equally well, and then it goes to S and stays in the picture.
+hardly moved, both would explain a strip equally well, and then it goes to S. So each measurement also says, for every
+edge, what share of a strip it would have found ("seen"): the same system is solved for a strip of known size.
 
 **Decided** when nights are combined (decide). An error of the flat is the same on every night and target that used
-the flat, so each measurement is also kept with the shared masters, and all of a flat's count together.
-A strip is corrected only when it is CLEAR times as large as its uncertainty, or ALONE times when one group of
+the flat, so each measurement is also kept with the shared masters, and all of a flat's count together: each
+divided by the share of a strip that it sees at that edge, and none that sees less than SEES, whose "nothing there"
+says nothing (#1730). A strip is corrected only when it is CLEAR times as large as its uncertainty, or ALONE times when one group of
 frames is all there is: what else changed in one night can look like a strip.
 
 **Corrected** in each stack before it is combined (correct): the strip, placed as each frame lay in the stack and
@@ -36,7 +38,7 @@ import re
 from pathlib import Path
 
 import numpy as np
-from astrocore import SHARED_CALIBRATION_DIR, localnorm
+from astrocore import SHARED_CALIBRATION_DIR, layout, localnorm
 from astrocore.events import write_json
 
 SIDES = ("left", "right", "top", "bottom")
@@ -55,6 +57,7 @@ CLEAR = 4.0                 # a strip is corrected when it is this many times it
 ALONE = 8.0                 # ... or this many, when only one group of frames speaks for it
 LEAST = 0.002               # ... and at least this share of the sky
 SURE = 0.001                # one group's uncertainty counts as at least this much
+SEES = 0.5                  # a group that finds less than this share of a strip at an edge doesn't count there
 SHARED = "flat_edges"       # the folder of every night's measurements, beside the shared masters
 
 
@@ -125,6 +128,7 @@ def _normal(a, b, w) -> tuple:
 
 
 def _solve(normal, right, first: int, scatter: float) -> np.ndarray:
+    """The solution for a right-hand side, or for several (one a column)."""
     from scipy import sparse
     from scipy.sparse.linalg import splu
     hold = np.full(len(right), 1e-6)
@@ -153,8 +157,16 @@ def _strip_values(nodes: np.ndarray, blocks: np.ndarray) -> np.ndarray:
     return out
 
 
-def _colour(maps: list, where: list, k: list, blocks: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """The strips' values for one colour, and the same from the solutions that leave out a part of the night."""
+def _known(blocks: np.ndarray) -> np.ndarray:
+    """A strip at each edge, of size 1 and fading to nothing over REACH, as maps (sides, gh, gw)."""
+    fade = 1 - np.arange(blocks.shape[1]) * KNOT / REACH
+    fade /= fade[:len(fade) // 2].mean()
+    return np.einsum("j,sjyx->syx", fade, blocks[:, :, 0])
+
+
+def _colour(maps: list, where: list, k: list, blocks: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The strips' values for one colour, the same from the solutions that leave out a part of the night, and the
+    share of a known strip that is found at each edge."""
     levels = [float(np.nanmedian(z)) for z in maps]
     a, b, frame, n_sky, first = _system(maps, where, k, levels)
     w = np.ones(len(b))
@@ -170,7 +182,11 @@ def _colour(maps: list, where: list, k: list, blocks: np.ndarray) -> tuple[np.nd
     sums = [_normal(a[part == p], b[part == p], w[part == p]) for p in range(PARTS)]
     whole, right = sum(n for n, _ in sums), sum(q for _, q in sums)
     others = [_solve(whole - n, right - q, first, scatter)[first:] for n, q in sums]
-    return _strip_values(s[first:], blocks), np.array([_strip_values(o, blocks) for o in others])
+    put_in = np.stack([np.concatenate([lv * p[np.isfinite(z)] for z, lv in zip(maps, levels, strict=True)])
+                       for p in _known(blocks)], -1)
+    found = _solve(whole, a.T @ (put_in * w[:, None] ** 2), first, scatter)[first:]
+    seen = np.array([_size(_strip_values(found[:, i], blocks))[i] for i in range(4)])
+    return _strip_values(s[first:], blocks), np.array([_strip_values(o, blocks) for o in others]), seen
 
 
 def _where(cells: dict, i: int, shape: tuple[int, int]) -> tuple[np.ndarray, np.ndarray]:
@@ -182,7 +198,7 @@ def _where(cells: dict, i: int, shape: tuple[int, int]) -> tuple[np.ndarray, np.
 def measure(cells: dict) -> dict:
     """The strips along the edges in one group's frames (sky_cells.npz): {"used": True, "values" (sides,
     distances, 2, colours) and "parts" (the same strips' sizes from the solutions that leave out a part of the night) as
-    shares of the sky, "sky": the colours' levels}, or {"used": False, "reason"}."""
+    shares of the sky, "seen": the share of a strip that these frames would show at each edge, "sky": the colours' levels}, or {"used": False, "reason"}."""
     maps, which = cells["maps"], cells["which"]
     shape = maps.shape[1:3]
     if len(maps) < MIN_FRAMES:
@@ -195,7 +211,9 @@ def measure(cells: dict) -> dict:
     where = [_where(cells, i, shape) for i in which]
     blocks = strips(shape)
     got = [_colour(list(maps[..., c]), where, [float(cells["k"][i]) for i in which], blocks) for c in range(3)]
-    return {"used": True, "frames": len(maps), "sky": sky.mean(axis=0).tolist(),
+    level = sky.mean(axis=0)
+    return {"used": True, "frames": len(maps), "sky": level.tolist(),
+            "seen": np.round(np.stack([g[2] for g in got], -1) @ level / level.sum(), 3).tolist(),
             "moved_px": [round(float(np.ptp([w[a].mean() for w in where]))) for a in (0, 1)],
             "values": np.stack([g[0] for g in got], -1).tolist(),
             "parts": np.stack([_size(g[1]) for g in got], -1).tolist()}
@@ -223,29 +241,33 @@ def _together(sizes: np.ndarray, errors: np.ndarray) -> tuple[np.ndarray, np.nda
 
 def decide(evidence: list[dict]) -> tuple[np.ndarray, dict]:
     """What a flat's measurements say together: the values to correct (sides, distances, 2, colours), zero where
-    nothing is, and the report's entry for each edge."""
-    evidence = [e for e in evidence if e.get("used")]
+    nothing is, and the report's entry for each edge. A measurement without "seen" (an earlier version's) doesn't count."""
+    evidence = [e for e in evidence if e.get("used") and "seen" in e]
     out = np.zeros((4, REACH // KNOT, 2, 3))
     info = {"groups": len(evidence), "edges": {}}
+    if evidence:
+        for s, side in enumerate(SIDES):
+            out[s], info["edges"][side] = _decide_edge([e for e in evidence if e["seen"][s] >= SEES], s)
+    return out, info
+
+
+def _decide_edge(evidence: list[dict], s: int) -> tuple[np.ndarray, dict]:
+    """decide for one edge, from the groups that can see it."""
+    nothing = np.zeros((REACH // KNOT, 2, 3))
     if not evidence:
-        return out, info
-    values = np.array([e["values"] for e in evidence])                  # groups, sides, distances, 2, colours
-    parts = np.array([e["parts"] for e in evidence])                    # groups, parts, sides, colours
-    sizes = np.moveaxis(_size(np.moveaxis(values, -1, 1)), 1, -1)       # groups, sides, colours
+        return nothing, {"percent": 0.0, "error": None, "percent_rgb": [0.0] * 3, "groups": 0, "corrected": False}
+    seen = np.array([e["seen"][s] for e in evidence])
+    values = np.array([e["values"][s] for e in evidence]) / seen[:, None, None, None]       # groups, distances, 2, colours
+    parts = np.array([[p[s] for p in e["parts"]] for e in evidence])                        # groups, parts, colours
+    sizes = _size(np.moveaxis(values, -1, 1))                                               # groups, colours
     # judged in brightness, all colours together; then each colour's own amount
     sky = np.array([np.array(e["sky"]) / sum(e["sky"]) for e in evidence])
-    bright, error, _ = _together(np.einsum("gsc,gc->gs", sizes, sky),
-                                 np.array([_error(p @ s) for p, s in zip(parts, sky, strict=True)]))
-    mean, doubt, w = _together(sizes, np.array([_error(p) for p in parts]))
-    trust = mean ** 2 / (mean ** 2 + doubt ** 2)
-    needed = CLEAR if len(evidence) > 1 else ALONE
-    for s, side in enumerate(SIDES):
-        use = bool(abs(bright[s]) >= max(needed * error[s], LEAST))
-        info["edges"][side] = {"percent": round(100 * float(bright[s]), 2), "error": round(100 * float(error[s]), 2),
-                               "percent_rgb": [round(100 * float(v), 2) for v in mean[s]], "corrected": use}
-        if use:
-            out[s] = np.einsum("gdac,gc->dac", values[:, s], w[:, s]) * trust[s]
-    return out, info
+    bright, error, _ = _together((sizes * sky).sum(axis=1), np.array([_error(p @ c) for p, c in zip(parts, sky, strict=True)]) / seen)
+    mean, doubt, w = _together(sizes, np.array([_error(p) for p in parts]) / seen[:, None])
+    use = bool(abs(bright) >= max((CLEAR if len(evidence) > 1 else ALONE) * error, LEAST))
+    info = {"percent": round(100 * float(bright), 2), "error": round(100 * float(error), 2),
+            "percent_rgb": [round(100 * float(v), 2) for v in mean], "groups": len(evidence), "corrected": use}
+    return (np.einsum("gdac,gc->dac", values, w) * mean ** 2 / (mean ** 2 + doubt ** 2) if use else nothing), info
 
 
 def correction(cells: dict, values: np.ndarray) -> np.ndarray:
@@ -271,7 +293,7 @@ def correction(cells: dict, values: np.ndarray) -> np.ndarray:
 
 
 def _cells(folder: Path) -> dict:
-    with np.load(folder / "sky_cells.npz") as z:                         # closed again: Windows can't replace an open file
+    with np.load(layout.at(folder, "sky_cells.npz")) as z:                         # closed again: Windows can't replace an open file
         return {k: z[k] for k in z.files}
 
 
@@ -303,13 +325,18 @@ def measure_night(stacks: Path, groups: list[str], calibration: Path, shared: Pa
             continue
         rep.info(f"{group}: looking for light the flat leaves along the edges")
         found = {"flat": flat, "of": f"{name} {group}", **measure(cells)}
-        write_json(Path(stacks) / group / "flat_edges.json", found)
+        write_json(layout.to(Path(stacks) / group, "flat_edges.json"), found)
         if found["used"]:
-            to = _of_flat(shared, flat) / (re.sub(r"[^\w.-]+", "_", f"{name}_{group}") + ".json")
-            to.parent.mkdir(parents=True, exist_ok=True)
-            part = to.with_name(to.name + ".part")
-            write_json(part, found)
-            os.replace(part, to)
+            _keep(found, shared)
+
+
+def _keep(found: dict, shared: Path) -> None:
+    """A measurement in its flat's folder, in place of the same night's and group's from before."""
+    to = _of_flat(shared, found["flat"]) / (re.sub(r"[^\w.-]+", "_", found["of"]) + ".json")
+    to.parent.mkdir(parents=True, exist_ok=True)
+    part = to.with_name(to.name + ".part")
+    write_json(part, found)
+    os.replace(part, to)
 
 
 def _of_flat(shared: Path, flat: str) -> Path:
@@ -334,13 +361,17 @@ def correct(stack: np.ndarray, folder: Path, shared: Path | None) -> dict:
     measurement: an earlier version's, or without a flat)."""
     import cv2
     try:
-        own = json.loads((Path(folder) / "flat_edges.json").read_text(encoding="utf-8"))
+        own = json.loads(layout.at(folder, "flat_edges.json").read_text(encoding="utf-8"))
         cells = _cells(Path(folder))
+        if own.get("used") and "seen" not in own:         # an earlier version's: measured again, its own file left alone
+            own = {"flat": own["flat"], "of": own["of"], **measure(cells)}
+            if own["used"] and shared:
+                _keep(own, shared)
         evidence = _evidence(own, shared)
     except (OSError, ValueError, KeyError):
         return {}
     values, info = decide(evidence)
-    info["measured_in"] = [e["of"] for e in evidence if e.get("used")]
+    info["measured_in"] = [e["of"] for e in evidence if e.get("used") and "seen" in e]
     if not values.any():
         return info
     off = correction(cells, values)

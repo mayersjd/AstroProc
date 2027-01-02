@@ -11,6 +11,7 @@ import numpy as np
 
 from astrocore import advisor as A
 from astrocore import gearrecord
+from astrocore import layout
 
 T0 = dt.datetime(2026, 11, 20, 21, 0, 0)
 MANIFEST = ["path", "timestamp", "cls", "group", "stars", "fwhm_px", "elong", "sky", "exposure_s", "iso"]
@@ -54,7 +55,7 @@ def test_soft_stars_are_not_a_sampling_problem():
 
 def test_night_report_names_the_focus(tmp_path):
     out, g = _night_folder(tmp_path, fwhm=8.2, scale=6.6)
-    p = out / "stacks" / g / "report.json"
+    p = layout.at(out / "stacks" / g, "report.json")
     p.write_text(json.dumps({**json.loads(p.read_text()), "flatness": {"flat": False}}))
     a = next(a for a in A.night_report(out, "deepskyproc")["advice"] if a["kind"] == "sampling")
     assert a["level"] == A.CHANGE and a["topic"] == "star size" and a["soft"] and "tilt" in a["message"]
@@ -154,7 +155,7 @@ def _night_folder(tmp_path, exposure=30, frame_noise=4.5, read_noise=3.0, dither
         w.writeheader()
         w.writerows(rows)
     (out / "calibration").mkdir()
-    bias = str(out / "calibration" / "bias.npy")
+    bias = str(layout.at(out, "calibration/bias.npy"))
     (out / "calibration" / "calibration.json").write_text(json.dumps({
         "groups": {g: {"bias": bias, "dark": None, "flat": None}},
         "masters": {"b": {"kind": "bias", "file": bias, "stats": {"frames": 400, "pixel_noise": read_noise}}}}))
@@ -196,10 +197,10 @@ def test_night_no_bias_or_dark(tmp_path):
 def test_night_write_and_never_fails(tmp_path):
     out, _g = _night_folder(tmp_path)
     r = A.night(out, "deepskyproc", None, "M42")
-    assert (out / A.FILE_MD).is_file() and (out / A.FILE_JSON).is_file()
-    md = (out / A.FILE_MD).read_text(encoding="utf-8")
+    assert (out / "details" / A.FILE_MD).is_file() and (out / "details" / A.FILE_JSON).is_file()
+    md = (out / "details" / A.FILE_MD).read_text(encoding="utf-8")
     assert "## To change next time" in md and "## The numbers behind it" in md
-    assert json.loads((out / A.FILE_JSON).read_text())["advice"] == r["advice"]
+    assert json.loads((out / "details" / A.FILE_JSON).read_text())["advice"] == r["advice"]
     assert A.night(tmp_path / "missing", "deepskyproc") == {}
 
 
@@ -233,7 +234,7 @@ def test_comet_scale_from_the_shared_gear_layout(tmp_path):
     """With no plate solve, the scale is the setup's, from gear.json's one entry for all the frames (#335)."""
     test_comet_motion(tmp_path)
     out = tmp_path / "comet"
-    loc = json.loads((out / "locate.json").read_text())
+    loc = json.loads(layout.at(out, "locate.json").read_text())
     (out / "locate.json").write_text(json.dumps(dict(loc, sky={})))
     assert not any(a.get("fwhm_arcsec") for a in A.night_report(out, "cometproc")["advice"])
     rec = gearrecord.record("cometproc", {gearrecord.ALL: {"setup": "Mak", "expected_scale_arcsec_px": 0.7}}, "auto")
@@ -300,7 +301,7 @@ def test_capture_no_aperture_and_write(tmp_path):
     out = tmp_path / "cap"
     r = A.capture(_fs(), {"gear": {"pixel_um": 3.75, "focal_mm": 1250, "aperture_mm": 90}}, {}, out, "solarproc",
                   target="Sun")
-    assert (out / A.FILE_MD).is_file() and r["summary"].startswith("Nothing to change")
+    assert (out / "details" / A.FILE_MD).is_file() and r["summary"].startswith("Nothing to change")
     assert "error" in A.capture(_fs(), "not a dict", {}, out, "solarproc")
 
 
@@ -361,7 +362,7 @@ def test_eclipse_clipped_partials_and_files(tmp_path):
         w.writeheader()
         w.writerows(rows)
     paths = A.eclipse(out)
-    assert set(paths) == {"capture_advice", "capture_advice_json"} and (out / A.FILE_MD).is_file()
+    assert set(paths) == {"capture_advice", "capture_advice_json"} and (out / "details" / A.FILE_MD).is_file()
     assert A.eclipse(tmp_path / "missing") == {}
 
 

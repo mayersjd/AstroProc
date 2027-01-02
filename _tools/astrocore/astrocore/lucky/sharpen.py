@@ -1,7 +1,8 @@
 """Sharpening a stack by its measured blur.
 
 The blur is measured across the target's limb (estimate_psf_sigma: the 10-90 % width of the mean edge
-profile, as a Gaussian sigma). The filter multiplies every spatial frequency f (cycles/px) by
+profile, as a Gaussian sigma), or, in a close-up without one, from how fast its detail fades towards the fine
+scales (blur_from_detail). The filter multiplies every spatial frequency f (cycles/px) by
 
     T(f) = (1 + w(f) * s * (2 pi sigma f)^2) * exp(-(f * sigma / c)^2)
 
@@ -60,7 +61,47 @@ def estimate_psf_sigma(lum, mask, where=None):
     return w / 2.563
 
 
-ASSUMED_SIGMA_PX = 1.5          # a close-up's blur when there is no limb to measure it on
+ASSUMED_SIGMA_PX = 1.5          # a close-up's blur when it can't be measured
+DETAIL_SIGMA_PX = (1.0, 4.0)    # the blur measured from the detail is held in this range
+DETAIL_MIN_F = 0.03             # blur_from_detail: coarser scales (cycles/px) are left out: shading and slow gradients
+DETAIL_MIN_SNR = 3.0            # ... and so are finer ones from where the signal's power falls below this many times the noise's
+DETAIL_MIN_RINGS = 5            # ... and it takes at least this many rings of the spectrum
+DETAIL_SLOPE = (3.0, 0.2)       # ... how the sharp scene's power falls with frequency (f^-3), and how hard the fit is held to it
+
+
+def blur_from_detail(lum, noise, inner) -> float | None:
+    """The blur (Gaussian sigma, px) from the picture's own detail, for a close-up with no limb; None when too little
+    of it stands above the noise.
+
+    A scene's power falls smoothly with spatial frequency, about as a power law, f^-b. A blur multiplies it by
+    exp(-(2 pi sigma f)^2), which falls faster and faster. So ln(power) = a - b ln f - (2 pi sigma f)^2, fitted by least
+    squares to the rings of the spectrum where the signal stands clear of the noise; b is held near DETAIL_SLOPE, since
+    with few rings a steep scene and a blurred one look alike. noise: the half-stack difference, as in signal_weight;
+    inner: the region that counts (a mask)."""
+    m = np.asarray(inner) > 0
+    if int(m.sum()) < 1000:
+        return None
+    lum = np.asarray(lum, np.float32)
+    # the region's edge eased out over a third of its depth's border, so that its outline adds no detail of its own
+    depth = cv2.distanceTransform(cv2.copyMakeBorder(m.astype(np.uint8), 1, 1, 1, 1, cv2.BORDER_CONSTANT), cv2.DIST_L2,
+                                  5)[1:-1, 1:-1]
+    ease = max(4.0, 0.12 * float(depth.max()))
+    win = np.sin(0.5 * np.pi * np.clip(depth / ease, 0, 1)) ** 2
+    p = _ring_power(np.where(m, lum - float(np.median(lum[m])), 0), win)
+    n = _ring_power(np.where(m, noise, 0), win) if noise is not None else \
+        np.full(len(_F_CENTERS), float(np.median(p[_F_CENTERS > 0.33])))
+    clear = (p - n > DETAIL_MIN_SNR * n) & (_F_CENTERS > DETAIL_MIN_F)
+    lost = np.nonzero(~clear & (_F_CENTERS > DETAIL_MIN_F))[0]
+    if len(lost):
+        clear &= _F_CENTERS < _F_CENTERS[lost[0]]
+    if int(clear.sum()) < DETAIL_MIN_RINGS:
+        return None
+    f, y = _F_CENTERS[clear], np.log((p - n)[clear])
+    w = np.sqrt(f / f.sum())                                       # a ring has as many samples as its radius is long
+    slope, hold = DETAIL_SLOPE
+    A = np.vstack([np.c_[np.ones_like(f), -np.log(f), -(2 * np.pi * f) ** 2] * w[:, None], [0, hold, 0]])
+    (_a, _b, s2), *_ = np.linalg.lstsq(A, np.r_[y * w, hold * slope], rcond=None)
+    return float(np.sqrt(max(s2, 0.0)))
 
 
 def _limb_blur(lum, fit: dict, edge_lum, exclude, where):
@@ -89,7 +130,8 @@ def _frame_inner(shape) -> np.ndarray:
 def sharpen_disc(img, noise, fit, strength=1.0, cut=0.5, noise_k=2.0, *, edge_lum=None, exclude=None, where=None,
                  scale=1.0, assumed_px=ASSUMED_SIGMA_PX):
     """A Sun or Moon stack sharpened by its measured blur. fit: disks.fit_limb's (with 60 deg or more
-    of the limb the blur is measured across it, else `assumed_px` times `scale` is used); edge_lum:
+    of the limb the blur is measured across it, else from the picture's detail, held within DETAIL_SIGMA_PX, and
+    when that can't be measured it is `assumed_px`; both times `scale`); edge_lum:
     the luminance to measure the edge on (the Sun's with its limb darkening divided out); exclude: a
     mask left out of the disc (the Moon over the Sun); where: only the edge inside this region is
     measured (the Moon's lit limb). Returns (sharpened float32, {"psf_sigma_px", "blur", "weights"}),
@@ -108,11 +150,16 @@ def sharpen_disc(img, noise, fit, strength=1.0, cut=0.5, noise_k=2.0, *, edge_lu
     else:
         sig, how, sd = None, "", None
         inner = _frame_inner(lum.shape)
-    if sig is None or not math.isfinite(sig) or sig <= 0.3:
-        sig, how = assumed_px * scale, ("assumed (no limb in the frame)" if not limb else
-                                        "assumed (the limb's profile could not be measured)")
-    sig = float(min(sig, 6.0 * scale))
     nl = None if noise is None else to_lum(np.asarray(noise, np.float32))
+    if sig is None or not math.isfinite(sig) or sig <= 0.3:
+        sig = blur_from_detail(lum, nl, inner)
+        why = ("the limb's profile could not be measured" if limb else "no limb in the frame" if not fit.get("ok")
+               else f"only {fit.get('span_deg', 0):.0f} degrees of the limb are in the frame, too little to measure it there")
+        if sig is not None:
+            sig, how = float(np.clip(sig, *(s * scale for s in DETAIL_SIGMA_PX))), f"measured from the detail ({why})"
+        else:
+            sig, how = assumed_px * scale, f"assumed ({why})"
+    sig = float(min(sig, 6.0 * scale))
     weights = signal_weight(lum, nl, inner > 0, k=float(noise_k))
     T = sharpen_transfer(sig, float(strength), float(cut), weights)
     if img.ndim == 3:

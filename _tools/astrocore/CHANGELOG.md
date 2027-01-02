@@ -1,36 +1,5 @@
 # Changelog
 
-## 2.0.1
-
-- **Fix** ([#1658](https://github.com/mayersjd/AstroProc/issues/1658)): a photo in a zip file is no longer called damaged when its unpacked size is a
-little over a whole number of MB and its end is even, such as a black edge. All photos of a camera have the same size, so it could be every one of them.
-Results are unchanged.
-- **Fix** ([#1661](https://github.com/mayersjd/AstroProc/issues/1661)): when the graphics card's package is missing, the message gives the whole command that adds
-it, and the help of `stack.graphics_card` says where that is in the window. Results are unchanged.
-- **Fix** ([#1662](https://github.com/mayersjd/AstroProc/issues/1662)): `refinish.usable()` leaves out the settings of the stages before the finish, with a
-warning. Results are unchanged.
-- **Fix** ([#1663](https://github.com/mayersjd/AstroProc/issues/1663)): when too few frames line up to make a stack, the message says how many of how many did,
-how many a stack needs and which setting that is, and the log gives the commonest reason. Results are unchanged.
-- **Docs** ([#1664](https://github.com/mayersjd/AstroProc/issues/1664)): the help of `finish.palette` says that it also mixes a dual-band filter's HOO picture.
-Results are unchanged.
-- `stack.stack_group` in smaller parts ([#1666](https://github.com/mayersjd/AstroProc/issues/1666)). Results are unchanged.
-- **Fix** ([#1679](https://github.com/mayersjd/AstroProc/issues/1679)), for cometproc: a folder that only holds comets, such as `Comet photos` with `C2022 E3` in it, is no
-longer taken for one comet (`sessions.is_target_folder`).
-
-**Results change:** for comets in such a folder only. Each gets its own nights, settings and results. Run again from **inventory**.
-- **Fix** ([#1682](https://github.com/mayersjd/AstroProc/issues/1682)): the exposure advice writes 0.8 s as "0.8 s", not "1/1 s". The stack's flatness no longer calls a field "even ... within
-262 %" when one part of it holds a galaxy: it gives the size of the stars, and names that part. Results are unchanged.
-- **Fix** ([#1692](https://github.com/mayersjd/AstroProc/issues/1692)): the brightest star no longer keeps a ring of raw colour, such as magenta in a narrowband palette, when it clipped in the
-camera; nor do stars close to the picture's edge. They were left out when each star gets one even colour.
-
-**Results change:** finished pictures, in such stars only. Run again from **finish**.
-- **Fix** ([#1693](https://github.com/mayersjd/AstroProc/issues/1693)): for a picture through one filter, the log no longer gives its white stars a temperature. Results are unchanged.
-- **Fix** ([#1701](https://github.com/mayersjd/AstroProc/issues/1701)): a full disk, a read-only folder, or a table that is open in another program ends a run with one line that says what to
-do, instead of a stack trace. Results are unchanged.
-- **Fix** ([#1705](https://github.com/mayersjd/AstroProc/issues/1705)): a target folder, camera, telescope or filter with an accent or another special letter in its name, such as
-`M45 - Pléiades`, no longer stops the stack. In the FITS headers the name is written in plain letters (`Pleiades`), since they can hold no others.
-Results are unchanged, but for the runs that stopped.
-
 ## 2.0.0
 
 - A finish keeps `adjust.npz` ([#1265](https://github.com/mayersjd/AstroProc/issues/1265)): new module `keep` writes and reads a half-size copy of the linear picture from just before the stretch, with its stars, and `looks` draws a look from it, or from the full picture for the finish. New setting `finish.adjustable` (on). `finish.stretch`, its three methods and `finish.hdr_compress` take the full picture's levels and size for a smaller copy. Results are unchanged.

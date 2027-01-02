@@ -290,6 +290,25 @@ plain Qt widget wherever the text or the number of items can grow:
 - **Lists of tools** show the tool's icon at 32 px beside two lines: its title, then its folder name and
   version (or "needs attention").
 
+**A slider that is the main way to change something** is an `EditSlider` (`ui/edit_slider.py`), as in the Finish tab: 28 px high, with a
+20 px periwinkle handle, its way so far in the selection colour and the rest in the group box border's. A click moves the handle there, and the
+value takes the setting's steps while the handle stays under the mouse. `set_mark()` shows the value that it began with. Greyed, its handle
+has the disabled text's colour. A slider beside something else, such as the Planner's time, stays the system's.
+
+**A choice between a few things that each need some lines** is a `CardList` (`ui/cards.py`), as in *Finish it yourself…*: a card for each, on the
+button surface with a border and a gap to the next, its title in bold and its lines under it with their names in muted text. The chosen card has a
+periwinkle border and a dot in its ring, so it doesn't rest on the colour. The item's text holds all of it for a screen reader.
+
+**A row of buttons for one thing** keeps to one line with an `OverflowRow` (`ui/overflow_row.py`), the most used first: in a narrow window the last
+ones are in a **More** menu, which isn't there otherwise. The Results tab's buttons for a run are the example. Where the buttons are few, use a
+`FlowLayout`.
+
+**Many items of a few kinds** get a `QTabBar` above their list, with how many each tab has, a line beside it that says what the kind is, and a last tab
+for everything: the Results tab's **Finished**, **Linear**, **Details** and **Everything**. With one kind only the tabs aren't there.
+
+**A list whose items open** is an `OpenList` (`ui/file_list.py`): a double-click and Enter open an item, and the mouse is a hand over it. Say how in a
+heading, not only in a tooltip, and give it an **Open** button.
+
 **Questions in place of a form** (the Run tab's *Guide me*, `ui/guide_page.py`): one scrolling page of numbered questions, each in a group box,
 with radio buttons and a muted line under each that says what comes of it. An answer goes into the form at once, so the form stays the
 one place that describes the run, and its own buttons start it. A choice with no right answer for everyone starts unchosen, and the

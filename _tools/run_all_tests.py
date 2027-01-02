@@ -107,6 +107,7 @@ SUITES = [
                                     ("HDR Moon edge report", ["tests/moon_edge_report_check.py"], False, False),
                                     ("HDR brightness picture", ["tests/matching_picture_check.py"], False, False),
                                     ("HDR Moon direction", ["tests/moon_direction_check.py"], False, False),
+                                    ("HDR Moon direction, two sources", ["tests/direction_choice_check.py"], False, False),
                                     ("HDR stacking memory", ["tests/stack_memory_check.py"], False, False),
                                     ("Workers of each step", ["tests/workers_check.py"], False, False),
                                     ("HDR runs' fade-in", ["tests/fade_in_check.py"], False, False),
@@ -159,6 +160,8 @@ SUITES = [
                               ("command line (real Qt)", ["tests/console_check.py"], False, False),
                               ("frame browser (real Qt)", ["tests/frames_check.py"], False, False),
                               ("a target over time (real Qt)", ["tests/overtime_check.py"], False, False),
+                              ("a run's buttons on one line (real Qt)", ["tests/runrow_check.py"], False, False),
+                              ("a run's files in their groups (real Qt)", ["tests/outputs_check.py"], False, False),
                               ("pause, reorder and start time (real Qt)", ["tests/hold_check.py"], False, False),
                               ("setup launcher", ["tests/launcher_check.py"], False, False),
                               ("programs outside get the system's libraries (real Qt)", ["tests/outsideenv_check.py"], False, False),
@@ -512,12 +515,22 @@ def run_step(py: list[str], args: list[str], cwd: Path, log: Path, env: dict | N
             raise
         finally:
             _RUNNING.discard(p)
+    if code < 0:                                    # (Linux and macOS: what it wrote last doesn't say why)
+        with open(log, "ab") as end:
+            end.write(f"\n{_ended_by(-code)}\n".encode())
     with open(log, "rb") as fh:
         fh.seek(start)
         out = fh.read().decode("utf-8", errors="replace").replace("\r\n", "\n")
     with open(log, "ab") as fh:
         fh.write(f"\n[exit {code}]\n\n".encode())
     return code, out, time.time() - t0
+
+
+def _ended_by(number: int) -> str:
+    """The line for a step that a signal ended: the system sends SIGKILL to a program when the memory runs out (#1777)."""
+    name = signal.Signals(number).name if number in {s.value for s in signal.Signals} else f"signal {number}"
+    why = ": the computer probably ran out of memory. Run it alone, or with a smaller --jobs" if name == "SIGKILL" else ""
+    return f"FAIL  ended from outside ({name}){why}"
 
 
 def _print_anything() -> None:

@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from astrocore import deconv, stars
+from astrocore import layout
 
 H = W = 600
 NOISE = 1.0
@@ -127,11 +128,11 @@ def test_finish_reports_it_only_when_on(tmp_path):
     settings["finish"].update(looks=["natural"], crop="none", chart=False)
     settings["platesolve"]["enabled"] = False
     finish.finish_one(src, tmp_path / "off", settings, Reporter("test"), None)
-    off = json.loads((tmp_path / "off" / "report.json").read_text())
+    off = json.loads(layout.at(tmp_path / "off", "finish/report.json").read_text())
     assert off["deconvolution"] == {"applied": False}
     settings["finish"]["deconvolution"] = "normal"
     finish.finish_one(src, tmp_path / "on", settings, Reporter("test"), None)
-    on = json.loads((tmp_path / "on" / "report.json").read_text())["deconvolution"]
+    on = json.loads(layout.at(tmp_path / "on", "finish/report.json").read_text())["deconvolution"]
     assert on["applied"] and on["iterations"] == 12 and on["stars"] >= 20
     assert on["fwhm_after_px"] < on["psf_fwhm_px"]
     said = []
@@ -190,7 +191,7 @@ def test_the_white_balance_is_the_same_with_deconvolution(tmp_path):
     for strength in ("off", "normal"):
         settings["finish"]["deconvolution"] = strength
         finish.finish_one(src, tmp_path / strength, settings, Reporter("test"), None)
-        rep = json.loads((tmp_path / strength / "report.json").read_text())
+        rep = json.loads(layout.at(tmp_path / strength, "finish/report.json").read_text())
         assert rep["deconvolution"]["applied"] == (strength != "off")
         gains[strength] = rep["colour"]["star_gains"]
     assert gains["off"][0] > 1.2                  # the stars did set the balance

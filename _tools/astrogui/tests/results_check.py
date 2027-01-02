@@ -206,7 +206,7 @@ else:
     check(not panel.sum_lab.isHidden() and "This run produced" in txt and "3 pictures, 2 of them finished" in txt,
           "the run summary is shown above the pictures")
     from PySide6.QtWidgets import QInputDialog
-    check(not panel.note_box.isHidden() and panel.note_btn.text() == "Add note…" and "No note" in panel.note_lab.text(),
+    check(not panel.run_row.isHidden() and panel.note_box.isHidden() and panel.note_btn.text() == "Add note…",
           "a run shows Add note… when it has none")
     QInputDialog.getMultiLineText = staticmethod(lambda *a, **k: ("Clouds after 23:00 & <rings> blurred.", True))
     check(panel.edit_note() and runs.read_note(run_a) == "Clouds after 23:00 & <rings> blurred.",
@@ -231,6 +231,31 @@ else:
           "the starred run is marked in Latest runs")
     check(all(panel.files.item(i).text() != runs.STAR_FILE for i in range(panel.files.count())),
           "starred.txt isn't listed among the run's files")
+    # the files under the pictures can be opened, and it shows (#1755)
+    fl = panel.file_list
+    check(panel.files.count() == 2 and "(2)" in fl.head_lab.text() and "double-click" in fl.head_lab.text()
+          and all(not panel.files.item(i).icon().isNull() for i in range(2)), f"the files' heading says how to open one: {fl.head_lab.text()!r}")
+    check(not fl.open_btn.isEnabled() and "Choose a file" in fl.open_btn.toolTip(), "Open waits for a file to be chosen")
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    opened = []
+    panel_open, panel.open_file = panel.open_file, lambda p, pictures=None: opened.append(p)
+    panel.files.setCurrentRow(1)
+    want = panel.files.item(1).data(0x0100)
+    fl.open_btn.click()
+    QTest.keyClick(panel.files, Qt.Key.Key_Return)
+    panel.files.itemDoubleClicked.emit(panel.files.item(1))
+    menu = fl.menu(panel.files.item(1))
+    menu.actions()[0].trigger()
+    check(opened == [want] * 4, f"Open, Enter, a double-click and the menu each open it once ({len(opened)})")
+    check([a.text() for a in menu.actions()] == ["Open", "Show in folder", "Copy path"] and fl.menu(None) is None, "its menu has all three")
+    menu.actions()[2].trigger()
+    check(app.clipboard().text() == str(Path(want)), "Copy path copies the file's path")
+    pic = panel.images.item(0).data(0x0100)
+    panel.images.setCurrentRow(0)
+    QTest.keyClick(panel.images, Qt.Key.Key_Enter)
+    check(opened[-1] == pic, "Enter opens a picture too")
+    panel.open_file = panel_open
     panel.starred_cb.setChecked(True)
     check(panel.latest.count() == 1 and panel.latest.item(0).data(0x0100) == str(run_a)
           and "Starred runs" in panel.latest_lab.text(), "Starred only lists the starred runs")
@@ -240,14 +265,14 @@ else:
     panel.starred_cb.setChecked(False)
     check(panel.latest.count() == 4 and "Latest runs" in panel.latest_lab.text(), "and Latest runs again")
     panel.select_folder(str(proc / "Jupiter"))
-    check(panel.note_box.isHidden() and not panel.edit_note(), "a folder that isn't a run has no note")
+    check(panel.run_row.isHidden() and panel.note_box.isHidden() and not panel.edit_note(), "a folder that isn't a run has no note")
     check(not panel.set_star(True), "nor a star")
     empty = tmp / "lib" / "_processed" / "Empty"
     empty.mkdir()
     panel.select_folder(str(empty))
     check("Nothing produced" in panel.sum_lab.text(), "an empty folder says nothing was produced")
     panel.set_root(tmp / "gone" / "_processed")
-    check(panel.latest.count() == 0 and panel.sum_lab.isHidden() and panel.note_box.isHidden(),
+    check(panel.latest.count() == 0 and panel.sum_lab.isHidden() and panel.note_box.isHidden() and panel.run_row.isHidden(),
           "no _processed: no list, no summary, no note")
 
     j = Job(tool="fakeproc", title="x")
@@ -299,14 +324,20 @@ else:
     panel.tools_dir = TOOLS
     panel.set_root(proc2)
     panel.select_folder(str(cmp_a / "optics1" / "finished"))
-    check(not panel.compare_btn.isHidden() and panel.compare_btn.isVisibleTo(panel.note_box),
-          "a run shows Compare… beside its note")
+    check(panel.run_row.offers(panel.compare_btn), "a run offers Compare…")
     QInputDialog.getItem = staticmethod(lambda *a, **k: (a[3][0], True))
     dlg = panel.compare_settings()
     check(dlg is not None and dlg.table.rowCount() == 2 and dlg.table.item(1, 0).text() == "finish.stretch"
           and dlg.table.item(1, 2).text() == "gentle" and "2 settings differ" in dlg.settings_head.text(),
           "Compare… lists the settings that differ from the run picked")
     dlg.close()
+    from astrogui.ui.compare_dialog import CompareDialog
+    open_before = {d for d in panel.findChildren(CompareDialog) if d.isVisible()}
+    panel.compare_btn.click()                   # Qt tells a clicked button's method whether it is checked (#1753)
+    pressed = [d for d in panel.findChildren(CompareDialog) if d.isVisible() and d not in open_before]
+    check(len(pressed) == 1 and pressed[0].table.rowCount() == 2, "pressing Compare… opens the same comparison")
+    for d in pressed:
+        d.close()
     same = panel.compare_settings(cmp_a)
     check(same is not None and same.table.isHidden() and "same recorded settings" in same.settings_head.text(),
           "a run compared with itself: the same settings")
@@ -408,7 +439,7 @@ else:
     panel = ResultsPanel()
     panel.set_root(proc4)
     panel.select_folder(str(srun))
-    check(not panel.stages_btn.isHidden(), "a run with a stage gallery has Stages…")
+    check(panel.run_row.offers(panel.stages_btn), "a run with a stage gallery has Stages…")
     dlg = panel.open_stages()
     check(dlg is not None and dlg.list.count() == 4 and dlg.list.item(0).text().startswith("1. inventory"),
           "Stages… lists the run's stages in order")
@@ -427,7 +458,7 @@ else:
     lone4 = proc4 / "M31" / "2026-12-02_processed-20261202-2000_v1.0.0"
     touch(lone4 / "final.jpg")
     panel.select_folder(str(lone4))
-    check(panel.stages_btn.isHidden() and panel.open_stages() is None, "a run with no stage gallery has no Stages…")
+    check(not panel.run_row.offers(panel.stages_btn) and panel.open_stages() is None, "a run with no stage gallery has no Stages…")
     panel.shutdown()
 
 print()

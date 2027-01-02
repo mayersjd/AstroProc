@@ -34,7 +34,7 @@ import numpy as np
 
 from . import _lucky  # noqa: F401  (astrocore found, or a clear error)
 from . import combine_scales, derotate
-from astrocore import disks, planets
+from astrocore import disks, layout, planets
 from astrocore import scales as S
 from astrocore.lucky import sources
 
@@ -128,14 +128,14 @@ def read_night(folder) -> dict:
     the axis and limb darkening its derotation found (None when it wasn't derotated)."""
     folder = Path(folder)
     try:
-        rep = json.loads((folder / "report.json").read_text(encoding="utf-8"))
+        rep = json.loads(layout.at(folder, "report.json").read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         raise ValueError(f"{folder}: no readable report.json ({e})") from None
     planet = rep.get("planet")
     if planet not in PLANETS:
         raise ValueError(f"{folder}: {planet or 'an unknown planet'}: nights combines Mars only (the other "
                          "planets' cloud features move between nights)")
-    a = sources._imread(str(folder / ((rep.get("linear") or {}).get("stack") or "stack_linear.tif")))
+    a = sources._imread(str(layout.at(folder, (rep.get("linear") or {}).get("stack") or "stack_linear.tif")))
     if a is None:
         raise ValueError(f"{folder}: no stack_linear.tif")
     a = np.asarray(a, np.float32)
@@ -359,11 +359,11 @@ def run(folders: list, cfg: dict, out: Path, log=print) -> dict:
     pipeline.write_outputs(result, out, picture, None, 1.0, None, None, None, cfg, tgt["planet"], False,
                            SimpleNamespace(log=log))
     mp = planet_map(nights, tgt, rep)
-    sources.imwrite(out / "map_linear.tif", mp)
+    sources.imwrite(layout.to(out, "map_linear.tif"), mp)
     seen = mp[mp > 0]
     top = float(np.percentile(seen, 99.5)) if seen.size else 1.0
-    sources.imwrite(out / "map.png", to_uint8(np.clip(mp / max(top, 1e-9), 0, 1)))
+    sources.imwrite(layout.to(out, "map.png"), to_uint8(np.clip(mp / max(top, 1e-9), 0, 1)))
     result["map"] = {"picture": "map.png", "linear": "map_linear.tif", "longitude": "east, 0-360 left to right",
                      "latitude": "90 (top) to -90", "seen_share": round(float((mp > 0).mean()), 3)}
-    (out / "report.json").write_text(json.dumps(result, indent=2, default=str), encoding="utf-8")
+    layout.to(out, "report.json").write_text(json.dumps(result, indent=2, default=str), encoding="utf-8")
     return result

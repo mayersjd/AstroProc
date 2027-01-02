@@ -40,8 +40,8 @@ The run stops after sorting so that you can check it (see [Review](#review)); pr
 | macOS and Linux | `.venv/bin/python -m eclipseproc run --root /data/astro` |
 
 **When it has worked**, each eclipse has a folder such as
-`_processed/Solar Eclipse/2024-04-08_processed-<date and time>_v<version>/`, with `hdr/`, `composite/`
-and `timelapse/` inside [[2](#ref-eclipseproc-cli)].
+`_processed/Solar Eclipse/2024-04-08_processed-<date and time>_v<version>/`, with its pictures and videos
+in `finished/` [[2](#ref-eclipseproc-cli)].
 
 ## What it finds
 
@@ -133,46 +133,52 @@ change of more than 1 % over the session gives a warning [[17](#ref-eclipseproc-
 ## Review
 
 With `--review`, or **Pause at the review points** in AstroProc, the run stops after sorting. Look at
-`contact_sheets/` in the eclipse's folder. To correct a frame, change its `cls` cell in `manifest.csv`;
+`details/contact_sheets/` in the eclipse's folder. To correct a frame, change its `cls` cell in `details/manifest.csv`;
 `skip` leaves it out. Then press **Continue**, or run the command the pause printed. Hand edits survive
 sorting again [[18](#ref-eclipseproc-inventory-load_overrides)].
 
 ## What it makes
+
+Its files are in three folders: `finished/`, the pictures to keep and share; `linear/`, the
+stacks before any stretch, to finish in another program; and `details/`, for checking how it went:
+calibration, contact sheets, reports and the list you can edit [[19](#ref-astrocore-layout)].
 
 Each eclipse's folder, `_processed/Solar Eclipse/<date>_processed-<date and time>_v<version>/`, holds
 [[2](#ref-eclipseproc-cli)]:
 
 | File | What it is |
 |---|---|
-| `manifest.csv` | One row per frame: its EXIF, measurements, class and notes. You can edit it. |
-| `summary.json` | Counts, the totality window, exposure runs and the image scale |
-| `gear.json`, `focal_lengths.csv` | The gear check and each frame's focal length |
-| `session_health.md`, `capture_advice.md` | Cloud and gaps during the session, in local time when the observing site is known, else on the camera's clock; exposure advice for next time |
-| `contact_sheets/` | Thumbnails of every frame, by class |
-| `hdr/corona_natural_black-moon.jpg` and `_earthshine.jpg` | The corona as the eye saw it, with a black Moon or the Moon lit by earthshine. The earthshine pictures are made only when the Moon's surface shows in the longest exposures; the log says which |
-| `hdr/corona_enhanced_*.jpg` | The gentle enhanced look: the corona's fine structure brought out |
-| `hdr/corona_streamers_*.jpg` | The streamers look: streamers brought out further from the Moon, and only detail that stands above the noise |
-| `hdr/corona_linear_float32.tif` | The linear HDR data, for Siril or PixInsight |
-| `hdr/brightness_matching.jpg` | How much each exposure run was brightened or dimmed to match the others, for finding haze or a run that doesn't fit |
-| `hdr/contacts/` | The diamond rings and Baily's beads, photograph by photograph |
-| `hdr/diamond_ring_C2`, `diamond_ring_C3` (.tif, .jpg) | A finished picture of each photographed diamond ring on the HDR corona. It joins photographs taken at different moments (`diamond_ring.md` says which) |
-| `ring/ring_natural.jpg`, `ring_enhanced.jpg`, `beads_C2.jpg`, `beads_C3.jpg` | An annular eclipse's ring of fire and beads |
-| `composite/phases_sky.jpg` | The phases along the Sun's real track across your sky |
-| `composite/phases_arc.jpg` | The phases on an arc around the centre |
-| `composite/phases_shadow.jpg` | A lunar eclipse's Moons against Earth's shadow, drawing the umbra's edge |
-| `timelapse/*_stepping.mp4` and `.gif` | Photographs only, the gaps between bursts cut out |
-| `timelapse/*_smooth.mp4` and `.gif` | An even clock, with frames rendered where no photograph is near |
-| `timelapse/eclipse_realtime.mp4` | A solar eclipse from first to last contact in one video to share, with totality in real time. Interpolated frames are marked |
+| `details/manifest.csv` | One row per frame: its EXIF, measurements, class and notes. You can edit it. |
+| `details/summary.json` | Counts, the totality window, exposure runs and the image scale |
+| `details/gear.json`, `details/focal_lengths.csv` | The gear check and each frame's focal length |
+| `details/session_health.md`, `details/capture_advice.md` | Cloud and gaps during the session, in local time when the observing site is known, else on the camera's clock; exposure advice for next time |
+| `details/contact_sheets/` | Thumbnails of every frame, by class |
+| `finished/corona_natural_black-moon.jpg` and `_earthshine.jpg` | The corona as the eye saw it, with a black Moon or the Moon lit by earthshine. The earthshine pictures are made only when the Moon's surface shows in the longest exposures; the log says which |
+| `finished/corona_enhanced_*.jpg` | The gentle enhanced look: the corona's fine structure brought out |
+| `finished/corona_streamers_*.jpg` | The streamers look: streamers brought out further from the Moon, and only detail that stands above the noise |
+| `linear/corona_linear_float32.tif` | The linear HDR data, for Siril or PixInsight |
+| `linear/earthshine_*_float32.tif` | The Moon's surface lit by earthshine, as it was stacked, when it shows |
+| `details/hdr/brightness_matching.jpg` | How much each exposure run was brightened or dimmed to match the others, for finding haze or a run that doesn't fit |
+| `finished/contacts/` | The diamond rings and Baily's beads, photograph by photograph |
+| `finished/diamond_ring_C2`, `diamond_ring_C3` (.tif, .jpg) | A finished picture of each photographed diamond ring on the HDR corona. It joins photographs taken at different moments (`details/hdr/diamond_ring.md` says which) |
+| `finished/ring_natural.jpg`, `finished/ring_enhanced.jpg`, `finished/beads_C2.jpg`, `finished/beads_C3.jpg` | An annular eclipse's ring of fire and beads |
+| `finished/phases/` | Each phase that the pictures and videos below are made from |
+| `finished/phases_sky.jpg` | The phases along the Sun's real track across your sky |
+| `finished/phases_arc.jpg` | The phases on an arc around the centre |
+| `finished/phases_shadow.jpg` | A lunar eclipse's Moons against Earth's shadow, drawing the umbra's edge |
+| `finished/*_stepping.mp4` and `.gif` | Photographs only, the gaps between bursts cut out |
+| `finished/*_smooth.mp4` and `.gif` | An even clock, with frames rendered where no photograph is near |
+| `finished/eclipse_realtime.mp4` | A solar eclipse from first to last contact in one video to share, with totality in real time. Interpolated frames are marked |
 
 The finished JPEG, PNG and 16-bit TIFF pictures carry an sRGB colour profile, so other programs show their colours
-as meant; the linear files carry none [[19](#ref-astrocore-colourprofile)].
+as meant; the linear files carry none [[20](#ref-astrocore-colourprofile)].
 
-A lunar eclipse's folder, under `_processed/Lunar Eclipse/`, has `lunar/` in place of `hdr/`:
-`moon_totality_natural.jpg`, `moon_totality_enhanced.jpg`, `moon_partial_*`, and every merged moment in
-`moments/` [[2](#ref-eclipseproc-cli)].
+A lunar eclipse's folder, under `_processed/Lunar Eclipse/`, has the Moon in place of the corona: in `finished/`,
+`moon_totality_natural.jpg`, `moon_totality_enhanced.jpg` and `moon_partial_*`, and every merged moment in
+`details/lunar/moments/` [[2](#ref-eclipseproc-cli)].
 
 **Every run writes a new folder,** stamped with its date, time and version, and earlier results are
-never overwritten [[20](#ref-eclipseproc-calibration_check-2)]. A run from a later stage (`--from hdr`) reuses the earlier stages'
+never overwritten [[21](#ref-eclipseproc-calibration_check-2)]. A run from a later stage (`--from hdr`) reuses the earlier stages'
 sorting and calibration masters, and records which folder they came from. `--overwrite` writes into the
 newest folder instead. Calibrated frames are never written to disk; the masters, about 1 GB, are all
 that is kept.
@@ -181,12 +187,12 @@ that is kept.
 
 Every run keeps its picture linear too, which means not stretched: the values are still in proportion to the light. Programs such as Siril, PixInsight and
 GIMP open these files. In AstroProc, choose the run in the **Results** tab and press **Finish it yourself…**: it lists them and shows each in
-its folder. To start from nothing but the stack, take the untouched one [[21](#ref-astrocore-linearfiles)].
+its folder. To start from nothing but the stack, take the untouched one [[22](#ref-astrocore-linearfiles)].
 
 <!-- linear files: start -->
 | Picture | File in the run's folder | What has been done to it | What is left |
 |---|---|---|---|
-| The corona (untouched) | `hdr/corona_linear_float32.tif` | All exposures of totality calibrated, lined up and merged into one picture, white balanced and cropped to what they cover | Bringing out the corona's structure, noise reduction and the stretch |
+| The corona (untouched) | `linear/corona_linear_float32.tif` | All exposures of totality calibrated, lined up and merged into one picture, white balanced and cropped to what they cover | Bringing out the corona's structure, noise reduction and the stretch |
 <!-- linear files: end -->
 
 Only a total solar eclipse has one: the other pictures are made straight from the photographs.
@@ -195,7 +201,7 @@ Only a total solar eclipse has one: the other pictures are made straight from th
 
 These settings change only the stage that makes the picture, so rerun from that stage, such as
 `--from hdr`. On the command line use `--set`, as in `--set hdr.natural_gamma=0.9`; in AstroProc they are
-in the **Settings** tab [[22](#ref-eclipseproc-config)]:
+in the **Settings** tab [[23](#ref-eclipseproc-config)]:
 
 | To change | Setting |
 |---|---|
@@ -219,13 +225,13 @@ half-hour one near the site. Set it if the camera was on another zone's time.
 ## Time and memory
 
 By default each step uses as many workers as the processor and the free memory allow, and leaves some of
-both: one processor thread in eight, and an eighth of the computer's memory [[23](#ref-astrocore-resources-use)]. How many fit is worked out
-from the camera's pixel count and what the step needs for each pixel, measured beforehand [[24](#ref-eclipseproc-workers-count)].
+both: one processor thread in eight, and an eighth of the computer's memory [[24](#ref-astrocore-resources-use)]. How many fit is worked out
+from the camera's pixel count and what the step needs for each pixel, measured beforehand [[25](#ref-eclipseproc-workers-count)].
 Stacking the HDR runs needs the most, about 2.8 GB for each worker with an 18-megapixel camera. The workers
 run below normal priority, so other programs come first.
 
 `--workers N` sets the number by hand for every stage, and each stage has a `workers` setting of its own. The
-pictures are the same for any number of workers [[25](#ref-eclipseproc-workers_check)].
+pictures are the same for any number of workers [[26](#ref-eclipseproc-workers_check)].
 
 ## Other commands
 
@@ -322,7 +328,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `hdr.crop` | `"auto"` | Auto: crop to the area with data. none: keep the full frame. Choices: `"auto"`, `"none"`. |
 | `hdr.min_cc` | `0.5` | Frames aligning worse than this correlation (0-1) are left out. Usually 0 to 1. |
 | `hdr.moon_tol_px` | `1.5` | Frames whose Moon disagrees with the Moon's track by more than this (pixels) are left out. |
-| `hdr.moon_direction` | `"auto"` | How the Moon's direction over the Sun is found, for placing frames by the Moon: auto (the direction for which prominences and other detail next to the limb agree between the exposure runs, when one stands out, or else the partial phases, which show the camera's angle on the sky; needs the Moon's speed) or fit (from the aligned frames only). Choices: `"auto"`, `"fit"`. |
+| `hdr.moon_direction` | `"auto"` | How the Moon's direction over the Sun is found, for placing frames by the Moon: auto (the partial phases, which show the camera's angle on the sky, or the direction for which prominences and other detail next to the limb agree between the exposure runs; when the two differ, the one under which the corona drifts less; needs the Moon's speed) or fit (from the aligned frames only). Choices: `"auto"`, `"fit"`. |
 | `hdr.moon_speed` | `"auto"` | Speed of the Moon's track against the Sun, which places the frames that can't be aligned on the corona: auto (from the ephemeris when the site is known, else fitted to the aligned frames), fit, or a number in lunar radii per second. |
 | `hdr.moon_margin_px` | `4` | Extra pixels excluded around the Moon's edge when stacking. |
 | `hdr.moon_rim` | `0.012` | Width, as a fraction of the Moon's radius, of the band past the Moon's edge (and its margin) where each frame's weight rises from 0 to full, because the blurred edge darkens the corona there. 0 turns it off. Usually 0 to 0.1. |
@@ -356,7 +362,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `hdr.earthshine_levels` | `[0.02, 0.22]` | Earthshine Moon: picture brightness (0-1) of its darkest and brightest parts. Only when `hdr.moon` has `"earthshine"`. |
 | `hdr.earthshine_check` | `true` | Make the pictures with the earthshine Moon only when its surface matches a map of the Moon. Off: make them whatever the long exposures hold, reflections included. Only when `hdr.moon` has `"earthshine"`. |
 | `hdr.jpeg_quality` | `95` | JPEG quality (1-100). Usually 1 to 100. |
-| `hdr.keep_work` | `false` | Keep the per-run stacks in hdr/_work (large; for diagnosis). |
+| `hdr.keep_work` | `false` | Keep the per-run stacks in details/hdr/_work (large; for diagnosis). |
 | `hdr.save_run_maps` | `false` | Save small per-run maps (brightness, coverage, level, gain, speckle excess) for diagnosis. |
 | `hdr.workers` | `0` | Parallel processes for the HDR stage; 0 = as many as the processor and the free memory allow, leaving some of both. Stacking the runs needs the most: for an 18-megapixel camera each needs about 2.8 GB at full resolution and 1.2 GB at half. |
 
@@ -448,9 +454,9 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 
 - **The real-time video** needs your site, and for a total eclipse the HDR corona; without them it is left out, with a warning.
   Nearly every frame between contacts is a drawing made from your photographs, not a photograph, so the video says so on
-  each one [[26](#ref-eclipseproc-realtime)].
+  each one [[27](#ref-eclipseproc-realtime)].
 - **The camera clock** is found from the eclipse itself, but a lunar eclipse's is checked only to within
-  a minute, against a solar eclipse's few seconds [[27](#ref-eclipseproc-lunar_check-3), [28](#ref-eclipseproc-composite_check-2)].
+  a minute, against a solar eclipse's few seconds [[28](#ref-eclipseproc-lunar_check-3), [29](#ref-eclipseproc-composite_check-2)].
 - **Mirroring** on a central total or annular eclipse can't be told from the photographs: the gear
   setup's **Mirrored** box decides [[16](#ref-eclipseproc-mirror_check)].
 
@@ -474,13 +480,14 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 16. <a id="ref-eclipseproc-mirror_check"></a>Test: [`eclipseproc/tests/mirror_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/tests/mirror_check.py).
 17. <a id="ref-eclipseproc-frame_focal_check-2"></a>Test: [`eclipseproc/tests/frame_focal_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/tests/frame_focal_check.py).
 18. <a id="ref-eclipseproc-inventory-load_overrides"></a>Code: [`eclipseproc/inventory.py, load_overrides`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/eclipseproc/inventory.py#L394). Test: [`eclipseproc/tests/synthetic_check.py, a hand override`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/tests/synthetic_check.py#L193).
-19. <a id="ref-astrocore-colourprofile"></a>Code: [`astrocore/colourprofile.py`](https://github.com/mayersjd/AstroProc/blob/23899856fa05afaf1e0832f04559354c3f058389/_tools/astrocore/astrocore/colourprofile.py#L48), with the profiles made by [`dev/make_srgb_icc.py`](https://github.com/mayersjd/AstroProc/blob/23899856fa05afaf1e0832f04559354c3f058389/_tools/dev/make_srgb_icc.py#L81) from the sRGB standard (IEC 61966-2-1). Test: [`astrocore/tests/test_colourprofile.py`](https://github.com/mayersjd/AstroProc/blob/23899856fa05afaf1e0832f04559354c3f058389/_tools/astrocore/tests/test_colourprofile.py#L27).
-20. <a id="ref-eclipseproc-calibration_check-2"></a>Test: [`eclipseproc/tests/calibration_check.py, a re-run in a new folder`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/tests/calibration_check.py#L249).
-21. <a id="ref-astrocore-linearfiles"></a>Code: [`astrocore/linearfiles.py, entry`](https://github.com/mayersjd/AstroProc/blob/610587ec8fdfe8246a222fe733ce4989e3594a05/_tools/astrocore/astrocore/linearfiles.py#L14) and each tool's `info`, such as [`deepskyproc/cli.py, tool_info`](https://github.com/mayersjd/AstroProc/blob/610587ec8fdfe8246a222fe733ce4989e3594a05/_tools/deepskyproc/deepskyproc/cli.py#L74). Tests: [`deepskyproc/tests/test_linear.py, test_info_names_what_a_finish_writes`](https://github.com/mayersjd/AstroProc/blob/610587ec8fdfe8246a222fe733ce4989e3594a05/_tools/deepskyproc/tests/test_linear.py#L70) and, for the other tools, their `tests/synthetic_check.py` (eclipseproc: [`eclipseproc/tests/hdr_check.py`](https://github.com/mayersjd/AstroProc/blob/610587ec8fdfe8246a222fe733ce4989e3594a05/_tools/eclipseproc/tests/hdr_check.py)).
-22. <a id="ref-eclipseproc-config"></a>Code: [`eclipseproc/config.py, the settings' help`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/eclipseproc/config.py#L202).
-23. <a id="ref-astrocore-resources-use"></a>Code: [`astrocore/resources.py, cores_to_use`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/resources.py#L40), [`memory_to_use`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/resources.py#L69) and [`astrocore/workers.py, step_back`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/workers.py#L71). Tests: [`astrocore/tests/test_resources.py, test_some_of_the_processor_is_left`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_resources.py#L58), [`test_some_of_the_memory_is_left`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_resources.py#L64) and [`astrocore/tests/test_spawned_workers.py, test_workers_step_back_and_share_the_processor`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_spawned_workers.py#L105).
-24. <a id="ref-eclipseproc-workers-count"></a>Code: [`eclipseproc/workers.py, count`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/eclipseproc/workers.py#L32) and [`BYTES_PER_PX`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/eclipseproc/workers.py#L15). Test: [`eclipseproc/tests/workers_check.py, check_counts`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/tests/workers_check.py#L56).
-25. <a id="ref-eclipseproc-workers_check"></a>Code: [`eclipseproc/render.py, earthshine_layer`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/eclipseproc/render.py#L771), the only step that shares one stack's frames among workers. Test: [`eclipseproc/tests/workers_check.py, check_earthshine`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/tests/workers_check.py#L129).
-26. <a id="ref-eclipseproc-realtime"></a>Code: [`eclipseproc/realtime.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/eclipseproc/realtime.py). Test: [`eclipseproc/tests/realtime_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/tests/realtime_check.py).
-27. <a id="ref-eclipseproc-lunar_check-3"></a>Test: [`eclipseproc/tests/lunar_check.py, the clock`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/tests/lunar_check.py#L209).
-28. <a id="ref-eclipseproc-composite_check-2"></a>Test: [`eclipseproc/tests/composite_check.py, the clock`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/tests/composite_check.py#L176).
+19. <a id="ref-astrocore-layout"></a>Code: [`astrocore/layout.py, group`](https://github.com/mayersjd/AstroProc/blob/5f598158aa01f1cd5a990a55eb6fdaa455ff144f/_tools/astrocore/astrocore/layout.py#L45) and [`at`](https://github.com/mayersjd/AstroProc/blob/5f598158aa01f1cd5a990a55eb6fdaa455ff144f/_tools/astrocore/astrocore/layout.py#L75). Test: [`astrocore/tests/test_layout.py`](https://github.com/mayersjd/AstroProc/blob/5f598158aa01f1cd5a990a55eb6fdaa455ff144f/_tools/astrocore/tests/test_layout.py).
+20. <a id="ref-astrocore-colourprofile"></a>Code: [`astrocore/colourprofile.py`](https://github.com/mayersjd/AstroProc/blob/23899856fa05afaf1e0832f04559354c3f058389/_tools/astrocore/astrocore/colourprofile.py#L48), with the profiles made by [`dev/make_srgb_icc.py`](https://github.com/mayersjd/AstroProc/blob/23899856fa05afaf1e0832f04559354c3f058389/_tools/dev/make_srgb_icc.py#L81) from the sRGB standard (IEC 61966-2-1). Test: [`astrocore/tests/test_colourprofile.py`](https://github.com/mayersjd/AstroProc/blob/23899856fa05afaf1e0832f04559354c3f058389/_tools/astrocore/tests/test_colourprofile.py#L27).
+21. <a id="ref-eclipseproc-calibration_check-2"></a>Test: [`eclipseproc/tests/calibration_check.py, a re-run in a new folder`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/tests/calibration_check.py#L249).
+22. <a id="ref-astrocore-linearfiles"></a>Code: [`astrocore/linearfiles.py, entry`](https://github.com/mayersjd/AstroProc/blob/610587ec8fdfe8246a222fe733ce4989e3594a05/_tools/astrocore/astrocore/linearfiles.py#L14) and each tool's `info`, such as [`deepskyproc/cli.py, tool_info`](https://github.com/mayersjd/AstroProc/blob/610587ec8fdfe8246a222fe733ce4989e3594a05/_tools/deepskyproc/deepskyproc/cli.py#L74). Tests: [`deepskyproc/tests/test_linear.py, test_info_names_what_a_finish_writes`](https://github.com/mayersjd/AstroProc/blob/610587ec8fdfe8246a222fe733ce4989e3594a05/_tools/deepskyproc/tests/test_linear.py#L70) and, for the other tools, their `tests/synthetic_check.py` (eclipseproc: [`eclipseproc/tests/hdr_check.py`](https://github.com/mayersjd/AstroProc/blob/610587ec8fdfe8246a222fe733ce4989e3594a05/_tools/eclipseproc/tests/hdr_check.py)).
+23. <a id="ref-eclipseproc-config"></a>Code: [`eclipseproc/config.py, the settings' help`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/eclipseproc/config.py#L202).
+24. <a id="ref-astrocore-resources-use"></a>Code: [`astrocore/resources.py, cores_to_use`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/resources.py#L40), [`memory_to_use`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/resources.py#L69) and [`astrocore/workers.py, step_back`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/workers.py#L71). Tests: [`astrocore/tests/test_resources.py, test_some_of_the_processor_is_left`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_resources.py#L58), [`test_some_of_the_memory_is_left`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_resources.py#L64) and [`astrocore/tests/test_spawned_workers.py, test_workers_step_back_and_share_the_processor`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_spawned_workers.py#L105).
+25. <a id="ref-eclipseproc-workers-count"></a>Code: [`eclipseproc/workers.py, count`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/eclipseproc/workers.py#L32) and [`BYTES_PER_PX`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/eclipseproc/workers.py#L15). Test: [`eclipseproc/tests/workers_check.py, check_counts`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/tests/workers_check.py#L56).
+26. <a id="ref-eclipseproc-workers_check"></a>Code: [`eclipseproc/render.py, earthshine_layer`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/eclipseproc/render.py#L771), the only step that shares one stack's frames among workers. Test: [`eclipseproc/tests/workers_check.py, check_earthshine`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/tests/workers_check.py#L129).
+27. <a id="ref-eclipseproc-realtime"></a>Code: [`eclipseproc/realtime.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/eclipseproc/realtime.py). Test: [`eclipseproc/tests/realtime_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/tests/realtime_check.py).
+28. <a id="ref-eclipseproc-lunar_check-3"></a>Test: [`eclipseproc/tests/lunar_check.py, the clock`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/tests/lunar_check.py#L209).
+29. <a id="ref-eclipseproc-composite_check-2"></a>Test: [`eclipseproc/tests/composite_check.py, the clock`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/tests/composite_check.py#L176).

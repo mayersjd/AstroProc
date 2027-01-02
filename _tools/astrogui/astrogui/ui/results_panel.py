@@ -11,19 +11,23 @@ from PySide6.QtCore import QDir, QSize, Qt, QThreadPool, Signal
 from PySide6.QtGui import QIcon, QImage, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QDialog, QFileSystemModel, QFrame, QHBoxLayout,
                                QInputDialog, QLabel, QListWidget, QListWidgetItem, QMenu, QMessageBox, QPushButton,
-                               QSplitter, QStackedWidget, QTreeView, QVBoxLayout, QWidget)
+                               QSplitter, QStackedWidget, QTabBar, QTreeView, QVBoxLayout, QWidget)
 
-from ..core import adjusting, diagnosis, framebrowser, gallery, gearinfo, linear, overtime, runs
+from ..core import adjusting, diagnosis, framebrowser, gallery, gearinfo, linear, outputs, overtime, runs
 from . import look
 from .file_viewer import FileViewer, PictureView
+from .file_list import FileList, OpenList
 from .gallery_view import GalleryView
+from .overflow_row import OverflowRow
 from .thumbs import THUMB, ThumbJob, ThumbSignals
 from .common import (MUTED, NIGHT_NOTE, STATUS_COLOUR, SURFACE, ElidedLabel, EmptyOverlay, FlowLayout, WrapLabel, copy_path,
                      copy_picture, muted, open_path, set_applies, show_in_folder)
 
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp"}
 OTHER_EXT = {".csv", ".json", ".txt", ".html", ".tif", ".tiff", ".fits", ".fit", ".mp4", ".gif", ".npz",
-             ".npy", ".ser", ".md", ".log"}
+             ".npy", ".ser", ".md", ".log", ".xisf"}
+EVERYTHING = "Everything"
+THUMB_H = 150                 # a thumbnail's height: most pictures are wider than tall
 MAX_IMAGES = 600
 MAX_DEPTH = 4
 
@@ -68,9 +72,10 @@ class ImageViewer(QDialog):
         self.picture._hover(at, global_pos)
 
 
-def _walk_results(d: Path, depth: int, max_depth: int, imgs: list, others: list) -> None:
-    """Add a run folder's pictures (up to MAX_IMAGES) to imgs and its other files (in the top two levels)
-    to others, going max_depth folders down; hidden and _tmp folders are skipped."""
+def _walk_results(d: Path, depth: int, max_depth: int, imgs: list, others: list, level: int = 0, room: int = 1) -> None:
+    """Add a run folder's pictures (up to MAX_IMAGES) to imgs and its other files to others, going max_depth folders
+    down; hidden and _tmp folders are skipped. Other files come from the top two levels, where the finished, linear and
+    details folders are no level of their own; from any level in finished and linear, and one further down in details."""
     try:
         entries = sorted(os.scandir(d), key=lambda e: e.name.lower())
     except OSError:
@@ -86,17 +91,19 @@ def _walk_results(d: Path, depth: int, max_depth: int, imgs: list, others: list)
         ext = os.path.splitext(e.name)[1].lower()
         if ext in IMAGE_EXT and len(imgs) < MAX_IMAGES:
             imgs.append(e.path)
-        elif ext in OTHER_EXT and depth <= 1:
+        elif ext in OTHER_EXT and level <= room:
             others.append(e.path)
     if depth < max_depth:
         for sd in subdirs:
-            _walk_results(sd, depth + 1, max_depth, imgs, others)
+            own = sd.name in outputs.NAMES
+            _walk_results(sd, depth + 1, max_depth, imgs, others, level if own else level + 1,
+                          room if not own else 2 if sd.name == outputs.DETAILS else MAX_DEPTH)
 
 
 def _finished_first(p: str):
-    """Sort key: pictures in a `finished` folder first, then by path."""
+    """Sort key: pictures in a `finished` folder first, before the ones in its own folders (contacts, phases), then by path."""
     parts = Path(p).parts
-    return (0 if "finished" in parts else 1, p.lower())
+    return ("finished" not in parts, parts[-2] != "finished", p.lower())
 
 
 class ResultsPanel(QWidget):
@@ -190,7 +197,7 @@ class ResultsPanel(QWidget):
         # the runs you starred as keepers, however old (#220)
         self.starred_cb = QCheckBox("Starred only")
         self.starred_cb.setToolTip("List only the runs you starred, from every night and every tool. Star a run "
-                                   "with Star run beside its note.")
+                                   "with Star run above its pictures.")
         self.starred_cb.toggled.connect(lambda _on: self.refresh_latest())
         head.addWidget(self.starred_cb)
         ll.addLayout(head)
@@ -243,7 +250,7 @@ class ResultsPanel(QWidget):
         self.compare_btn = QPushButton("Compare…")
         self.compare_btn.setToolTip("This run beside another run of the same target: their pictures with a "
                                     "before/after slider, and the settings that differ (#213)")
-        self.compare_btn.clicked.connect(self.compare_settings)
+        self.compare_btn.clicked.connect(lambda: self.compare_settings())
         self.frames_btn = QPushButton("Frames…")
         self.frames_btn.setToolTip("Step through the run's light frames with their grades and why a frame was "
                                    "rejected, and accept or reject one by hand (kept in the run's manifest.csv)")
@@ -264,17 +271,11 @@ class ResultsPanel(QWidget):
         self.linear_btn.setToolTip("Where this run's linear pictures are, for Siril, PixInsight, GIMP and the like, and what has been done to "
                                    "each already")
         self.linear_btn.clicked.connect(lambda: self.open_linear())
-        nbtn = QVBoxLayout()
-        nbtn.addWidget(self.adjust_btn)
-        nbtn.addWidget(self.linear_btn)
-        nbtn.addWidget(self.star_btn)
-        nbtn.addWidget(self.note_btn)
-        nbtn.addWidget(self.compare_btn)
-        nbtn.addWidget(self.frames_btn)
-        nbtn.addWidget(self.overtime_btn)
-        nbtn.addWidget(self.stages_btn)
-        nbtn.addStretch(1)
-        nbl.addLayout(nbtn)
+        # what you can do with the run, the most used first: in a narrow window the last ones go into More (#1754)
+        self.run_row = OverflowRow(self.adjust_btn, self.linear_btn, self.compare_btn, self.star_btn, self.note_btn, self.frames_btn,
+                                   self.stages_btn, self.overtime_btn)
+        self.run_row.hide()
+        trl.addWidget(self.run_row)
         self.note_box.hide()
         self._note_run: Path | None = None
         trl.addWidget(self.note_box)
@@ -330,26 +331,41 @@ class ResultsPanel(QWidget):
         self._diag: list = []
         self._diag_run: Path | None = None
         trl.addWidget(self.diag_box)
-        self.images = QListWidget()
+        # a run's files in their three groups (#1757): one at a time, or everything
+        self.group_row = QWidget()
+        grl = QHBoxLayout(self.group_row)
+        grl.setContentsMargins(0, 0, 0, 0)
+        self.groups = QTabBar()
+        self.groups.setAccessibleName("Which of the run's files to show")
+        self.groups.setDocumentMode(True)
+        self.groups.setExpanding(False)
+        self.groups.setDrawBase(False)
+        self.groups.currentChanged.connect(self._group_chosen)
+        grl.addWidget(self.groups)
+        self.group_lab = ElidedLabel(min_width=60)
+        self.group_lab.setStyleSheet(f"color: {MUTED};")
+        grl.addWidget(self.group_lab, 1)
+        self.group_row.hide()
+        self._group = outputs.FINISHED          # the one you last chose, shown for the next run too when it has any
+        self._found: tuple[list[str], list[str], str | None] = ([], [], None)
+        self._grouped: dict[str, list[str]] = {}
+        trl.addWidget(self.group_row)
+        self.images = OpenList()
         self.images.setAccessibleName("Pictures")
         self.images.setViewMode(QListWidget.ViewMode.IconMode)
-        self.images.setIconSize(QSize(THUMB, THUMB))
-        self.images.setGridSize(QSize(THUMB + 24, THUMB + 44))
+        self.images.setIconSize(QSize(THUMB, THUMB_H))
         self.images.setResizeMode(QListWidget.ResizeMode.Adjust)
         self.images.setMovement(QListWidget.Movement.Static)
         self.images.setWordWrap(True)
         self.images.setUniformItemSizes(True)
         self.images.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self.images.itemDoubleClicked.connect(self._open_image)
+        self.images.opened.connect(self._open_image)
         trl.addWidget(self.images, 1)
         right.addWidget(top_right)
-        self.files = QListWidget()
-        self.files.setAccessibleName("Other files")
-        self.files.itemDoubleClicked.connect(lambda it: self.open_file(it.data(Qt.ItemDataRole.UserRole)))
-        self.files.setToolTip("Double-click a file to open it in AstroProc's file viewer (a CSV list a tool asks "
-                              "you to check can be edited and saved there); each file there can also open in "
-                              "your system's program")
-        right.addWidget(self.files)
+        self.file_list = FileList()
+        self.file_list.open_requested.connect(lambda p: self.open_file(p))
+        self.files = self.file_list.list
+        right.addWidget(self.file_list)
         right.setSizes([600, 180])
         split.addWidget(right)
         split.setSizes([280, 900])
@@ -381,12 +397,15 @@ class ResultsPanel(QWidget):
         self.path_lab.setText("")
         self.latest.clear()
         self.images.clear()
-        self.files.clear()
+        self.file_list.clear()
+        self._found, self._grouped = ([], [], None), {}
+        self.group_row.hide()
         self.sum_lab.hide()
         self.gear_box.hide()
         self.diag_box.hide()
         self._diag = []
         self.note_box.hide()
+        self.run_row.hide()
         self._note_run = None
         self.tree.hide()
         self.note.setText("")
@@ -586,19 +605,54 @@ class ResultsPanel(QWidget):
         self._show_note(folder)
         self._show_gear(folder)
         self._show_diagnosis(folder)
+        imgs, others = self._scan(folder)
+        self._found = imgs, others, self._cover_first(folder, imgs)
+        self._grouped = outputs.grouped(imgs + others, folder, self.tools_dir)
+        self._fill_groups()
+        self._show_files()
+
+    def _fill_groups(self) -> None:
+        """A tab for each group that the folder has files of, and one for everything; no tabs when there is nothing to tell apart."""
+        self.groups.blockSignals(True)
+        while self.groups.count():
+            self.groups.removeTab(0)
+        if self._grouped:
+            for g in outputs.GROUPS:
+                if g.name in self._grouped:
+                    i = self.groups.addTab(f"{g.title} ({len(self._grouped[g.name])})")
+                    self.groups.setTabData(i, g.name)
+                    self.groups.setTabToolTip(i, g.about)
+            i = self.groups.addTab(f"{EVERYTHING} ({sum(map(len, self._grouped.values()))})")
+            self.groups.setTabData(i, "")
+            self.groups.setTabToolTip(i, "All of the run's files together")
+            self.groups.setCurrentIndex(next((i for i in range(self.groups.count()) if self.groups.tabData(i) == self._group), 0))
+        self.groups.blockSignals(False)
+        self.group_row.setVisible(bool(self._grouped))
+
+    def _group_chosen(self, index: int) -> None:
+        if index >= 0:
+            self._group = self.groups.tabData(index)
+            self._show_files()
+
+    def group_shown(self) -> str:
+        """The group on show, "" for everything."""
+        return (self.groups.tabData(self.groups.currentIndex()) or "") if self._grouped else ""
+
+    def _show_files(self) -> None:
+        """The pictures and the other files of the group chosen."""
+        folder, group = self.folder, self.group_shown()
         self.gen += 1
         self.pool.clear()           # thumbnails still queued for the previous folder are not wanted
         self.images.clear()
-        self.files.clear()
         self._items = {}
-        imgs, others = self._scan(folder)
-        cover = self._cover_first(folder, imgs)
+        imgs, others, cover = self._found
+        if group:
+            mine = set(self._grouped[group])
+            imgs, others = [p for p in imgs if p in mine], [p for p in others if p in mine]
+        self.group_lab.setText(next((g.about for g in outputs.GROUPS if g.name == group), ""))
         self._paths = imgs
         self._add_pictures(imgs, cover)
-        for p in others:
-            it = QListWidgetItem(os.path.relpath(p, folder))
-            it.setData(Qt.ItemDataRole.UserRole, p)
-            self.files.addItem(it)
+        self.file_list.set_files(others, folder)
         self._show_counts(folder, imgs, others)
 
     def _cover_first(self, folder: Path, imgs: list[str]) -> str | None:
@@ -615,24 +669,36 @@ class ResultsPanel(QWidget):
         return cover
 
     def _add_pictures(self, imgs: list[str], cover: str | None) -> None:
-        """One thumbnail per picture. A picture's caption is its file name (the folders were repeated under
-        every thumbnail), with the folder it is in when another picture has the same name; the whole path
-        is in the tooltip."""
-        names: dict[str, int] = {}
+        """One thumbnail per picture, with what it is, its file name, and which part of the folder it is from (the
+        optics, or the run when there are several); the whole path is in the tooltip."""
+        parts = {p: self._part_text(outputs.parts_of(p, self.folder)) for p in imgs}
+        lines = 4 if any(", run " in t for t in parts.values()) else 3              # what it is, its name, which part
+        cell = QSize(THUMB + 20, THUMB_H + 12 + lines * self.images.fontMetrics().lineSpacing())
+        self.images.setGridSize(QSize(cell.width() + 4, cell.height() + 4))
         for p in imgs:
-            names[os.path.basename(p)] = names.get(os.path.basename(p), 0) + 1
-        for p in imgs:
-            base = os.path.basename(p)
-            parent = os.path.basename(os.path.dirname(p))
-            caption = base if names[base] == 1 or not parent else f"{parent} / {base}"
             is_cover = cover is not None and os.path.normcase(os.path.abspath(p)) == cover
-            it = QListWidgetItem(f"{caption} (cover)" if is_cover else caption)
+            base = os.path.basename(p)
+            said = [x for x in (outputs.title(p), base, parts[p]) if x]
+            if is_cover:
+                said[0] += " (cover)"
+            it = QListWidgetItem("\n".join(said))
             it.setData(Qt.ItemDataRole.UserRole, p)
             it.setToolTip(f"The run's cover: the picture the tool chose to show what it made.\n{p}" if is_cover else p)
-            it.setSizeHint(QSize(THUMB + 20, THUMB + 40))
+            it.setSizeHint(cell)
             self.images.addItem(it)
             self._items[p] = it
             self.pool.start(ThumbJob(p, self.gen, self.sig))
+
+    @staticmethod
+    def _part_text(parts: list[str]) -> str:
+        """Which part of the folder shown a picture is from, for its caption: a run's folder is when it was made."""
+        out: list[str] = []
+        for name in parts:
+            run = runs.parse_run(Path(name))
+            if run is not None and out and out[-1] == run.base:
+                out.pop()                       # a run named after the night's folder that it is in
+            out.append(f"{run.base}, run {run.when:%Y-%m-%d %H:%M}" if run else name)
+        return " / ".join(out)
 
     def _show_counts(self, folder: Path, imgs: list[str], others: list[str]) -> None:
         """The empty-list messages and the count line under the pictures."""
@@ -647,7 +713,7 @@ class ResultsPanel(QWidget):
         more = f" (first {MAX_IMAGES} shown)" if len(imgs) >= MAX_IMAGES else ""
         n, k = len(imgs), len(others)
         self.note.setText(f"{n} picture{'s' if n != 1 else ''}{more}, {k} other file{'s' if k != 1 else ''}. "
-                          f"Double-click a picture to view it; arrow keys step through them.")
+                          f"Double-click a picture or a file to open it.")
 
     def refresh_latest(self) -> None:
         """The newest runs of every tool (the list at the top left)."""
@@ -672,7 +738,7 @@ class ResultsPanel(QWidget):
         if found:
             self.latest_empty.set_text("")
         elif only:
-            self.latest_empty.set_text("No starred runs yet: show a run and press Star run beside its note.")
+            self.latest_empty.set_text("No starred runs yet: show a run and press Star run above its pictures.")
         else:
             self.latest_empty.set_text("No runs yet: each tool's newest runs appear here.")
 
@@ -706,9 +772,10 @@ class ResultsPanel(QWidget):
         self.sum_lab.show()
 
     def _show_note(self, folder: Path) -> None:
-        """The note on the run this folder is (or is in), with Add note… or Edit note…; hidden outside a run."""
+        """What you can do with the run this folder is (or is in), and your note on it when there is one; both hidden outside a run."""
         run = runs.run_of(Path(folder), self.root)
         self._note_run = run.path if run else None
+        self.run_row.setVisible(run is not None)
         if run is None:
             self.note_box.hide()
             return
@@ -716,9 +783,9 @@ class ResultsPanel(QWidget):
         set_applies(self.adjust_btn, not why, why)
         why = linear.why_none(run.path, self.tools)
         set_applies(self.linear_btn, not why, why)
-        self.frames_btn.setVisible(framebrowser.has_frames(run.path))
-        self.stages_btn.setVisible(bool(runs.stages_of(run.path)))
-        self.overtime_btn.setVisible(bool(run.obj) and len(overtime.nights_of(self.root, run.obj)) > 1)
+        self.run_row.offer(self.frames_btn, framebrowser.has_frames(run.path))
+        self.run_row.offer(self.stages_btn, bool(runs.stages_of(run.path)))
+        self.run_row.offer(self.overtime_btn, bool(run.obj) and len(overtime.nights_of(self.root, run.obj)) > 1)
         self.star_btn.blockSignals(True)
         self.star_btn.setChecked(runs.is_starred(run.path))
         self.star_btn.setText("Starred" if self.star_btn.isChecked() else "Star run")
@@ -728,9 +795,10 @@ class ResultsPanel(QWidget):
             self.note_lab.setText("<b>Your note</b><br>" + html.escape(text, quote=False).replace("\n", "<br>"))
             self.note_btn.setText("Edit note…")
         else:
-            self.note_lab.setText(f"<span style='color:{MUTED}'>No note on this run yet.</span>")
+            self.note_lab.setText("")
             self.note_btn.setText("Add note…")
-        self.note_box.show()
+        self.note_box.setVisible(bool(text))
+        self.run_row.arrange()
 
     def set_star(self, on: bool) -> bool:
         """Star the run shown, or take its star off (#220). True when that was saved."""

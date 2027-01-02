@@ -32,6 +32,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from astrocore import layout as _layout
 from astrocore import sunmoon as ephem
 from .composite import _cam_time, display_matrix, local_time
 from astrocore.events import Reporter
@@ -57,7 +58,7 @@ def lunar_phase_text(t_utc, ecl: dict) -> str:
 
 
 def _eclipse_times(session_out: Path) -> dict:
-    summ = json.loads((session_out / "summary.json").read_text(encoding="utf-8"))
+    summ = json.loads(_layout.at(session_out, "summary.json").read_text(encoding="utf-8"))
     return {k: dt.datetime.fromisoformat(v) for k, v in (summ.get("lunar_eclipse") or {}).items()
             if isinstance(v, str) and v[:2] in ("19", "20")}
 
@@ -85,7 +86,7 @@ def _moments(lrep: dict, comp: dict, ldir: Path, offset) -> list[dict]:
     for m in moms:
         m["_cam"] = _cam_time(m["cam_time"])
         m["t_utc"] = (m["_cam"] - offset).replace(tzinfo=dt.timezone.utc) if offset is not None else None
-        m["store"] = str(ldir / "moments" / Path(m["store"]).name)
+        m["store"] = str(_layout.beside(ldir, "moments") / Path(m["store"]).name)
     moms.sort(key=lambda m: m["_cam"])
     return moms
 
@@ -262,10 +263,10 @@ def _blend(tiles: list, a_: int, b: int, w: float, version: str, ts: dict):
 
 def _write_version(version: str, entries: list[tuple], tiles: list, moms: list[dict], ctx: dict, rep: Reporter):
     ts, out, W, H, fps = ctx["ts"], ctx["out"], ctx["W"], ctx["H"], ctx["fps"]
-    mp4 = out / f"lunar_timelapse_{version}.mp4" if ts["mp4"] else None
-    gif = out / f"lunar_timelapse_{version}.gif" if ts["gif"] else None
+    mp4 = _layout.beside(out, f"lunar_timelapse_{version}.mp4", True) if ts["mp4"] else None
+    gif = _layout.beside(out, f"lunar_timelapse_{version}.gif", True) if ts["gif"] else None
     sink = VideoSink(mp4, (W, H), fps, gif, int(ts["gif_width"]), int(ts["gif_fps"]),
-                     out / f"frames_{version}" if ts["frame_images"] else None)
+                     _layout.beside(out, f"frames_{version}") if ts["frame_images"] else None)
     tl = []
     render = ctx.get("render") if version == "smooth" else None
     n_render = 0
@@ -297,14 +298,14 @@ def _write_version(version: str, entries: list[tuple], tiles: list, moms: list[d
 def run_lunar_timelapse(session_out: Path, settings: dict, reporter: Reporter | None = None) -> dict:
     rep = reporter or Reporter("eclipseproc")
     ts, gen = settings["timelapse"], settings["general"]
-    out = session_out / "timelapse"
+    out = _layout.at(session_out, "timelapse")
     out.mkdir(parents=True, exist_ok=True)
     ldir, cdir = resolve_lunar(session_out), resolve_composite(session_out)
     if ldir is None:
         rep.error("timelapse: no lunar (HDR Moon) results; run the hdr stage first")
         return {"status": "error"}
-    lrep = json.loads((ldir / "report.json").read_text(encoding="utf-8"))
-    comp = json.loads((cdir / "report.json").read_text(encoding="utf-8")) if cdir else {}
+    lrep = json.loads(_layout.beside(ldir, "report.json").read_text(encoding="utf-8"))
+    comp = json.loads(_layout.beside(cdir, "report.json").read_text(encoding="utf-8")) if cdir else {}
     ecl = _eclipse_times(session_out)
     clock = comp.get("clock") or {}
     offset = dt.timedelta(seconds=clock["camera_minus_utc_s"]) if clock.get("camera_minus_utc_s") is not None else None
@@ -332,8 +333,8 @@ def run_lunar_timelapse(session_out: Path, settings: dict, reporter: Reporter | 
         vfiles, timeline[version], videos[version] = _write_version(version, entries, tiles, moms, ctx, rep)
         files += vfiles
         rep.info(f"{version}: {len(entries)} frames ({len(entries) / fps:.1f} s)")
-    (out / "timeline.json").write_text(json.dumps(timeline, indent=1), encoding="utf-8")
+    _layout.beside(out, "timeline.json", True).write_text(json.dumps(timeline, indent=1), encoding="utf-8")
     report = {"status": "ok", "kind": "lunar", "videos": videos, "files": files, "moments": len(moms),
               "orientation": mode, "size": [W, H], "fps": fps, "shadow_model": model_stats}
-    (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    _layout.beside(out, "report.json", True).write_text(json.dumps(report, indent=2), encoding="utf-8")
     return report

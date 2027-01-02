@@ -40,6 +40,7 @@ import json
 from pathlib import Path
 
 from . import __version__
+from astrocore import layout as _layout
 from astrocore import clitools, cover, linearfiles, zips
 from .config import describe_settings, load_config, write_default_config
 from astrocore.events import Reporter
@@ -79,7 +80,7 @@ def tool_info() -> dict:
                        "3": "paused for review (or a gear check)", "4": "stage failed"},
         "settings": describe_settings(),
         "linear_files": [linearfiles.entry(
-            linearfiles.UNTOUCHED, "The corona", ("hdr/corona_linear_float32.tif",),
+            linearfiles.UNTOUCHED, "The corona", ("linear/corona_linear_float32.tif",),
             "All exposures of totality calibrated, lined up and merged into one picture, white balanced and cropped to what they cover",
             "Bringing out the corona's structure, noise reduction and the stretch")],
         # the options that only set one setting for a run (#843): a GUI keeps them with the settings
@@ -167,7 +168,7 @@ def _health(out: Path, rep: Reporter, settings: dict, corona: list[dict] | None 
     from .composite import contact_clock
     from .hdr import read_rows
     try:
-        ahead = contact_clock(read_rows(out / "manifest.csv"), settings)
+        ahead = contact_clock(read_rows(_layout.at(out, "manifest.csv")), settings)
         h = health.eclipse_report(out, "eclipseproc", out.name.split("_processed")[0], corona,
                                   None if ahead is None else ahead.total_seconds())
         if not h["session"].get("frames"):
@@ -212,7 +213,7 @@ def stage_inventory(root: Path, out: Path, settings: dict, rep: Reporter) -> tup
 def stage_calibrate(root: Path, out: Path, settings: dict, rep: Reporter) -> tuple[int, dict]:
     from .calibrate import run_calibrate
 
-    manifest = out / "manifest.csv"
+    manifest = _layout.at(out, "manifest.csv")
     if not manifest.exists():
         rep.error(f"no manifest at {manifest}; run the inventory first")
         return EXIT_FAILED, {}
@@ -226,7 +227,7 @@ def stage_calibrate(root: Path, out: Path, settings: dict, rep: Reporter) -> tup
 def _eclipse_type(out: Path) -> str:
     """total / annular / partial, as the inventory found it (older summaries: total)."""
     try:
-        return json.loads((out / "summary.json").read_text(encoding="utf-8")).get("eclipse_type") or "total"
+        return json.loads(_layout.at(out, "summary.json").read_text(encoding="utf-8")).get("eclipse_type") or "total"
     except (OSError, ValueError):
         return "total"
 
@@ -250,9 +251,9 @@ def stage_hdr(root: Path, out: Path, settings: dict, rep: Reporter) -> tuple[int
         rep.say(f"{len(s['moments'])} HDR moments; {len(imgs)} pictures in {out / 'lunar'}")
         rep.stage_done({"kind": "lunar", "setups": s["setups"], "moments": len(s["moments"]),
                         "picks": {k: v["cam_time"] for k, v in s["picks"].items()}},
-                       {"lunar": str(out / "lunar"), "images": imgs, "report": str(out / "lunar" / "report.json"),
+                       {"lunar": str(_layout.at(out, "lunar")), "images": imgs, "report": str(_layout.at(out, "lunar/report.json")),
                         **_cover(imgs, "moon_totality_natural", "moon_partial_natural")})
-        return EXIT_OK, {"outputs": {"lunar": str(out / "lunar"), "images": imgs}}
+        return EXIT_OK, {"outputs": {"lunar": str(_layout.at(out, "lunar")), "images": imgs}}
     etype = _eclipse_type(out)
     if etype == "partial":
         rep.stage_start("hdr", text="partial eclipse: no corona or ring of fire; nothing to do in this stage")
@@ -272,9 +273,9 @@ def stage_hdr(root: Path, out: Path, settings: dict, rep: Reporter) -> tuple[int
         rep.say(f"Ring of fire from {len(s['ring']['frames'])} frames; {len(imgs)} images in {out / 'ring'}")
         rep.stage_done({"eclipse_type": "annular", "ring_frames": len(s["ring"]["frames"]),
                         "motion": s["motion"], "beads": {k: len(v["frames"]) for k, v in s["beads"].items()}},
-                       {"ring": str(out / "ring"), "images": imgs, "report": str(out / "ring" / "report.json"),
+                       {"ring": str(_layout.at(out, "ring")), "images": imgs, "report": str(_layout.at(out, "ring/report.json")),
                         **_cover(imgs, "ring_natural")})
-        return EXIT_OK, {"outputs": {"ring": str(out / "ring"), "images": imgs}}
+        return EXIT_OK, {"outputs": {"ring": str(_layout.at(out, "ring")), "images": imgs}}
     from .hdr import corona_runs, run_hdr
 
     rep.stage_start("hdr", text="aligning, stacking and merging the totality frames")
@@ -286,9 +287,9 @@ def stage_hdr(root: Path, out: Path, settings: dict, rep: Reporter) -> tuple[int
     rep.say(f"Dynamic range {s['dynamic_range_stops']:.1f} stops; {len(imgs)} images in {out / 'hdr'}")
     rep.stage_done({"frames": s["frames"], "alignment": s["alignment"].get("methods"),
                     "dynamic_range_stops": s["dynamic_range_stops"]},
-                   {"hdr": str(out / "hdr"), "images": imgs, "report": str(out / "hdr" / "report.json"),
+                   {"hdr": str(_layout.at(out, "hdr")), "images": imgs, "report": str(_layout.at(out, "hdr/report.json")),
                     **_health(out, rep, settings, corona_runs(out, s)), **_cover(imgs, "corona_natural_black-moon")})
-    return EXIT_OK, {"outputs": {"hdr": str(out / "hdr"), "images": imgs}}
+    return EXIT_OK, {"outputs": {"hdr": str(_layout.at(out, "hdr")), "images": imgs}}
 
 
 def _cover(images, *prefer) -> dict:
@@ -320,10 +321,10 @@ def stage_composite(root: Path, out: Path, settings: dict, rep: Reporter) -> tup
     imgs = s.get("images", [])
     rep.say(f"{len(s['phases'])} phases; {len(imgs)} images in {out / 'composite'}")
     rep.stage_done({"phases": len(s["phases"]), "clock": s.get("clock"), "camera_angle": s.get("camera_angle")},
-                   {"composite": str(out / "composite"), "images": imgs,
+                   {"composite": str(_layout.at(out, "composite")), "images": imgs,
                     **({} if cover.read(out) else _cover(imgs)),     # the HDR picture stays the cover
-                    "report": str(out / "composite" / "report.json")})
-    return EXIT_OK, {"outputs": {"composite": str(out / "composite"), "images": imgs}}
+                    "report": str(_layout.at(out, "composite/report.json"))})
+    return EXIT_OK, {"outputs": {"composite": str(_layout.at(out, "composite")), "images": imgs}}
 
 
 def stage_timelapse(root: Path, out: Path, settings: dict, rep: Reporter) -> tuple[int, dict]:
@@ -347,9 +348,9 @@ def stage_timelapse(root: Path, out: Path, settings: dict, rep: Reporter) -> tup
     rep.say(f"{len(files)} files in {out / 'timelapse'}")
     gifs = [f for f in files if str(f).lower().endswith(".gif")]      # animated previews for a GUI
     rep.stage_done({"videos": s.get("videos")},
-                   {"timelapse": str(out / "timelapse"), "videos": files, "images": gifs,
-                    "report": str(out / "timelapse" / "report.json")})
-    return EXIT_OK, {"outputs": {"timelapse": str(out / "timelapse"), "videos": files}}
+                   {"timelapse": str(_layout.at(out, "timelapse")), "videos": files, "images": gifs,
+                    "report": str(_layout.at(out, "timelapse/report.json"))})
+    return EXIT_OK, {"outputs": {"timelapse": str(_layout.at(out, "timelapse")), "videos": files}}
 
 
 def _kind(out: Path) -> str:
@@ -422,7 +423,7 @@ def _gear_check(sess, ctx: dict, settings: dict, rep: Reporter, after: str = "in
     from . import gearcheck
     from .sessions import resolve_lunar
     out = sess.out
-    sp = out / "summary.json"
+    sp = _layout.at(out, "summary.json")
     summary = json.loads(sp.read_text(encoding="utf-8")) if sp.exists() else {}
     if full:
         info = gearcheck.prepare(out, sess.source, ctx["choice"], ctx["confirmed"], rep)
@@ -496,14 +497,14 @@ def _end_of_run(args, rep: Reporter, root: Path, ctx: dict, stages: list[str], p
     if gear_pauses and worst in (EXIT_OK, EXIT_NOTHING):
         nxt = STAGES[min(STAGES.index(st) for _n, st, _m in gear_pauses) + 1]
         what = " | ".join(f"{n} (after {st}): " + "; ".join(m) for n, st, m in gear_pauses)
-        also = ("; also check each session's contact sheets and manifest.csv (edit the cls column to fix a "
-                "class)") if pause else ""
+        also = ("; also check each session's contact sheets and manifest.csv in its details folder (edit the cls column "
+                "to fix a class)") if pause else ""
         return clitools.paused(rep, f"Gear check: {what}{also}. To use this gear anyway, continue with: "
                                     f"{_resume(args, root, nxt, ctx, True)}  -- or run again with another gear "
                                     "setup (or fix the setup in AstroProc's Gear tab)", outputs)
     if pause and worst == EXIT_OK:
         return clitools.paused(
-            rep, "check each session's contact sheets and manifest.csv (edit the cls column to fix a class), "
+            rep, "check each session's contact sheets and manifest.csv in its details folder (edit the cls column to fix a class), "
                  f"then resume with: {_resume(args, root, stages[1], ctx, ctx['confirmed'])}",
             outputs, {name: o.get("inventory", {}) for name, o in outputs.items()})
     rep.run_done({EXIT_OK: "ok", EXIT_NOTHING: "nothing"}.get(worst, "error"), outputs)
@@ -589,7 +590,7 @@ def _run_session(sess, mine: list[str], ctx, s_set, rep, outputs: dict, gear_pau
     """Run the session's stages; returns (status, worst exit code so far)."""
     from . import gearcheck
     for i, st in enumerate(mine):
-        if i == 0 and st != "inventory" and (sess.out / "manifest.csv").exists():
+        if i == 0 and st != "inventory" and _layout.at(sess.out, "manifest.csv").exists():
             new = _gear_again(sess, ctx, s_set, rep)
             if new:
                 gear_pauses.append((sess.name, STAGES[STAGES.index(st) - 1], new))
@@ -601,7 +602,7 @@ def _run_session(sess, mine: list[str], ctx, s_set, rep, outputs: dict, gear_pau
         write_session_info(sess, TOOL, __version__, None, [st])
         msgs = _gear_after(st, sess, ctx, s_set, rep)
         if msgs and not ctx["confirmed"]:
-            outputs[sess.name][st] = {**outputs[sess.name][st], "gear": str(sess.out / gearcheck.GEAR_JSON)}
+            outputs[sess.name][st] = {**outputs[sess.name][st], "gear": str(_layout.at(sess.out, gearcheck.GEAR_JSON))}
             gear_pauses.append((sess.name, st, msgs))
             return "paused", worst
     return "ok", worst

@@ -297,7 +297,7 @@ def test_frame_focal_csv_and_drift(tmp_path):
     frames.append({"path": "/x/g.cr2", "timestamp": "2023-02-15T02:30:00", "method": "path", "scale_to_reference": None})
     info = {"focal_mm": 1250.0, "implied_focal_mm": 900, "measured_from": "the plate solve"}
     msgs = gearcheck.frame_focal(tmp_path, info, frames)
-    rows = (tmp_path / "focal_lengths.csv").read_text().splitlines()
+    rows = (tmp_path / "details" / "focal_lengths.csv").read_text().splitlines()
     assert rows[0] == "frame,time,scale_to_reference,focal_mm,stars_matched,alignment" and len(rows) == 13
     assert rows[1].startswith("f00.cr2,2023-02-15T02:00:00,1.000000,900.00,40,stars")
     ff = info["frame_focal"]

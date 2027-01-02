@@ -16,7 +16,7 @@ how the others sit on the widest field, its base:
    shape. Per colour too: a different filter gives the other optics' stars a different colour, which is
    reported, not corrected.
 
-All of it goes to <combined>/all_optics/report.json. With "align", that is all; with "one_scale", one picture
+All of it goes to <combined>/all_optics/details/report.json. With "align", that is all; with "one_scale", one picture
 is made from every field as well (combine), in all_optics/ as integrate writes an optics' integration, so finish
 takes it too:
 
@@ -44,6 +44,7 @@ from pathlib import Path
 
 import numpy as np
 
+from astrocore import layout
 from astrocore import lensmap
 from astrocore import render as _render
 from astrocore import stars as _stars
@@ -66,7 +67,7 @@ BUFFERS = 12                 # float32 colour pictures the size of the picture m
 def _stack_report(res: dict) -> dict:
     """The integration's reference stack's report.json: its plate solve (sky) and its image scale."""
     try:
-        return json.loads((Path(res["reference_dir"]) / "report.json").read_text(encoding="utf-8"))
+        return json.loads(layout.at(res["reference_dir"], "report.json").read_text(encoding="utf-8"))
     except (OSError, ValueError, KeyError):
         return {}
 
@@ -78,7 +79,7 @@ def field_of(res: dict) -> dict:
     w = sky.get("wcs")
     wcs = WCS.from_dict(w)
     scale = sky.get("scale_arcsec_px") or srep.get("stack_scale_arcsec_px") or srep.get("image_scale_arcsec_px")
-    img = _render.read_float(Path(res["out"]) / "combined_float32.tif")
+    img = _render.read_float(layout.at(res["out"], "combined_float32.tif"))
     return {"optics": res["optics"], "out": Path(res["out"]), "img": img, "shape": img.shape[:2], "wcs": wcs,
             "scale": float(scale) if scale else None, "scale_from": "plate solve" if w else
             ("gear and EXIF" if scale else None)}
@@ -298,7 +299,7 @@ def overlap(other: dict, base: dict, m: np.ndarray) -> dict:
 def _covered(d: dict) -> np.ndarray:
     """Where the integration has data: its maps.npz's covered map, else where it isn't empty."""
     try:
-        return _render.load_npz(d["out"] / "maps.npz")["covered"].astype(bool)
+        return _render.load_npz(layout.at(d["out"], "maps.npz"))["covered"].astype(bool)
     except (OSError, KeyError, ValueError):
         img = d["img"]
         return np.isfinite(img).all(axis=2) & (np.nan_to_num(img).sum(axis=2) != 0) if img.ndim == 3 else \
@@ -600,12 +601,12 @@ def write_picture(res: dict, base: dict, out: Path, settings: dict, mode: str, r
     pic, valid, depth = res["picture"], res["valid"], res["depth"]
     images = []
     if outs.get("float32", True):
-        images.append(R.write_float(d / "combined_float32.tif", pic))
+        images.append(R.write_float(layout.to(d, "combined_float32.tif"), pic))
     stacks = []
     total = 0.0
     for r in results:
         try:
-            rep = json.loads((Path(r["out"]) / "report.json").read_text(encoding="utf-8"))
+            rep = json.loads(layout.at(r["out"], "report.json").read_text(encoding="utf-8"))
         except (OSError, ValueError, KeyError):
             continue
         total += float(rep.get("total_exposure_s") or 0)
@@ -619,10 +620,10 @@ def write_picture(res: dict, base: dict, out: Path, settings: dict, mode: str, r
             "NOTE": f"{mode}: {', '.join(r['optics'] for r in results)}"}
     keys.update(_sky_of(base, res["grid"]))
     if outs.get("fits", True):
-        images.append(R.write_fits(d / "combined.fits", pic, keys))
+        images.append(R.write_fits(layout.to(d, "combined.fits"), pic, keys))
     with np.errstate(invalid="ignore", divide="ignore"):
         rel = depth / max(float(np.percentile(depth[valid], 99)) if valid.any() else 1.0, 1e-30)
-    np.savez_compressed(d / "maps.npz", weight=np.clip(rel, 0, 4).astype(np.float16), covered=valid)
+    np.savez_compressed(layout.to(d, "maps.npz"), weight=np.clip(rel, 0, 4).astype(np.float16), covered=valid)
     pv = R.previews(pic, valid, settings["render"], d, "preview", ins.get("jpeg_quality", 95),
                     outs.get("tiff16", True))
     images += pv["images"]
@@ -684,7 +685,7 @@ def _picture(mode: str, base: dict, others: list, ok: list, out: Path, settings:
 
 def run(results: list[dict], out: Path, settings: dict, rep) -> dict | None:
     """Every optics group's integration lined up and matched on the widest field's, into
-    out/all_optics/report.json; None when fewer than two optics groups were integrated."""
+    out/all_optics/details/report.json; None when fewer than two optics groups were integrated."""
     ok = [r for r in results if r.get("status") == "ok"]
     if len(ok) < 2:
         return None
@@ -702,5 +703,5 @@ def run(results: list[dict], out: Path, settings: dict, rep) -> dict | None:
     (out / "all_optics").mkdir(parents=True, exist_ok=True)
     if mode != "align":
         _picture(mode, base, others, ok, out, settings, rep, report)
-    write_json(out / "all_optics" / "report.json", report)
+    write_json(layout.to(out / "all_optics", "report.json"), report)
     return report

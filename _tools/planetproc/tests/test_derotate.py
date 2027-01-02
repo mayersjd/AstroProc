@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from planetproc import config, derotate  # noqa: E402
 from astrocore import scales as S  # noqa: E402
 from astrocore.lucky import sources  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 JUPITER_H = config.planet_profile(config.load_config(), "Jupiter")["rotation_period_h"]   # the period derotation uses
 
@@ -299,7 +300,7 @@ def test_run_writes_a_derotated_result_and_a_timelapse():
         found = sorted(out.glob("combined_0300-0330_derotated_processed-*"))
         msgs = [e.get("message", "") for e in ev if e["event"] == "message"]
         assert len(found) == 1, (sorted(p.name for p in out.iterdir()), msgs[-12:])
-        rep = json.loads((found[0] / "report.json").read_text())
+        rep = json.loads(layout.at(found[0], "report.json").read_text())
         assert rep["status"] == "ok", (rep.get("reason"), rep.get("traceback"))
         dr = rep["derotated"]
         assert abs((dr["pole_deg"] - 70.0 + 180) % 360 - 180) < 4, dr
@@ -307,15 +308,15 @@ def test_run_writes_a_derotated_result_and_a_timelapse():
         assert np.allclose(np.diff(turns), -15 * 360 / (JUPITER_H * 60), atol=0.2) and min(abs(t) for t in turns) < 0.5, turns
         assert rep["central_meridian"]["at_utc"] == dr["time_utc"]   # at the time derotated to
         tl = rep["timelapse"]
-        assert tl["frames"] == 7 and (found[0] / "timelapse.gif").exists(), tl
+        assert tl["frames"] == 7 and layout.at(found[0], "timelapse.gif").exists(), tl
         turned = (tl["central_meridian_to"]["system_II"] - tl["central_meridian_from"]["system_II"]) % 360
         assert abs(turned - tl["turn_deg"]) < 1.5, (tl, turned)
-        frames = sorted((found[0] / "timelapse").glob("frame_*.png"))
+        frames = sorted(layout.at(found[0], "timelapse").glob("frame_*.png"))
         assert len(frames) == tl["frames"]
         from PIL import Image
-        with Image.open(found[0] / "timelapse.gif") as im:
+        with Image.open(layout.at(found[0], "timelapse.gif")) as im:
             assert im.n_frames == tl["frames"]
-        assert "rotation timelapse" in (lib / "_processed" / "index.html").read_text(encoding="utf-8")
+        assert "rotation timelapse" in layout.at(lib / "_processed", "index.html").read_text(encoding="utf-8")
         assert [e for e in ev if e["event"] == "run_done"][0]["status"] == "ok"
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -365,10 +366,10 @@ def test_run_derotates_what_the_rotation_limit_left_out():
         r, _ev = TC._run("run", "--root", lib, "--json")
         assert r.returncode == 0, r.stderr[-2000:]
         out = lib / "_processed" / "Jupiter" / "2026-01-10"
-        pooled = json.loads(next(out.glob("combined_0300-0303_processed-*/report.json")).read_text())
+        pooled = json.loads(next(out.glob("combined_0300-0303_processed-*/details/report.json")).read_text())
         used = [c["frames_used"] for c in pooled["combined"]["captures"]]
         assert min(used) == 0 < max(used), used
-        rep = json.loads(next(out.glob("combined_0300-0303_derotated_processed-*/report.json")).read_text())
+        rep = json.loads(next(out.glob("combined_0300-0303_derotated_processed-*/details/report.json")).read_text())
         assert rep["status"] == "ok" and len(rep["members"]) == 3, (rep.get("reason"), rep.get("members"))
         dr = rep["derotated"]
         assert abs((dr["pole_deg"] - 70.0 + 180) % 360 - 180) < 8, dr

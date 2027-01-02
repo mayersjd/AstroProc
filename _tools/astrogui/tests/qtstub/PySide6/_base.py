@@ -35,6 +35,33 @@ class _Any:
 
     __index__ = __int__
 
+    def _sum(self, o):                      # sizes add up, compare and share out as 0 does
+        return o if isinstance(o, (int, float)) else 0
+
+    __add__ = __radd__ = _sum
+
+    def __sub__(self, o):
+        return -self._sum(o)
+
+    __rsub__ = _sum
+
+    def __mul__(self, _o):
+        return 0
+
+    __rmul__ = __mul__
+
+    def __lt__(self, o):
+        return 0 < self._sum(o)
+
+    def __gt__(self, o):
+        return 0 > self._sum(o)
+
+    def __le__(self, o):
+        return not self > o
+
+    def __ge__(self, o):
+        return not self < o
+
     def __str__(self):
         return ""
 

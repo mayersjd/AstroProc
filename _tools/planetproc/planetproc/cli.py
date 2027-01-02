@@ -30,7 +30,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from astrocore import clitools, linearfiles, zips
+from astrocore import clitools, layout, linearfiles, zips
 from astrocore.lucky import captures
 from .config import describe_settings, load_config, write_default_config
 from .events import TOOL, Reporter
@@ -51,7 +51,7 @@ def tool_info() -> dict:
                        "RegiStax result (a filter fitted to such results, limited by the measured noise). Optional AutoStakkert hand-off. The gear comes from the "
                        "shared gear file (Gear tab) and is checked against each capture: camera model, and the "
                        "planet's measured size against the setup's image scale (pauses when they disagree).",
-        "requires": ["astrocore >= 2.0.1 (next to planetproc in _tools)"],
+        "requires": ["astrocore >= 2.0.0 (next to planetproc in _tools)"],
         "input": {"kind": "folder",
                   "contains": "folders named after a planet (Jupiter, Saturn, Mars ...) holding planetary-camera "
                               "SER/AVI videos, phone or camera videos (MP4, MOV) or image bursts (JPG, PNG, TIF), "
@@ -740,6 +740,11 @@ def _cmd_file(args, cfg, rep: Reporter) -> int:
     return {"ok": EXIT_OK, "nothing": EXIT_NOTHING}.get(status, EXIT_FAILED)
 
 
+def _beside(img: Path) -> Path:
+    """Where a picture finished from img goes: the finished folder of the result that it is a stack of, else beside it."""
+    return img.parent.with_name(layout.FINISHED) if img.parent.name == layout.LINEAR else img.parent
+
+
 def _cmd_post(args, cfg, rep: Reporter) -> int:
     from . import pipeline
 
@@ -748,7 +753,7 @@ def _cmd_post(args, cfg, rep: Reporter) -> int:
         rep.error(f"file not found: {img}")
         rep.run_done("error", {})
         return EXIT_ARGS
-    out = Path(args.out) if args.out else img.parent
+    out = Path(args.out) if args.out else _beside(img)
     rep.run_start(["post"], img.parent, out, [])
     _warn_ignored(rep)
     rep.stage_start("post", total=None, text=str(img))
@@ -784,7 +789,7 @@ def _cmd_nights(args, cfg, rep: Reporter) -> int:
     rep.info(f"wrote {out}: {result['nights']['coverage']:.0%} of the target's disc combined; the map shows "
              f"{result['map']['seen_share']:.0%} of the planet")
     rep.stage_done({"nights": len(folders), "target": result["nights"]["target"]},
-                   {"folder": str(out), "images": ["final.png", "map.png"]})
+                   {"folder": str(out), "images": [str(layout.at(out, f)) for f in ("final.png", "map.png")]})
     rep.run_done("ok", {"folder": str(out)})
     return EXIT_OK
 
@@ -827,7 +832,7 @@ def _cmd_fit(args, cfg, rep: Reporter) -> int:
         if not f.is_file():
             return _arg_error(rep, f"file not found: {f}")
     planet = args.planet.capitalize()
-    out = Path(args.out) if args.out else result.parent / f"planetproc_reference_{planet.lower()}.json"
+    out = Path(args.out) if args.out else layout.result_of(result) / f"planetproc_reference_{planet.lower()}.json"
     pairs, name = [], args.name
     if out.is_file():
         try:

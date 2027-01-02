@@ -246,8 +246,8 @@ check(doctor.probe_service(sky, envs, tools, 5).status == "ok",
 
 # ---- online services: what each answer becomes
 svc = {s.key: s for s in doctor.SERVICES}
-c = doctor.service_check(svc["vizier-deepskyproc"], [["vizier.cds.unistra.fr", "http", "HTTP 404"],
-                                                     ["vizier.cfa.harvard.edu", "ok", ""]], "deepskyproc",
+c = doctor.service_check(svc["gaia-deepskyproc"], [["vizier.cds.unistra.fr", "http", "HTTP 404"],
+                                                   ["vizier.cfa.harvard.edu", "ok", ""]], "deepskyproc",
                          ["py.exe"], True)
 check(c.status == "ok" and "cfa.harvard" in c.detail and "404" in c.detail, "a mirror answering is enough")
 for kind, word in (("certificate", "truststore"), ("blocked", "firewall"), ("timeout", "firewall"),
@@ -258,15 +258,15 @@ c = doctor.service_check(svc["horizons"], [["h", "http", "HTTP 503"]], "astropla
 check(c.status == "warn", "the service's own error is a warning")
 c = doctor.service_check(svc["hips2fits"], [["h", "blocked", "refused"]], "astroplan", ["py"], True)
 check(c.status == "warn", "the backup sky service is never more than a warning")
-c = doctor.service_check(svc["vizier-cometproc"], [["a", "http", "HTTP 404"], ["b", "certificate", "bad"]],
+c = doctor.service_check(svc["gaia-cometproc"], [["a", "http", "HTTP 404"], ["b", "certificate", "bad"]],
                          "cometproc", ["py"], True)
 check(c.status == "fail" and "Certificate" in c.fix, "the reason you can fix wins over a server's error")
 # one mirror answered oddly and the others timed out: the computer got through, so the service's trouble, not a
 # firewall's (#462)
-c = doctor.service_check(svc["vizier-cometproc"], [["vizier.cds.unistra.fr", "http", "HTTP 404"],
-                                                   ["vizier.cfa.harvard.edu", "answer", "answered, but not ..."],
-                                                   ["vizier.iucaa.in", "timeout", "timed out"],
-                                                   ["vizier.nao.ac.jp", "timeout", "timed out"]], "cometproc", ["py"], True)
+c = doctor.service_check(svc["gaia-cometproc"], [["vizier.cds.unistra.fr", "http", "HTTP 404"],
+                                                 ["vizier.cfa.harvard.edu", "answer", "answered, but not ..."],
+                                                 ["vizier.iucaa.in", "timeout", "timed out"],
+                                                 ["vizier.nao.ac.jp", "timeout", "timed out"]], "cometproc", ["py"], True)
 check(c.status == "warn" and "firewall" not in c.fix and "try again later" in c.fix,
       f"a host that answered at all: no firewall advice ({c.fix})")
 
@@ -302,6 +302,36 @@ finally:
 check(not overlap, "the two Gaia rows never ask the same mirrors at the same moment")
 check([c.name for c in got] == [s.name for s in doctor.SERVICES], "the rows keep their order")
 check(took < 0.2 * len(doctor.SERVICES) - 0.1, f"other services are still asked at the same time ({took:.1f} s)")
+
+# the real probe against a stand-in server: a mirror without the table repeats the question in its comments, which
+# isn't an answer; VizieR's table and an archive's are (#1731)
+import http.server  # noqa: E402
+
+ANSWERS = {"/echo": "#\n#INFO request=/echo?-out=RA_ICRS,DE_ICRS\n#\n",
+           "/vizier": "#\nRA_ICRS\tDE_ICRS\tGmag\tBP-RP\ndeg\tdeg\tmag\tmag\n", "/archive": "ra,dec,phot_g_mean_mag\r\n56.8,24.1,6.3\r\n"}
+
+
+class StandIn(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(ANSWERS[self.path].encode())
+
+    def log_message(self, *a):
+        pass
+
+
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), StandIn)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+saved = {k: os.environ.pop(k) for k in list(os.environ) if k.lower().endswith("_proxy")}
+at = f"http://127.0.0.1:{server.server_port}"
+for paths, status in ((("/echo",), "warn"), (("/echo", "/vizier"), "ok"), (("/echo", "/archive"), "ok")):
+    row = doctor.Service("g", "Gaia", ("nobody",), "a test", tuple(at + p for p in paths), svc["gaia-deepskyproc"].expect)
+    c = doctor.probe_service(row, [], tools, 10)
+    check(c.status == status, f"Gaia's stars from {' then '.join(paths)}: {c.status}")
+os.environ.update(saved)
+server.shutdown()
+server.server_close()
 
 # the real probe, in a real Python, against a port nothing listens on
 dead = doctor.Service("dead", "Dead", ("nobody",), "a test", ("http://127.0.0.1:9/x",), "text:x")

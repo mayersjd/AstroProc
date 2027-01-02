@@ -9,9 +9,12 @@ Requests (astrocore.live):
                                  (the full picture's), "scale" (0.5), "object", "settings" (the run's own for the finish),
                                  and "groups", each with its "edits" (one that is "slow" takes more than a moment; an
                                  "unseen" one changes a new finish and not the drawing)
-  draw   look, set, width        the look with the settings in set ({"finish.saturation": 1.5}) on top of the run's, at
-                                 the smallest size that is at least width pixels wide (none: half size): "image" (a
-                                 PNG), "width", "height", "scale", "seconds"
+  draw   look, set, width,       the look with the settings in set ({"finish.saturation": 1.5}) on top of the run's, at
+         format, draft           the smallest size that is at least width pixels wide (none: half size): "image" (a
+                                 PNG, or with format "bmp" a BMP, which is larger and quicker), "width", "height", "scale",
+                                 "seconds". draft: true while a slider moves, for a picture that may be a little off when
+                                 that is quicker (a redraw's draft(look, finish settings, what
+                                 drew the last one that wasn't a draft), where it has one)
   presets                        "presets": the tool's finish presets (astrocore.presets), each with its "name", whether it
                                  is "builtin", the edits that it sets on this picture ("set"), and the settings of
                                  it that aren't edits ("unseen")
@@ -22,12 +25,12 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
-from pathlib import Path
 
 from . import keep, live, presets
 from .looks import LINE_LOOKS
 
 PROTOCOL = "adjust/1"
+PACKED = {"png": [16, 1], "bmp": []}            # a drawing's format -> cv2's options (16: IMWRITE_PNG_COMPRESSION)
 
 
 def group(name: str, title: str, *edits: tuple, text: str = "", looks: tuple[str, ...] = (),
@@ -97,6 +100,7 @@ class Server(live.Server):
         self.tool = tool
         self.kept: keep.Kept | None = None
         self.looks, self.groups = tool.looks, tool.groups       # those of the picture that is open
+        self.rest = None                                # what drew the last picture that isn't a draft
         self.sizes: dict[int, object] = {}              # how many times smaller than half size -> what draws it
 
     def finish_settings(self, changes: dict | None = None) -> dict:
@@ -110,8 +114,8 @@ class Server(live.Server):
         return self.tool.resolve({**own, **{k.partition(".")[2]: v for k, v in (changes or {}).items()}})
 
     def op_open(self, req, rep) -> dict:
-        path = Path(req["folder"]) / keep.FILE
-        self.kept, self.sizes = None, {}
+        path = keep.find(req["folder"])
+        self.kept, self.sizes, self.rest = None, {}, None
         if not path.is_file():
             return {"_error": f"{keep.FILE} isn't there. Pictures finished before AstroProc 2.0, or with finish.adjustable "
                               "off, need a new finish first"}
@@ -173,7 +177,8 @@ class Server(live.Server):
         while width and self.kept.valid.shape[1] // (2 * f) >= int(width):
             f *= 2
         if f not in self.sizes:
-            self.sizes = {1: self.sizes[1], f: self.tool.redraw(self.kept.smaller(f))}
+            others = [k for k in self.sizes if k != 1]          # (the last two: a view and its drafts while a slider moves)
+            self.sizes = {1: self.sizes[1], **{k: self.sizes[k] for k in others[-1:]}, f: self.tool.redraw(self.kept.smaller(f))}
         return f, self.sizes[f]
 
     def op_draw(self, req, rep) -> dict:
@@ -184,14 +189,19 @@ class Server(live.Server):
         look = req.get("look")
         if look not in self.looks:
             return {"_error": f"no look '{look}': {', '.join(self.looks)}"}
+        kind = req.get("format") or "png"
+        if kind not in PACKED:
+            return {"_error": f"no format '{kind}': {', '.join(PACKED)}"}
         start = time.perf_counter()
         fs = self.finish_settings(req.get("set"))
         f, redraw = self._at(req.get("width"))
-        y = redraw.draw(look, fs)
+        if req.get("draft") and hasattr(redraw, "draft"):
+            y = redraw.draft(look, fs, self.rest)
+        else:
+            y, self.rest = redraw.draw(look, fs), redraw
         y = y[0] if isinstance(y, tuple) else y
-        path = self.folder(req.get("id")) / f"{look}.png"
-        ok, data = cv2.imencode(".png", (np.clip(y[..., ::-1], 0, 1) * 255 + 0.5).astype(np.uint8),
-                                [cv2.IMWRITE_PNG_COMPRESSION, 1])
+        path = self.folder(req.get("id")) / f"{look}.{kind}"
+        ok, data = cv2.imencode(f".{kind}", (np.clip(y[..., ::-1], 0, 1) * 255 + 0.5).astype(np.uint8), PACKED[kind])
         if not ok:
             return {"_error": "the picture couldn't be written"}
         path.write_bytes(data.tobytes())                # (cv2.imwrite can't open every folder name on Windows)

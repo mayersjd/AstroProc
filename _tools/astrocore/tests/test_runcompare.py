@@ -10,6 +10,7 @@ import cv2
 import numpy as np
 
 from astrocore import runcompare as rc
+from astrocore import layout
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -25,7 +26,7 @@ def _run(parent: Path, stamp: str, version: str, shift: float = 0.0, fwhm: float
     (d / "report.json").write_text(json.dumps({
         "status": "ok", "fwhm_px": fwhm, "frames": 8, "seconds": 12.3 + shift,
         "updated": f"2026-12-{10 + int(shift) % 10:02d}T10:00:00", "out": str(d),
-        "images": [str(d / "finished" / "natural.jpg")], "stacks": [{"group": "a", "stars": 400}]}))
+        "images": [str(layout.at(d, "finish/natural.jpg"))], "stacks": [{"group": "a", "stars": 400}]}))
     (d / "frames.csv").write_text(f"name,fwhm_px,path\nIMG_1,{fwhm},{d}\\IMG_1\nIMG_2,2.0,{d}\\IMG_2\n")
     (d / "log.txt").write_text(f"ran at {stamp}\n")
     if extra:
@@ -52,6 +53,19 @@ def test_nothing_moved(tmp_path):
     assert r["changed"] == [] and r["added"] == [] and r["removed"] == []
     assert r["compared"] == 4 and (r["old_version"], r["new_version"]) == ("1.7.0", "1.8.0")
     assert "Nothing moved" in rc.markdown([r], tmp_path / "_processed")
+
+
+def test_a_run_from_before_the_three_folders_is_compared_with_a_new_one(tmp_path):
+    p = tmp_path / "_processed" / "NGC 9999"
+    a, b, c = (_run(p, stamp, v, fwhm=w) for stamp, v, w in (("20261201-1000", "1.9.0", 2.5), ("20270101-1800", "2.0.0", 2.5),
+                                                             ("20270102-1800", "2.0.0", 2.9)))
+    for run in (b, c):
+        (run / "details").mkdir()
+        for f in ("report.json", "frames.csv"):
+            (run / f).rename(run / "details" / f)
+    same, moved = rc.compare(a, b), rc.compare(a, c)
+    assert same["compared"] == 4 and not (same["changed"] or same["added"] or same["removed"])
+    assert {x["file"] for x in moved["changed"]} == {"details/report.json", "details/frames.csv"} and not moved["added"]
 
 
 def test_what_moved(tmp_path):

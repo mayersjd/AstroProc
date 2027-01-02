@@ -39,6 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _testenv  # noqa: E402,F401  (no shared gear file)
 from eclipse_sim import BLACK, GAIN, WHITE, Sim  # noqa: E402
 from eclipseproc import cli  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 DAY, LAT, LON, H, TZ = dt.date(2024, 4, 8), 40.7128, -74.0060, 10.0, -4.0
 CLOCK_FAST = 377.0
@@ -128,14 +129,14 @@ def one(fmt: str, tmp: Path) -> None:
     code, ev = run_cli(["inventory", "--root", str(lib), "--json", "--workers", "4"])
     assert code == 0, [e for e in ev if e["event"] == "error"]
     out = Path(next(e for e in ev if e["event"] == "session_start")["out"])
-    inv = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+    inv = json.loads(layout.at(out, "summary.json").read_text(encoding="utf-8"))
     print("inventory:", inv["frames_format"], inv["eclipse_type"], inv["counts"])
     assert inv["raw_files"] == len(files), inv
     assert inv["frames_format"] == ("fits" if fmt == "fits" else "pictures"), inv
     assert inv["eclipse_type"] == "partial", inv
     assert (fmt == "fits") != any("processed from pictures" in w for w in inv["warnings"]), inv["warnings"]
     assert (fmt == "tiff") == any("without an exposure time" in w for w in inv["warnings"]), inv["warnings"]
-    with open(out / "manifest.csv", encoding="utf-8") as fh:
+    with open(layout.at(out, "manifest.csv"), encoding="utf-8") as fh:
         rows = list(csv.DictReader(fh))
     want = {"light": "partial", "flat": "flat", "dark": "dark", "bias": "bias"}
     wrong = [(Path(r["path"]).name, r["cls"], want[files[Path(r["path"]).name]["kind"]]) for r in rows
@@ -152,7 +153,7 @@ def one(fmt: str, tmp: Path) -> None:
             print("  |", e.get("level", "error"), e["message"][:200])
     assert code == 0, [e for e in ev if e["event"] == "error"]
     out = Path(next(e for e in ev if e["event"] == "session_start")["out"])
-    comp = json.loads((out / "composite" / "report.json").read_text())
+    comp = json.loads(layout.at(out, "composite/report.json").read_text())
     clk, cam = comp["clock"], comp["camera_angle"]
     psi = sim.psi_deg(dt.datetime.fromisoformat(cam["t0"]))
     print(f"composite: clock error {clk['camera_clock_error_s']} s (truth {CLOCK_FAST}), zone "
@@ -164,7 +165,7 @@ def one(fmt: str, tmp: Path) -> None:
         assert clk["assumed_zone_hours"] == TZ and abs(clk["camera_clock_error_s"] - CLOCK_FAST) < 4, clk
     assert abs(((cam["psi0_deg"] - psi) + 180) % 360 - 180) < 1.0, (cam, psi)
     assert {"phases_arc.jpg", "phases_sky.jpg"} <= {Path(x).name for x in comp["images"]}, comp["images"]
-    assert (out / "timelapse" / "eclipse_timelapse_stepping.mp4").is_file()
+    assert layout.at(out, "timelapse/eclipse_timelapse_stepping.mp4").is_file()
     print(f"{fmt} check passed")
 
 

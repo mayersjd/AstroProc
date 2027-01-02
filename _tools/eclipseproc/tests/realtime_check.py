@@ -36,6 +36,7 @@ from astrocore import sunmoon as ephem  # noqa: E402
 from eclipseproc import realtime as rt  # noqa: E402
 from eclipseproc import timelapse as tl  # noqa: E402
 from eclipseproc.config import load_config  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 UTC = dt.timezone.utc
 SITE = {"lat": 32.7767, "lon": -96.797, "h": 131.0}
@@ -276,14 +277,14 @@ def video_check():
             "timelapse": {"versions": ["realtime"], "width": W, "height": H, "fps": 6, "realtime_partial_speed": 300,
                           "realtime_pad_s": 20, "workers": 2}})
         quiet = tl.Reporter("t", stream_human=io.StringIO())
-        run_calibrate(sess / "manifest.csv", sess, settings, reporter=quiet)
+        run_calibrate(layout.at(sess, "manifest.csv"), sess, settings, reporter=quiet)
         run_composite(sess, settings, reporter=quiet)
         log = io.StringIO()
         rep = tl.run_timelapse(sess, settings, reporter=tl.Reporter("t", stream_human=log))
         print("  | " + "\n  | ".join(x for x in log.getvalue().splitlines() if "/" not in x))
         v = rep["videos"].get("realtime", {})
         check([Path(f).name for f in rep["files"]] == ["eclipse_realtime.mp4"], "one MP4 and nothing else")
-        cap = cv2.VideoCapture(str(sess / "timelapse" / "eclipse_realtime.mp4"))
+        cap = cv2.VideoCapture(str(layout.at(sess, "timelapse/eclipse_realtime.mp4")))
         n, bright = 0, []
         while True:
             ok, f = cap.read()

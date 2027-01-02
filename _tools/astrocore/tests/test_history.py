@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from astrocore import gearrecord, history
+from astrocore import layout
 
 FIELDS = ["path", "timestamp", "cls", "group", "camera", "focal_mm", "iso", "exposure_s", "stars", "fwhm_px",
           "elong", "sky"]
@@ -186,8 +187,8 @@ def test_night_writes_and_flags(tmp_path):
     out = _night_folder(tmp_path, "M42", "2026-11-22", fwhm=3.8)
     h = history.night(out, "deepskyproc", "0.23.0", proc, rep, "M42 2026-11-22", "M42", "2026-11-22", site=None)
     assert len(history.read(history.path(proc))) == 5
-    assert (out / "optics_history.json").is_file() and (out / "optics_history.md").is_file()
-    j = json.loads((out / "optics_history.json").read_text(encoding="utf-8"))
+    assert layout.at(out, "optics_history.json").is_file() and layout.at(out, "optics_history.md").is_file()
+    j = json.loads(layout.at(out, "optics_history.json").read_text(encoding="utf-8"))
     assert j["findings"][0]["kind"] == "star_size" and j["rows"][0]["night"] == "2026-11-22"
     assert h["outputs"]["optics_history_csv"].endswith("optics_history.csv")
     assert rep.warnings and "star size up" in rep.warnings[0] and "5 nights" in rep.lines[0]

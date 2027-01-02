@@ -242,7 +242,7 @@ def test_graphics_judges_the_stacks_and_lists_the_rest(tmp_path, monkeypatch, ca
 
     def pair(cos, tool, *a, also=None, **kw):
         given.update(also)
-        d = tmp_path / "new" / tool / "M 1" / "stacks" / "g"
+        d = tmp_path / "new" / tool / "M 1" / "stacks" / "g" / "details"
         d.mkdir(parents=True, exist_ok=True)
         (d / "report.json").write_text(json.dumps({"engine": {"used": given["used"]}}), encoding="utf-8")
         return {"identical": [], "within": [], "only_old": [], "only_new": [], "failed": [],
@@ -256,3 +256,22 @@ def test_graphics_judges_the_stacks_and_lists_the_rest(tmp_path, monkeypatch, ca
     assert given["new"] == ["--set", "stack.graphics_card=auto"] and given["old"] == ["--set", "stack.graphics_card=off"]
     given["used"] = "processor"
     assert C._compare_graphics(a, [None], None, None, tmp_path, tmp_path)["failed"]
+
+
+def test_files_that_only_moved_are_the_same_files(tmp_path, monkeypatch):
+    """--moved (#1757): a result in the folders of before AstroProc 2.0 against the same one in finished, linear and details."""
+    old, new = tmp_path / "old" / "300mm", tmp_path / "new" / "300mm"
+    for folder, names in ((old, ("report.json", "finished/report.json", "finished/natural.txt")),
+                          (new, ("details/report.json", "details/finish/report.json", "finished/natural.txt"))):
+        for n in names:
+            (folder / n).parent.mkdir(parents=True, exist_ok=True)
+        (folder / names[0]).write_text('{"stack": 1}')
+        (folder / names[1]).write_text(json.dumps({"made": [names[2]], "from": f"300mm/{names[0]}"}))
+        (folder / names[2]).write_text("picture")
+    plain = C.Norm({}, False)
+    assert C.compare_trees(old.parent, new.parent, plain, plain)["only_old"], "without it they have moved"
+    monkeypatch.setattr(C.Norm, "moved", True)
+    res = C.compare_trees(old.parent, new.parent, plain, plain)
+    assert len(res["identical"]) == 3 and not (res["differ"] or res["only_old"] or res["only_new"])
+    (new / "details" / "report.json").write_text('{"stack": 2}')
+    assert C.compare_trees(old.parent, new.parent, plain, plain)["differ"]

@@ -30,6 +30,7 @@ import numpy as np
 
 from . import __version__, combine, ephem, post
 from . import _lucky  # noqa: F401  (astrocore found, or a clear error)
+from astrocore import layout
 from astrocore import scales as S
 from astrocore.events import failure
 from astrocore.lucky import sources
@@ -95,13 +96,13 @@ def _read(res):
     """(stack, noise or None) of a result, from its folder, in the stack's units (float32)."""
     out = Path(res["output"])
     lin = res.get("linear") or {}
-    img = sources._imread(str(out / lin["stack"]))
+    img = sources._imread(str(layout.at(out, lin["stack"])))
     if img is None:
-        raise OSError(f"cannot read {out / lin['stack']}")
+        raise OSError(f"cannot read {layout.at(out, lin['stack'])}")
     a = img.astype(np.float32) / (65535.0 if img.dtype == np.uint16 else 255.0)
     noise = None
-    if lin.get("noise") and (out / lin["noise"]).is_file():
-        n = sources._imread(str(out / lin["noise"]))
+    if lin.get("noise") and layout.at(out, lin["noise"]).is_file():
+        n = sources._imread(str(layout.at(out, lin["noise"])))
         if n is not None and n.shape[:2] == a.shape[:2]:
             noise = n.astype(np.float32)
     return a, noise

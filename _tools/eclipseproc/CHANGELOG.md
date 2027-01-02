@@ -2,20 +2,6 @@
 
 The versions before 0.15.0 are not listed here.
 
-## 2.0.1
-
-- The command line's `main` in smaller parts ([#1666](https://github.com/mayersjd/AstroProc/issues/1666)). Results are unchanged.
-- **Fix** ([#1680](https://github.com/mayersjd/AstroProc/issues/1680)): a folder with camera photos and FITS files that name their time zone no longer stops the run in the
-inventory with "can't compare offset-naive and offset-aware datetimes". Results are unchanged, but for the runs that stopped.
-- **Fix** ([#1686](https://github.com/mayersjd/AstroProc/issues/1686)): on an eclipse whose corona shows no clear detail next to the Moon's edge, the exposures
-are lined up on the Sun. The Moon's direction was taken from a few frames that said something else than the ephemeris, and most
-frames were then placed wrongly: by up to 27 px between the first and the last exposures of the published sample eclipse. It now
-comes from the partial phases, which show the camera's angle on the sky. Without them, the log warns as before.
-
-**Results change:** the HDR pictures of such eclipses, with a site and at least 4 partial phases. Run again from **hdr**.
-- **Fix** ([#1701](https://github.com/mayersjd/AstroProc/issues/1701)): a full disk, a read-only folder, or a table that is open in another program ends a run with one line that says what to
-do, instead of a stack trace. So does Ctrl+C on a command line. Results are unchanged.
-
 ## 2.0.0
 
 - **Breaking change:** eclipseproc needs Python 3.11 or newer ([#1267](https://github.com/mayersjd/AstroProc/issues/1267)); Python 3.10 no longer gets fixes. Setup uses Python 3.13, so this only touches a copy that was set up with 3.10: run setup again, and it makes the environment again by itself (or `--only eclipseproc --rebuild`). Results are unchanged.

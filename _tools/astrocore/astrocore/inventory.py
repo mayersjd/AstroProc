@@ -30,6 +30,7 @@ import numpy as np
 
 from . import calib_library as CL
 from . import frames as _frames
+from . import layout
 from . import pointings
 from .events import clean, write_json
 from .frames import JPEG_EXTS, Frame, process_file
@@ -414,18 +415,22 @@ def _checked_flat(row: dict, notes: list, flats: list, under, lights: list[Frame
     return chosen
 
 
+FLAT_CLEARLY = 0.9      # the flat is questioned when the lights' background is flatter without it, at most this share as uneven as with it
+
+
 def _best_flat(row: dict, notes: list, ranked: list[CL.CalSet], scores: dict, night: str) -> CL.CalSet:
     """Among the checked flats (best fit first) that fit about as well as the best, the one closest in
-    time; fills the row's flat score and alternatives, and notes when no flat at all fits as well."""
+    time; fills the row's flat score and alternatives, and notes when no flat at all fits clearly better. On a target that
+    fills the frame no flat explains the background, and the two come out nearly the same (#1780)."""
     best = scores[ranked[0].id]
     close = [s for s in ranked if scores[s.id] <= best * 1.15]
-    chosen = min(close, key=lambda s: (s.source != "session", CL._days(s.date, night)))
+    chosen = min(close, key=lambda s: (CL.nearness(s), CL._days(s.date, night)))
     row["flat_score"] = f"{scores[chosen.id]:.4f}"
     alts = [f"{s.id} ({scores[s.id]:.4f})" for s in ranked if s is not chosen]
     alts.append(f"no flat ({scores['none']:.4f})")
     row["flat_alternatives"] = "; ".join(alts)
-    if scores.get("none", float("inf")) <= scores[chosen.id]:
-        notes.append(f"CHECK flat: the lights' background fits no flat at all as well as {chosen.id} "
+    if scores.get("none", float("inf")) < FLAT_CLEARLY * scores[chosen.id]:
+        notes.append(f"CHECK flat: the lights' background fits no flat at all better than {chosen.id} "
                      f"({scores['none']:.4f} vs {scores[chosen.id]:.4f})")
     return chosen
 
@@ -792,7 +797,7 @@ def plan_calibration(groups: dict, sets: list, night: str, settings: dict, small
     stacked, in its notes and as row["stacked"] (which calibration_plan.csv doesn't have). workers: how many
     workers may read the calibration frames ahead (_read_ahead); 1 reads them as the planning goes."""
     global _SMALLS
-    plan_over = load_plan_overrides(out / "calibration_plan.csv")
+    plan_over = load_plan_overrides(layout.at(out, "calibration_plan.csv"))
     flat_cache: dict = {}
     plan = []
     _read_ahead(groups, sets, night, settings, smalls, workers, rep)
@@ -897,11 +902,11 @@ def write_records(frames: list[Frame], plan: list[dict], sets: list, library_set
                   out: Path, manifest_path: Path, inv: dict) -> list[str]:
     """manifest.csv, calibration_plan.csv, calibration_sets.json and (if asked) the contact sheets."""
     write_manifest(frames, manifest_path)
-    write_plan(plan, out / "calibration_plan.csv")
+    write_plan(plan, layout.to(out, "calibration_plan.csv"))
     used = {row[r] for row in plan for r in PLAN_ROLES}
-    write_json(out / "calibration_sets.json", {"sets": [s.as_dict() for s in sets if s.id in used or s.source == "session"],
+    write_json(layout.to(out, "calibration_sets.json"), {"sets": [s.as_dict() for s in sets if s.id in used or s.source != "library"],
                                                 "library_sets": len(library_sets)})
-    return write_contact_sheets(frames, smalls, out / "contact_sheets") if inv["contact_sheets"] else []
+    return write_contact_sheets(frames, smalls, layout.to(out, "contact_sheets")) if inv["contact_sheets"] else []
 
 
 def counts_and_span(frames: list[Frame]) -> dict:
@@ -912,8 +917,10 @@ def counts_and_span(frames: list[Frame]) -> dict:
 
 
 def time_span(frames: list[Frame]) -> dict:
-    return {"first": min((f.timestamp for f in frames if f.timestamp), default=None),
-            "last": max((f.timestamp for f in frames if f.timestamp), default=None),
+    """When the night's first and last frame were taken. Calibration files of another date don't count."""
+    lights = [f.timestamp for f in frames if f.timestamp and f.cls in ("light", "reject")]
+    times = [f.timestamp for f in frames if f.timestamp and (not lights or CL._days(f.timestamp, min(lights)) <= 1)]
+    return {"first": min(times, default=None), "last": max(times, default=None),
             "clock": "camera clock, not corrected"}
 
 
@@ -996,7 +1003,7 @@ def run_inventory(session, out: Path, settings: dict, library_sets: list[CL.CalS
     rep = reporter or Reporter(_program())
     gen, inv = settings["general"], settings["inventory"]
     out.mkdir(parents=True, exist_ok=True)
-    manifest_path = out / "manifest.csv"
+    manifest_path = layout.to(out, "manifest.csv")
 
     files = pair_jpegs(session)
     rep.info(f"{len(files)} raw files ({sum(1 for _, j in files if j)} with JPEG pairs)")
@@ -1041,10 +1048,10 @@ def run_inventory(session, out: Path, settings: dict, library_sets: list[CL.CalS
         "calibration_plan": plan_summary(plan),
         "calibration_check": check,
         "warnings": warnings,
-        "outputs": {"manifest": str(manifest_path), "summary": str(out / "summary.json"),
-                    "calibration_plan": str(out / "calibration_plan.csv"), "contact_sheets": sheets},
+        "outputs": {"manifest": str(manifest_path), "summary": str(layout.at(out, "summary.json")),
+                    "calibration_plan": str(layout.at(out, "calibration_plan.csv")), "contact_sheets": sheets},
     }
-    write_json(out / "summary.json", summary)
+    write_json(layout.to(out, "summary.json"), summary)
     return clean(summary)
 
 

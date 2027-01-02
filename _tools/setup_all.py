@@ -111,7 +111,7 @@ def setup_tool(uv: str, folder: Path, python: str, rebuild: bool, tests: bool = 
     if not rebuild and too_old(have := venv_version(folder)):
         print(f"  its environment has Python {have}, and AstroProc needs 3.11 or newer now: made again with {python}")
         rebuild = True
-    graphics = has_graphics(folder)
+    graphics = folder.name in GRAPHICS_TOOLS or has_graphics(folder)
     if rebuild and (folder / ".venv").exists():
         shutil.rmtree(folder / ".venv", ignore_errors=True)
     if not vp.exists():
@@ -121,20 +121,22 @@ def setup_tool(uv: str, folder: Path, python: str, rebuild: bool, tests: bool = 
     # reinstalling is cheap when everything is already there, and picks up a changed lock file
     if run([uv, "pip", "install", "--python", str(vp), "-r", requirements_file(folder)], folder) != 0:
         return False
-    if graphics and run([uv, "pip", "install", "--python", str(vp), "-r", str(GRAPHICS)], folder) != 0:
-        print("  its graphics card package couldn't be added again: stacking uses the processor")
+    # a step of its own: a system that it has no package for still gets the tool (#1719)
+    if graphics and GRAPHICS.is_file() and run([uv, "pip", "install", "--python", str(vp), "-r", str(GRAPHICS)], folder) != 0:
+        print("  the package for the graphics card couldn't be added: everything works without it, on the processor")
     if tests and folder.name not in NO_TEST_PACKAGES:
         return run([uv, "pip", "install", "--python", str(vp), *TEST_PACKAGES], folder) == 0
     return True
 
 
-GRAPHICS = HERE / "astrocore" / "requirements-gpu.txt"      # what a tool's `graphics --install` adds (#1266)
+GRAPHICS = HERE / "astrocore" / "requirements-gpu.txt"      # the package that the graphics card needs (#1266)
+GRAPHICS_TOOLS = ("deepskyproc",)                           # the tools with stack.graphics_card
 
 
 def has_graphics(folder: Path) -> bool:
-    """Whether `graphics --install` added its package to the tool's .venv: then setup keeps it there, at the version
-    that this AstroProc uses, also when the .venv is made again."""
-    return GRAPHICS.is_file() and any(
+    """Whether another tool's .venv (one of your own, say) has the package: then setup keeps it there, at the version that this
+    AstroProc uses, also when the .venv is made again."""
+    return any(
         True for where in ("Lib/site-packages/wgpu", "lib/python*/site-packages/wgpu") for _ in (folder / ".venv").glob(where))
 
 

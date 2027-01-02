@@ -40,7 +40,7 @@ import json
 from pathlib import Path
 
 from . import __version__
-from astrocore import clitools, cover, gpucheck, linearfiles, refinish, zips
+from astrocore import clitools, cover, gpucheck, layout, linearfiles, refinish, zips
 from .config import DEFAULTS, describe_settings, load_config, write_default_config
 from astrocore.events import Reporter
 from astrocore.folders import is_results_link, walk
@@ -56,16 +56,16 @@ EXIT_OK, EXIT_NOTHING, EXIT_ARGS, EXIT_PAUSED, EXIT_FAILED = 0, 1, 2, 3, 4
 
 
 LINEAR_FILES = [
-    linearfiles.entry(linearfiles.UNTOUCHED, "All nights together", ("*/combined.fits", "*/combined_float32.tif", "*/combined.xisf"),
+    linearfiles.entry(linearfiles.UNTOUCHED, "All nights together", ("*/linear/combined.fits", "*/linear/combined_float32.tif", "*/linear/combined.xisf"),
                       "Calibrated, lined up and stacked, each stack brought to the same brightness and gradient",
                       "Cropping, removing the gradient, colour calibration, noise reduction and the stretch", "integrate"),
-    linearfiles.entry(linearfiles.PREPARED, "Ready for noise reduction", ("*/finished/linear_prepared.fits",),
+    linearfiles.entry(linearfiles.PREPARED, "Ready for noise reduction", ("*/linear/linear_prepared.fits",),
                       "Cropped, banding and colour fringes corrected where there were any, the gradient removed and the colour calibrated",
                       "Noise reduction, the colour in the middles of overexposed stars, and the stretch"),
-    linearfiles.entry(linearfiles.PREPARED, "Ready to stretch", ("*/finished/linear_calibrated.fits", "*/finished/linear_calibrated_float32.tif"),
+    linearfiles.entry(linearfiles.PREPARED, "Ready to stretch", ("*/linear/linear_calibrated.fits", "*/linear/linear_calibrated_float32.tif"),
                       "As the one before, with the noise reduced, colour blotches in the empty sky evened out and the middles of overexposed "
                       "stars made grey", "The stretch"),
-    linearfiles.entry(linearfiles.UNTOUCHED, "One night", ("stacks/*/stack.fits", "stacks/*/stack_float32.tif", "stacks/*/stack.xisf"),
+    linearfiles.entry(linearfiles.UNTOUCHED, "One night", ("stacks/*/linear/stack.fits", "stacks/*/linear/stack_float32.tif", "stacks/*/linear/stack.xisf"),
                       "Calibrated, lined up and stacked: one night, camera and exposure time",
                       "Cropping, removing the gradient, colour calibration, noise reduction and the stretch", "stacks"),
 ]
@@ -84,7 +84,7 @@ def tool_info() -> dict:
                                                 "(SER/AVI/MP4); calibration library in Cameras"},
         "default_out": "<library>/_processed/<object>/<YYYY-MM-DD>_processed-<YYYYMMDD-HHMM>_v<version> (each "
                        "night); <library>/_processed/<object>/combined_processed-<YYYYMMDD-HHMM>_v<version>/<optics> "
-                       "(all nights; finished pictures in <optics>/finished)",
+                       "(all nights); in each, the pictures are in finished, the stacks in linear and the rest in details",
         "rerun_out": "every run gets its own folder (the first one too); earlier results are kept; --overwrite reuses the newest",
         "stages": STAGES,
         "review_points": ["inventory", "stack"],
@@ -109,7 +109,7 @@ def tool_info() -> dict:
                    "review_needed", "session_done", "run_done", "error", "presets"],
         "exit_codes": {"0": "ok", "1": "nothing to process", "2": "bad arguments",
                        "3": "paused for review", "4": "stage failed"},
-        "requires": ["astrocore >= 2.0.1 (next to deepskyproc in _tools)"],
+        "requires": ["astrocore >= 2.0.0 (next to deepskyproc in _tools)"],
         "gear": {"options": ["--gear-setup", "--gear-confirmed"], "checks": ["inventory", "stack"],
                  "file": "astro_gear.json in _tools, or ASTRO_GEAR"},
         "presets": {"option": "--preset", "command": "preset", "file": "astro_presets.json in _tools, or ASTRO_PRESETS"},
@@ -283,7 +283,7 @@ def stage_calibrate(sess, ctx: dict, settings: dict, rep: Reporter) -> tuple[int
     from astrocore.calibrate import run_calibrate
 
     for name in ("manifest.csv", "calibration_plan.csv", "calibration_sets.json"):
-        if not (sess.out / name).exists():
+        if not layout.at(sess.out, name).exists():
             rep.error(f"no {name} in {sess.out}; run the inventory first")
             return EXIT_FAILED, {}
     rep.stage_start("calibrate", text="building master calibration frames")
@@ -393,7 +393,7 @@ def _confirm_nights(sessions) -> None:
     from . import gearcheck
     for sess in sessions:
         for folder in reversed(run_folders(sess.base)):
-            if (folder / gearcheck.GEAR_JSON).exists():
+            if layout.at(folder, gearcheck.GEAR_JSON).exists():
                 if gearcheck.confirm(folder):
                     import copy
                     s2 = copy.copy(sess)
@@ -405,13 +405,13 @@ def _confirm_nights(sessions) -> None:
 def _finished_after_stacks(comb) -> bool:
     """Whether a target's newest finish is newer than all its nights' newest stacks."""
     from astrocore.sessions import newest_stacks
-    fin = [f / "finish.json" for f in run_folders(comb.base) if (f / "finish.json").exists()]
+    fin = [layout.at(f, "finish.json") for f in run_folders(comb.base) if layout.at(f, "finish.json").exists()]
     if not fin:
         return False
     t_fin = max(p.stat().st_mtime for p in fin)
     for s in comb.sessions:
         st = newest_stacks(s.base)
-        if st is not None and (st / "stacks.csv").stat().st_mtime > t_fin:
+        if st is not None and layout.at(st, "stacks.csv").stat().st_mtime > t_fin:
             return False
     return True
 
@@ -534,8 +534,8 @@ def _start_night(sess, these: list[str], missing: str | None, overwrite: bool, r
         import shutil
         out_dir.mkdir(parents=True, exist_ok=True)
         for name in ("manifest.csv", "calibration_plan.csv"):
-            if (source / name).exists() and not (out_dir / name).exists():
-                shutil.copy2(source / name, out_dir / name)
+            if layout.at(source, name).exists() and not layout.at(out_dir, name).exists():
+                shutil.copy2(layout.at(source, name), layout.to(out_dir, name))
     sess.out = out_dir
     rep.session_start(sess.name, sess.target, sess.out, sess.night)
     if missing:
@@ -653,9 +653,9 @@ def _left_out(ctx: dict) -> str:
 def _end_of_run(rep: Reporter, root: Path, ctx: dict, gen: dict, stages: list[str], pause_at: str | None,
                 gear_pauses: list, worst: int, outputs: dict, done_ok: list) -> int:
     """The run's last word: a gear check or a review to pause for (and how to go on), else done."""
-    review_what = {"inventory": "check each night's contact_sheets and manifest.csv (edit the cls column: light, reject, "
+    review_what = {"inventory": "check each night's contact_sheets and manifest.csv, in its details folder (edit the cls column: light, reject, "
                              "skip ...) and calibration_plan.csv (which bias/dark/flat sets each group uses)",
-                "stack": "check each night's stacks/<group>/preview.jpg and set use = no in stacks/stacks.csv "
+                "stack": "check each night's stacks/<group>/details/preview.jpg and set use = no in stacks/details/stacks.csv "
                          "for any stack to leave out"}
     if gear_pauses and worst in (EXIT_OK, EXIT_NOTHING):
         first = min(STAGES.index(st) for _n, st, _m in gear_pauses)
@@ -704,7 +704,7 @@ def _refinish(args) -> int:
         if integrated is None:
             raise ValueError(f"{run.folder.name}: the stack that it was finished from isn't there any more")
         only = run.within[0] if run.within else None
-        if only and not (integrated / only / "combined_float32.tif").is_file():
+        if only and not layout.at(integrated / only, "combined_float32.tif").is_file():
             raise ValueError(f"{args.run}: not a folder of finished pictures")
     except (OSError, ValueError) as e:
         rep.error(str(e))

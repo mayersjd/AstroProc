@@ -135,6 +135,8 @@ it can be organised your way, as long as the folder names tell the tools what is
 - a comet's folder starts with its designation, such as `C2020 F3 NEOWISE`, or contains "comet";
 - an eclipse's folder contains "eclipse".
 
+A zip file named like such a folder works like the folder; you don't have to unpack it.
+
 [Library folders](LIBRARY.md) gives each tool's rules, with examples, and where to keep darks, flats
 and bias frames.
 
@@ -278,14 +280,25 @@ _processed/
 
 An eclipse's results go under `Solar Eclipse` or `Lunar Eclipse`, whatever its own folder is called [[15](#ref-eclipseproc-sessions-base-2)].
 
-The pictures to look at first:
+The files of each result are in three folders [[16](#ref-astrocore-layout)]:
+
+| Folder | What is in it |
+|---|---|
+| `finished` | The pictures and videos to keep and share |
+| `linear` | The stacks before any stretch, to finish yourself in another program |
+| `details` | For checking how it went: previews, charts, calibration, contact sheets, the lists you can edit and the reports |
+
+The **Results** tab shows the same three, each on a tab of its own, with what each picture is under it; **Everything** shows
+them together. A deep-sky target has the three folders in one for each focal length or telescope.
+
+The pictures to look at first, in `finished`:
 
 | Tool | Finished pictures |
 |---|---|
-| Deep-sky | `combined_…/<optics>/finished/`: `enhanced.jpg`, `hdr.jpg`, and 16-bit TIFF copies |
+| Deep-sky | `natural.jpg`, `enhanced.jpg`, `hdr.jpg`, and 16-bit TIFF copies, in `combined_…/<optics>/finished/` |
 | Planets, Sun, Moon | `final.png` and `final.tif` (and `final.jpg` for the Sun and Moon) |
-| Eclipse | `hdr/` (the corona) and `composite/` (the phases) |
-| Comet | `finished/`: `composite.jpg` (sharp stars and a sharp comet), `comet.jpg`, `hdr.jpg` |
+| Eclipse | `corona_natural_black-moon.jpg` and the other looks of the corona, `phases_sky.jpg`, and the videos |
+| Comet | `composite.jpg` (sharp stars and a sharp comet), `comet.jpg`, `hdr.jpg` |
 
 The deep-sky and comet pictures also carry how they were made, inside the file: the tool and its
 version, the look, the finish options and the stacks they came from (by name, never your folders).
@@ -295,15 +308,15 @@ Photo editors such as Lightroom, darktable and digiKam show it with the picture'
 Each tool also picks the one picture that best shows what a run made, its cover. The **Results** tab
 shows it first among a run's pictures, marked *(cover)*.
 
-The result folders also hold the stack before any stretching, as a linear TIFF or FITS file (deep-sky processing writes an XISF
-copy for PixInsight too when `stack.outputs` or `integrate.outputs` has `"xisf": true`), and `report.json` files with everything the
+The `linear` folder holds the stack before any stretching, as a TIFF or FITS file (deep-sky processing writes an XISF
+copy for PixInsight too when `stack.outputs` or `integrate.outputs` has `"xisf": true`). The `report.json` files in `details` have everything the
 tool measured and chose. To finish a picture in another program, choose its run in the **Results** tab and press **Finish it
 yourself…**: it lists the run's linear pictures, says what has been done to each and what is left, and shows the one you choose in its
 folder. For a deep-sky target there are three: the untouched stack; one that is cropped, with the gradient removed and the colour
-calibrated; and one with its noise reduced as well [[16](#ref-deepskyproc-linear)].
+calibrated; and one with its noise reduced as well [[17](#ref-deepskyproc-linear)].
 
 To try another look for a finished deep-sky or comet picture, open the **Finish** tab and double-click the run, or
-press **Adjust** beside it in the **Results** tab. Sliders change its brightness, its colours and its contrast, and a preview
+choose it in the **Results** tab and press **Adjust**. Sliders change its brightness, its colours and its contrast, and a preview
 at half size shows each change at once. **Undo** takes a change back, and **Show before** shows the picture as the run made
 it. **Save picture** then makes it at full size, in a run folder of its own. **Presets…** keeps the look under a name for other pictures, and
 **Use on other results…** finishes other runs again with your changes. The pictures you have stay as they are.
@@ -324,8 +337,8 @@ cover picture. Double-click a night to show that run.
 
 ### The reports
 
-Each run also writes short reports in plain words, beside its results and in the log. They only
-report: they never change a picture [[17](#ref-astrocore-health-2)].
+Each run also writes short reports in plain words, in its `details` folder and in the log. They only
+report: they never change a picture [[18](#ref-astrocore-health-2)].
 
 | Report | What it tells you |
 |---|---|
@@ -333,7 +346,7 @@ report: they never change a picture [[17](#ref-astrocore-health-2)].
 | `capture_advice.md` | What to change next time: exposure length, dithering, the focal ratio for your pixel size, the length of a planet video, and, for deep-sky and comet nights, how high the target stood and when it would have been higher (this needs your site from the Site tab) |
 | `moons_labelled.jpg` | Jupiter: which moon is which, and whose shadow is on the disc. It needs the capture's time; a warning says when the moons fit another hour, so that the clock or its time zone is wrong |
 | `reliable_detail.jpg` | Planets: how fine a detail in the finished picture is reliable, in arcseconds and pixels, and where on the disc the noise wins. The Results tab shows the sentence too |
-| The calibration check | Deep-sky and comet nights: whether each flat fits the frames it corrects, whether the flats are well exposed (with an exposure to use next time when they are too dark or too bright), and where the flat missed dust shadows (`calibration_check.jpg` beside the stack, when it could measure them) |
+| The calibration check | Deep-sky and comet nights: whether each flat fits the frames it corrects, whether the flats are well exposed (with an exposure to use next time when they are too dark or too bright), and where the flat missed dust shadows (`calibration_check.jpg` in the stack's `details` folder, when it could measure them) |
 | `optics_history.md` | Deep-sky and comet nights: star size and shape night by night, and a warning when they drift (focus, collimation) |
 | `trails.jpg` | Deep-sky and comet frames: the satellite and plane trails found and left out of the stack (only when there are some) |
 
@@ -395,5 +408,6 @@ keyboard focus. In a list or a table, the arrow keys go through its rows.
 13. <a id="ref-deepskyproc-cli-stages"></a>[`deepskyproc/cli.py`, `STAGES`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/deepskyproc/deepskyproc/cli.py#L47).
 14. <a id="ref-astrocore-disccli-base"></a>Code, [`astrocore/lucky/disccli.py`, `cmd_file`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/lucky/disccli.py#L416); test of the `file` command, [`planetproc/tests/test_sample_jupiter.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_sample_jupiter.py#L45).
 15. <a id="ref-eclipseproc-sessions-base-2"></a>[`eclipseproc/sessions.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/eclipseproc/sessions.py#L388).
-16. <a id="ref-deepskyproc-linear"></a>Code: [`astrocore/finish.py, _write_prepared`](https://github.com/mayersjd/AstroProc/blob/610587ec8fdfe8246a222fe733ce4989e3594a05/_tools/astrocore/astrocore/finish.py#L2087). Tests: [`deepskyproc/tests/test_linear.py, test_the_prepared_picture_has_the_gradient_removed_and_the_stack_s_own_noise`](https://github.com/mayersjd/AstroProc/blob/610587ec8fdfe8246a222fe733ce4989e3594a05/_tools/deepskyproc/tests/test_linear.py#L44) and [`deepskyproc/tests/test_linear.py, test_with_no_noise_reduction_the_two_differ_only_in_the_middles_of_overexposed_stars`](https://github.com/mayersjd/AstroProc/blob/610587ec8fdfe8246a222fe733ce4989e3594a05/_tools/deepskyproc/tests/test_linear.py#L56).
-17. <a id="ref-astrocore-health-2"></a>The reports: [`astrocore/health.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/health.py#L1) (tests: [`test_health.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_health.py#L56)), [`astrocore/advisor.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/advisor.py#L1) ([`test_advisor.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_advisor.py#L24)), [`astrocore/history.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/history.py#L1) ([`test_history.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_history.py)), [`astrocore/trails.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/trails.py#L1) ([`test_trails.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_trails.py)), and the calibration check's pictures in [`astrocore/stack.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/stack.py#L53-L55) ([`test_calcheck.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_calcheck.py)).
+16. <a id="ref-astrocore-layout"></a>Code: [`astrocore/layout.py, group`](https://github.com/mayersjd/AstroProc/blob/5f598158aa01f1cd5a990a55eb6fdaa455ff144f/_tools/astrocore/astrocore/layout.py#L45) and [`at`](https://github.com/mayersjd/AstroProc/blob/5f598158aa01f1cd5a990a55eb6fdaa455ff144f/_tools/astrocore/astrocore/layout.py#L75). Test: [`astrocore/tests/test_layout.py`](https://github.com/mayersjd/AstroProc/blob/5f598158aa01f1cd5a990a55eb6fdaa455ff144f/_tools/astrocore/tests/test_layout.py).
+17. <a id="ref-deepskyproc-linear"></a>Code: [`astrocore/finish.py, _write_prepared`](https://github.com/mayersjd/AstroProc/blob/610587ec8fdfe8246a222fe733ce4989e3594a05/_tools/astrocore/astrocore/finish.py#L2087). Tests: [`deepskyproc/tests/test_linear.py, test_the_prepared_picture_has_the_gradient_removed_and_the_stack_s_own_noise`](https://github.com/mayersjd/AstroProc/blob/610587ec8fdfe8246a222fe733ce4989e3594a05/_tools/deepskyproc/tests/test_linear.py#L44) and [`deepskyproc/tests/test_linear.py, test_with_no_noise_reduction_the_two_differ_only_in_the_middles_of_overexposed_stars`](https://github.com/mayersjd/AstroProc/blob/610587ec8fdfe8246a222fe733ce4989e3594a05/_tools/deepskyproc/tests/test_linear.py#L56).
+18. <a id="ref-astrocore-health-2"></a>The reports: [`astrocore/health.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/health.py#L1) (tests: [`test_health.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_health.py#L56)), [`astrocore/advisor.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/advisor.py#L1) ([`test_advisor.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_advisor.py#L24)), [`astrocore/history.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/history.py#L1) ([`test_history.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_history.py)), [`astrocore/trails.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/trails.py#L1) ([`test_trails.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_trails.py)), and the calibration check's pictures in [`astrocore/stack.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/stack.py#L53-L55) ([`test_calcheck.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_calcheck.py)).

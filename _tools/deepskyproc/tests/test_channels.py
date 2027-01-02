@@ -10,6 +10,7 @@ from deepskyproc.config import DEFAULTS
 
 from astrocore import render
 from astrocore.events import Reporter
+from astrocore import layout
 
 H, W = 360, 480
 
@@ -114,14 +115,14 @@ def test_filters_lined_up_and_put_together(tmp_path):
     want = {"LRGB": rgb, "HOO": np.dstack([ha, oiii, oiii]), "SHO": np.dstack([sii, ha, oiii])}
     for name, truth in want.items():
         d = tmp_path / f"550mm+{name}"
-        got, cov = render.read_float(d / "combined_float32.tif"), np.load(d / "maps.npz")["covered"]
+        got, cov = render.read_float(layout.at(d, "combined_float32.tif")), np.load(layout.at(d, "maps.npz"))["covered"]
         assert cov[20:-20, 20:-20].all() and made[name]["reference_dir"].endswith("550mm+L")
         off = np.abs(got - truth)[20:-20, 20:-20]
         assert np.percentile(off, 99) < 0.006, (name, np.percentile(off, 99))
         for k in range(3):                                      # bright pixels: the filters' stars on top of each other
             hot = truth[20:-20, 20:-20, k] > 0.3
             assert got[20:-20, 20:-20, k][hot].mean() == pytest.approx(truth[20:-20, 20:-20, k][hot].mean(), rel=0.03)
-        rep = json.loads((d / "report.json").read_text())
+        rep = json.loads(layout.at(d, "report.json").read_text())
         assert rep["palette"] == name and rep["lined_up_on"] == "L" and rep["optics"] == f"550mm+{name}"
 
 

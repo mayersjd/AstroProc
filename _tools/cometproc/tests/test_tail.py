@@ -83,7 +83,7 @@ def test_series_shows_a_moving_knot(tmp_path):
                       (180.3, 120.2), 15.0, 0.3, ts, fs, tmp_path, lambda t: f"{t:.0f} min", Rep())
     assert any(o.endswith("tail_series.gif") for o in out) and any(o.endswith("tail_changes.gif") for o in out)
     from PIL import Image
-    im = Image.open(tmp_path / "tail_changes.gif")
+    im = Image.open(tmp_path / "finished" / "tail_changes.gif")
     frames = []
     for i in range(len(knots)):
         im.seek(i)

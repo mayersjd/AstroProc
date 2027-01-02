@@ -9,6 +9,7 @@ from cometproc.config import DEFAULTS
 from astrocore.render import read_float, write_float
 
 from .test_finish_memory import _Quiet, _night
+from astrocore import layout
 
 CLIP = 40.0
 STARS = [(150, 120, 400.0), (620, 90, 60.0), (700, 500, 12.0)]          # x, y, peak: two saturate, one doesn't
@@ -36,7 +37,7 @@ def test_saturated_stars_are_kept_in_the_composite(tmp_path, monkeypatch):
     settings["tail"]["enabled"] = False
     settings["finish"].update(animation=False, annotate=False, crop="none", star_white_balance=False)
     assert F.run_finish(out, sdir, settings, _Quiet())["status"] == "ok"
-    layer = read_float(out / "finished" / "stars_linear_float32.tif").mean(axis=2)
+    layer = read_float(layout.at(out, "finish/stars_linear_float32.tif")).mean(axis=2)
     for x, y, p in STARS:
         near = np.hypot(xx - x, yy - y) < 25
         assert layer[y, x] > 0.98 * min(p, CLIP), (x, y)
@@ -66,7 +67,7 @@ def test_the_sky_round_a_star_adds_no_grain(tmp_path, monkeypatch):
     settings["tail"]["enabled"] = False
     settings["finish"].update(animation=False, annotate=False, crop="none", star_white_balance=False)
     assert F.run_finish(out, sdir, settings, _Quiet())["status"] == "ok"
-    layer = read_float(out / "finished" / "stars_linear_float32.tif").mean(axis=2)
+    layer = read_float(layout.at(out, "finish/stars_linear_float32.tif")).mean(axis=2)
     for x, y, _ in stars:
         r = np.hypot(xx - x, yy - y)
         assert layer[r < 1.5].mean() > 0.9 * light[r < 1.5].mean() and layer[r < 12].sum() > 0.9 * light[r < 12].sum(), (x, y)
@@ -92,7 +93,7 @@ def test_a_star_on_the_border_of_the_deep_part_is_kept_whole(tmp_path, monkeypat
     settings["tail"]["enabled"] = False
     settings["finish"].update(animation=False, annotate=False, crop="none", star_white_balance=False)
     assert F.run_finish(out, sdir, settings, _Quiet())["status"] == "ok"
-    layer = read_float(out / "finished" / "stars_linear_float32.tif").mean(axis=2)
+    layer = read_float(layout.at(out, "finish/stars_linear_float32.tif")).mean(axis=2)
     near = np.hypot(xx - 400, yy - 120) < 12
     assert layer[near].sum() > 0.95 * light[near].sum(), layer[near].sum() / light[near].sum()
     assert np.allclose(layer[120, 404:408], layer[120, 396:392:-1], rtol=0.15, atol=0.02), layer[120, 392:409]

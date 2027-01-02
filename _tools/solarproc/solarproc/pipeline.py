@@ -20,7 +20,7 @@ from .config import non_defaults, site_of, targets_of
 from .events import TOOL, write_json
 
 need_astrocore()
-from astrocore import dither, sunmoon  # noqa: E402
+from astrocore import dither, layout, sunmoon  # noqa: E402
 from astrocore.lucky import disctool as D  # noqa: E402
 from astrocore.lucky import sources  # noqa: E402
 from astrocore.lucky.imgutil import to_lum, to_uint8, to_uint16  # noqa: E402
@@ -47,7 +47,7 @@ def _sun_pa(t):
 def write_and_finish(T, result, out, img, noise, scale, cfg, gear, disc, fs, t_mid, site, moon, r_hint, prog):
     """stack_linear.tif, noise_linear.tif, the light path, orientation and the finished pictures."""
     fc = cfg["finish"]
-    D.write_linear(result, out, img, noise, scale)
+    D.write_linear(result, out, img, noise, scale, fs)
     lp = D.light_path(T, result, img, gear, r_hint)
     narrow = lp["light"] in NB.RAMPS and cfg["narrowband"]["enabled"]
     if lp["light"] not in ("white-light", None) and not narrow:
@@ -60,36 +60,38 @@ def write_and_finish(T, result, out, img, noise, scale, cfg, gear, disc, fs, t_m
     fc = _with_reference(fc, lp["light"], result)
     rot = D.rotation(T, result, fc["orientation"], fs, gear, fc, disc, t_mid, body_pa=_sun_pa)
     if narrow:
-        _finish_narrowband(result, out, img, noise, fc, cfg["narrowband"], lp["light"], r_hint, rot, scale, prog)
+        _finish_narrowband(result, out, img, noise, fc, cfg["narrowband"], lp["light"], r_hint, rot, scale, prog, fs)
         return
     final, frep, _geo = F.finish_stack(img, noise, fc, r_hint=r_hint, moon=moon, rotation_deg=rot, scale=scale)
+    final = D.only_covered(final, fs, _geo["fit"], rot, fc["margin"])
     result["finish"] = frep
     if frep["limb"].get("ok") and frep.get("limb_darkening"):
         ld = frep["limb_darkening"]
         prog.log(f"    limb darkening a {ld['a']:.2f}, b {ld['b']:.2f}; sharpened by {frep.get('psf_sigma_px', 0):.2f} px "
                  f"({frep.get('blur', '')})")
-    sources.imwrite(out / "final.tif", to_uint16(final))
-    sources.imwrite(out / "final.png", to_uint8(final))
-    sources.imwrite(out / "final.jpg", dither.to_uint8(final))
+    sources.imwrite(layout.to(out, "final.tif"), to_uint16(final))
+    sources.imwrite(layout.to(out, "final.png"), to_uint8(final))
+    sources.imwrite(layout.to(out, "final.jpg"), dither.to_uint8(final))
     if fc.get("sunspots", True):
         _sunspot_report(result, out, img, final, _geo, rot, moon, prog)
 
 
-def _finish_narrowband(result, out, img, noise, fc, nb, light, r_hint, rot, scale, prog) -> None:
+def _finish_narrowband(result, out, img, noise, fc, nb, light, r_hint, rot, scale, prog, fs=None) -> None:
     """An H-alpha or Ca-K capture's finish (narrowband.py, #36): final.* with the disc and the prominences
     stretched apart, and final_inverted.* with the disc negative."""
     final, inv, frep, _geo = NB.finish_stack(img, noise, fc, nb, light, r_hint=r_hint, rotation_deg=rot, scale=scale)
+    final, inv = (D.only_covered(p, fs, _geo["fit"], rot, NB.margin_of(fc, nb)) for p in (final, inv))
     result["finish"] = frep
     pr = frep.get("prominences") or {}
     if pr.get("found"):
         prog.log(f"    {light}: the prominences raised {pr['boost']:.1f} times against the disc (their brightest "
                  f"{100 * pr['brightest_over_disc']:.1f} % of it)")
-    sources.imwrite(out / "final.tif", to_uint16(final))
-    sources.imwrite(out / "final.png", to_uint8(final))
-    sources.imwrite(out / "final.jpg", dither.to_uint8(final))
+    sources.imwrite(layout.to(out, "final.tif"), to_uint16(final))
+    sources.imwrite(layout.to(out, "final.png"), to_uint8(final))
+    sources.imwrite(layout.to(out, "final.jpg"), dither.to_uint8(final))
     if inv is not None:
-        sources.imwrite(out / "final_inverted.png", to_uint8(inv))
-        sources.imwrite(out / "final_inverted.jpg", dither.to_uint8(inv))
+        sources.imwrite(layout.to(out, "final_inverted.png"), to_uint8(inv))
+        sources.imwrite(layout.to(out, "final_inverted.jpg"), dither.to_uint8(inv))
 
 
 def _with_reference(fc: dict, light, result) -> dict:
@@ -114,8 +116,8 @@ def _sunspot_report(result, out, img, final, geo, rot, moon, prog):
     if pic is None:
         rep["picture"] = "none: the groups' places on a turned close-up can't be told"
         return
-    sources.imwrite(out / "spots.png", pic)
-    sources.imwrite(out / "spots.jpg", pic)
+    sources.imwrite(layout.to(out, "spots.png"), pic)
+    sources.imwrite(layout.to(out, "spots.jpg"), pic)
     rep["picture"] = "spots.png"
 
 

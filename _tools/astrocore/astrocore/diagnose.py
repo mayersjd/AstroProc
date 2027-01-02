@@ -23,7 +23,7 @@ pictures.
 A finding has the session health report's shape (astrocore.health.finding): {"kind", "level", "group",
 "message", numbers}, with level "change" (a setting to change: "setting", "now", "to") or "info" (nothing in
 the finish mends it). `write` puts the report in diagnosis.json (for AstroProc) and diagnosis.md (to read),
-beside the picture. It changes nothing in the picture.
+in the result's details folder. It changes nothing in the picture.
 """
 from __future__ import annotations
 
@@ -31,6 +31,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import layout
 from .events import clean, write_json
 from .health import finding
 from .starcolour import reduction_amount
@@ -427,12 +428,11 @@ def markdown(rep: dict) -> str:
 
 
 def write(out_dir: Path, rep: dict) -> dict:
-    """diagnosis.json and diagnosis.md in out_dir; returns their paths."""
-    out_dir = Path(out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    write_json(out_dir / FILE_JSON, rep)
-    (out_dir / FILE_MD).write_text(markdown(rep), encoding="utf-8")
-    return {"diagnosis": str(out_dir / FILE_MD), "diagnosis_json": str(out_dir / FILE_JSON)}
+    """diagnosis.json and diagnosis.md in the result folder's details/finish; returns their paths."""
+    md, js = layout.to(out_dir, f"finish/{FILE_MD}"), layout.to(out_dir, f"finish/{FILE_JSON}")
+    write_json(js, rep)
+    md.write_text(markdown(rep), encoding="utf-8")
+    return {"diagnosis": str(md), "diagnosis_json": str(js)}
 
 
 def run(out_dir: Path, lin: np.ndarray, looks: dict, valid: np.ndarray, fs: dict, tool: str = "", title: str = "",

@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from astrocore import curves, defaults, finish, gaia, gear, gearframes, photocolour, platesolve, render  # noqa: E402
 from astrocore import filtercolour as F  # noqa: E402
 from astrocore.events import Reporter  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 FILTERS = {f["name"]: f for f in gear.database()["filters"]}
 LPRO, CLS, SKYGLOW, UHC = (FILTERS[f"Optolong {n} 2\""] for n in ("L-Pro", "CLS-CCD", "Moon & Skyglow", "UHC"))
@@ -182,7 +183,7 @@ def _picture(tmp_path, name, filters, seed=3, n=260):
         i, j = int(b), int(a)
         img[i - 8:i + 9, j - 8:j + 9] += (np.exp(-((xx - a + j) ** 2 + (yy - b + i) ** 2) / 5.1)[..., None] * c).astype(np.float32)
     img += rng.normal(0, 0.0006, img.shape).astype(np.float32)
-    src = tmp_path / name / "combined_float32.tif"
+    src = layout.at(tmp_path / name, "combined_float32.tif")
     src.parent.mkdir(parents=True)
     render.write_float(src, img)
     rd = wcs.pix2world(np.column_stack([x, y]))
@@ -204,8 +205,8 @@ def test_the_finish_uses_the_filter_when_the_stars_agree(tmp_path, monkeypatch):
         settings["finish"].update(looks=["natural"], crop="none", chart=False, denoise=0.0, **more)
         finish.finish_one(src, src.parent / "f", settings, Reporter("test"), "a.cr2",
                           light={"camera": UNKNOWN, "filters": named})
-        assert (src.parent / "f" / "colour_calibration.jpg").exists()
-        photo = json.loads((src.parent / "f" / "report.json").read_text(encoding="utf-8"))["colour"]["photometric"]
+        assert layout.at(src.parent / "f", "finish/colour_calibration.jpg").exists()
+        photo = json.loads(layout.at(src.parent / "f", "finish/report.json").read_text(encoding="utf-8"))["colour"]["photometric"]
         return np.array(photo["matrix"]), photo["filter"]
     plain, info = run("no filter", (), [])
     assert not info["used"] and info["why"] == "no filter in the gear setup"

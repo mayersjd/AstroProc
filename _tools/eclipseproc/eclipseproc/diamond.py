@@ -4,7 +4,7 @@ corona.
 One for each contact that was photographed with the ring showing. A single exposure that keeps the ring small shows
 little of the corona, and the HDR corona has no ring. Here the photograph that shows the ring best is placed on the
 corona, with the corona and the Moon as they stood at its moment (contacts.contact_look). The result joins photographs
-taken at different times, which the report, the log and a note beside the pictures say.
+taken at different times, which the report, the log and a note in the details folder say.
 """
 from __future__ import annotations
 
@@ -13,6 +13,8 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+
+from astrocore import layout as _layout
 
 from . import imaging as im
 from . import render as rd
@@ -168,7 +170,7 @@ def make(rad_wb, valid, qm: dict, natural, center, r_moon: float, crop, norm: fl
         size = ring_size(row, r_moon * (1 if src["full"] else 2))
         pic = draw(photo / (near["factor"] * norm), level, cov, hdr, hv, q["alpha"], look, params, centre, r, moon,
                    size)[ys, xs]
-        base = out / f"diamond_ring_{name}"
+        base = _layout.beside(out, f"diamond_ring_{name}.tif", True)
         files = []
         if hs["outputs"]["tiff16"]:
             files.append(write_tiff16(base.with_suffix(".tif"), pic))
@@ -182,5 +184,5 @@ def make(rad_wb, valid, qm: dict, natural, center, r_moon: float, crop, norm: fl
                 "Each joins photographs taken at different moments: the ring, its beads and its glare are from one",
                 "photograph, and the corona is the HDR picture made from all of totality's.", ""]
         note += [f"- `diamond_ring_{n}`: the ring of {d['photograph']} ({d['exposure_s']:g} s)" for n, d in done.items()]
-        (out / "diamond_ring.md").write_text("\n".join(note) + "\n", encoding="utf-8")
+        _layout.beside(out, "diamond_ring.md", True).write_text("\n".join(note) + "\n", encoding="utf-8")
     return done

@@ -1,3 +1,4 @@
-# The graphics card (stack.graphics_card, #1266): installed only when asked for, by a tool's `graphics --install`.
+# The graphics card (stack.graphics_card, #1266). Setup adds it to the tools that can use it, and goes on without it when
+# it can't; a run with the card switched on, and a tool's `graphics --install`, add it when it's missing (#1719).
 # One version for everyone, because wgpu's Python interface still changes between versions.
 wgpu==0.33.0

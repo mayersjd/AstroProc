@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from astrocore import defaults, finish, gaia, photocolour, platesolve, render, skycat  # noqa: E402
 from astrocore.events import Reporter  # noqa: E402
 from astrocore.platesolve import WCS  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 H, W, S = 700, 1050, 2.0 / 3600            # pixels, degrees per pixel
 CAST = np.array([0.7, 1.0, 1.3])           # camera's error: red too weak, blue too strong
@@ -79,7 +80,7 @@ def finished(tmp_path_factory):
 
 def test_gains_undo_the_cast(finished):
     out, res, calls = finished
-    rep = json.loads((out / "report.json").read_text())
+    rep = json.loads(layout.at(out, "finish/report.json").read_text())
     bal = rep["colour"]["balance"]
     assert bal["source"] == "photometric"
     g = rep["colour"]["star_gains"]
@@ -87,7 +88,7 @@ def test_gains_undo_the_cast(finished):
     assert g[2] == pytest.approx(1 / CAST[2], rel=0.04)
     assert bal["stars"] >= 50
     assert bal["colour_slope"] == pytest.approx(1.0, abs=0.15)
-    assert (out / "colour_calibration.jpg").exists()
+    assert layout.at(out, "finish/colour_calibration.jpg").exists()
 
 
 def test_solve_hints_from_folder_name_and_stacks(finished):
@@ -101,14 +102,14 @@ def test_solve_hints_from_folder_name_and_stacks(finished):
 
 def test_chart_and_wcs(finished):
     out, res, _ = finished
-    rep = json.loads((out / "report.json").read_text())
-    assert (out / "chart.jpg").exists()
+    rep = json.loads(layout.at(out, "finish/report.json").read_text())
+    assert layout.at(out, "finish/chart.jpg").exists()
     names = [o["name"] for o in rep["chart"]["objects"]]
     assert "M 42" in names
     assert rep["plate_solve"]["scale_arcsec_px"] == pytest.approx(2.0, rel=1e-3)
     assert rep["plate_solve"]["mirrored"] is False
     from astrocore.readers import read_fits_header
-    hdr, _ = read_fits_header(out / "linear_calibrated.fits")
+    hdr, _ = read_fits_header(layout.at(out, "linear_calibrated.fits"))
     assert hdr["CTYPE1"] == "RA---TAN" and hdr["CD1_1"] == pytest.approx(-S)
 
 
@@ -120,10 +121,10 @@ def test_falls_back_without_a_solve(tmp_path):
     settings["finish"]["looks"] = ["natural"]
     settings["platesolve"]["enabled"] = False
     finish.finish_one(src, tmp_path / "f", settings, Reporter("test"), None, object_name="M42")
-    rep = json.loads((tmp_path / "f" / "report.json").read_text())
+    rep = json.loads(layout.at(tmp_path / "f", "finish/report.json").read_text())
     assert rep["colour"]["balance"]["source"] in ("image", "equipment")
     assert rep["plate_solve"]["status"] == "not solved"
-    assert not (tmp_path / "f" / "chart.jpg").exists()
+    assert not layout.at(tmp_path / "f", "finish/chart.jpg").exists()
 
 
 def test_teff_and_expected_colours():

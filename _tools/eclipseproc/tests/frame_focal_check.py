@@ -39,6 +39,7 @@ import _testenv  # noqa: E402,F401  (no shared gear file)
 from eclipseproc import cli  # noqa: E402
 from astrocore import gearrecord  # noqa: E402
 from astrocore import sunmoon as ephem  # noqa: E402
+from astrocore import layout  # noqa: E402
 
 U = dt.timezone.utc
 PIXEL = 4.3
@@ -75,7 +76,7 @@ def gear_file(path: Path, scope_mm: float) -> None:
 
 
 def focal_rows(out: Path) -> list[dict]:
-    with open(out / "focal_lengths.csv", newline="", encoding="utf-8") as fh:
+    with open(layout.at(out, "focal_lengths.csv"), newline="", encoding="utf-8") as fh:
         return list(csv.DictReader(fh))
 
 
@@ -101,7 +102,7 @@ def check_solar(td: Path, step: float | None) -> None:
     # the deep crescents around greatest eclipse (less than 180 deg of limb) are left out
     assert len(rows) >= 0.8 * n_part and {r["class"] for r in rows} <= {"partial", "contact"}, (len(rows), n_part)
     assert all(float(r["limb_span_deg"]) >= 180 and float(r["limb_rms_pct"]) <= 0.4 for r in rows)
-    g = gearrecord.capture(json.loads((out / "gear.json").read_text()))["frame_focal"]["all"]
+    g = gearrecord.capture(json.loads(layout.at(out, "gear.json").read_text()))["frame_focal"]["all"]
     sess = json.loads((out / "session.json").read_text())
     assert gearrecord.capture(sess["gear"])["frame_focal"]["all"]["frames"] == len(rows), sess["gear"]
     warned = [m for m in messages(ev) if "focal length changed" in m]
@@ -154,7 +155,7 @@ def check_lunar(td: Path, step: float | None) -> None:
     # only frames whose Moon isn't saturated (most of the sim's brackets saturate), 180 deg of limb found
     assert len(rows) >= 8 and all(r["body"] == "moon" and float(r["limb_span_deg"]) >= 180 for r in rows), \
         (len(rows), n_moon)
-    g = gearrecord.capture(json.loads((out / "gear.json").read_text()))["frame_focal"]["all"]
+    g = gearrecord.capture(json.loads(layout.at(out, "gear.json").read_text()))["frame_focal"]["all"]
     assert "note" not in g, g                          # the clock and the site were known
     warned = [m for m in messages(ev) if "focal length changed" in m]
     if not step:

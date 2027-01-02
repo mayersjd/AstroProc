@@ -21,7 +21,7 @@ from astrocore.lucky import flats as lflats
 from . import catalog as catmod
 from . import combine, combine_scales, derotate, dispersion, ephem, gearcheck, identify, post, reference, report, runs, stack
 from . import moons, stacknoise, trust
-from astrocore import cover, gearrecord, zips
+from astrocore import cover, gearrecord, layout, zips
 from astrocore.events import began_at, failure, recorded
 from astrocore.lucky import disctool as D
 from astrocore.lucky import sidebyside, sources
@@ -202,12 +202,11 @@ def _open_source(rec, threads=None):
 
 def _open_capture(rec, result, prog):
     """The capture's frames, opened (its Bayer pattern from the scan when the file has none); a file
-    cut short is a warning."""
+    cut short, or read other than its header says, is a warning."""
     src = _open_source(rec)
-    short = sources.cut_short(src)
-    if short:
-        result["warnings"].append(short)
-        prog.log(f"    {short}")
+    for note in sources.reading_notes(src):
+        result["warnings"].append(note)
+        prog.log(f"    {note}")
     return src
 
 
@@ -365,11 +364,11 @@ def write_outputs(result, out, stacked, noise, scale, best, sres, gear, ccfg, pl
         result["mirrored_corrected"] = True
     norm = float(np.percentile(stacked, 99.95)) or 1.0
     lin = np.clip(stacked / norm * 0.9, 0, 1)
-    sources.imwrite(out / "stack_linear.tif", to_uint16(lin))
+    sources.imwrite(layout.to(out, "stack_linear.tif"), to_uint16(lin))
     if noise is not None:
         # the two half-stacks' difference (what the finish measures the noise from), in the same units
         # as stack_linear.tif; signed, so 32-bit float. `planetproc post` uses it to finish again later.
-        sources.imwrite(out / NOISE_FILE, (noise / norm * 0.9).astype(np.float32))
+        sources.imwrite(layout.to(out, NOISE_FILE), (noise / norm * 0.9).astype(np.float32))
     result["linear"] = {"stack": "stack_linear.tif", "noise": NOISE_FILE if noise is not None else None,
                         "scale": round(float(scale), 4), "lossy": bool(lossy)}
     optics = optics_of(gear, result.get("start_utc") or result.get("date"), planet, result.get("start_utc"),
@@ -384,17 +383,17 @@ def write_outputs(result, out, stacked, noise, scale, best, sres, gear, ccfg, pl
     if estimated is not None:
         prep["noise_estimate"] = estimated
     result["post"] = prep
-    _reliable_detail(result, prep, final, out / trust.FILE, prog)
+    _reliable_detail(result, prep, final, layout.to(out, trust.FILE), prog)
     _overexposed_warning(result, prep)
     _dispersion_warning(result, prep, prog)
     _horizon_warning(result, optics, planet, prog)
-    sources.imwrite(out / "final.tif", to_uint16(final))
-    sources.imwrite(out / "final.png", to_uint8(final))
+    sources.imwrite(layout.to(out, "final.tif"), to_uint16(final))
+    sources.imwrite(layout.to(out, "final.png"), to_uint8(final))
     if planet == "Jupiter" and ccfg["post"].get("label_moons", True):
         _label_moons(result, stacked, final, ccfg["post"], out, prog)
-    report.preview(best, stacked, final, out / "preview.jpg")
+    report.preview(best, stacked, final, layout.to(out, "preview.jpg"))
     if sres is not None:
-        report.quality_plot(sres["quality"], sres["valid"], sres["used"], out / "quality.png")
+        report.quality_plot(sres["quality"], sres["valid"], sres["used"], layout.to(out, "quality.png"))
     return final
 
 
@@ -419,7 +418,7 @@ def _label_moons(result, stacked, final, pc, out, prog) -> None:
     try:
         found = moons.find(stacked, start + (stop - start) / 2)
         if found["checked"]:
-            moons.picture(stacked, final, post.crop_corner(stacked, pc), float(pc["final_scale"] or 1.0), found, out / moons.FILE)
+            moons.picture(stacked, final, post.crop_corner(stacked, pc), float(pc["final_scale"] or 1.0), found, layout.to(out, moons.FILE))
             found["picture"] = moons.FILE
     except Exception as e:  # noqa: BLE001 - labels must not cost the result
         prog.log(f"  moons: not labelled ({type(e).__name__}: {e})")
@@ -500,10 +499,10 @@ def keep_compare(fs, ccfg, rec, out, gear, lossy, shares, prog) -> list[dict]:
                               rec["planet"], lossy, Reporter(quiet=True))
         n = int(sinfo["frames_contributing"])
         rows.append({"share": k, "status": "ok", "folder": f"{KEEP_DIR}/{name}", "frames_contributing": n,
-                     "final": f"{KEEP_DIR}/{name}/final.png"})
+                     "final": f"{KEEP_DIR}/{name}/{layout.FINISHED}/final.png"})
         finals.append((final, f"best {_pct(k)} %: {n} frames"))
         prog.log(f"    best {_pct(k)} %: {n} frames -> {KEEP_DIR}/{name}")
-    report.keep_sheet(finals, out / KEEP_SHEET)
+    report.keep_sheet(finals, layout.to(out, KEEP_SHEET))
     return rows
 
 
@@ -542,10 +541,10 @@ def _finish(result, out, t0, rec=None, cfg=None, reused=None):
     result["elapsed_s"] = round(time.time() - t0, 1)
     result["started"] = began_at(t0)                # where it ran: stage_times.json's start (#1051)
     result.pop("_image", None)
-    result["images"] = [str(Path(out) / f) for f in IMAGE_FILES if (Path(out) / f).exists()]
+    result["images"] = [str(p) for f in IMAGE_FILES if (p := layout.at(out, f)).exists()]
     disk = gearrecord.on_disk(result, TOOL)
     with recorded(result):
-        write_json(Path(out) / "report.json", disk)
+        write_json(layout.to(out, "report.json"), disk)
         if rec is not None:
             extra = {"status": result.get("status"), "previous": result.get("previous"),
                      "settings": non_defaults(cfg) if cfg else {}}
@@ -566,7 +565,7 @@ def _autostakkert_handoff(fs, rec, cfg, out, prog):
             a = stack.prepare(fs, i, as_cfa=True)
             yield np.clip(a * fs.max_value, 0, fs.max_value).astype(np.uint16 if fs.max_value > 255 else np.uint8)
 
-    ser = out / "for_autostakkert" / (Path(rec["files"][0]).stem + "_planetproc.ser")
+    ser = layout.at(out, "for_autostakkert") / (Path(rec["files"][0]).stem + "_planetproc.ser")
     _, n = sources.write_ser(ser, frames(), bayer=fs.bayer)
     prog.log(f"    wrote {n} centred frames (best first) for AutoStakkert: {ser}")
     res = {"autostakkert_input": str(ser)}
@@ -733,7 +732,7 @@ def _say_capture_status(rep: Reporter, rec, res, status) -> None:
 def _done_outputs(res, out, images) -> dict:
     """A capture's outputs for stage_done: its folder, report and pictures, the cover, and what it left
     for AutoStakkert!."""
-    outputs = {"folder": str(out), "report": str(Path(out) / "report.json"), "images": images}
+    outputs = {"folder": str(out), "report": str(layout.at(out, "report.json")), "images": images}
     if cover.pick(images):
         outputs["cover"] = cover.pick(images)        # the finished picture (final.jpg first)
     if res.get("autostakkert_input"):
@@ -1141,7 +1140,7 @@ def _collect_results(out_root):
             continue
         if r.get("tool") not in (None, TOOL) or "planet" not in r or "id" not in r:
             continue
-        r["output"] = str(p.parent)              # where it actually is (folders may have been moved)
+        r["output"] = str(layout.result_of(p))              # where it actually is (folders may have been moved)
         if r.get("gear") is not None:
             r["gear"] = gearrecord.capture(r["gear"])
         res.append(r)
@@ -1210,15 +1209,15 @@ def optics_of(gear, date=None, planet=None, start_utc=None, duration_s=None):
 def finish_inputs(image_path):
     """What a planetproc result folder holds beside its stack_linear.tif: (noise image or None, the
     result's report or {}). The noise image is in the stack's units (noise_linear.tif, 0.8.3 on)."""
-    folder = Path(image_path).parent
+    folder = layout.result_of(image_path)
     rep = {}
-    if Path(image_path).name == "stack_linear.tif" and (folder / "report.json").is_file():
+    if Path(image_path).name == "stack_linear.tif" and layout.at(folder, "report.json").is_file():
         try:
-            rep = json.loads((folder / "report.json").read_text(encoding="utf-8"))
+            rep = json.loads(layout.at(folder, "report.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             rep = {}
     noise = None
-    nf = folder / NOISE_FILE
+    nf = layout.at(folder, NOISE_FILE)
     if rep and nf.is_file():
         n = sources._imread(str(nf))
         if n is not None and n.dtype == np.float32:

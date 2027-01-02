@@ -5,6 +5,7 @@ import json
 from astrocore import cover
 from astrocore.events import Reporter
 from astrocore.lucky.events import Reporter as LuckyReporter
+from astrocore import layout
 
 
 def _touch(p):
@@ -39,12 +40,12 @@ def test_nothing_kept_for_a_picture_outside_the_folder_or_gone(tmp_path):
     run = tmp_path / "run"
     run.mkdir()
     outside = _touch(tmp_path / "elsewhere.jpg")
-    assert cover.write(run, outside, "t") is None and not (run / cover.FILE_NAME).exists()
+    assert cover.write(run, outside, "t") is None and not layout.at(run, cover.FILE_NAME).exists()
     assert cover.write(run, run / "missing.jpg", "t") is None
     for bad in ({"picture": "../elsewhere.jpg"}, {"picture": str(outside)}, {"picture": "gone.jpg"}, [1]):
-        (run / cover.FILE_NAME).write_text(json.dumps(bad), encoding="utf-8")
+        layout.to(run, cover.FILE_NAME).write_text(json.dumps(bad), encoding="utf-8")
         assert cover.read(run) is None
-    (run / cover.FILE_NAME).write_text("not json", encoding="utf-8")
+    layout.to(run, cover.FILE_NAME).write_text("not json", encoding="utf-8")
     assert cover.read(run) is None
 
 
@@ -60,7 +61,7 @@ def test_the_reporter_keeps_a_stage_cover_and_a_later_one_replaces_it(tmp_path):
     rep.stage_start("finish")
     rep.stage_done({}, {"images": [str(final)], "cover": str(final)})
     assert cover.read(run) == final
-    assert json.loads((run / cover.FILE_NAME).read_text(encoding="utf-8"))["stage"] == "finish"
+    assert json.loads(layout.at(run, cover.FILE_NAME).read_text(encoding="utf-8"))["stage"] == "finish"
     rep.stage_start("extra")
     rep.stage_done({}, {"images": []})                 # no cover named: the last one stays
     assert cover.read(run) == final
@@ -76,11 +77,11 @@ def test_quiet_and_sessionless_reporters_write_nothing(tmp_path):
     rep.session_start("cap", tmp_path, run, "")
     rep.stage_start("process")
     rep.stage_done({}, {"cover": str(pic)})
-    assert not (run / cover.FILE_NAME).exists()
+    assert not layout.at(run, cover.FILE_NAME).exists()
     lucky = LuckyReporter("planetproc", stream_human=io.StringIO())
     lucky.stage_start("process")
     lucky.stage_done({}, {"cover": str(pic)})          # outside a session: nowhere to keep it
-    assert not (run / cover.FILE_NAME).exists()
+    assert not layout.at(run, cover.FILE_NAME).exists()
     lucky.session_start("cap", tmp_path, run, "2026-12-01")
     lucky.stage_start("process")
     lucky.stage_done({}, {"cover": str(pic)})

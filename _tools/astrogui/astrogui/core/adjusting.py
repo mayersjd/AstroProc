@@ -4,14 +4,15 @@ settings, by which tool, and which settings differ from the run's. Qt-free. (The
 from __future__ import annotations
 
 import json
+from functools import lru_cache
 from pathlib import Path
 
-from . import runs
+from . import outputs, runs
 from .jobs import Job
 from .live import interactive
 
 PROTOCOL = "adjust/1"
-KEPT = "adjust.npz"              # the half-size copy that a finish keeps beside its pictures (astrocore.keep)
+KEPT = "adjust.npz"              # the half-size copy that a finish keeps with its records (astrocore.keep)
 FINISHED = "finished"            # the folder of finished pictures, in every tool that can draw them again
 DEPTH = 3                        # <run>/<optics>/finished is 2 deep; a run of several nights or panels one more
 
@@ -35,8 +36,9 @@ def _folders(run_folder: Path, wanted) -> list[Path]:
 
 
 def kept_folders(run_folder: Path) -> list[Path]:
-    """The folders of finished pictures in a run that can be drawn again, in name order."""
-    return _folders(run_folder, lambda d: (d / KEPT).is_file())
+    """The folders of finished pictures in a run that can be drawn again, in name order: those with a kept copy, in the folder itself (a run
+    from before AstroProc 2.0) or in the details beside it."""
+    return _folders(run_folder, lambda d: d.name != "finish" and (d / KEPT).is_file() or d.name == FINISHED and outputs.find_finish(d, KEPT).is_file())
 
 
 def _finished(run_folder: Path) -> bool:
@@ -91,14 +93,24 @@ def runs_to_adjust(processed: Path, tools: dict) -> tuple[list[runs.Run], int]:
 AGAIN = "refinish"               # the tool's command that finishes an earlier run again, with changes
 
 
+@lru_cache(maxsize=8)
+def _says_settings(session: Path, _changed: int, _size: int) -> bool:
+    """Whether a run's session.json has its finish settings. Read once for each state of the file: the sliders ask often."""
+    try:
+        return isinstance(json.loads(session.read_text(encoding="utf-8"))["settings"]["finish"], dict)
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
 def why_not_again(run_folder: Path, tool) -> str:
     """Why the run can't be finished again with other settings, "" when it can."""
     if not tool.supports(AGAIN, "--set"):
         return "This tool can't finish an earlier run again: update it."
+    session = Path(run_folder) / "session.json"
     try:
-        info = json.loads((Path(run_folder) / "session.json").read_text(encoding="utf-8"))
-        known = isinstance(info["settings"]["finish"], dict)
-    except (OSError, ValueError, KeyError, TypeError):
+        st = session.stat()
+        known = _says_settings(session, st.st_mtime_ns, st.st_size)
+    except OSError:
         known = False
     return "" if known else ("This run doesn't say which settings it was finished with. Run the tool once more from its finish stage.")
 

@@ -31,6 +31,7 @@ from pathlib import Path
 
 import numpy as np
 
+from astrocore import layout as _layout
 from astrocore import sunmoon as ephem
 from .clockzone import camera_zone_hours, zone_text
 from .composite import (_as_utc, _cam_time, _label, _place, _sky_positions, display_matrix, local_time,
@@ -327,7 +328,7 @@ def _shadow_layout(elems: list[dict], cam, cs: dict, ls: dict, wb: np.ndarray, R
                R / z["r"])
     if cs.get("lunar_shadow") == "outline":
         _ring(canvas, (-x0, -y0), r_umbra, max(1.0, R / 100))
-    base = out / "phases_shadow"
+    base = _layout.beside(out, "phases_shadow.tif", True)
     files = [write_tiff16(base.with_suffix(".tif"), canvas), write_jpeg(base.with_suffix(".jpg"), canvas,
                                                                      cs["jpeg_quality"])]
     rep.info(f"shadow layout: {len(timed)} Moons against Earth's shadow, {wpx} x {hpx} px")
@@ -382,7 +383,7 @@ def _render_and_lay_out(cam, centre, clock, cs, ecl, elems, gen, lrep, ls, main,
             _place(canvas, imgs[m["idx"]], z["centre"], (x - x0, y - y0), m["mat"], R / z["r"])
             if cs["labels"]:
                 _label(canvas, m["label"], (lx - x0, ly - y0), 0.32 * R)
-        base = out / f"phases_{layout}"
+        base = _layout.beside(out, f"phases_{layout}.tif", True)
         files.append(write_tiff16(base.with_suffix(".tif"), canvas))
         files.append(write_jpeg(base.with_suffix(".jpg"), canvas, cs["jpeg_quality"]))
         rep.info(f"{layout} layout: {len(elems)} images, {wpx} x {hpx} px")
@@ -395,25 +396,25 @@ def _render_and_lay_out(cam, centre, clock, cs, ecl, elems, gen, lrep, ls, main,
             files += more
 
     report = _lunar_report(cam, centre, clock, ecl, elems, main, mode, summ, layouts_done, files)
-    (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    _layout.beside(out, "report.json", True).write_text(json.dumps(report, indent=2), encoding="utf-8")
     return report
 
 
 def run_lunar_composite(session_out: Path, settings: dict, reporter: Reporter | None = None) -> dict:
     rep = reporter or Reporter("eclipseproc")
     cs, gen, ls = settings["composite"], settings["general"], settings["lunar"]
-    out = session_out / "composite"
+    out = _layout.at(session_out, "composite")
     out.mkdir(parents=True, exist_ok=True)
     ldir = resolve_lunar(session_out)
     if ldir is None:
         rep.error("composite: no lunar (HDR Moon) results; run the hdr stage first")
         return {"status": "error"}
-    lrep = json.loads((ldir / "report.json").read_text(encoding="utf-8"))
+    lrep = json.loads(_layout.beside(ldir, "report.json").read_text(encoding="utf-8"))
     moments = lrep["moments"]
     for m in moments:
         m["_cam"] = _cam_time(m["cam_time"])
-        m["store"] = str(ldir / "moments" / Path(m["store"]).name)
-    summ = json.loads((session_out / "summary.json").read_text(encoding="utf-8"))
+        m["store"] = str(_layout.beside(ldir, "moments") / Path(m["store"]).name)
+    summ = json.loads(_layout.at(session_out, "summary.json").read_text(encoding="utf-8"))
     le = summ.get("lunar_eclipse") or {}
     ecl = {k: (dt.datetime.fromisoformat(v) if isinstance(v, str) and v[:2] in ("19", "20") else v)
            for k, v in le.items()}

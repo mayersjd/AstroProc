@@ -519,7 +519,7 @@ class ProgressPanel(QWidget):
                "fix, such as a full disk or a damaged file, it is most likely a fault in the tool: <b>Copy "
                "error</b> copies the error and its stack trace for a GitHub issue, and <b>Bug report</b> "
                "collects everything else that is needed to report it."
-               + (f" The trace is also saved as {html.escape(Path(job.crash_file).name)} in the run's folder."
+               + (f" The trace is also saved as {html.escape(Path(job.crash_file).name)} in the details folder of the run's folder."
                   if job.crash_file else "")
                if job.traceback else
                "The log below says what went wrong (<b>Open log file</b> has all of it). Fix what it points to, "

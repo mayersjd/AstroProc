@@ -43,7 +43,7 @@ For every light group with at least stack.min_frames usable frames:
    With stack.drizzle (astrocore.drizzle) the stack is Bayer drizzled on a finer grid instead: each
    raw sample keeps its colour and lands where it falls, with the weights kept per colour.
 
-Outputs per group, in stacks/<group>/:
+Outputs per group, in stacks/<group>/ (the stacks in its linear folder, the rest in its details folder: layout.py):
   stack_float32.tif, stack.fits   linear RGB (ADU of the reference frame) for further processing
   preview.jpg/.tif, preview_hdr.jpg  automatic stretches for a first look
   maps.npz                        coverage, saturated fraction, rejected fraction, optical throughput
@@ -57,7 +57,7 @@ Outputs per group, in stacks/<group>/:
                                   (astrocore.flatness, also in report.json), and the corners, edges and centre
                                   at full size
   report.json                     frames used/left out, alignment, photometry, weights, noise, trails
-stacks/stacks.csv lists the groups; set `use` to "no" to leave a stack out of the integrate stage.
+stacks/details/stacks.csv lists the groups; set `use` to "no" to leave a stack out of the integrate stage.
 """
 from __future__ import annotations
 
@@ -76,6 +76,7 @@ from pathlib import Path
 import numpy as np
 
 from . import frames as _frames
+from . import layout
 from . import stars as _stars
 from .calibrate import Calibrator
 from .events import clean, write_json
@@ -1502,7 +1503,7 @@ def accumulate(job: dict) -> dict:
 # --------------------------------------------------------------------------- one group
 
 def _read_manifest(out: Path) -> list[dict]:
-    with open(out / "manifest.csv", newline="", encoding="utf-8") as fh:
+    with open(layout.at(out, "manifest.csv"), newline="", encoding="utf-8") as fh:
         return list(csv.DictReader(fh))
 
 
@@ -1734,7 +1735,7 @@ def _group_pattern(cal_dir, frames, group, out_dir, ref, rep, shape, ss, workers
             pat, pattern_info = measure_pattern(frames, group, cal_dir, shape, ref["bg"], ref["cfa"], ss,
                                                 workers, rep)
             if pat is not None:
-                pattern_file = out_dir / "pattern.npy"
+                pattern_file = layout.to(out_dir, "pattern.npy")
                 np.save(pattern_file, np.clip(pat, -F16_LIMIT, F16_LIMIT).astype(np.float16))
                 pattern_info.update(drift_px=round(span, 1))
                 rep.info(f"{group}: fixed sensor pattern (warm/cold pixels, dust shadows) measured from "
@@ -1770,12 +1771,15 @@ def _engine(ss: dict, group: str, method: str, dz, cfa, shape: tuple, rep) -> tu
         return None, None
     if asked != "auto":
         raise ValueError(f"stack.graphics_card: unknown {asked!r} (choose from off, auto)")
-    from . import gpu, gpustack
-    try:
-        why = gpustack.can_do(method, dz, ss["interpolation"], cfa, shape)
-        card = None if why else gpu.card()
-    except gpu.Unavailable as e:
-        card, why = None, str(e)
+    from . import gpu, gpucheck, gpustack
+    card, why = None, gpustack.can_do(method, dz, ss["interpolation"], cfa, shape)
+    if why is None:
+        not_added = gpucheck.provide(rep)               # its package, when setup hasn't added it (#1719)
+        try:
+            card = gpu.card()
+        except gpu.Unavailable as e:
+            why = f"{e}, and it couldn't be added ({not_added})" if not_added else str(e)
+            gpucheck.warn_unused(rep, why, missing=bool(not_added))
     if card is None:
         rep.info(f"{group}: stacked on the processor: {why}")
         return None, {"asked": asked, "used": "processor", "why": why}
@@ -1858,7 +1862,7 @@ def _calibration_check(frames, group, night_out, out_dir, pattern_file, pattern_
     from . import calcheck
     pat = np.load(pattern_file).astype(np.float32) if pattern_file else None
     cal_check = calcheck.stack_check(night_out if night_out is not None else out_dir.parent.parent, group, pat,
-                                     frames, out_dir / "calibration_check.jpg", pattern_info, rep, stack, valid)
+                                     frames, layout.to(out_dir, "calibration_check.jpg"), pattern_info, rep, stack, valid)
     del pat
     return cal_check
 
@@ -1871,7 +1875,7 @@ def _trails_report(frames, group, images, masked_fraction, meas, out_dir, rep, r
         sheet = _trails.contact_sheet(
             [{"name": Path(f["path"]).name, "thumb": meas[f["path"]].get("trail_thumb"),
               "f": meas[f["path"]].get("trail_f", 1), "trails": f.get("trails")} for f in frames],
-            out_dir / "trails.jpg")
+            layout.to(out_dir, "trails.jpg"))
         if sheet:
             images.append(sheet)
         report["trails"] = _trails.summary(frames, t_mode, masked_fraction if t_mode == "mask" else None,
@@ -2058,7 +2062,7 @@ def _write_maps(out_dir, valid, cover_w, wsum, sat_frac, rej_frac, trail_frac, t
             tps = np.where(cw_small > 0, tp_small / np.maximum(cw_small, 1e-9), 0).astype(np.float32)
         maps["throughput"] = np.clip(cv2.resize(tps, (st_shape[1], st_shape[0]), interpolation=cv2.INTER_LINEAR),
                                      0, 1.5).astype(np.float16)
-    np.savez_compressed(out_dir / "maps.npz", **maps)
+    np.savez_compressed(layout.to(out_dir, "maps.npz"), **maps)
     rejected_fraction = float(rej_frac[valid].mean()) if valid.any() else 0.0
     saturated_area_fraction = float((sat_frac[valid] > 0.5).mean()) if valid.any() else 0.0
     return masked_fraction, rejected_fraction, saturated_area_fraction
@@ -2069,13 +2073,13 @@ def _write_stack(out_dir, stack, outs, keys) -> list:
     images = []
     if outs.get("float32", True):
         from .render import write_float
-        images.append(write_float(out_dir / "stack_float32.tif", stack))
+        images.append(write_float(layout.to(out_dir, "stack_float32.tif"), stack))
     if outs.get("fits", True):
         from .render import write_fits
-        images.append(write_fits(out_dir / "stack.fits", stack, keys))
+        images.append(write_fits(layout.to(out_dir, "stack.fits"), stack, keys))
     if outs.get("xisf", False):
         from .render import write_xisf
-        images.append(write_xisf(out_dir / "stack.xisf", stack, keys))
+        images.append(write_xisf(layout.to(out_dir, "stack.xisf"), stack, keys))
     return images
 
 
@@ -2198,7 +2202,7 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
             bands, cal_dir, frames, group, out_dir, pattern_file, ref, rep, st_shape, ss, t_mask, workers, dz,
             rejection["method"], card, engine)
 
-    _write_sky_cells(out_dir / "sky_cells.npz", frames, meas, shape, pattern_file, ref["cfa"], ss)
+    _write_sky_cells(layout.to(out_dir, "sky_cells.npz"), frames, meas, shape, pattern_file, ref["cfa"], ss)
 
     # outputs: the maps first, then (with only the stack and its valid pixels left) the pictures
     valid = covered & (cover_w >= 0.5 * wsum)
@@ -2247,7 +2251,7 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
         report["engine"] = engine
     _more_report(report, frames, ss, scale, cal_dir, group, images, masked_fraction, meas, out_dir, rep,
                  t_fixed, t_mode, t_opts, stack, valid)
-    write_json(out_dir / "report.json", report)
+    write_json(layout.to(out_dir, "report.json"), report)
     rep.info(_summary_line(group, frames, total_exp, report, scale))
     return {"status": "ok", "group": group, "frames": len(frames), "left_out": len(left_out), "iso": iso,
             "exposure_s": exp, "total_exposure_s": total_exp, "optics": ref_row.get("optics", ""),
@@ -2256,7 +2260,7 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
             "fwhm_px": report["fwhm_px_median"], "noise": float(np.median(bg_noise)),
             "reference": Path(ref["path"]).name, "images": images, "out": str(out_dir), "calibration_check": cal_check,
             "trails": {k: report["trails"][k] for k in ("mode", "frames_with_trails", "trails", "masked_fraction")},
-            "stack": str(out_dir / "stack_float32.tif"), "preview": str(out_dir / "preview.jpg"),
+            "stack": str(layout.at(out_dir, "stack_float32.tif")), "preview": str(layout.at(out_dir, "preview.jpg")),
             "notes": _stack_notes(report)}
 
 
@@ -2420,7 +2424,7 @@ def _stack_summary(results: list[dict], skipped: list[dict], stacks_dir: Path) -
                                                                  for r in results],
             "calibration_check": [f for r in results for f in r.get("calibration_check", [])],
             "skipped": skipped, "images": [i for r in results for i in r["images"]],
-            "outputs": {"stacks": str(stacks_dir / "stacks.csv")}}
+            "outputs": {"stacks": str(layout.at(stacks_dir, "stacks.csv"))}}
 
 
 def run_stack(out: Path, cal_dir: Path, settings: dict, reporter=None, object_name: str = "",
@@ -2431,7 +2435,7 @@ def run_stack(out: Path, cal_dir: Path, settings: dict, reporter=None, object_na
     groups = _light_groups(_read_manifest(out))
     stacks_dir = out / "stacks"
     stacks_dir.mkdir(parents=True, exist_ok=True)
-    flags = load_use_flags(stacks_dir / "stacks.csv")
+    flags = load_use_flags(layout.at(stacks_dir, "stacks.csv"))
     results, skipped = [], []
     with one_pool(), keep_deband(cal_dir):   # one pool for every group (#1201); offsets kept (#1263)
         for g, rs in sorted(groups.items()):
@@ -2446,7 +2450,7 @@ def run_stack(out: Path, cal_dir: Path, settings: dict, reporter=None, object_na
                 continue
             r["use"] = flags.get(g, "yes")
             results.append(r)
-    _write_stacks_csv(stacks_dir / "stacks.csv", results)
+    _write_stacks_csv(layout.to(stacks_dir, "stacks.csv"), results)
     summary = _stack_summary(results, skipped, stacks_dir)
-    write_json(stacks_dir / "summary.json", summary)
+    write_json(layout.to(stacks_dir, "summary.json"), summary)
     return clean(summary)

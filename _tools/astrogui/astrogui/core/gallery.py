@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from . import runs
+from . import outputs, runs
 
 COVERS_KEY = "gallery_covers"        # AstroProc's settings: {session key: picture, both relative to the library}
 # The tool's usual main picture, by name without its extension, best first (for runs with no cover.json);
@@ -79,7 +79,7 @@ def tool_of(run_folder: Path) -> str:
     """Which tool made the run: the "tool" its cover, stage times, stage gallery or report names, else ""."""
     for name in TOOL_FILES:
         try:
-            rec = json.loads((Path(run_folder) / name).read_text(encoding="utf-8"))
+            rec = json.loads(outputs.find(run_folder, name).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
         tool = rec.get("tool") if isinstance(rec, dict) else None

@@ -26,6 +26,7 @@ from pathlib import Path
 import numpy as np
 
 from astrocore import frames as _frames
+from astrocore import layout
 from astrocore import stack as _dstack
 from astrocore import stars as _stars
 
@@ -148,7 +149,7 @@ def _solve_one(exe, lum, name: str, workdir: Path, scale_half, hint, ps: dict, e
 def _solve_frames(cal_dir, exe, frames, meta, out, out_d, ps, ref, rep, rows, utc):
     """The frames plate-solved: the reference first (hinted by the comet's position), then the others near it."""
     # solve: the reference first (hinted by the comet's position), then the others near it
-    workdir = out / "platesolve"
+    workdir = layout.at(out, "platesolve")
     extra = ["-D", str(ps["database"])] if ps.get("database") else []
     lum_cache: dict[str, np.ndarray] = {}
 

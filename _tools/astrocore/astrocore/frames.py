@@ -413,8 +413,10 @@ def _add_exif_timestamp(out: dict, tags: dict) -> None:
 
 
 def _read_exif_exifread(path: Path, gps: bool = False) -> dict:
-    import exifread
+    import logging
 
+    import exifread
+    logging.getLogger("exifread").setLevel(logging.CRITICAL)        # it says of a video, or a FITS file, that it isn't a photo (#1781)
     with zips.open(path) as fh:
         try:            # details: the maker notes too, where a camera keeps its temperature
             tags = exifread.process_file(fh, details=True, extract_thumbnail=False)

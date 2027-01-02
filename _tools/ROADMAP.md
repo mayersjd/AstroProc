@@ -32,7 +32,10 @@ section named.
 the maintainer doesn't have, which makes them the best place to help: a comet night from a colour camera (#309,
 *cometproc*), H-alpha and Ca-K (#36, *solarproc*), and other cameras' raw files (#34, *eclipseproc*).
 
-**The next releases** each have a theme:
+**2.0.0** comes after 1.9.0 and is led by the finishing view, AstroProc's Finish tab, and by stacking on the graphics card. Its
+[milestone](https://github.com/mayersjd/AstroProc/milestone/2) has the rest.
+
+**After 2.0.0,** each release has a theme:
 
 | Release | Theme | What it holds |
 |---|---|---|
@@ -86,8 +89,8 @@ No tier 1 idea is waiting to be chosen.
   that the finishing view might show them live. A timing test comes first. Deconvolution comes last, because it needs an
   FFT.
 - **Gaia DR4** (#1520), for 2.2.0. Photometric colour, the plate solve's distortion and comet magnitudes use
-  Gaia DR3 from VizieR. DR4, of December 2026, has low-resolution spectra for far more and fainter stars. First
-  the catalogue, once VizieR has it. Then a prototype that sets colour from the stars' own spectra and the
+  Gaia DR3, from VizieR, ESA's archive or GAVO's. DR4, of December 2026, has low-resolution spectra for far more and fainter stars. First
+  the catalogue, once those have it. Then a prototype that sets colour from the stars' own spectra and the
   camera's curves, which could help small fields with few bright stars, and a decision on it. Gaia's licence is
   non-commercial, so the tools go on downloading what they need, and nothing of it is shipped.
 - **ask (tier 3, effort L): a noise reduction that learns from the night's own frames.** Trained on a stack's own two

@@ -1,10 +1,5 @@
 # planetproc changelog
 
-## 2.0.1
-
-- **Fix** ([#1701](https://github.com/mayersjd/AstroProc/issues/1701)): a full disk, a read-only folder, or a table that is open in another program ends a run with one line that says what to
-do, instead of a stack trace. Results are unchanged.
-
 ## 2.0.0
 
 - **Breaking change:** planetproc needs Python 3.11 or newer ([#1267](https://github.com/mayersjd/AstroProc/issues/1267)); Python 3.10 no longer gets fixes. Setup uses Python 3.13, so this only touches a copy that was set up with 3.10: run setup again, and it makes the environment again by itself (or `--only planetproc --rebuild`). Results are unchanged.

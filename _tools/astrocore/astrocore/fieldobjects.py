@@ -23,12 +23,14 @@ import hashlib
 import json
 import math
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
 
+from . import layout
 from . import skycat as _skycat
 from .skycat import SkyObject
 from .values import finite_float as _f
@@ -48,6 +50,7 @@ VIZIER_TIMEOUT_S = 40.0
 TABLES = {SHARPLESS: ("VII/20/catalog", ("Sh2", "Diam", "Bright")), BARNARD: ("VII/220A/barnard", ("Barn", "Diam")),
           LYNDS: ("VII/7A/ldn", ("LDN", "Area", "Opacity", "Barn")), ABELL: ("V/84/main", ("PNG", "Name", "Idents"))}
 ABELL_SIZES = ("V/84/diam", ("PNG", "oDiam"))
+_FAILED = ""                      # why no server gave a list: later charts in the same run don't wait again
 LISTS_FILE = "nebula_lists.json"
 LISTS_FORMAT = 1
 MIN_SIZE_PX = 4.0                 # a nebula smaller than this on the chart gets no label
@@ -143,43 +146,64 @@ def _fetch(table: str, columns, timeout_s: float) -> list[dict]:
     query = urllib.parse.urlencode({"-source": table, "-out": ",".join(columns), "-out.add": "_RAJ2000,_DEJ2000",
                                     "-out.max": "unlimited"})
     why = ""
-    for server in gaia._servers():
+    for server in gaia._servers(gaia.TABLE_MIRRORS):
         try:
             with urllib.request.urlopen(f"{server}?{query}", timeout=timeout_s) as r:
                 rows = _table(r.read().decode("utf-8", "replace"), columns)
             if rows:
+                gaia._DOWN.discard(server)
                 return rows
             why = "an empty table"
         except Exception as e:  # noqa: BLE001 - the next mirror
-            why = f"{type(e).__name__}: {getattr(e, 'reason', e)}"
+            why = gaia.why_not(e)
+        gaia._DOWN.add(server)                             # the other lists ask it last
     raise OSError(f"VizieR's {table} didn't come ({why})")
 
 
-def nebulae(cache: str | Path | None, kinds=NEBULAE, timeout_s: float = VIZIER_TIMEOUT_S) -> tuple[list[FieldObject], str]:
-    """(the wanted lists' nebulae, what is missing and why or ""). Lists fetched once stay in cache."""
+def _kept_lists(path: Path | None) -> dict:
+    """The lists that an earlier run kept in the cache: {} without any."""
+    if path is None or not path.is_file():
+        return {}
+    try:
+        d = json.loads(path.read_text(encoding="utf-8"))
+        return d["lists"] if d.get("format") == LISTS_FORMAT else {}
+    except (OSError, ValueError, KeyError, AttributeError):
+        return {}
+
+
+def _fetch_list(kind: str, timeout_s: float) -> list[dict]:
+    """One list's nebulae from VizieR, as the cache keeps them."""
+    rows = _fetch(*TABLES[kind], timeout_s)
+    got = (_abell(rows, _fetch(*ABELL_SIZES, timeout_s)) if kind == ABELL else
+           {SHARPLESS: _sharpless, BARNARD: _barnard, LYNDS: _lynds}[kind](rows))
+    return [e for e in got if e]
+
+
+def nebulae(cache: str | Path | None, kinds=NEBULAE, timeout_s: float = VIZIER_TIMEOUT_S,
+            say: Callable[[str], None] | None = None) -> tuple[list[FieldObject], str]:
+    """(the wanted lists' nebulae, what is missing and why or ""). Lists fetched once stay in cache. When no server
+    gives one, none is asked again in this run. say: told before a wait for the servers."""
+    global _FAILED
+    from . import gaia
     path = Path(cache) / LISTS_FILE if cache else None
-    have: dict = {}
-    if path is not None and path.is_file():
-        try:
-            d = json.loads(path.read_text(encoding="utf-8"))
-            have = d["lists"] if d.get("format") == LISTS_FORMAT else {}
-        except (OSError, ValueError, KeyError, AttributeError):
-            have = {}
+    have = _kept_lists(path)
     problems, fetched = [], False
     for k in kinds:
         if k not in TABLES or k in have:
             continue
-        if problems:                                       # no answer a moment ago: don't wait for the others too
+        if not problems and (_FAILED or gaia._OFFLINE):    # no answer a moment ago, for these lists or Gaia's stars
+            problems.append(_FAILED or gaia._OFFLINE)
+        if problems:                                       # don't wait for the others too
             problems.append(k)
             continue
+        if say and not fetched:
+            say("looking up the nebula lists (VizieR; up to a minute, once)")
         try:
-            rows = _fetch(*TABLES[k], timeout_s)
-            got = (_abell(rows, _fetch(*ABELL_SIZES, timeout_s)) if k == ABELL else
-                   {SHARPLESS: _sharpless, BARNARD: _barnard, LYNDS: _lynds}[k](rows))
-            have[k] = [e for e in got if e]
+            have[k] = _fetch_list(k, timeout_s)
             fetched = True
         except (OSError, ValueError, KeyError) as e:
-            problems += [str(e), k]
+            _FAILED = str(e)
+            problems += [_FAILED, k]
     if fetched and path is not None:
         _save(path, {"format": LISTS_FORMAT, "from": "VizieR (CDS, Strasbourg)", "lists": have})
     out = [FieldObject(e["name"], e["type"], e["ra"], e["dec"], *([e["size"]] * 2 if e["size"] else [float("nan")] * 2),
@@ -242,6 +266,8 @@ def moving(ra: float, dec: float, half_ra: float, half_dec: float, t: dt.datetim
     ra, dec: the field's centre; half_ra, half_dec: half its size, in degrees of each coordinate."""
     import urllib.parse
     import urllib.request
+
+    from . import gaia
     if half_ra > MAX_HALF_DEG or half_dec > MAX_HALF_DEG:
         return [], "asteroids and comets not labelled: the picture is too wide for JPL's search"
     query = _nearby(ra, dec, half_ra, half_dec, t, site, mag)
@@ -257,7 +283,7 @@ def moving(ra: float, dec: float, half_ra: float, half_dec: float, t: dt.datetim
             with urllib.request.urlopen(f"{SB_IDENT}?{urllib.parse.urlencode(query)}", timeout=timeout_s) as r:
                 d = json.loads(r.read().decode("utf-8"))
         except Exception as e:  # noqa: BLE001 - offline, busy or a changed answer: a chart without them
-            return [], f"asteroids and comets not labelled: JPL's search didn't answer ({type(e).__name__}: {getattr(e, 'reason', e)})"
+            return [], f"asteroids and comets not labelled: JPL's search didn't answer ({gaia.why_not(e)})"
         d = {k: d.get(k) for k in ("fields_second", "data_second_pass", "warning", "message", "signature")}
         if path is not None and (d["data_second_pass"] or "no matching" in str(d["warning"])):
             _save(path, d)
@@ -273,7 +299,7 @@ def middle_of(combined: str | Path) -> tuple[dt.datetime | None, str, dict | Non
     from . import targetheight
     combined = Path(combined)
     try:
-        stacks = json.loads((combined / "report.json").read_text(encoding="utf-8")).get("stacks") or []
+        stacks = json.loads(layout.at(combined, "report.json").read_text(encoding="utf-8")).get("stacks") or []
         nights = sorted({str(s["night"]) for s in stacks})
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         nights = []
@@ -284,7 +310,7 @@ def middle_of(combined: str | Path) -> tuple[dt.datetime | None, str, dict | Non
     groups = {s.get("group") for s in stacks}
     for folder in sorted(combined.parent.parent.glob(f"{nights[0]}*"), reverse=True):
         try:
-            with open(folder / "manifest.csv", newline="", encoding="utf-8") as fh:
+            with open(layout.at(folder, "manifest.csv"), newline="", encoding="utf-8") as fh:
                 times = [dt.datetime.fromisoformat(r["timestamp"]) for r in csv.DictReader(fh)
                          if r.get("cls") == "light" and r.get("group") in groups and r.get("timestamp")]
         except (OSError, ValueError, KeyError, csv.Error):
@@ -344,16 +370,18 @@ def in_field(wcs, shape: tuple[int, int], extra: list[SkyObject] = (), max_objec
 
 
 def gather(wcs, shape: tuple[int, int], kinds, cache: str | Path | None, when: dt.datetime | None = None,
-           why_no_time: str = "", site: dict | None = None, mag: float = 16.0) -> tuple[list[FieldObject], list[str]]:
+           why_no_time: str = "", site: dict | None = None, mag: float = 16.0,
+           say: Callable[[str], None] | None = None) -> tuple[list[FieldObject], list[str]]:
     """(every object of the wanted kinds that may be in the picture, notes on what couldn't be had). when: the
-    captures' middle (aware); None leaves asteroids and comets out, for the reason why_no_time gives."""
+    captures' middle (aware); None leaves asteroids and comets out, for the reason why_no_time gives. say: told
+    before a wait for the nebula lists."""
     out: list[FieldObject] = []
     notes = []
     if STARS in kinds:
         out += star_names()
     want = [k for k in NEBULAE if k in kinds]
     if want:
-        got, why = nebulae(cache, want)
+        got, why = nebulae(cache, want, say=say)
         out += got
         notes += [why] if why else []
     bodies = [k for k in (ASTEROIDS, COMETS) if k in kinds]

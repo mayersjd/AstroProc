@@ -36,6 +36,7 @@ from pathlib import Path
 
 from astrocore import gearframes as GF   # the steps shared with cometproc and eclipseproc
 from astrocore import gearrecord
+from astrocore import layout
 
 GEAR_JSON, SCALE_TOLERANCE, AUTO = GF.GEAR_JSON, GF.SCALE_TOLERANCE, GF.AUTO
 
@@ -48,7 +49,7 @@ _n = GF.n
 
 def _light_groups(out: Path) -> dict[str, Counter]:
     """{light group: Counter((camera, EXIF lens focal length)) of its frames}."""
-    p = out / "manifest.csv"
+    p = layout.at(out, "manifest.csv")
     groups: dict[str, Counter] = {}
     if not p.exists():
         return groups
@@ -135,7 +136,7 @@ def check_stacks(out: Path, info: dict, settings: dict, library: Path | None, ob
     msgs: list[str] = []
     if not settings.get("platesolve", {}).get("check_stacks", True):
         return _unsettled(out, info, "the stacks aren't plate-solved (platesolve.check_stacks is off)")
-    stacks_csv = out / "stacks" / "stacks.csv"
+    stacks_csv = layout.at(out / "stacks", "stacks.csv")
     if not stacks_csv.exists():
         return _unsettled(out, info, "there are no stacks to plate-solve")
     with open(stacks_csv, newline="", encoding="utf-8") as fh:
@@ -165,8 +166,8 @@ def _check_stack(out: Path, grp: str, info: dict, settings: dict, library, ra, d
     entry = info.setdefault("groups", {}).setdefault(grp, {"setup": None, "mismatches": []})
     d = out / "stacks" / grp
     try:
-        report = json.loads((d / "report.json").read_text(encoding="utf-8"))
-        img = read_float(d / "stack_float32.tif")
+        report = json.loads(layout.at(d, "report.json").read_text(encoding="utf-8"))
+        img = read_float(layout.at(d, "stack_float32.tif"))
     except (OSError, ValueError) as e:
         entry["scale_check"] = f"not checked ({e})"
         return None, False
@@ -175,7 +176,7 @@ def _check_stack(out: Path, grp: str, info: dict, settings: dict, library, ra, d
     if not hint and GF.is_pending(entry) and GF.scale_hint(entry):
         hint = GF.scale_hint(entry) * binned          # the candidates' middle scale; a blind try follows
     lum = np.nan_to_num(img.mean(axis=2)).astype(np.float32)
-    w, why = _ps.solve_picture(lum, settings, library, d / "platesolve", hint, ra, dec, rep, name=grp)
+    w, why = _ps.solve_picture(lum, settings, library, layout.at(d, "platesolve"), hint, ra, dec, rep, name=grp)
     if w is None:
         entry["scale_check"] = f"not checked ({why})"
         return None, why in ("ASTAP not installed", "plate solving off (platesolve.enabled)")
@@ -204,10 +205,10 @@ def _keep_sky(d: Path, report: dict, w, shape, rep, grp: str, lens: dict | None 
     unchanged) and in its report.json, so other programs open the stack placed on the sky."""
     from astrocore.chart import add_sky, sky_record
     try:
-        add_sky([d / "stack.fits", d / "stack.xisf"], w)
+        add_sky([layout.at(d, "stack.fits"), layout.at(d, "stack.xisf")], w)
         report["sky"] = {**sky_record(w, shape, "plate solve of the stack (ASTAP)"),
                          **({"distortion": lens} if lens else {})}
-        (d / "report.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
+        layout.to(d, "report.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
     except (OSError, ValueError) as e:
         if rep:
             rep.warning(f"{grp}: the stack's sky coordinates weren't written ({e})")
@@ -232,7 +233,7 @@ def report_setups(out: Path, info: dict, rep=None) -> list[str]:
     finish takes its plate solve's hint from there. The groups whose report changed."""
     changed = []
     for grp, entry in group_gear(info).items():
-        p = Path(out) / "stacks" / grp / "report.json"
+        p = layout.at(Path(out) / "stacks" / grp, "report.json")
         try:
             report = json.loads(p.read_text(encoding="utf-8"))
             if report.get("gear_setup"):
@@ -285,7 +286,7 @@ def frame_focal(out: Path, info: dict, rep=None) -> list[str]:
         return []
     times = _frame_times(out)
     rows, msgs = [], []
-    for rp in sorted(stacks.glob("*/report.json")):
+    for rp in layout.reports(stacks):
         try:
             report = json.loads(rp.read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -294,9 +295,9 @@ def frame_focal(out: Path, info: dict, rep=None) -> list[str]:
                   and math.isfinite(f["scale"]) and f["scale"] > 0]
         if len(frames) < 2:
             continue
-        msgs += _group_focal(report.get("group") or rp.parent.name, report, frames, info, times, rows, rep)
+        msgs += _group_focal(report.get("group") or layout.result_of(rp).name, report, frames, info, times, rows, rep)
     if rows:
-        with open(stacks / FOCAL_CSV, "w", newline="", encoding="utf-8") as fh:
+        with open(layout.to(stacks, FOCAL_CSV), "w", newline="", encoding="utf-8") as fh:
             w = csv.DictWriter(fh, fieldnames=["frame", "group", "time", "scale_to_reference", "focal_mm"])
             w.writeheader()
             w.writerows(sorted(rows, key=lambda r: (r["group"], not r["time"], r["time"], r["frame"])))
@@ -305,7 +306,7 @@ def frame_focal(out: Path, info: dict, rep=None) -> list[str]:
 
 def _frame_times(out: Path) -> dict[str, str]:
     """Each frame's capture time from the night's manifest, by file name ({} without one)."""
-    man = out / "manifest.csv"
+    man = layout.at(out, "manifest.csv")
     if not man.exists():
         return {}
     try:

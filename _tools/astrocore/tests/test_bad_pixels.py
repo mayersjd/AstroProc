@@ -11,6 +11,7 @@ import pytest
 from astrocore import calibrate as C
 from astrocore import readers as R
 from astrocore.defaults import DEFAULTS
+from astrocore import layout
 
 CFA = [[0, 1], [3, 2]]
 H, W = 96, 128
@@ -175,7 +176,7 @@ def test_a_night_without_darks_uses_the_cameras_stored_map(tmp_path):
 
     n1 = _night(tmp_path, "night1", True, rng)
     s1 = C.run_calibrate(n1, lib, settings, reporter=Rep())
-    g1 = json.loads((n1 / "calibration" / "calibration.json").read_text())["groups"]["g1"]
+    g1 = json.loads(layout.at(n1, "calibration/calibration.json").read_text())["groups"]["g1"]
     assert g1["bad_pixels"]["from"] == "this night's dark"
     assert g1["bad_pixels"]["cols"] == [DEAD_COL]
     assert s1["groups"]["g1"]["bad_pixels"] == "this night's dark"
@@ -185,14 +186,14 @@ def test_a_night_without_darks_uses_the_cameras_stored_map(tmp_path):
     n2 = _night(tmp_path, "night2", False, rng)
     rep = Rep()
     s2 = C.run_calibrate(n2, lib, settings, reporter=rep)
-    g2 = json.loads((n2 / "calibration" / "calibration.json").read_text())["groups"]["g1"]
+    g2 = json.loads(layout.at(n2, "calibration/calibration.json").read_text())["groups"]["g1"]
     assert g2["bad_pixels"]["from"] == "stored map for Test camera (darks of 2026-11-02)"
     assert g2["bad_pixels"]["cols"] == [DEAD_COL]
     assert any("stored map for Test camera" in n for n in g2["notes"])
     assert any("stored map for Test camera" in line for line in rep.lines), "the report says which map"
     assert s2["groups"]["g1"]["bad_pixels"].startswith("stored map")
 
-    calib = C.Calibrator(n2 / "calibration")
+    calib = C.Calibrator(layout.at(n2, "calibration"))
     from astrocore import frames as F
     m, meta = F.read_mosaic(tmp_path / "night2_raw" / "light_0.fits")
     img, _ = calib.apply(m, "g1", meta)
@@ -207,7 +208,7 @@ def test_no_stored_map_when_switched_off(tmp_path):
     n1 = _night(tmp_path, "night1", True, rng)
     s1 = C.run_calibrate(n1, tmp_path / "lib", settings, reporter=Rep())
     assert not Path(s1["outputs"]["bad_pixel_maps"]).exists()
-    g1 = json.loads((n1 / "calibration" / "calibration.json").read_text())["groups"]["g1"]
+    g1 = json.loads(layout.at(n1, "calibration/calibration.json").read_text())["groups"]["g1"]
     assert g1["bad_pixels"]["map"] is None and g1["bad_pixels"]["cols"] == [DEAD_COL]
 
 
@@ -276,7 +277,7 @@ def test_a_night_gets_the_hot_pixels_its_dark_lacks(tmp_path):
     R.install()
     out = _night(tmp_path, "night", True, np.random.default_rng(3))
     lights, hot, near = star_night(CFA, 2.5)
-    paths = [r["path"] for r in csv.DictReader(open(out / "manifest.csv", encoding="utf-8"))]
+    paths = [r["path"] for r in csv.DictReader(open(layout.at(out, "manifest.csv"), encoding="utf-8"))]
     raw = Path(paths[0]).parent
     dark = [raw / f"dark_{i}.fits" for i in range(5)]
     rng = np.random.default_rng(4)
@@ -294,7 +295,7 @@ def test_a_night_gets_the_hot_pixels_its_dark_lacks(tmp_path):
         s["calibrate"].update(workers=1, hot_from_lights=on)
         rep = Rep()
         C.run_calibrate(out, tmp_path / f"lib{on}", s, reporter=rep)
-        g = json.loads((out / "calibration" / "calibration.json").read_text())["groups"]["g1"]
+        g = json.loads(layout.at(out, "calibration/calibration.json").read_text())["groups"]["g1"]
         found[on] = np.load(g["hot"]).astype(bool)
         assert ("from_lights" in g["bad_pixels"]) is on and any("that the dark doesn't have" in n for n in g["notes"]) is on
     assert not found[False].any()

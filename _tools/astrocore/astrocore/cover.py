@@ -16,6 +16,8 @@ import json
 import os
 from pathlib import Path
 
+from . import layout
+
 FILE_NAME = "cover.json"
 PICTURE_EXT = (".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp")
 
@@ -51,7 +53,7 @@ def write(folder, picture, tool: str, stage: str | None = None) -> Path | None:
         return None
     rec = {"tool": tool, "stage": stage, "picture": rel,
            "written": dt.datetime.now().isoformat(timespec="seconds")}
-    p = folder / FILE_NAME
+    p = layout.to(folder, FILE_NAME)
     tmp = p.with_name(p.name + ".tmp")
     tmp.write_text(json.dumps(rec, indent=2), encoding="utf-8")
     tmp.replace(p)
@@ -63,7 +65,7 @@ def read(folder) -> Path | None:
     one, or a picture that is gone or would lie outside the folder."""
     folder = Path(folder)
     try:
-        rec = json.loads((folder / FILE_NAME).read_text(encoding="utf-8"))
+        rec = json.loads(layout.at(folder, FILE_NAME).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     rel = rec.get("picture") if isinstance(rec, dict) else None

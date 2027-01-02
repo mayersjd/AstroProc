@@ -5,13 +5,14 @@ driver they are skipped with a line that says so."""
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from astrocore import gpu, gpustack  # noqa: E402
+from astrocore import gpu, gpucheck, gpustack  # noqa: E402
 from astrocore import localnorm, lensmap  # noqa: E402, F401
 from astrocore import stack as S  # noqa: E402
 
@@ -65,15 +66,20 @@ class _Threads(ThreadPoolExecutor):
 
 
 class _Rep:
+    tool = "deepskyproc"
+
     def __init__(self):
-        self.said, self.steps = [], []
+        self.said, self.steps, self.warned = [], [], []
 
     def progress(self, done, total, *a, **k):
         self.steps.append((done, total))
 
     def info(self, text):
         self.said.append(text)
-    warning = info
+
+    def warning(self, text):
+        self.said.append(text)
+        self.warned.append(text)
 
 
 def _frames(n=9, **more):
@@ -202,12 +208,32 @@ def test_the_setting_and_what_the_report_says(monkeypatch):
     assert S._engine({"interpolation": "lanczos"}, "g", "sigma", None, BAYER, (H, W), rep) == (None, None) and not rep.said
     with pytest.raises(ValueError, match="graphics_card"):
         S._engine({**SS, "graphics_card": "fast"}, "g", "sigma", None, BAYER, (H, W), rep)
+    asked = []
+    monkeypatch.setattr(gpucheck, "_ONCE", {})
+    monkeypatch.setattr(gpucheck, "_provide", lambda rep: asked.append(1) or "no connection")
     monkeypatch.setattr(gpu, "installed", lambda: False)
     gpu.forget()
-    card, says = S._engine(SS, "g", "sigma", None, BAYER, (H, W), rep)
-    assert card is None and says["used"] == "processor" and "wgpu" in says["why"] and "wgpu" in rep.said[-1]
+    # work that the card can't do: nothing is added for it, and no warning
     card, says = S._engine(SS, "g", "esd", None, BAYER, (H, W), rep)
-    assert card is None and "ESD" in says["why"]
+    assert card is None and "ESD" in says["why"] and not asked and not rep.warned
+    for group in ("g", "h"):
+        card, says = S._engine(SS, group, "sigma", None, BAYER, (H, W), rep)
+        assert card is None and says["used"] == "processor" and "wgpu" in says["why"] and "no connection" in says["why"]
+        assert rep.said[-1].startswith(f"{group}: stacked on the processor") and "wgpu" in rep.said[-1]
+    assert asked == [1] and len(rep.warned) == 1 and "graphics --install" in rep.warned[0]
+    gpu.forget()
+
+
+def test_a_package_that_was_added_is_used(monkeypatch):
+    """The card is looked for after the package is added, not before (#1719)."""
+    there = []
+    monkeypatch.setattr(gpucheck, "_ONCE", {})
+    monkeypatch.setattr(gpucheck, "_provide", lambda rep: there.append(1))
+    monkeypatch.setattr(gpu, "_adapter", lambda: there or pytest.fail("looked for before it was added"))
+    monkeypatch.setattr(gpu, "Card", lambda _adapter: SimpleNamespace(name="A card", info={"name": "A card", "driver": "1"}))
+    gpu.forget()
+    card, says = S._engine(SS, "g", "sigma", None, BAYER, (H, W), rep := _Rep())
+    assert card.name == "A card" and says["used"] == "graphics card" and not rep.warned
     gpu.forget()
 
 
