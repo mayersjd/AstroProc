@@ -57,6 +57,15 @@ def test_offline_gives_up_once(monkeypatch, tmp_path):
     assert not r2["ok"] and len(asked) == len(gaia.SERVERS)          # no new attempts
 
 
+def test_a_servers_error_stays_on_one_line(monkeypatch, tmp_path):
+    """A redirect that leads back to itself has a text of three lines, which broke up the log (#1778)."""
+    def fake(url, timeout=0):
+        raise urllib.error.HTTPError(url, 301, urllib.request.HTTPRedirectHandler.inf_msg + "Moved Permanently", None, None)
+    monkeypatch.setattr(urllib.request, "urlopen", fake)
+    error = gaia.fetch_catalog(83.8, -5.4, 0.5, 14, tmp_path)["error"]
+    assert "infinite loop. The last 30x" in error and "\n" not in error
+
+
 def test_wide_field_asked_in_small_cones(monkeypatch, tmp_path):
     """A 200 mm field (radius ~3.5 degrees) is asked for in ~1-degree cones; duplicates merged."""
     asked = []
