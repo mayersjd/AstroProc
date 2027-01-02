@@ -20,8 +20,8 @@ INTRO = ("Choose a deep-sky or comet picture and change its brightness, colour a
          "new picture; the ones you have stay as they are.")
 NO_LIBRARY = "No photo library chosen yet. Choose it in AstroProc settings… (File menu)."
 NONE_YET = "No pictures to adjust yet. Run deep-sky or comet processing: what it finishes shows here."
-WITHOUT = ("{} run{} of deep-sky or comet pictures {} left out: they were finished without the copy that the sliders need. Run "
-           "the tool again from its finish stage, with its setting “Finish: Adjustable” on.")
+WITHOUT = ("{} finished without the copy that the sliders need, so {} left out. Run the tool again from its finish stage, with its "
+           "setting “Finish: Adjustable” on.")
 PICK_ONE = "Choose a run in the list first."
 
 
@@ -126,7 +126,7 @@ class FinishPanel(QWidget):
                 self.pool.start(ThumbJob(str(cover), self.gen, self.sig, COVER))
             if str(r.path) == was:
                 self.list.setCurrentItem(it)
-        self.without_lab.setText(WITHOUT.format(without, "s" if without != 1 else "", "are" if without != 1 else "is"))
+        self.without_lab.setText(WITHOUT.format("A run was" if without == 1 else f"{without} runs were", "it is" if without == 1 else "they are"))
         self.without_lab.setVisible(bool(without))
         self._chosen()
 

@@ -12,11 +12,12 @@ from .live import interactive
 
 PROTOCOL = "adjust/1"
 KEPT = "adjust.npz"              # the half-size copy that a finish keeps beside its pictures (astrocore.keep)
+FINISHED = "finished"            # the folder of finished pictures, in every tool that can draw them again
 DEPTH = 3                        # <run>/<optics>/finished is 2 deep; a run of several nights or panels one more
 
 
-def kept_folders(run_folder: Path) -> list[Path]:
-    """The folders of finished pictures in a run that can be drawn again, in name order."""
+def _folders(run_folder: Path, wanted) -> list[Path]:
+    """The folders in a run that `wanted` says yes to, in name order."""
     found = []
 
     def look(d: Path, depth: int) -> None:
@@ -24,13 +25,24 @@ def kept_folders(run_folder: Path) -> list[Path]:
             subs = sorted(p for p in d.iterdir() if p.is_dir() and not p.name.startswith((".", "_")))
         except OSError:
             return
-        if (d / KEPT).is_file():
+        if wanted(d):
             found.append(d)
         if depth < DEPTH:
             for s in subs:
                 look(s, depth + 1)
     look(Path(run_folder), 0)
     return found
+
+
+def kept_folders(run_folder: Path) -> list[Path]:
+    """The folders of finished pictures in a run that can be drawn again, in name order."""
+    return _folders(run_folder, lambda d: (d / KEPT).is_file())
+
+
+def _finished(run_folder: Path) -> bool:
+    """Whether a run holds finished pictures at all. A deep-sky night's own run doesn't: they are in the target's combined
+    run. One with --no-finish doesn't either (#1659)."""
+    return bool(_folders(run_folder, lambda d: d.name == FINISHED and any(d.glob("*.jpg"))))
 
 
 def tool_of(run_folder: Path) -> str:
@@ -56,6 +68,8 @@ def why_not(run_folder: Path, tools: dict) -> str:
     if not can_adjust(tool):
         return "Only deep-sky and comet pictures can be adjusted so far."
     if not kept_folders(run_folder):
+        if not _finished(run_folder):
+            return "This run has no finished pictures. A deep-sky target's are in its combined run."
         return ("These pictures were finished without the copy that this needs. Run the tool again from its finish stage, "
                 "with its setting “Finish: Adjustable” on.")
     return ""
@@ -69,7 +83,7 @@ def runs_to_adjust(processed: Path, tools: dict) -> tuple[list[runs.Run], int]:
         if can_adjust(tools.get(tool_of(r.path))):
             if kept_folders(r.path):
                 ready.append(r)
-            else:
+            elif _finished(r.path):
                 without += 1
     return ready, without
 

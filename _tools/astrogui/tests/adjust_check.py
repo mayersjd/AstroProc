@@ -133,10 +133,12 @@ proc = tmp / "lib" / "_processed"
 log = tmp / "asked.jsonl"
 
 
-def run(obj: str, tool: str, *kept: str) -> Path:
-    p = proc / obj / "combined_processed-20261205-2100_v1.5.0"
+def run(obj: str, tool: str, *kept: str, name: str = "combined", made: bool = True) -> Path:
+    p = proc / obj / f"{name}_processed-20261205-2100_v1.5.0"
     (p / "finished").mkdir(parents=True)
     (p / "session.json").write_text(json.dumps({"tool": tool}))
+    if made:
+        (p / "finished" / "stretched.jpg").write_bytes(b"x")
     for k in kept:
         (p / k).mkdir(parents=True, exist_ok=True)
         (p / k / "adjust.npz").write_bytes(b"x")
@@ -144,6 +146,7 @@ def run(obj: str, tool: str, *kept: str) -> Path:
 
 
 nebula = run("M42", "deepskyproc", "300mm/finished", "50mm/finished")
+night = run("M42", "deepskyproc", name="2026-12-05", made=False)          # a night's own run holds no finished pictures
 planet, old, broken = run("Jupiter", "planetproc"), run("M31", "deepskyproc"), run("M33", "cometproc", "finished")
 info = {"title": "Deep-sky processing", "version": "1", "interactive": {"command": "adjust", "protocol": "adjust/1"}}
 launcher = Launcher([sys.executable, str(tmp / "tool.py"), str(log)], "python", "")
@@ -193,7 +196,7 @@ def asked(op: str) -> list[dict]:
 
 
 # ---- when it can't be used
-for folder, why in ((planet, "deep-sky and comet"), (old, "finish stage"), (broken, "Check setup")):
+for folder, why in ((planet, "deep-sky and comet"), (old, "finish stage"), (night, "combined run"), (broken, "Check setup")):
     panel.select_folder(folder)
     b = panel.adjust_btn
     check(not b.isEnabled() and why in b.toolTip(), f"greyed, and says why: {b.toolTip()}")
@@ -204,7 +207,7 @@ check(not finish.open_btn.isEnabled() and finish.list.count() == 0 and "photo li
 finish.set_root(proc)
 finish.refresh()
 check([finish.list.item(i).data(256) for i in range(finish.list.count())] == [str(nebula)], "only the run with its copy is listed")
-check(finish.without_lab.isVisible() and finish.without_lab.text().startswith("1 run of"), f"said: {finish.without_lab.text()}")
+check(finish.without_lab.isVisible() and finish.without_lab.text().startswith("A run was finished without"), f"said: {finish.without_lab.text()}")
 check(not finish.open_btn.isEnabled() and "Choose a run" in finish.open_btn.toolTip(), "nothing chosen yet")
 finish.list.setCurrentRow(0)
 finish.open_btn.click()
