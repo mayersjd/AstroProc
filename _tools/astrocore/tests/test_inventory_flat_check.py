@@ -65,3 +65,15 @@ def test_no_dark_or_bias_for_the_lights_leaves_the_scores_as_they_were():
     d = _set("dark unreadable")
     c = I.flat_check(lights, [(flat_r, None)], 3, {(flat_r.id, ""): right, ("lights", d.id): None}, d)
     assert c == a
+
+
+def test_a_flat_is_questioned_only_when_the_lights_are_clearly_flatter_without_it():
+    """On a target that fills the frame, no flat explains the background: with and without the flat it is as uneven (#1780)."""
+    flat = SimpleNamespace(id="flat right", date="2026-01-01", files=[])
+
+    def notes(none, with_flat):
+        out = []
+        assert I._best_flat({}, out, [flat], {"none": none, flat.id: with_flat}, "2026-01-01") is flat
+        return out
+    assert notes(0.1211, 0.1218) == [] and notes(0.05, 0.01) == []
+    assert "CHECK flat" in notes(0.01, 0.02)[0]

@@ -415,9 +415,13 @@ def _checked_flat(row: dict, notes: list, flats: list, under, lights: list[Frame
     return chosen
 
 
+FLAT_CLEARLY = 0.9      # the flat is questioned when the lights' background is flatter without it, at most this share as uneven as with it
+
+
 def _best_flat(row: dict, notes: list, ranked: list[CL.CalSet], scores: dict, night: str) -> CL.CalSet:
     """Among the checked flats (best fit first) that fit about as well as the best, the one closest in
-    time; fills the row's flat score and alternatives, and notes when no flat at all fits as well."""
+    time; fills the row's flat score and alternatives, and notes when no flat at all fits clearly better. On a target that
+    fills the frame no flat explains the background, and the two come out nearly the same (#1780)."""
     best = scores[ranked[0].id]
     close = [s for s in ranked if scores[s.id] <= best * 1.15]
     chosen = min(close, key=lambda s: (CL.nearness(s), CL._days(s.date, night)))
@@ -425,8 +429,8 @@ def _best_flat(row: dict, notes: list, ranked: list[CL.CalSet], scores: dict, ni
     alts = [f"{s.id} ({scores[s.id]:.4f})" for s in ranked if s is not chosen]
     alts.append(f"no flat ({scores['none']:.4f})")
     row["flat_alternatives"] = "; ".join(alts)
-    if scores.get("none", float("inf")) <= scores[chosen.id]:
-        notes.append(f"CHECK flat: the lights' background fits no flat at all as well as {chosen.id} "
+    if scores.get("none", float("inf")) < FLAT_CLEARLY * scores[chosen.id]:
+        notes.append(f"CHECK flat: the lights' background fits no flat at all better than {chosen.id} "
                      f"({scores['none']:.4f} vs {scores[chosen.id]:.4f})")
     return chosen
 
