@@ -108,3 +108,18 @@ def test_the_header_says_the_clocks_zone(tmp_path, local, utc, zone):
         assert "FITS" in note
     settings["site"]["timezone"] = "UTC+9"                       # a zone set by hand wins
     assert skygeom.site_and_clock(settings, str(f), None)[0]["timezone"] == "UTC+9"
+
+
+def test_the_scale_line_says_when_the_motion_is_the_earths_centres():
+    """Without a site, the scale from the comet's motion can be a per cent off for a near comet (#1693)."""
+    from cometproc.skygeom import _motion_geometry
+    said = []
+    rep = type("Rep", (), {"info": lambda self, t: said.append(t), "warning": lambda self, t: said.append("! " + t)})()
+    motion = {"span_min": 60, "speed_px_min": 2.0, "direction_deg": 10.0}
+    for from_ground in (True, False):
+        out = {}
+        _motion_geometry(out, {"mirrored": False}, 4.3, 750.0, 1.183, {"sun_pa_deg": 90.0}, {"speed_arcsec_min": 2.346, "pa_deg": 20.0},
+                         motion, "C/2022 E3", rep, from_ground)
+        assert out["measured_scale_arcsec_px"] == 1.173
+    assert "1.173" in said[0] and "centre" not in said[0]
+    assert "without your site" in said[1] and len(said) == 2

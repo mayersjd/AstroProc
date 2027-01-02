@@ -244,8 +244,9 @@ def _solved_geometry(out_d: dict, wcs, shape, co: dict, pu, focal: float, expect
 
 
 def _motion_geometry(out_d: dict, co: dict, pu, focal: float, expected, row: dict, mo, motion, target: str,
-                     rep) -> None:
-    """With no plate solve: scale and orientation from the comet's measured motion against the stars."""
+                     rep, from_ground: bool) -> None:
+    """With no plate solve: scale and orientation from the comet's measured motion against the stars. from_ground: its
+    motion on the sky is the one seen from the site, not from the Earth's centre."""
     if expected and motion and motion["span_min"] >= 5:
         pred = mo["speed_arcsec_min"] / expected
         out_d["predicted_px_min"] = pred
@@ -275,7 +276,8 @@ def _motion_geometry(out_d: dict, co: dict, pu, focal: float, expected, row: dic
                         "(site.timezone, site.clock_offset_s) or the star alignment (track.jpg)")
             msg = ""
     if msg:
-        rep.info(msg)
+        rep.info(msg if from_ground else msg + "; without your site, the motion is the one seen from the Earth's centre, "
+                 "so for a near comet the scale can be a few per cent off")
 
 
 def sky_geometry(settings, session, meta, ref, tmin, t0, motion, good, out, library, rep,
@@ -306,5 +308,6 @@ def sky_geometry(settings, session, meta, ref, tmin, t0, motion, good, out, libr
         if es["enabled"] and "ephemeris" in out_d:
             rep.info("no scale or orientation: the chart is left out")
         return out_d
-    _motion_geometry(out_d, co, pu, focal, expected, row, mo, motion, target, rep)
+    _motion_geometry(out_d, co, pu, focal, expected, row, mo, motion, target, rep,
+                     from_ground=site.get("latitude") is not None and site.get("longitude") is not None)
     return out_d
