@@ -750,11 +750,11 @@ def _synthetic_flat(g: str, info: dict, cs: dict, cal: Path, out: Path) -> None:
 
 
 def _master_dest(where, sid: str, kind: str, key: str) -> Path:
-    """Where a master is kept: a library set's in the shared folder (calibrate.share_library_masters),
-    else in this run's calibration folder."""
+    """Where a master is kept: a library set's, and one's in the target's folder that serves several nights, in the
+    shared folder (calibrate.share_library_masters), else in this run's calibration folder."""
     sets, cs, shared, cal = where
     s = sets[sid]
-    if s["source"] == "library" and cs["share_library_masters"]:
+    if s["source"] in ("library", "target") and cs["share_library_masters"]:
         cam = _slug(s.get("camera") or "camera")
         return shared / cam / f"{kind}_{_slug(sid.split('/', 2)[-1])}_{key}.npy"
     return cal / f"{kind}_{_slug(sid)}_{key}.npy"
