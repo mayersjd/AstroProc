@@ -45,7 +45,7 @@ def small_repo(tmp_path):
     (tools / "faketool" / "faketool" / "__init__.py").write_text("")
     (tools / "faketool" / "faketool" / "clip.py").write_bytes(b"def clip(x):\n    return x if x < 10 else 10\n\n\ndef twice(x):\n    return x * 2\n")
     (tools / "faketool" / "tests" / "test_clip.py").write_text("from faketool.clip import clip\n\n\ndef test_clip():\n    assert clip(3) == 3 and clip(50) == 10\n")
-    (tools / "faketool" / "tests" / "test_other.py").write_text("def test_other():\n    assert True\n")
+    (tools / "faketool" / "tests" / "test_other.py").write_text("def test_other():\n    assert 'clip' != 'clap'\n")
     git(tmp_path, "init", "-q")
     git(tmp_path, "add", "-A")
     return tools
@@ -54,7 +54,7 @@ def small_repo(tmp_path):
 def test_faults_that_no_test_notices_are_listed(small_repo):
     module = "faketool/faketool/clip.py"
     tests = F.tests_of(module, small_repo)
-    assert tests == ["faketool/tests/test_clip.py"]                          # test_other.py doesn't name the module
+    assert tests == ["faketool/tests/test_clip.py"]                          # test_other.py only has its name in a text
     before = (small_repo / module).read_bytes()
     tried, missed = F.try_faults(module, tests, 100, 1, small_repo)
     # x < 10 turned round and the 10 returned are noticed; the limit of 15 and twice(), which has no test, are not

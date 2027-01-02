@@ -71,3 +71,17 @@ def test_the_sky_round_a_star_adds_no_grain(tmp_path, monkeypatch):
         r = np.hypot(xx - x, yy - y)
         assert layer[r < 1.5].mean() > 0.9 * light[r < 1.5].mean() and layer[r < 12].sum() > 0.9 * light[r < 12].sum(), (x, y)
         assert layer[(r > 16) & (r < 26)].mean() < 0.05 * sky, (x, y)       # was 0.4 of the noise: its bright half
+
+
+def test_only_small_bright_things_are_compact_sources():
+    """Two stars are found, a wide glow and what is kept out aren't, and the mask reaches a little round each star."""
+    yy, xx = np.mgrid[0:200, 0:300].astype(np.float32)
+    def blob(x, y, sigma, peak):
+        return peak * np.exp(-0.5 * (np.hypot(xx - x, yy - y) / sigma) ** 2)
+    noise = np.random.default_rng(3).normal(0, 0.001, (200, 300, 3)).astype(np.float32)
+    img = (noise + (blob(40, 60, 2, 0.05) + blob(240, 150, 2, 0.05) + blob(150, 100, 40, 0.05))[..., None]).astype(np.float32)
+    kept_out = np.hypot(xx - 240, yy - 150) < 12
+    found = F.compact_sources(img, np.ones((200, 300), bool), None)
+    assert found[60, 40] and found[150, 240] and not found[100, 150] and found.mean() < 0.06
+    found = F.compact_sources(img, np.ones((200, 300), bool), kept_out)
+    assert found[60, 40] and not found[150, 240]

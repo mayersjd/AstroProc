@@ -8,7 +8,7 @@ faults that no test noticed (the release audit, area 5).
 A fault turns a comparison round, swaps a plus and a minus (or times and divided by), or changes a constant by half. The
 working tree is never touched: the tracked files under _tools, as they are now, are copied to a temporary folder first.
 
-With no tests named, the ones run are the test_*.py files that name the module: its own tool's, or else the other tools'. A test
+With no tests named, the ones run are the test_*.py files that import the module: its own tool's, or else the other tools'. A test
 file that isn't a pytest one (unit_check.py) is run as a script. A test that runs far longer than without a fault counts as noticing it.
 
 A person reads the list: some faults change nothing that matters, such as a limit no real value comes near. Check what is
@@ -20,7 +20,6 @@ import argparse
 import ast
 import os
 import random
-import re
 import shutil
 import subprocess
 import sys
@@ -93,13 +92,23 @@ def _changes(source: bytes, fault: Fault, tree: ast.AST) -> bool:
         return False
 
 
+def _imports(source: str, name: str) -> bool:
+    """Whether the source imports the module, by any of the ways to write that."""
+    for node in ast.walk(ast.parse(source)):
+        names = [a.name for a in node.names] if isinstance(node, (ast.Import, ast.ImportFrom)) else []
+        if isinstance(node, ast.ImportFrom):
+            names.append(node.module or "")
+        if any(name in n.split(".") for n in names):
+            return True
+    return False
+
+
 def tests_of(module: str, tools_dir: Path = TOOLS_DIR) -> list[str]:
-    """The test_*.py files of the module's tool that name the module, or else those of the other tools."""
+    """The test_*.py files of the module's tool that import the module, or else those of the other tools."""
     path = Path(module)
     name = path.parent.name if path.stem == "__init__" else path.stem
-    named = re.compile(rf"\b{re.escape(name)}\b")
     found = [t.relative_to(tools_dir).as_posix() for t in sorted(tools_dir.glob("*/tests/test_*.py"))
-             if named.search(t.read_text(encoding="utf-8"))]
+             if _imports(t.read_text(encoding="utf-8"), name)]
     return [t for t in found if t.startswith(f"{path.parts[0]}/")] or found
 
 
