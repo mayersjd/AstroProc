@@ -981,10 +981,15 @@ def _close_up_radius(T: DiscTool, gear, t, scale, site):
 def _mosaic_warnings(result: dict, report: dict) -> dict:
     """The mosaic report's warnings (panels left out, visible seams, no disc) added to the result; the
     report's disc."""
+    def name(k):
+        """Panel k as its capture is called."""
+        return str(result["panels"][k]).rsplit("/", 1)[-1]
+
     if report.get("left_out"):
-        result["warnings"].append(f"panels left out of the mosaic (no overlap found): {report['left_out']}")
+        result["warnings"].append("left out of the mosaic: " + ", ".join(f"{name(p['panel'])} ({p['reason']})" for p in report["left_out"]))
     if report.get("seams_flagged"):
-        result["warnings"].append(f"seams still visible between panels {report['seams_flagged']}")
+        result["warnings"].append("a seam is still visible between "
+                                  + ", ".join(f"{name(i)} and {name(j)}" for i, j in report["seams_flagged"]))
     d = report.get("disc") or {}
     if d.get("reason"):
         result["warnings"].append(f"mosaic disc: {d['reason']}")
