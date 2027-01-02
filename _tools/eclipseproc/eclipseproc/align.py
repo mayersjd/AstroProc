@@ -824,6 +824,8 @@ def solve(frames: list[dict], min_cc: float = 0.5, moon_tol: float = 1.5, log=No
     byid = {f["id"]: f for f in frames}
     ts, px, py, th = _tracks(_trusted(method), byid, maps)
     limb = _usable_limb(limb, moon_speed, run_ref[ref_run])
+    check = limb.get("check") if limb else None              # what hdr.choose_direction compared
+    limb = {k: v for k, v in limb.items() if k != "check"} if limb else None
     if len(ts) < 4 and limb:
         ts, px, py, th = _tracks([f["id"] for f in frames], byid, maps)      # for the report only
     if len(ts) < 4:
@@ -861,6 +863,7 @@ def solve(frames: list[dict], min_cc: float = 0.5, moon_tol: float = 1.5, log=No
            "moon_speed_fitted_px_s": speed_fit, "moon_speed_ephemeris_px_s": moon_speed or None,
            "moon_direction_from_limb": limb if limb and "runs" in limb else None,
            "moon_direction_from_phases": limb if limb and "runs" not in limb else None,
+           "moon_direction_check": check,
            "trusted_span_s": [float(ts.min()), float(ts.max())],
            **_moon_run_report(frames, maps, method, byid, outliers),
            "moon_track_rms_px": float(np.sqrt(np.mean(np.r_[rx, ry] ** 2))),

@@ -823,8 +823,8 @@ DIRECTION_MAX_DEG = 2.0          # their Moons must agree on the camera's angle 
 
 def moon_direction(session_out: Path, rows: list[dict], settings: dict, cal: tuple, t_mid: float) -> dict | None:
     """The way the Moon crosses the Sun in the picture, from the partial phases (#1686): each shows where the Moon stands
-    beside the Sun, which gives the camera's angle on the sky, and the ephemeris says the rest. For the HDR stage, where
-    nothing in the totality frames themselves shows it. As align.limb_direction gives it: angle_deg (x right, y down) and
+    beside the Sun, which gives the camera's angle on the sky, and the ephemeris says the rest. For the HDR stage,
+    which compares it with what the totality frames themselves show (hdr.choose_direction). As align.limb_direction gives it: angle_deg (x right, y down) and
     rot_deg_s (the sky's turn in the picture) at t_mid, the middle of totality in the frames' own seconds. None without a
     site, or when the phases are too few or don't agree."""
     quiet = Reporter("eclipseproc", stream_human=io.StringIO())
