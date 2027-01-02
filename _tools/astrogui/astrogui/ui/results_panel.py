@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QDial
 from ..core import adjusting, diagnosis, framebrowser, gallery, gearinfo, linear, overtime, runs
 from . import look
 from .file_viewer import FileViewer, PictureView
+from .file_list import FileList, OpenList
 from .gallery_view import GalleryView
 from .overflow_row import OverflowRow
 from .thumbs import THUMB, ThumbJob, ThumbSignals
@@ -325,7 +326,7 @@ class ResultsPanel(QWidget):
         self._diag: list = []
         self._diag_run: Path | None = None
         trl.addWidget(self.diag_box)
-        self.images = QListWidget()
+        self.images = OpenList()
         self.images.setAccessibleName("Pictures")
         self.images.setViewMode(QListWidget.ViewMode.IconMode)
         self.images.setIconSize(QSize(THUMB, THUMB))
@@ -335,16 +336,13 @@ class ResultsPanel(QWidget):
         self.images.setWordWrap(True)
         self.images.setUniformItemSizes(True)
         self.images.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self.images.itemDoubleClicked.connect(self._open_image)
+        self.images.opened.connect(self._open_image)
         trl.addWidget(self.images, 1)
         right.addWidget(top_right)
-        self.files = QListWidget()
-        self.files.setAccessibleName("Other files")
-        self.files.itemDoubleClicked.connect(lambda it: self.open_file(it.data(Qt.ItemDataRole.UserRole)))
-        self.files.setToolTip("Double-click a file to open it in AstroProc's file viewer (a CSV list a tool asks "
-                              "you to check can be edited and saved there); each file there can also open in "
-                              "your system's program")
-        right.addWidget(self.files)
+        self.file_list = FileList()
+        self.file_list.open_requested.connect(lambda p: self.open_file(p))
+        self.files = self.file_list.list
+        right.addWidget(self.file_list)
         right.setSizes([600, 180])
         split.addWidget(right)
         split.setSizes([280, 900])
@@ -376,7 +374,7 @@ class ResultsPanel(QWidget):
         self.path_lab.setText("")
         self.latest.clear()
         self.images.clear()
-        self.files.clear()
+        self.file_list.clear()
         self.sum_lab.hide()
         self.gear_box.hide()
         self.diag_box.hide()
@@ -585,16 +583,12 @@ class ResultsPanel(QWidget):
         self.gen += 1
         self.pool.clear()           # thumbnails still queued for the previous folder are not wanted
         self.images.clear()
-        self.files.clear()
         self._items = {}
         imgs, others = self._scan(folder)
         cover = self._cover_first(folder, imgs)
         self._paths = imgs
         self._add_pictures(imgs, cover)
-        for p in others:
-            it = QListWidgetItem(os.path.relpath(p, folder))
-            it.setData(Qt.ItemDataRole.UserRole, p)
-            self.files.addItem(it)
+        self.file_list.set_files(others, folder)
         self._show_counts(folder, imgs, others)
 
     def _cover_first(self, folder: Path, imgs: list[str]) -> str | None:
@@ -643,7 +637,7 @@ class ResultsPanel(QWidget):
         more = f" (first {MAX_IMAGES} shown)" if len(imgs) >= MAX_IMAGES else ""
         n, k = len(imgs), len(others)
         self.note.setText(f"{n} picture{'s' if n != 1 else ''}{more}, {k} other file{'s' if k != 1 else ''}. "
-                          f"Double-click a picture to view it; arrow keys step through them.")
+                          f"Double-click a picture or a file to open it.")
 
     def refresh_latest(self) -> None:
         """The newest runs of every tool (the list at the top left)."""

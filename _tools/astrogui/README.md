@@ -314,8 +314,10 @@ one you used last.
   `manifest.csv`, so a class you changed there shows as it now is. On a finished deep-sky or comet picture with a plate
   solve, a click on an object rings it and says what it is: its name, type, size and magnitude, and its place in the
   sky [[19](#ref-astrogui-chartobjects)].
-- **The file viewer** opens the run's other files too, double-clicked in the list under the thumbnails:
-  one window, with a tab for each file [[20](#ref-astrogui-file_viewer)]. A 16-bit or 32-bit TIFF and a FITS picture
+- **Other files**, under the thumbnails, lists the files that aren't pictures, with an icon for each kind. Double-click one,
+  or choose it and press Enter or **Open**, and it opens in the file viewer. **Show in folder** shows it in your file manager.
+  A right-click has both, and **Copy path**.
+- **The file viewer** opens pictures and other files in one window, with a tab for each file [[20](#ref-astrogui-file_viewer)]. A 16-bit or 32-bit TIFF and a FITS picture
   are stretched to show their faint parts, and a FITS file's header and parts show beside it (a
   compressed or multi-part file too). GIFs and MP4 videos play. JSON shows as a tree, with its raw text a
   click away. Markdown and HTML are shown as pages, and text and logs have Find (a log opens at its end).

@@ -231,6 +231,31 @@ else:
           "the starred run is marked in Latest runs")
     check(all(panel.files.item(i).text() != runs.STAR_FILE for i in range(panel.files.count())),
           "starred.txt isn't listed among the run's files")
+    # the files under the pictures can be opened, and it shows (#1755)
+    fl = panel.file_list
+    check(panel.files.count() == 2 and "(2)" in fl.head_lab.text() and "double-click" in fl.head_lab.text()
+          and all(not panel.files.item(i).icon().isNull() for i in range(2)), f"the files' heading says how to open one: {fl.head_lab.text()!r}")
+    check(not fl.open_btn.isEnabled() and "Choose a file" in fl.open_btn.toolTip(), "Open waits for a file to be chosen")
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    opened = []
+    panel_open, panel.open_file = panel.open_file, lambda p, pictures=None: opened.append(p)
+    panel.files.setCurrentRow(1)
+    want = panel.files.item(1).data(0x0100)
+    fl.open_btn.click()
+    QTest.keyClick(panel.files, Qt.Key.Key_Return)
+    panel.files.itemDoubleClicked.emit(panel.files.item(1))
+    menu = fl.menu(panel.files.item(1))
+    menu.actions()[0].trigger()
+    check(opened == [want] * 4, f"Open, Enter, a double-click and the menu each open it once ({len(opened)})")
+    check([a.text() for a in menu.actions()] == ["Open", "Show in folder", "Copy path"] and fl.menu(None) is None, "its menu has all three")
+    menu.actions()[2].trigger()
+    check(app.clipboard().text() == str(Path(want)), "Copy path copies the file's path")
+    pic = panel.images.item(0).data(0x0100)
+    panel.images.setCurrentRow(0)
+    QTest.keyClick(panel.images, Qt.Key.Key_Enter)
+    check(opened[-1] == pic, "Enter opens a picture too")
+    panel.open_file = panel_open
     panel.starred_cb.setChecked(True)
     check(panel.latest.count() == 1 and panel.latest.item(0).data(0x0100) == str(run_a)
           and "Starred runs" in panel.latest_lab.text(), "Starred only lists the starred runs")
