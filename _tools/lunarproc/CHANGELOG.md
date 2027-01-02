@@ -1,5 +1,23 @@
 # lunarproc changelog
 
+## 0.13.0
+
+- **Fix** ([#1723](https://github.com/mayersjd/AstroProc/issues/1723)): a close-up that shows part of the Moon's disc is turned to north by how its lit part fits the phase, to within 15 degrees in the test. It
+was turned wrong by tens of degrees. When the frame shows too little to tell, or the night side, the picture is left as shot, with a warning. `finish.camera_pa_deg` is still the exact way.
+
+**Results change:** the orientation of such close-ups. Run again from **process**.
+- **Fix** ([#1726](https://github.com/mayersjd/AstroProc/issues/1726)): a mosaic that ends on the surface no longer has a bright rim along its outer edge, and the rest isn't darkened by it.
+
+**Results change:** such mosaics. Run again from **process**.
+- **Breaking change:** a run's files are in three folders ([#1757](https://github.com/mayersjd/AstroProc/issues/1757)): `finished`, with `final.png`, `.tif` and `.jpg`; `linear`, with
+`stack_linear.tif`; and `details`, with previews, calibration, reports and everything else for checking how it went.
+A script of yours that opens a run's files needs the new places: `final.png` is now `finished/final.png`, `stack_linear.tif` is `linear/stack_linear.tif` and `report.json` is `details/report.json`. The interface page
+(*Three folders in every result*) has the rule. Runs you already have stay as they are, and a later stage still works on them. Results are unchanged.
+- **Fix** ([#1781](https://github.com/mayersjd/AstroProc/issues/1781)): the report says that the north found from part of the lit side is within about 15 degrees, as the README does; it said 10. Results are unchanged.
+- **Results change:** with astrocore 3.0: a close-up of the surface is no longer given a limb that it doesn't have ([#1722](https://github.com/mayersjd/AstroProc/issues/1722)), its blur is measured
+from its own detail ([#1724](https://github.com/mayersjd/AstroProc/issues/1724)), a mosaic's panels keep their contrast ([#1725](https://github.com/mayersjd/AstroProc/issues/1725)), and captures whose files don't say when they were taken are filed
+as undated ([#1728](https://github.com/mayersjd/AstroProc/issues/1728)). Run again from **process**, and from **scan** for the last.
+
 ## 0.12.0
 
 - **Breaking change:** lunarproc needs Python 3.11 or newer ([#1267](https://github.com/mayersjd/AstroProc/issues/1267)); Python 3.10 no longer gets fixes. Setup uses Python 3.13, so this only touches a copy that was set up with 3.10: run setup again, and it makes the environment again by itself (or `--only lunarproc --rebuild`). Results are unchanged.

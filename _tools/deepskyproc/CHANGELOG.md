@@ -3,6 +3,29 @@
 Results are never overwritten: every run writes its own stamped folder
 (`<night>_processed-YYYYMMDD-HHMM_v<version>`, since 0.12 the first run too).
 
+## 3.0.0
+
+- **Fix** ([#1662](https://github.com/mayersjd/AstroProc/issues/1662)): `refinish` warns when `--set` names a setting of a stage before the finish, such as
+`stack.min_frames`, says which stage to run from instead, and doesn't record it. It changed nothing before either. Results are unchanged.
+- **Fix** ([#1701](https://github.com/mayersjd/AstroProc/issues/1701)): a full disk, a read-only folder, or a table that is open in another program ends a run with one line that says what to
+do, instead of a stack trace. So does Ctrl+C on a command line. Results are unchanged.
+- **Fix** ([#1730](https://github.com/mayersjd/AstroProc/issues/1730)): the strip that a flat leaves along an edge is taken away also when the flat was used on nights whose framing hardly moved.
+Those nights can't tell such a strip from sky, and they counted as evidence that there is none. Each measurement now says how much of
+a strip it would have found at each edge, and nights that see less than half don't count there.
+**Results change:** deep-sky targets whose flat leaves a strip along an edge. Run again from **integrate**. A flat's measurements from other
+targets' earlier runs count again once those targets are run from **stack**.
+- **Breaking change:** a run's files are in three folders ([#1757](https://github.com/mayersjd/AstroProc/issues/1757)): `finished`, with the natural, HDR and enhanced pictures; `linear`, with
+`combined.fits`, `stack.fits` and the prepared stacks; and `details`, with previews, calibration, reports and everything else for checking how it went.
+A script of yours that opens a run's files needs the new places: `<optics>/finished/report.json` is now `<optics>/details/finish/report.json`, `<optics>/combined.fits` is `<optics>/linear/combined.fits` and `manifest.csv` is `details/manifest.csv`. The interface page
+(*Three folders in every result*) has the rule. Runs you already have stay as they are, and a later stage still works on them. Results are unchanged.
+- **Results change:** with astrocore 2.0, which deepskyproc 2.0.0 already needs, and this changelog didn't say so
+([#1709](https://github.com/mayersjd/AstroProc/issues/1709)): noise reduction keeps the bright parts of nebulae and galaxies ([#1377](https://github.com/mayersjd/AstroProc/issues/1377)), a high `finish.stretch_level` keeps lifting
+the faint parts ([#1578](https://github.com/mayersjd/AstroProc/issues/1578)), nights without darks or with an incomplete one lose their hot pixels
+([#1594](https://github.com/mayersjd/AstroProc/issues/1594), [#1617](https://github.com/mayersjd/AstroProc/issues/1617)), a nebula that fills the picture isn't taken for sky
+([#1595](https://github.com/mayersjd/AstroProc/issues/1595)), and JPEGs have no contour steps ([#1626](https://github.com/mayersjd/AstroProc/issues/1626)). Run again from **calibrate** for all of them, or from **finish** for
+the pictures alone. So do astrocore 3.0's fixes for the brightest stars, the stars at the picture's edge and the faint parts of a nebula that fills the
+picture. Darks, flats and masters of another date in a target's folder count from **inventory**.
+
 ## 2.0.0
 
 - `finished/` has one more file, `adjust.npz` ([#1265](https://github.com/mayersjd/AstroProc/issues/1265)): a half-size copy of the picture from before the stretch, about 2 MB per megapixel, so that its look can be changed at once. `finish.adjustable` on `false` leaves it out. Results are unchanged.

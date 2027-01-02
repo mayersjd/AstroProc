@@ -1,5 +1,18 @@
 # planetproc changelog
 
+## 3.0.0
+
+- **Fix** ([#1701](https://github.com/mayersjd/AstroProc/issues/1701)): a full disk, a read-only folder, or a table that is open in another program ends a run with one line that says what to
+do, instead of a stack trace. Results are unchanged.
+- **Fix** ([#1729](https://github.com/mayersjd/AstroProc/issues/1729)): the report says when a 16-bit FITS capture lacks the `BZERO` of its unsigned values, and
+that the values were put right. Such a capture was read as black frames before.
+
+**Results change:** such captures only, which gave no result before. Run again from **scan**.
+- **Breaking change:** a run's files are in three folders ([#1757](https://github.com/mayersjd/AstroProc/issues/1757)): `finished`, with `final.png` and `final.tif`; `linear`, with
+`stack_linear.tif`; and `details`, with previews, calibration, reports and everything else for checking how it went.
+A script of yours that opens a run's files needs the new places: `final.png` is now `finished/final.png`, `stack_linear.tif` is `linear/stack_linear.tif` and `report.json` is `details/report.json`. The interface page
+(*Three folders in every result*) has the rule. Runs you already have stay as they are, and a later stage still works on them. Results are unchanged.
+
 ## 2.0.0
 
 - **Breaking change:** planetproc needs Python 3.11 or newer ([#1267](https://github.com/mayersjd/AstroProc/issues/1267)); Python 3.10 no longer gets fixes. Setup uses Python 3.13, so this only touches a copy that was set up with 3.10: run setup again, and it makes the environment again by itself (or `--only planetproc --rebuild`). Results are unchanged.
