@@ -20,6 +20,7 @@ from typing import Callable, Iterator, NamedTuple
 
 from .. import resources as R
 from .. import workers as W
+from ..events import disk_trouble
 from . import sources, stack
 from .events import Kept
 
@@ -152,4 +153,4 @@ def crashed(e: BaseException) -> str:
     """Why a capture whose process ended with `e` has no result."""
     if isinstance(e, BrokenProcessPool):
         return "its process was stopped by the system, most likely because the computer ran out of memory"
-    return f"worker crashed: {type(e).__name__}: {e}"
+    return disk_trouble(e) or f"worker crashed: {type(e).__name__}: {e}"

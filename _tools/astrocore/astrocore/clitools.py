@@ -275,7 +275,10 @@ def paused(rep, message: str, outputs: dict, shown: dict | None = None) -> int:
 
 def failed(rep, e: BaseException, outputs: dict) -> int:
     """Any failure as an error event with its stack trace, saved as crash.txt in the session's run
-    folder (Reporter.crash); the readable output prints the trace."""
-    rep.crash(e)
+    folder (Reporter.crash); the readable output prints the trace. Ctrl+C is told as what it is."""
+    if isinstance(e, KeyboardInterrupt):
+        rep.error("cancelled")
+    else:
+        rep.crash(e)
     rep.run_done("error", outputs)
     return EXIT_FAILED

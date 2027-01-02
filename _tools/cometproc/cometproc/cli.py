@@ -545,9 +545,12 @@ def main(argv: list[str] | None = None) -> int:
     if not clitools.root_or_error(rep, root):
         return EXIT_ARGS
     gen = settings["general"]
-    if args.command == "lightcurve":
-        return lightcurve_command(args, root, settings, dsk, rep)
-    return _process(args, root, settings, dsk, gen, rep)
+    try:
+        if args.command == "lightcurve":
+            return lightcurve_command(args, root, settings, dsk, rep)
+        return _process(args, root, settings, dsk, gen, rep)
+    except (Exception, KeyboardInterrupt) as e:  # noqa: BLE001 - what the stages don't catch themselves, as an event too
+        return clitools.failed(rep, e, {})
 
 
 def _lightcurve_one(cdir: Path, settings: dict, rep, overwrite: bool, auto: bool = False) -> dict | None:

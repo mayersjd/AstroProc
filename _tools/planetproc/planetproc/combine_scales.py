@@ -24,7 +24,6 @@ scales fit.
 from __future__ import annotations
 
 import time
-import traceback
 from pathlib import Path
 
 import numpy as np
@@ -32,6 +31,7 @@ import numpy as np
 from . import __version__, combine, ephem, post
 from . import _lucky  # noqa: F401  (astrocore found, or a clear error)
 from astrocore import scales as S
+from astrocore.events import failure
 from astrocore.lucky import sources
 from astrocore.lucky.imgutil import disc_mask
 from .config import planet_profile
@@ -292,7 +292,7 @@ def run(group_stacks, cfg, out, prog, write_outputs, prev=None):
         result["status"] = "ok"
         prog.log(f"    combined {len(used)} stacks in {time.time() - t0:.0f}s -> {out}")
     except Exception as e:  # noqa: BLE001 - a failed combination must not stop the run
-        result.update(status="failed", reason=f"{type(e).__name__}: {e}", traceback=traceback.format_exc())
+        result.update(failure(e))
     result["elapsed_s"] = round(time.time() - t0, 1)
     return rec, result
 

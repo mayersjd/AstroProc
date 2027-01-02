@@ -697,7 +697,7 @@ def main(argv: list[str] | None = None) -> int:
             rep.session_done(status, sess.out)
             if status != "paused" and not pause:
                 zips.clear()
-    except Exception as e:  # noqa: BLE001 - report any failure as an event
+    except (Exception, KeyboardInterrupt) as e:  # noqa: BLE001 - report any failure as an event
         return clitools.failed(rep, e, outputs)
 
     return _end_of_run(args, rep, root, ctx, stages, pause, sessions, gear_pauses, worst, outputs)

@@ -1,8 +1,9 @@
 """A warning's items: carried as a list in the JSON event, one line each in the readable output."""
+import errno
 import io
 import json
 
-from astrocore.events import Reporter
+from astrocore.events import Reporter, disk_trouble, failure, recorded
 from astrocore.lucky.events import Reporter as LuckyReporter
 
 
@@ -56,3 +57,53 @@ def test_each_family_keeps_its_fields():
     assert list(lucky[-1]) == ["event", "tool", "time", "stage", "session", "status", "out"]
     assert lucky[3]["message"] == "x"
     assert _events(LuckyReporter, quiet=True) == [] and _events(Reporter, quiet=True) == []
+
+
+def _raised(e, cause=None):
+    try:
+        raise e from cause
+    except OSError as err:
+        return err
+    except RuntimeError as err:
+        return err
+
+
+def test_a_full_disk_says_what_to_do(tmp_path):
+    """No stack trace and no crash.txt: it isn't a fault in the tool. NumPy's and a wrapped error are known too (#1701)."""
+    full = OSError(errno.ENOSPC, "No space left on device", str(tmp_path / "stack.tif"))
+    for e in (full, OSError("1620000 requested and 1441264 written"), _raised(RuntimeError("stage"), full)):
+        for json_mode in (True, False):
+            out, err = io.StringIO(), io.StringIO()
+            rep = Reporter("t", json_mode=json_mode, stream_human=err, stream_json=out)
+            rep.session_start("s", "in", tmp_path, "2026-01-10")
+            assert rep.crash(e, f"stack failed: {type(e).__name__}: {e}") is None
+            said = json.loads(out.getvalue().splitlines()[-1]) if json_mode else {"message": err.getvalue()}
+            assert "stack failed: the disk is full" in said["message"] and "Make room" in said["message"], said
+            assert "traceback" not in said and "Traceback" not in said["message"] and "Errno" not in said["message"]
+    assert not list(tmp_path.iterdir())
+    assert str(tmp_path / "stack.tif") in disk_trouble(full)
+
+
+def test_a_folder_that_cant_be_written(tmp_path):
+    for code in (errno.EROFS, errno.EACCES):
+        said = disk_trouble(OSError(code, "no", str(tmp_path / "_processed")))
+        assert str(tmp_path / "_processed") in said and "can't be written" in said and "--out" in said
+
+
+def test_other_errors_keep_their_trace(tmp_path):
+    for e in (OSError(errno.ENOENT, "No such file", "x"), ValueError("1 requested and 2 written"), OSError("could not encode x.tif")):
+        assert disk_trouble(e) is None
+        try:
+            raise e
+        except Exception as err:  # noqa: BLE001
+            r = failure(err)
+        assert r["reason"] == f"{type(e).__name__}: {e}" and "Traceback" in r["traceback"]
+
+
+def test_a_report_that_cant_be_written():
+    """The capture counts as failed, for the first reason."""
+    full = OSError(errno.ENOSPC, "No space left on device", "report.json")
+    for before, after in ({"status": "ok"}, "the disk is full"), ({"status": "failed", "reason": "no planet"}, "no planet"):
+        with recorded(before):
+            raise full
+        assert before["status"] == "failed" and before["reason"].startswith(after) and "traceback" not in before

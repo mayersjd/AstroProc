@@ -32,7 +32,6 @@ import json
 import shutil
 import tempfile
 import time
-import traceback
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -41,7 +40,7 @@ from typing import Callable
 import numpy as np
 
 from .. import cover, disks, gearrecord, sunmoon, zips
-from ..events import began_at
+from ..events import began_at, failure, recorded
 from .. import mosaic as M
 from . import calib, captures, flats, gearcheck, lrgb, orient, runs, sidebyside, sources, stack
 from .imgutil import to_lum, to_uint8
@@ -670,7 +669,7 @@ def process_capture(T: DiscTool, rec, cfg, calibration, prog, out, prev=None, ge
         result["status"] = "ok"
         prog.log(f"    done in {time.time() - t0:.0f}s -> {out}")
     except Exception as e:  # noqa: BLE001 - one bad capture must not stop the batch
-        result.update(status="failed", reason=f"{type(e).__name__}: {e}", traceback=traceback.format_exc())
+        result.update(failure(e))
     finally:
         _tidy_capture(src, fs, work, keep_work)
         zips.drop(rec["files"])
@@ -846,15 +845,16 @@ def finish_result(T: DiscTool, result, out, t0, rec=None, cfg=None):
     out = Path(out)
     result["images"] = [str(out / f) for f in IMAGE_FILES if (out / f).exists()]
     disk = gearrecord.on_disk(result, T.tool)
-    T.write_json(out / "report.json", disk)
-    if rec is not None:
-        extra = {"status": result.get("status"), "previous": result.get("previous"),
-                 "settings": T.non_defaults(cfg) if cfg else {}}
-        if disk.get("gear") is not None:
-            extra["gear"] = disk["gear"]
-        if result.get("eclipse"):
-            extra["eclipse"] = result["eclipse"]
-        runs.write_session_info(out, dict(rec, target=T.target), T.tool, T.version, ["process"], None, extra)
+    with recorded(result):
+        T.write_json(out / "report.json", disk)
+        if rec is not None:
+            extra = {"status": result.get("status"), "previous": result.get("previous"),
+                     "settings": T.non_defaults(cfg) if cfg else {}}
+            if disk.get("gear") is not None:
+                extra["gear"] = disk["gear"]
+            if result.get("eclipse"):
+                extra["eclipse"] = result["eclipse"]
+            runs.write_session_info(out, dict(rec, target=T.target), T.tool, T.version, ["process"], None, extra)
     return result
 
 
@@ -991,7 +991,7 @@ def process_mosaic(T: DiscTool, m, panels, cfg, prog, out, prev=None):
         result["status"] = "ok"
         prog.log(f"    mosaic of {len(imgs)} panels done in {time.time() - t0:.0f}s -> {out}")
     except Exception as e:  # noqa: BLE001
-        result.update(status="failed", reason=f"{type(e).__name__}: {e}", traceback=traceback.format_exc())
+        result.update(failure(e))
     return finish_result(T, result, out, t0, rec, cfg)
 
 
@@ -1039,7 +1039,7 @@ def process_colour(T: DiscTool, s, members, cfg, prog, out, prev=None):
         result["status"] = "ok"
         prog.log(f"    colour set {'+'.join(sorted(s['channels']))} done in {time.time() - t0:.0f}s -> {out}")
     except Exception as e:  # noqa: BLE001
-        result.update(status="failed", reason=f"{type(e).__name__}: {e}", traceback=traceback.format_exc())
+        result.update(failure(e))
     return finish_result(T, result, out, t0, rec, cfg)
 
 

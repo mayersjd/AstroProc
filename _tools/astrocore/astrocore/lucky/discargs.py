@@ -8,8 +8,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import sys
-import traceback
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -202,8 +200,6 @@ def main(c: DiscCli, argv, *, tool_info: Callable[[], dict], load_config, write_
         rep.run_done("error", {})
         return EXIT_FAILED
     except Exception as e:  # noqa: BLE001 - report any failure as an event
-        rep.error(f"{type(e).__name__}: {e}")
-        if not args.json:
-            traceback.print_exc(file=sys.stderr)
+        rep.crash(e)
         rep.run_done("error", {})
         return EXIT_FAILED
