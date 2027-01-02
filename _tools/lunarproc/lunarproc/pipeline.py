@@ -96,15 +96,22 @@ def _check_lit_share(result, rep, img, fit) -> None:
 
 
 def _bright_limb(result, rep, geo):
-    """North from where the lit side lies (the orientation's fallback); None when it can't be told."""
+    """North from where the lit side lies (the orientation's fallback); None when it can't be told. With part of the
+    disc in the frame, from how its lit part fits the phase."""
     fit = geo["fit"]
     if rep is None or not fit.get("ok") or not geo["lit"].any():
         return None
-    b = orient.north_from_bright_limb(geo["lit"], fit["cx"], fit["cy"], fit["r"], rep["bright_limb_pa_deg"])
+    if fit.get("whole_disc"):
+        b = orient.north_from_bright_limb(geo["lit"], fit["cx"], fit["cy"], fit["r"], rep["bright_limb_pa_deg"])
+        how = "where the lit side lies (the bright limb's position angle from the ephemeris)"
+    else:
+        b = orient.north_from_lit_part(geo["lit"], fit["cx"], fit["cy"], fit["r"], rep["phase_angle_deg"],
+                                       rep["bright_limb_pa_deg"])
+        how = "how the lit part in the frame fits the Moon's phase (to about 10 degrees; finish.camera_pa_deg is exact)"
     if not b.get("ok"):
         result.setdefault("north_lit_side", b)
         return None
-    return {"how": "where the lit side lies (the bright limb's position angle from the ephemeris)",
+    return {"how": how,
             "rotation_deg": b["rotation_deg"], "bright_limb": b}
 
 

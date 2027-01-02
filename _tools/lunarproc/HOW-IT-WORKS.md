@@ -119,16 +119,23 @@ that, the lit side gives north: the bright limb's position angle comes from the 
 lies towards it [[21](#ref-astrocore-orient-north_from_bright_limb), [22](#ref-astrocore-sunmoon-moon_disc)]. At full there is no lit side to read, and none is guessed. The tests
 require the Moon's drift offset between 0.1° and 3°, and north from the lit side within 3° [[23](#ref-astrocore-test_lucky_moon-test_drift_offset_moon_and_sun)].
 
+With only part of the disc in the frame, where the lit part lies says more about the frame than about the
+Sun. So the lit part is predicted for the phase, in the part of the disc that the frame holds, turned to every angle, and
+compared with the lit part found. The best angle counts only when the two agree well and no other does about as
+well; otherwise the picture is left as shot. The test requires north within 15° at four phases, and none from a patch
+that is lit all over or from the night side [[24](#ref-astrocore-orient-north_from_lit_part)].
+
 **Why.** The drift is the most direct measure, and the lit side works with any mount. Plate solving has
-no stars to use, as for the Sun.
+no stars to use, as for the Sun. Matching the whole lit part uses the terminator as well as the limb, where the
+direction to its centre, which is enough for a whole disc, is off by tens of degrees for a part.
 
 ## Phase, libration and colongitude
 
 **The method.** The phase, the bright limb's position angle, libration and the colongitude come from the
 built-in ephemeris, as seen from your site, from Meeus's chapters on the Moon [[22](#ref-astrocore-sunmoon-moon_disc)]. The test requires
-Meeus's own worked examples to within their printed precision [[24](#ref-astrocore-test_sunmoon-test_moon_disc_examples_48a_53a)]. The lit share of the disc is also
+Meeus's own worked examples to within their printed precision [[25](#ref-astrocore-test_sunmoon-test_moon_disc_examples_48a_53a)]. The lit share of the disc is also
 measured; when it differs from the ephemeris's by more than 15 % of the disc, a warning asks whether the capture's time
-is right [[25](#ref-lunarproc-pipeline)].
+is right [[26](#ref-lunarproc-pipeline)].
 
 **Why.** These numbers are what an observer records with a lunar picture, and the time is all they need.
 A wrong camera clock is a common error, and the lit share catches it from the picture alone.
@@ -138,16 +145,16 @@ A wrong camera clock is a common error, and the lit share catches it from the pi
 **The method.** The report lists the largest named features that the Sun has just risen or is about to set on:
 those with the Sun between 1 deg below and `labels.sun_max_deg` (10 deg) above their horizon, on the side of the
 Moon turned to us. The Sun's altitude over a point follows from the colongitude and the Sun's selenographic
-latitude, and the libration says which side faces us [[26](#ref-lunarproc-labels), [27](#ref-meeus1998-ch53)]. The features come from a
+latitude, and the libration says which side faces us [[27](#ref-lunarproc-labels), [28](#ref-meeus1998-ch53)]. The features come from a
 bundled list of 1,367: the IAU's named craters of 20 km or more (not the lettered satellite craters), the maria,
-mountain ranges, valleys and the like, with their positions and sizes [[28](#ref-mcdowell-lunar), [29](#ref-andersson1982), [30](#ref-usgs-gazetteer)].
+mountain ranges, valleys and the like, with their positions and sizes [[29](#ref-mcdowell-lunar), [30](#ref-andersson1982), [31](#ref-usgs-gazetteer)].
 The list and these sums are astrocore's, which
 astroplan's `moon` uses to say when a feature will be well lit. With `labels.picture`, `final_labels.jpg` names them on the finished picture of a whole disc turned to the Moon's
 or the sky's north: each is placed by an orthographic view from the libration's point, turned by the axis's
 position angle for the sky's north; a crater is ringed at its size, and a name that would cover another is left
-off [[26](#ref-lunarproc-labels)]. The tests check the Sun's altitude at first quarter, that first quarter lists only
+off [[27](#ref-lunarproc-labels)]. The tests check the Sun's altitude at first quarter, that first quarter lists only
 features at sunrise near the central meridian and last quarter only at sunset, and that each mark lands where its
-feature is [[26](#ref-lunarproc-labels)].
+feature is [[27](#ref-lunarproc-labels)].
 
 **Why.** Low sun is where the Moon shows its relief, so these are the features worth looking at in that
 night's picture, and their names are what an observer writes down with it.
@@ -155,8 +162,8 @@ night's picture, and their names are what an observer writes down with it.
 ## Lunar eclipses
 
 **The method.** A capture between the first and last penumbral contacts of a lunar eclipse is handed to
-eclipse processing [[31](#ref-astrocore-sunmoon-eclipse_at)]. Unlike a solar eclipse, a lunar eclipse looks the same from everywhere the
-Moon is up, so no site is needed [[32](#ref-espenak2009)]. The test checks the windows [[33](#ref-astrocore-test_lucky_sun-test_eclipse_windows)].
+eclipse processing [[32](#ref-astrocore-sunmoon-eclipse_at)]. Unlike a solar eclipse, a lunar eclipse looks the same from everywhere the
+Moon is up, so no site is needed [[33](#ref-espenak2009)]. The test checks the windows [[34](#ref-astrocore-test_lucky_sun-test_eclipse_windows)].
 
 ## A finish others can teach
 
@@ -164,14 +171,14 @@ Moon is up, so no site is needed [[32](#ref-espenak2009)]. The test checks the w
 terminator is lifted, how crisp the craters are. Those choices are hard to write down as settings.
 
 **The method.** `lunarproc fit` takes the stack and the picture made from it by hand, finds where the
-picture sits on the stack, and runs lunarproc's own finish many times [[34](#ref-lunarproc-teach)]. It searches the
+picture sits on the stack, and runs lunarproc's own finish many times [[35](#ref-lunarproc-teach)]. It searches the
 sharpening strength and cut-off, the terminator lift, the contrast and the gamma for the settings whose
 picture is closest to the hand-made one on the lit part of the disc. The closeness is the rms difference
 of the brightness after matching the middle tone, as a share of the hand-made picture's own contrast. The
 search is astrocore's, shared with solarproc's `fit`, and works as planetproc's does
-[[35](#ref-astrocore-teach), [36](#ref-planetproc-reference)]. The test finishes a made-up Moon with known settings, crops it
+[[36](#ref-astrocore-teach), [37](#ref-planetproc-reference)]. The test finishes a made-up Moon with known settings, crops it
 and fits it: the difference falls to under half of what the defaults give, and the terminator lift
-comes back within 0.3 of the one used [[37](#ref-lunarproc-test_teach)].
+comes back within 0.3 of the one used [[38](#ref-lunarproc-test_teach)].
 
 **Why.** The finished picture is what the person judged, so the fit matches pictures rather than asking
 for numbers. Only the lit part is compared, since the night side holds nothing a setting changes.
@@ -184,9 +191,9 @@ that shows the earthlit part clips the crescent, and one that holds the crescent
 part in the noise.
 
 **The method.** `lunarproc earthshine` merges runs of the crescent at different exposures, as
-high-dynamic-range photography merges brackets [[38](#ref-debevec1997), [39](#ref-lunarproc-earthshine)]. Each run's stack
+high-dynamic-range photography merges brackets [[39](#ref-debevec1997), [40](#ref-lunarproc-earthshine)]. Each run's stack
 is first put back on its capture's own level, since a run saves it divided by its brightest part, and
-read with its exposure [[40](#ref-lunarproc-earthshine-read_run)]. The longest exposure sets the frame. Each
+read with its exposure [[41](#ref-lunarproc-earthshine-read_run)]. The longest exposure sets the frame. Each
 shorter one is placed on it by the centre of its limb, refined by phase correlation on the detail the
 two share. It is scaled by the median ratio of the two where both are reliable: brighter than five
 times the shorter one's noise, and a few pixels clear of anything clipped, since values beside a
@@ -194,16 +201,16 @@ clipped area are mixed with it. When too little is shared, the ratio of the expo
 Where the picture so far is clipped, the shorter exposure takes over, blended over the top quarter
 below the clip so no seam shows. The result is stretched (asinh) so the earthlit part sits at a fifth
 of the way up and the crescent's brightest at white. The report gives the earthlit part's brightness
-against the crescent's, which follows the Earth's phase as seen from the Moon [[41](#ref-qiu2003)]. The test
+against the crescent's, which follows the Earth's phase as seen from the Moon [[42](#ref-qiu2003)]. The test
 merges a made-up crescent shot at 1, 20 and 300 times, shifted between exposures: the factors come
 back within 2 %, the places within 0.6 px, and the brightness ratio within 5 % of the true one
-[[42](#ref-lunarproc-test_earthshine)].
+[[43](#ref-lunarproc-test_earthshine)].
 
 A normal run does this by itself. After its captures it groups the crescents taken through the same filter,
 each starting within ten minutes of the one before, and keeps a group whose longest exposure is at least
 twice its shortest. Each group is merged as above and turned by the angle the longest exposure's run was
 turned, since the merge is on that run's frame, so the picture has the Moon's north up like the run's own
-[[43](#ref-lunarproc-earthshine-run_auto)].
+[[44](#ref-lunarproc-earthshine-run_auto)].
 
 **Why.** Merging the linear stacks, rather than the finished pictures, keeps the earthlit part's
 brightness true to the crescent's, so the ratio can be read off and one stretch shows both.
@@ -233,23 +240,24 @@ brightness true to the crescent's, so the ratio can be read off and one stretch 
 21. <a id="ref-astrocore-orient-north_from_bright_limb"></a>Code: [`astrocore/lucky/orient.py, north_from_bright_limb`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/lucky/orient.py#L173).
 22. <a id="ref-astrocore-sunmoon-moon_disc"></a>J. Meeus (1998), *Astronomical Algorithms*, 2nd edition, Willmann-Bell: chapters 47, 48 and 53. Code: [`astrocore/sunmoon.py, moon_disc`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/sunmoon.py#L790).
 23. <a id="ref-astrocore-test_lucky_moon-test_drift_offset_moon_and_sun"></a>Tests: [`astrocore/tests/test_lucky_moon.py, test_drift_offset_moon_and_sun`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_lucky_moon.py#L69); [`astrocore/tests/test_lucky_moon.py, test_north_from_the_lit_side`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_lucky_moon.py#L54).
-24. <a id="ref-astrocore-test_sunmoon-test_moon_disc_examples_48a_53a"></a>Test: [`astrocore/tests/test_sunmoon.py, test_moon_disc_examples_48a_53a`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_sunmoon.py#L103).
-25. <a id="ref-lunarproc-pipeline"></a>Code: [`lunarproc/pipeline.py, the lit share`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/lunarproc/lunarproc/pipeline.py#L92) and [`astrocore/disks.py, lit_share`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/disks.py#L542).
-26. <a id="ref-lunarproc-labels"></a>Code: [`lunarproc/labels.py, draw`](https://github.com/mayersjd/AstroProc/blob/517fde8f26750a4b4916563e8f6ac39ef830bd1f/_tools/lunarproc/lunarproc/labels.py#L50), [`astrocore/moonfeatures.py, near_terminator`](https://github.com/mayersjd/AstroProc/blob/517fde8f26750a4b4916563e8f6ac39ef830bd1f/_tools/astrocore/astrocore/moonfeatures.py#L131), [`sun_altitude_deg`](https://github.com/mayersjd/AstroProc/blob/517fde8f26750a4b4916563e8f6ac39ef830bd1f/_tools/astrocore/astrocore/moonfeatures.py#L91) and [`disc_xy`](https://github.com/mayersjd/AstroProc/blob/517fde8f26750a4b4916563e8f6ac39ef830bd1f/_tools/astrocore/astrocore/moonfeatures.py#L105). Tests: [`lunarproc/tests/test_labels.py`](https://github.com/mayersjd/AstroProc/blob/517fde8f26750a4b4916563e8f6ac39ef830bd1f/_tools/lunarproc/tests/test_labels.py) and [`astrocore/tests/test_moonfeatures.py`](https://github.com/mayersjd/AstroProc/blob/517fde8f26750a4b4916563e8f6ac39ef830bd1f/_tools/astrocore/tests/test_moonfeatures.py).
-27. <a id="ref-meeus1998-ch53"></a>J. Meeus (1998), *Astronomical Algorithms*, 2nd edition, Willmann-Bell: chapter 53, ephemeris for physical observations of the Moon: the libration, the axis's position angle, the Sun's selenographic colongitude and its altitude over a point of the Moon.
-28. <a id="ref-mcdowell-lunar"></a>J. C. McDowell, "Lunar Nomenclature", [planet4589.org](https://planet4589.org/astro/lunar/): the named lunar craters and other features, merging NASA RP-1097 with the USGS Gazetteer of Planetary Nomenclature; 2023 revision.
-29. <a id="ref-andersson1982"></a>L. E. Andersson and E. A. Whitaker (1982), *NASA Catalogue of Lunar Nomenclature*, NASA, Reference Publication 1097.
-30. <a id="ref-usgs-gazetteer"></a>IAU WG for Planetary System Nomenclature and USGS Astrogeology Science Center, "Gazetteer of Planetary Nomenclature", [planetarynames.wr.usgs.gov](https://planetarynames.wr.usgs.gov).
-31. <a id="ref-astrocore-sunmoon-eclipse_at"></a>Code: [`astrocore/sunmoon.py, eclipse_at`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/sunmoon.py#L908).
-32. <a id="ref-espenak2009"></a>F. Espenak and J. Meeus (2009), *Five Millennium Canon of Lunar Eclipses: −1999 to +3000*, NASA/TP-2009-214172, [eclipse.gsfc.nasa.gov/SEpubs/5MCLE.html](https://eclipse.gsfc.nasa.gov/SEpubs/5MCLE.html).
-33. <a id="ref-astrocore-test_lucky_sun-test_eclipse_windows"></a>Test: [`astrocore/tests/test_lucky_sun.py, test_eclipse_windows`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_lucky_sun.py#L211).
-34. <a id="ref-lunarproc-teach"></a>Code: [`lunarproc/teach.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/lunarproc/lunarproc/teach.py#L50), [`astrocore/lucky/teach.py, fit_pair`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/lucky/teach.py#L231) and [`lunarproc/pipeline.py, _with_reference`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/lunarproc/lunarproc/pipeline.py#L170). Test: [`lunarproc/tests/test_teach.py, test_the_fit_reproduces_the_hand_made_look`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/lunarproc/tests/test_teach.py#L48).
-35. <a id="ref-astrocore-teach"></a>Code: [`astrocore/lucky/teach.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/lucky/teach.py). Test: [`astrocore/tests/test_lucky_teach.py, test_the_search_finds_the_settings_of_a_made_picture`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_lucky_teach.py#L26).
-36. <a id="ref-planetproc-reference"></a>Code: [`planetproc/reference.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/reference.py). Test: [`planetproc/tests/test_reference.py`, `test_builtin_reference_and_resolve`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_reference.py#L69).
-37. <a id="ref-lunarproc-test_teach"></a>Test: [`lunarproc/tests/test_teach.py, test_the_fit_reproduces_the_hand_made_look`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/lunarproc/tests/test_teach.py#L48).
-38. <a id="ref-debevec1997"></a>P. E. Debevec and J. Malik (1997), "Recovering high dynamic range radiance maps from photographs", *Proceedings of SIGGRAPH 97*, 369-378, [doi:10.1145/258734.258884](https://doi.org/10.1145/258734.258884).
-39. <a id="ref-lunarproc-earthshine"></a>Code: [`lunarproc/earthshine.py, merge`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/lunarproc/lunarproc/earthshine.py#L198), [`_add`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/lunarproc/lunarproc/earthshine.py#L166), [`_factor`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/lunarproc/lunarproc/earthshine.py#L137), [`_weight`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/lunarproc/lunarproc/earthshine.py#L148) and [`show`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/lunarproc/lunarproc/earthshine.py#L235).
-40. <a id="ref-lunarproc-earthshine-read_run"></a>Code: [`lunarproc/earthshine.py, read_run`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/lunarproc/lunarproc/earthshine.py#L51) and [`effective_exposures`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/lunarproc/lunarproc/earthshine.py#L70).
-41. <a id="ref-qiu2003"></a>J. Qiu, P. R. Goode, E. Pallé, V. Yurchyshyn, J. Hickey, P. Montañés Rodriguez, M.-C. Chu, E. Kolbe, C. T. Brown and S. E. Koonin (2003), "Earthshine and the Earth's albedo: 1. Earthshine observations and measurements of the lunar phase function for accurate measurements of the Earth's Bond albedo", *Journal of Geophysical Research: Atmospheres* 108(D22), [doi:10.1029/2003JD003610](https://doi.org/10.1029/2003JD003610).
-42. <a id="ref-lunarproc-test_earthshine"></a>Test: [`lunarproc/tests/test_earthshine.py, test_merge_scales_places_and_keeps_the_earthlit_part`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/lunarproc/tests/test_earthshine.py#L67).
-43. <a id="ref-lunarproc-earthshine-run_auto"></a>Code: [`lunarproc/earthshine.py, bracket_sets`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/lunarproc/lunarproc/earthshine.py#L285), [`run_auto`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/lunarproc/lunarproc/earthshine.py#L333) and [`turn_to_north`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/lunarproc/lunarproc/earthshine.py#L322); [`lunarproc/pipeline.py, after_process`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/lunarproc/lunarproc/pipeline.py#L215). Tests: [`lunarproc/tests/test_earthshine.py, test_a_run_merges_them_and_turns_the_picture_like_its_own`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/lunarproc/tests/test_earthshine.py#L142) and [`test_a_run_merges_after_the_captures`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/lunarproc/tests/test_earthshine.py#L178).
+24. <a id="ref-astrocore-orient-north_from_lit_part"></a>Code: [`astrocore/lucky/orient.py, north_from_lit_part`](https://github.com/mayersjd/AstroProc/blob/e3ae7e82b3224caf63ea94162e46cbfb17bfdc77/_tools/astrocore/astrocore/lucky/orient.py#L206). Tests: [`astrocore/tests/test_lucky_moon.py, test_north_from_part_of_the_disc`](https://github.com/mayersjd/AstroProc/blob/e3ae7e82b3224caf63ea94162e46cbfb17bfdc77/_tools/astrocore/tests/test_lucky_moon.py#L75) and [`test_no_north_from_a_part_that_doesnt_say`](https://github.com/mayersjd/AstroProc/blob/e3ae7e82b3224caf63ea94162e46cbfb17bfdc77/_tools/astrocore/tests/test_lucky_moon.py#L97).
+25. <a id="ref-astrocore-test_sunmoon-test_moon_disc_examples_48a_53a"></a>Test: [`astrocore/tests/test_sunmoon.py, test_moon_disc_examples_48a_53a`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_sunmoon.py#L103).
+26. <a id="ref-lunarproc-pipeline"></a>Code: [`lunarproc/pipeline.py, the lit share`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/lunarproc/lunarproc/pipeline.py#L92) and [`astrocore/disks.py, lit_share`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/disks.py#L542).
+27. <a id="ref-lunarproc-labels"></a>Code: [`lunarproc/labels.py, draw`](https://github.com/mayersjd/AstroProc/blob/517fde8f26750a4b4916563e8f6ac39ef830bd1f/_tools/lunarproc/lunarproc/labels.py#L50), [`astrocore/moonfeatures.py, near_terminator`](https://github.com/mayersjd/AstroProc/blob/517fde8f26750a4b4916563e8f6ac39ef830bd1f/_tools/astrocore/astrocore/moonfeatures.py#L131), [`sun_altitude_deg`](https://github.com/mayersjd/AstroProc/blob/517fde8f26750a4b4916563e8f6ac39ef830bd1f/_tools/astrocore/astrocore/moonfeatures.py#L91) and [`disc_xy`](https://github.com/mayersjd/AstroProc/blob/517fde8f26750a4b4916563e8f6ac39ef830bd1f/_tools/astrocore/astrocore/moonfeatures.py#L105). Tests: [`lunarproc/tests/test_labels.py`](https://github.com/mayersjd/AstroProc/blob/517fde8f26750a4b4916563e8f6ac39ef830bd1f/_tools/lunarproc/tests/test_labels.py) and [`astrocore/tests/test_moonfeatures.py`](https://github.com/mayersjd/AstroProc/blob/517fde8f26750a4b4916563e8f6ac39ef830bd1f/_tools/astrocore/tests/test_moonfeatures.py).
+28. <a id="ref-meeus1998-ch53"></a>J. Meeus (1998), *Astronomical Algorithms*, 2nd edition, Willmann-Bell: chapter 53, ephemeris for physical observations of the Moon: the libration, the axis's position angle, the Sun's selenographic colongitude and its altitude over a point of the Moon.
+29. <a id="ref-mcdowell-lunar"></a>J. C. McDowell, "Lunar Nomenclature", [planet4589.org](https://planet4589.org/astro/lunar/): the named lunar craters and other features, merging NASA RP-1097 with the USGS Gazetteer of Planetary Nomenclature; 2023 revision.
+30. <a id="ref-andersson1982"></a>L. E. Andersson and E. A. Whitaker (1982), *NASA Catalogue of Lunar Nomenclature*, NASA, Reference Publication 1097.
+31. <a id="ref-usgs-gazetteer"></a>IAU WG for Planetary System Nomenclature and USGS Astrogeology Science Center, "Gazetteer of Planetary Nomenclature", [planetarynames.wr.usgs.gov](https://planetarynames.wr.usgs.gov).
+32. <a id="ref-astrocore-sunmoon-eclipse_at"></a>Code: [`astrocore/sunmoon.py, eclipse_at`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/sunmoon.py#L908).
+33. <a id="ref-espenak2009"></a>F. Espenak and J. Meeus (2009), *Five Millennium Canon of Lunar Eclipses: −1999 to +3000*, NASA/TP-2009-214172, [eclipse.gsfc.nasa.gov/SEpubs/5MCLE.html](https://eclipse.gsfc.nasa.gov/SEpubs/5MCLE.html).
+34. <a id="ref-astrocore-test_lucky_sun-test_eclipse_windows"></a>Test: [`astrocore/tests/test_lucky_sun.py, test_eclipse_windows`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_lucky_sun.py#L211).
+35. <a id="ref-lunarproc-teach"></a>Code: [`lunarproc/teach.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/lunarproc/lunarproc/teach.py#L50), [`astrocore/lucky/teach.py, fit_pair`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/lucky/teach.py#L231) and [`lunarproc/pipeline.py, _with_reference`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/lunarproc/lunarproc/pipeline.py#L170). Test: [`lunarproc/tests/test_teach.py, test_the_fit_reproduces_the_hand_made_look`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/lunarproc/tests/test_teach.py#L48).
+36. <a id="ref-astrocore-teach"></a>Code: [`astrocore/lucky/teach.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/lucky/teach.py). Test: [`astrocore/tests/test_lucky_teach.py, test_the_search_finds_the_settings_of_a_made_picture`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_lucky_teach.py#L26).
+37. <a id="ref-planetproc-reference"></a>Code: [`planetproc/reference.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/reference.py). Test: [`planetproc/tests/test_reference.py`, `test_builtin_reference_and_resolve`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_reference.py#L69).
+38. <a id="ref-lunarproc-test_teach"></a>Test: [`lunarproc/tests/test_teach.py, test_the_fit_reproduces_the_hand_made_look`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/lunarproc/tests/test_teach.py#L48).
+39. <a id="ref-debevec1997"></a>P. E. Debevec and J. Malik (1997), "Recovering high dynamic range radiance maps from photographs", *Proceedings of SIGGRAPH 97*, 369-378, [doi:10.1145/258734.258884](https://doi.org/10.1145/258734.258884).
+40. <a id="ref-lunarproc-earthshine"></a>Code: [`lunarproc/earthshine.py, merge`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/lunarproc/lunarproc/earthshine.py#L198), [`_add`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/lunarproc/lunarproc/earthshine.py#L166), [`_factor`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/lunarproc/lunarproc/earthshine.py#L137), [`_weight`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/lunarproc/lunarproc/earthshine.py#L148) and [`show`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/lunarproc/lunarproc/earthshine.py#L235).
+41. <a id="ref-lunarproc-earthshine-read_run"></a>Code: [`lunarproc/earthshine.py, read_run`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/lunarproc/lunarproc/earthshine.py#L51) and [`effective_exposures`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/lunarproc/lunarproc/earthshine.py#L70).
+42. <a id="ref-qiu2003"></a>J. Qiu, P. R. Goode, E. Pallé, V. Yurchyshyn, J. Hickey, P. Montañés Rodriguez, M.-C. Chu, E. Kolbe, C. T. Brown and S. E. Koonin (2003), "Earthshine and the Earth's albedo: 1. Earthshine observations and measurements of the lunar phase function for accurate measurements of the Earth's Bond albedo", *Journal of Geophysical Research: Atmospheres* 108(D22), [doi:10.1029/2003JD003610](https://doi.org/10.1029/2003JD003610).
+43. <a id="ref-lunarproc-test_earthshine"></a>Test: [`lunarproc/tests/test_earthshine.py, test_merge_scales_places_and_keeps_the_earthlit_part`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/lunarproc/tests/test_earthshine.py#L67).
+44. <a id="ref-lunarproc-earthshine-run_auto"></a>Code: [`lunarproc/earthshine.py, bracket_sets`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/lunarproc/lunarproc/earthshine.py#L285), [`run_auto`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/lunarproc/lunarproc/earthshine.py#L333) and [`turn_to_north`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/lunarproc/lunarproc/earthshine.py#L322); [`lunarproc/pipeline.py, after_process`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/lunarproc/lunarproc/pipeline.py#L215). Tests: [`lunarproc/tests/test_earthshine.py, test_a_run_merges_them_and_turns_the_picture_like_its_own`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/lunarproc/tests/test_earthshine.py#L142) and [`test_a_run_merges_after_the_captures`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/lunarproc/tests/test_earthshine.py#L178).
