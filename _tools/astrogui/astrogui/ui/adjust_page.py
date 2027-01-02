@@ -10,13 +10,14 @@ from pathlib import Path
 from PySide6.QtCore import QEvent, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QImage, QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFrame, QGraphicsScene, QGraphicsView, QGroupBox,
-                               QHBoxLayout, QPushButton, QScrollArea, QSlider, QSplitter, QVBoxLayout, QWidget)
+                               QHBoxLayout, QPushButton, QScrollArea, QSplitter, QVBoxLayout, QWidget)
 
 from ..core import adjusting, settinglimits
 from ..core.live import LiveClient
 from ..core.pace import Pace
 from . import look
 from .common import NIGHT_NOTE, ElidedLabel, FlowLayout, WrapLabel, flow_row, muted, relax_combo, set_applies
+from .edit_slider import EditSlider
 from .file_viewer import ZoomView
 from .look_dialogs import PresetDialog
 from .settings_panel import setting_label
@@ -144,8 +145,10 @@ class EditRow(QWidget):
     def _number(self, lay: QVBoxLayout) -> NumberBox:
         self.lo, hi, self.step = adjusting.steps(self.edit)
         n = max(1, math.ceil((hi - self.lo) / self.step - 1e-6))        # (the last step may be a shorter one)
-        self.slider = QSlider(Qt.Orientation.Horizontal)
+        self.slider = EditSlider()
         self.slider.setRange(0, n)
+        if self.start is not None:
+            self.slider.set_mark(round((self.start - self.lo) / self.step))
         self.slider.setPageStep(max(1, n // 10))
         self.slider.valueChanged.connect(lambda i: self.number.setValue(min(hi, self.lo + i * self.step)))
         lay.addWidget(self.slider)
@@ -329,7 +332,7 @@ class AdjustPage(QWidget):
         self.scroll.setMinimumWidth(240)
         split.addWidget(self.scroll)
         split.setStretchFactor(0, 1)
-        split.setSizes([800, 320])
+        split.setSizes([760, 380])
         lay.addWidget(split, 1)
         self.status = muted(PREVIEW)
         lay.addWidget(self.status)

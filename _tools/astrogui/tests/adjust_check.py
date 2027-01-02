@@ -5,6 +5,7 @@ speaks "adjust/1" and paints a picture whose red is finish.level and whose blue 
 * the Results tab's button is greyed, and says why, for a run whose pictures can't be adjusted;
 * the page shows the looks and the sliders that the tool names, with the run's own values, and a moved slider's picture;
 * many quick moves are few drawings, and the last one is what shows;
+* a click on a slider moves its handle there, a drag goes on from it, and the handle stays under the mouse between two steps;
 * the picture follows a slider while it moves, smaller when the tool can't keep up, and is drawn in full once it is let go;
 * Show before shows the run's own picture, Reset all goes back to it, and what does nothing for a look is greyed;
 * a slow setting waits for Apply;
@@ -30,7 +31,7 @@ os.environ["ASTROGUI_HOME"] = tempfile.mkdtemp(prefix="astrogui_home_")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 try:
-    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtCore import QPoint, QPointF, Qt
     from PySide6.QtGui import QColor
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication
@@ -282,6 +283,44 @@ level.slider.setValue(5)
 check(len(page.history.states) == 4, "a move after a pause is a step of its own")
 level.slider.setValue(3)
 check(len(page.history.states) == 3, "a slider moved back to where it began is no step")
+page.reset_btn.click()
+wait(settled)
+
+# ---- the slider itself
+s = level.slider
+s.ensurePolished()
+LEFT, NO = Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier
+
+
+def at(share: float) -> QPoint:
+    return QPoint(round(s._x(share)), s.height() // 2)
+
+
+check(s.height() >= 28 and s.mark == 8 and s.value() == 8, f"large enough to catch ({s.height()} px), with a mark at the run's own value")
+steps = len(page.history.states)
+QTest.mousePress(s, LEFT, NO, at(0.75))
+check(level.value() == 0.75 and s.isSliderDown(), f"a click beside the handle moves it there: {level.value()}")
+step = (s._x(1) - s._x(0)) / s.maximum()
+QTest.mouseMove(s, at(0.5) + QPoint(round(0.3 * step), 0))
+check(level.value() == 0.5 and abs(s.handle_x() - at(0.5).x() - round(0.3 * step)) <= 1, "the handle stays under the mouse, the value takes the setting's steps")
+QTest.mouseMove(s, QPoint(-40, 5))
+check(level.value() == 0.0 and s.handle_x() == s._x(0), "it ends where the range ends")
+QTest.mouseMove(s, at(0.6))
+QTest.mouseRelease(s, LEFT, NO, at(0.6))
+check(level.value() == 0.6 and not s.isSliderDown() and abs(s.handle_x() - s._x(0.6)) < 1, "let go, it stands at its step")
+check(len(page.history.states) == steps + 1, "a press and a drag are one step for Undo")
+QTest.mouseClick(s, LEFT, NO, at(0.6) + QPoint(6, 0))
+check(level.value() == 0.6, "caught beside its middle, the handle doesn't jump")
+QTest.mouseClick(s, Qt.MouseButton.RightButton, NO, at(0.1))
+check(level.value() == 0.6, "only the left button moves it")
+s.setFocus()
+QTest.keyClick(s, Qt.Key.Key_Right)
+check(level.value() == 0.65, "an arrow key moves it by one step")
+QTest.mousePress(s, LEFT, NO, at(0.2))
+page.back.setFocus()
+s.hide()
+check(not s.isSliderDown(), "hidden while it is held, it is let go")
+s.show()
 page.reset_btn.click()
 wait(settled)
 
