@@ -1,11 +1,12 @@
 """Finish it yourself…, in the Results tab: a run's linear pictures, what has been done to each and what is left, and each one shown in its
-folder, for Siril, PixInsight, GIMP and the like (#1539)."""
+folder, for Siril, PixInsight, GIMP and the like (#1539). Each picture is a card of its own (#1756)."""
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QDialog, QHBoxLayout, QListWidget, QListWidgetItem, QPushButton, QVBoxLayout
+from PySide6.QtWidgets import QDialog, QHBoxLayout, QListWidgetItem, QPushButton, QVBoxLayout
 
 from ..core import linear, runs
+from .cards import CARD, Card, CardList
 from .common import WrapLabel, copy_path, fit_to_screen, set_applies, show_in_folder
 
 ROLE = Qt.ItemDataRole.UserRole
@@ -20,13 +21,20 @@ class LinearDialog(QDialog):
         lay.addWidget(WrapLabel("These pictures are linear, which means not stretched, so they look almost black at first. Open one in Siril, PixInsight, "
                                 "GIMP or another program that reads 32-bit pictures. To do every step yourself, take an untouched one. "
                                 "Save your work under another name, or in another folder, to keep the original."))
-        self.list = QListWidget()
-        self.list.setWordWrap(True)
+        n = len(pictures)
+        more = " Each one further down has more done to it already." if [p.untouched for p in pictures] == [True] + [False] * (n - 1) else ""
+        self.head = WrapLabel(f"<b>{n} pictures to choose from.</b>{more}" if n > 1 else "")
+        self.head.setVisible(n > 1)
+        lay.addWidget(self.head)
+        self.list = CardList()
         self.list.setAccessibleName("Linear pictures")
         self.list.itemSelectionChanged.connect(self._chosen)
         self.list.itemActivated.connect(lambda _it: self.show_chosen())
-        for p in pictures:
-            it = QListWidgetItem(f"{p.label}\nDone: {p.done}\nLeft to do: {p.left}\n{self._size(p)}")
+        for i, p in enumerate(pictures, 1):
+            kind = "untouched" if p.untouched else "partly done"
+            card = Card(p.title, f"{i} of {n}, {kind}" if n > 1 else kind, (("Done", p.done), ("Left to do", p.left), self._files(p)))
+            it = QListWidgetItem(card.as_text())
+            it.setData(CARD, card)
             it.setData(ROLE, p)
             it.setToolTip(str(p.files[0]))
             self.list.addItem(it)
@@ -55,11 +63,15 @@ class LinearDialog(QDialog):
         fit_to_screen(self, 720, 560)
 
     @staticmethod
-    def _size(p: linear.Picture) -> str:
-        try:
-            return " or ".join(f"{runs.human_size(f.stat().st_size)} as {linear.FORMATS.get(f.suffix.lower(), f.suffix)}" for f in p.files)
-        except OSError:
-            return ""
+    def _files(p: linear.Picture) -> tuple[str, str]:
+        """("Files", "combined.fits (FITS, 94.6 MB) or combined_float32.tif (TIFF, 94.7 MB)")."""
+        def one(f) -> str:
+            kind = linear.FORMATS.get(f.suffix.lower(), f.suffix)
+            try:
+                return f"{f.name} ({kind}, {runs.human_size(f.stat().st_size)})"
+            except OSError:
+                return f"{f.name} ({kind})"
+        return ("File" if len(p.files) == 1 else "Files", " or ".join(one(f) for f in p.files))
 
     def chosen(self) -> linear.Picture | None:
         return next((it.data(ROLE) for it in self.list.selectedItems()), None)

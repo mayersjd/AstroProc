@@ -282,7 +282,7 @@ one you used last.
 - **Adjust** opens the run's finished pictures in the [Finish tab](#the-finish-tab), with sliders for what
   makes their look. It is greyed, and says why, for pictures that can't be changed there.
 - **Finish it yourself…** lists the run's linear pictures, which are the ones to open in Siril, PixInsight, GIMP and the
-  like: which are untouched, what has been done to the others and what is left to do. **Show in folder** shows the chosen one in your
+  like, one card for each: whether it is untouched, what has been done to it, what is left to do, and its files. **Show in folder** shows the chosen one in your
   file manager, and **Copy path** copies where it is. A run that only finished an earlier stack again lists that stack too [[18](#ref-astrogui-linear)].
 - **Compare…** opens the run shown beside another run of the same target, in one window.
   On top are a picture of each, over each other with a line between them: drag the line, or the slider

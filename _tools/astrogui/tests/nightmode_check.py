@@ -161,8 +161,9 @@ if (SUITE / "astrocore").is_dir() and (SUITE / "sample_data" / "sample_gear.json
 (Path(os.environ["ASTROGUI_HOME"]) / "settings.json").write_text(
     json.dumps({"tools_dir": str(tools_dir), "library": str(lib)}))
 
-from astrogui.core import realsample  # noqa: E402
+from astrogui.core import linear, realsample  # noqa: E402
 from astrogui.ui.dialogs import AboutDialog, AppSettingsDialog  # noqa: E402
+from astrogui.ui.linear_dialog import LinearDialog  # noqa: E402
 from astrogui.ui.sample_dialog import SampleDialog  # noqa: E402
 from astrogui.ui.main_window import MainWindow  # noqa: E402
 
@@ -220,6 +221,13 @@ for _ in range(5):
     app.processEvents()
 print(f"     (a full repaint of the window in night mode: {(time.perf_counter() - t0) / 5 * 1000:.0f} ms)")
 
+
+def stands_out(a: np.ndarray, what: str) -> None:
+    r = a[..., 2]
+    c = contrast(float(np.sort(r.ravel())[-20]), int(np.bincount(r.ravel()).argmax()))
+    check(c >= NEED["text"], f"{what}: its text can be read (contrast {c:.1f})")
+
+
 about = AboutDialog(w.tools, w.tools_dir, w)            # opened after night mode was turned on
 about.show()
 red_only(screen(about), "the About box, opened while it is on")
@@ -236,6 +244,13 @@ pick.show()
 red_only(screen(pick), "Try the sample")
 readable(pick, "Try the sample")
 pick.close()
+own = LinearDialog("M 42", [linear.Picture(of, "300mm", (lib / f"{of}.fits",), "Stacked", "The stretch", i == 0) for i, of in enumerate(("All nights", "Ready"))], w)
+own.show()
+red_only(screen(own), "Finish it yourself…")
+readable(own, "Finish it yourself…")
+cards = own.list.geometry()
+stands_out(screen(own)[cards.top():cards.bottom(), cards.left():cards.right()], "its cards")
+own.close()
 for fn, what in ((w.show_overview, "Library overview…"), (w.show_disk_use, "Disk use…")):
     dlg = fn()
     if dlg is not None:
@@ -249,12 +264,6 @@ w.check_setup()
 red_only(screen(w.doctor_dialog), "the Check setup dialog")
 readable(w.doctor_dialog, "the Check setup dialog")
 w.doctor_dialog.close()
-
-
-def stands_out(a: np.ndarray, what: str) -> None:
-    r = a[..., 2]
-    c = contrast(float(np.sort(r.ravel())[-20]), int(np.bincount(r.ravel()).argmax()))
-    check(c >= NEED["text"], f"{what}: its text can be read (contrast {c:.1f})")
 
 
 menu = w.menuBar().actions()[0].menu()
