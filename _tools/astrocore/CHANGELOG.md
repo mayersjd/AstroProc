@@ -1,5 +1,109 @@
 # Changelog
 
+## 3.0.0
+
+- **Fix** ([#1658](https://github.com/mayersjd/AstroProc/issues/1658)): a photo in a zip file is no longer called damaged when its unpacked size is a
+little over a whole number of MB and its end is even, such as a black edge. All photos of a camera have the same size, so it could be every one of them.
+Results are unchanged.
+- **Fix** ([#1661](https://github.com/mayersjd/AstroProc/issues/1661)): when the graphics card's package is missing, the message gives the whole command that adds
+it. Results are unchanged.
+- **Fix** ([#1662](https://github.com/mayersjd/AstroProc/issues/1662)): `refinish.usable()` leaves out the settings of the stages before the finish, with a
+warning. Results are unchanged.
+- **Fix** ([#1663](https://github.com/mayersjd/AstroProc/issues/1663)): when too few frames line up to make a stack, the message says how many of how many did,
+how many a stack needs and which setting that is, and the log gives the commonest reason. Results are unchanged.
+- **Docs** ([#1664](https://github.com/mayersjd/AstroProc/issues/1664)): the help of `finish.palette` says that it also mixes a dual-band filter's HOO picture.
+Results are unchanged.
+- `stack.stack_group` in smaller parts ([#1666](https://github.com/mayersjd/AstroProc/issues/1666)). Results are unchanged.
+- **Fix** ([#1679](https://github.com/mayersjd/AstroProc/issues/1679)), for cometproc: a folder that only holds comets, such as `Comet photos` with `C2022 E3` in it, is no
+longer taken for one comet (`sessions.is_target_folder`).
+
+**Results change:** for comets in such a folder only. Each gets its own nights, settings and results. Run again from **inventory**.
+- **Fix** ([#1682](https://github.com/mayersjd/AstroProc/issues/1682)): the exposure advice writes 0.8 s as "0.8 s", not "1/1 s". The stack's flatness no longer calls a field "even ... within
+262 %" when one part of it holds a galaxy: it gives the size of the stars, and names that part. Results are unchanged.
+- **Fix** ([#1692](https://github.com/mayersjd/AstroProc/issues/1692)): the brightest star no longer keeps a ring of raw colour, such as magenta in a narrowband palette, when it clipped in the
+camera; nor do stars close to the picture's edge. They were left out when each star gets one even colour.
+
+**Results change:** finished pictures, in such stars only. Run again from **finish**.
+- **Fix** ([#1693](https://github.com/mayersjd/AstroProc/issues/1693)): for a picture through one filter, the log no longer gives its white stars a temperature. Results are unchanged.
+- **Fix** ([#1701](https://github.com/mayersjd/AstroProc/issues/1701)): a full disk, a read-only folder, or a table that is open in another program ends a run with one line that says what to
+do, instead of a stack trace. Results are unchanged.
+- **Fix** ([#1705](https://github.com/mayersjd/AstroProc/issues/1705)): a target folder, camera, telescope or filter with an accent or another special letter in its name, such as
+`M45 - Pléiades`, no longer stops the stack. In the FITS headers the name is written in plain letters (`Pleiades`), since they can hold no others.
+Results are unchanged, but for the runs that stopped.
+- **Fix** ([#1712](https://github.com/mayersjd/AstroProc/issues/1712)): the **Finish** tab's preview is drawn faster, with the same numbers: several cores work on it, and what a slider doesn't change
+isn't worked out again. Giving the stars their colours takes less time in a finish too. Results are unchanged.
+- **Fix** ([#1719](https://github.com/mayersjd/AstroProc/issues/1719)): `stack.graphics_card` on `auto` is enough to stack on the graphics card. Setup adds
+the package that this needs to deepskyproc, and a run adds it when it's missing or another version than AstroProc's. When that
+fails, or there is no card to use, one warning says why and what to do; before, an ordinary line in the log was all there was.
+**Results change:** only with `auto`, where the package was missing: the card makes the stack now, and its last digits differ. Run again from **stack**.
+- **Fix** ([#1722](https://github.com/mayersjd/AstroProc/issues/1722)): solarproc and lunarproc no longer find a limb on a close-up that shows only the surface. In H-alpha and
+Ca-K, everything outside that circle was blacked out, and the gear check could pause the run over a wrong focal length. A limb counts only when nearly all of it has surface inside and sky outside;
+when the gear setup gives the image scale, its size must fit too.
+
+**Results change:** close-ups of the Sun and the Moon that were given a limb they don't have. Run again from **process**.
+- **Fix** ([#1723](https://github.com/mayersjd/AstroProc/issues/1723)): lunarproc's north from the Moon's lit side also works when only part of the disc is in the frame: new `orient.north_from_lit_part`.
+
+**Results change:** the orientation of lunarproc's close-ups that show part of the disc. Run again from **process**.
+- **Fix** ([#1724](https://github.com/mayersjd/AstroProc/issues/1724)): solarproc and lunarproc no longer oversharpen a close-up of an uneven lunar limb, such as near the poles, whose blur was read across a much
+too small circle. A close-up without a limb to measure has its blur measured from its own detail now, between 1 and 4 px, instead of always taken as 1.5 px. That is still used when
+the detail is too faint; the report says which.
+
+**Results change:** the sharpening of close-ups of the Sun and the Moon. Run again from **process**.
+- **Fix** ([#1725](https://github.com/mayersjd/AstroProc/issues/1725)): solarproc's and lunarproc's mosaics keep each panel's contrast. Where two panels didn't share all their detail, because of noise, seeing or changes on the Sun between
+them, one came out flat, with as little as a fifth of its contrast. New `mosaic.pair_gain` takes the gain from the panels' levels when their detail doesn't match well.
+
+**Results change:** mosaics of close-ups with little contrast, or taken in changing seeing. deepskyproc's mosaics are the same. Run again from **process**.
+- **Fix** ([#1726](https://github.com/mayersjd/AstroProc/issues/1726)): a mosaic can be filled outside its panels for the finish (`mosaic.fill_outside`), and the check of its disc no longer takes the panels' outline for an edge.
+solarproc and lunarproc use it.
+
+**Results change:** solarproc's and lunarproc's mosaics whose panels leave part of the picture empty. Run again from **process**.
+- **Fix** ([#1727](https://github.com/mayersjd/AstroProc/issues/1727)): solarproc, lunarproc and planetproc date a FITS cube by the `DATE-OBS` in its header also
+when it has no `DATE-END`. It was filed under the day its file was written, and captures of different days could be joined into one mosaic.
+
+**Results change:** FITS cubes without `DATE-END`: their day's folder, mosaics, and what depends on the time, such as the Moon's phase and the eclipse check.
+Run again from **scan**.
+- **Fix** ([#1728](https://github.com/mayersjd/AstroProc/issues/1728)): photos and FITS files that don't say when they were taken, in their header, EXIF data or name,
+are filed under *undated* by solarproc, lunarproc and planetproc, or under their folder's date, as videos are. They were given the date of the file, which is when it was copied, and lunarproc
+worked out the Moon's phase for that day without a word. The scan warns when such close-ups can't be joined into a mosaic: a time in the file names is enough.
+
+**Results change:** such captures only: their folder, no Moon phase, libration or turn to the north from a wrong date, and no mosaics. Run again from **scan**.
+- **Fix** ([#1729](https://github.com/mayersjd/AstroProc/issues/1729)): solarproc, lunarproc and planetproc read a 16-bit FITS capture whose header leaves out the
+`BZERO` of its unsigned values. Its frames came out black, and the run said that it found no disc. The report names the missing keyword.
+
+**Results change:** such captures only, which gave no result before. Run again from **scan**.
+- **Fix** ([#1731](https://github.com/mayersjd/AstroProc/issues/1731)): Gaia's stars and the charts' nebula lists come again while VizieR's main servers are down.
+VizieR's mirrors in Cape Town and, for the lists, Beijing are asked too, and so are two Gaia archives that aren't VizieR's: ESA's and
+GAVO's in Heidelberg. All give the same stars. When none has an answer, the message blames the firewall only if no server could be
+reached at all.
+**Results change:** only for a picture whose stars weren't downloaded before and couldn't be: it gets its photometric colour, distortion
+and nebula names. Run again from **finish** (cometproc: **science** too).
+- **Fix** ([#1732](https://github.com/mayersjd/AstroProc/issues/1732)): while VizieR doesn't answer, only a run's first chart waits for its nebula lists, not every
+picture's. The log says that it is looking them up before the wait, and a server that failed is asked after the others.
+Results are unchanged.
+- **Fix** ([#1733](https://github.com/mayersjd/AstroProc/issues/1733)): the faint outer parts of a nebula that fills the whole picture come out brighter. The stretch took the
+picture's median for the sky, which is nebula in such a picture, and drew half of it as dark as sky. It now takes the sky halfway between
+the median and the darkest parts.
+**Results change:** the finished pictures of targets that cover the whole frame (`finish.background_filled`). Run again from **finish**.
+- **Fix** ([#1734](https://github.com/mayersjd/AstroProc/issues/1734)): ready-made masters inside a target's folder are used for its lights whatever date they were
+made on, in a folder or a zip. They serve the nights of the photos nearest to them: in the target's folder itself every night, in
+one night's folder that night. They no longer make a night of their own, and a master flat that gives its filter but no focal length keeps its filter.
+**Results change:** pictures of targets with masters in their own folder that weren't used: they get their darks and flats. Run again from **inventory**.
+- **Fix** ([#1743](https://github.com/mayersjd/AstroProc/issues/1743)): darks, flats and bias frames in a target's folder are used for its lights also when they were shot on another date. A date with
+nothing but such frames, by their folders' names or their own headers, is no longer taken for a night. They serve the nights of the
+photos nearest to them, after a night's own frames and before the calibration library's. Each time they were shot is a set of its own, and its
+master is built once for all nights.
+**Results change:** pictures of targets whose own darks, flats or bias frames weren't used because of their date. Run again from **inventory**.
+- **Breaking change:** the tools write a run's files into `finished`, `linear` and `details` ([#1757](https://github.com/mayersjd/AstroProc/issues/1757)). `finish.finish_one` and `dualband`, `starlayers`,
+`diagnose` and `keep` take the result's folder, no longer its `finished` folder, and every module that reads or writes a run's file finds its place with `layout`. A
+script that gives them a folder must give the result's. Comparing runs (`runcompare`) matches a run from before with a new one. Results are unchanged.
+- New `layout`: where each file of a run goes, one of the folders `finished`, `linear` and `details`, and where it is in a run from before AstroProc 2.0
+([#1757](https://github.com/mayersjd/AstroProc/issues/1757)). Results are unchanged.
+- Two functions are in smaller parts, which makes them easier to follow ([#1774](https://github.com/mayersjd/AstroProc/issues/1774)). Results are unchanged.
+- **Fix** ([#1775](https://github.com/mayersjd/AstroProc/issues/1775)): the help of solarproc's and lunarproc's `fit --noise` says where the noise image is now: in the run's `details` folder. Results are unchanged.
+- **Fix** ([#1778](https://github.com/mayersjd/AstroProc/issues/1778)): a star server's error is on one line in the log, also when its text has line breaks. Results are unchanged.
+- **Fix** ([#1780](https://github.com/mayersjd/AstroProc/issues/1780)): a right flat no longer gets the note `CHECK flat` when the target fills the frame, where no flat can explain the background. The note comes only when the lights are clearly flatter without the flat. Results are unchanged.
+- **Fix** ([#1781](https://github.com/mayersjd/AstroProc/issues/1781)): solarproc and lunarproc say what was done in four log lines. A close-up with a short piece of limb no longer says that there is no limb in the frame. The warnings about a mosaic name the captures whose panels were left out or whose seam still shows. The EXIF library's "File format not recognized." is gone from the log: it said so of every video. Results are unchanged.
+
 ## 2.0.0
 
 - A finish keeps `adjust.npz` ([#1265](https://github.com/mayersjd/AstroProc/issues/1265)): new module `keep` writes and reads a half-size copy of the linear picture from just before the stretch, with its stars, and `looks` draws a look from it, or from the full picture for the finish. New setting `finish.adjustable` (on). `finish.stretch`, its three methods and `finish.hdr_compress` take the full picture's levels and size for a smaller copy. Results are unchanged.

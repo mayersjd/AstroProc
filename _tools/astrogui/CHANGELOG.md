@@ -2,6 +2,37 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 3.1.0
+
+- **Fix** ([#1659](https://github.com/mayersjd/AstroProc/issues/1659)): the **Finish** tab no longer counts a deep-sky night's own run among those "finished
+without the copy that the sliders need", and **Adjust** on such a run says that its pictures are in the target's combined run.
+Running the tool again, as both advised, changed nothing.
+- **Fix** ([#1660](https://github.com/mayersjd/AstroProc/issues/1660)): the tour, the empty Results and Progress tabs, and the line after you drop a folder name the
+button that the Run tab shows: **Start** while it asks its questions, **Run now** once it shows all its options.
+- **Fix** ([#1700](https://github.com/mayersjd/AstroProc/issues/1700)): **Tab** gets to every control of a page, in the order on the page: also to the sliders of the **Finish** tab, the values in
+**Settings**, a command's options in **Run** and the planner's lists. It goes on from an empty command line. A screen reader can name every
+text box, list and slider.
+- **Fix** ([#1712](https://github.com/mayersjd/AstroProc/issues/1712)): in the **Finish** tab the picture follows a slider while you drag it. Before, it changed only once the slider rested.
+Where the computer can't keep up, the picture is drawn smaller while the slider moves, and in full once it rests. The window also has less to do
+for each step of a slider.
+- **New** ([#1713](https://github.com/mayersjd/AstroProc/issues/1713)): the sliders of the **Finish** tab are larger. A click moves the handle to that place, and a
+drag goes on from there. The handle follows the mouse smoothly, also where a setting has few steps, and a small mark shows the run's own value. The
+column that holds them starts a little wider.
+- **Change** ([#1714](https://github.com/mayersjd/AstroProc/issues/1714)): the **Finish** tab and its **Adjust this picture** button have a paintbrush as their icon.
+- **Fix** ([#1731](https://github.com/mayersjd/AstroProc/issues/1731)): the setup check asks every server that the tools now take Gaia's stars from, with a row of its
+own for VizieR's nebula lists. A mirror that answers without having Gaia's table no longer counts as one that works.
+- **Fix** ([#1753](https://github.com/mayersjd/AstroProc/issues/1753)): **Compare…** in the **Results** tab opens the comparison again. It opened an error window instead.
+- The buttons for a run in the **Results** tab are in one row above its pictures, so the pictures get the room that the buttons took ([#1754](https://github.com/mayersjd/AstroProc/issues/1754)).
+In a window too narrow for all of them, the last ones are in a **More** menu. Your note takes room only when there is one.
+- The **Results** tab shows that the files under a run's pictures can be opened ([#1755](https://github.com/mayersjd/AstroProc/issues/1755)):
+a heading says how, each kind of file has its icon, and there are **Open**, **Show in folder** and a right-click menu. Enter opens the chosen file or picture.
+- **Finish it yourself…** in the **Results** tab shows each linear picture as a card of its own, with what has been done to it, what is left and its files set apart
+([#1756](https://github.com/mayersjd/AstroProc/issues/1756)). It says how many there are to choose from, and marks the chosen one.
+- The **Results** tab shows a run's files in groups, each on a tab of its own ([#1757](https://github.com/mayersjd/AstroProc/issues/1757)): **Finished**, the
+pictures to keep and share; **Linear**, the stacks to finish yourself; **Details**, for checking how it went; and **Everything**. Under each picture is what it is,
+with its file name and the focal length or run it is from. Runs you already have are sorted the same way, and their folders stay as they are.
+- **Fix** ([#1775](https://github.com/mayersjd/AstroProc/issues/1775)): a failed run's message says that `crash.txt` is in the `details` folder of the run's folder.
+
 ## 3.0.0
 
 - The **Finish** tab ([#1265](https://github.com/mayersjd/AstroProc/issues/1265)): change the look of a finished deep-sky or comet picture with sliders for its brightness, colour and contrast, and see it at once on a preview at half size. **Undo** and **Redo** go through your changes, and **Show before** shows the picture as the run made it. **Adjust** in the Results tab opens a run there. The pictures you have stay as they are. It needs a run finished with AstroProc 2.0 or later.

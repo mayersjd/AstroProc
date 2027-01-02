@@ -2,6 +2,34 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 3.0.0
+
+- The command line's `main` in smaller parts ([#1666](https://github.com/mayersjd/AstroProc/issues/1666)). Results are unchanged.
+- **Fix** ([#1680](https://github.com/mayersjd/AstroProc/issues/1680)): a folder with camera photos and FITS files that name their time zone no longer stops the run in the
+inventory with "can't compare offset-naive and offset-aware datetimes". Results are unchanged, but for the runs that stopped.
+- **Fix** ([#1686](https://github.com/mayersjd/AstroProc/issues/1686)): on an eclipse whose corona shows no clear detail next to the Moon's edge, the exposures
+are lined up on the Sun. The Moon's direction was taken from a few frames that said something else than the ephemeris, and most
+frames were then placed wrongly: by up to 27 px between the first and the last exposures of the published sample eclipse. It now
+comes from the partial phases, which show the camera's angle on the sky. Without them, the log warns as before.
+
+**Results change:** the HDR pictures of such eclipses, with a site and at least 4 partial phases. Run again from **hdr**.
+- **Fix** ([#1701](https://github.com/mayersjd/AstroProc/issues/1701)): a full disk, a read-only folder, or a table that is open in another program ends a run with one line that says what to
+do, instead of a stack trace. So does Ctrl+C on a command line. Results are unchanged.
+- **Fix** ([#1750](https://github.com/mayersjd/AstroProc/issues/1750)): an eclipse whose detail next to the Moon's edge points a few degrees wrong no longer has its
+exposures drift off the Sun through totality. The Moon's direction now comes from the partial phases, which show the camera's angle
+on the sky, when there are any. When the detail next to the edge says something else, the corona itself decides: the direction
+under which it stays where it is from run to run is used. That also catches a camera turned between the partial phases and
+totality. The log says which one was used and how far apart the two are, and `details/hdr/report.json` has both (`moon_direction_check`).
+
+**Results change:** the HDR pictures of total eclipses with a site, at least 4 partial phases and detail next to the Moon's edge,
+mostly by little. Run again from **hdr**.
+- **Breaking change:** a run's files are in three folders ([#1757](https://github.com/mayersjd/AstroProc/issues/1757)): `finished`, with the corona, the phases and the videos; `linear`, with
+the merged corona and the earthshine before the stretch; and `details`, with previews, calibration, reports and everything else for checking how it went.
+A script of yours that opens a run's files needs the new places: `hdr/corona_natural_black-moon.jpg` is now `finished/corona_natural_black-moon.jpg`, `composite/phases_sky.jpg` is `finished/phases_sky.jpg` and `hdr/report.json` is `details/hdr/report.json`. The interface page
+(*Three folders in every result*) has the rule. Runs you already have stay as they are, and a later stage still works on them. Results are unchanged.
+- Two functions are in smaller parts, which makes them easier to follow ([#1774](https://github.com/mayersjd/AstroProc/issues/1774)). Results are unchanged.
+- **Fix** ([#1775](https://github.com/mayersjd/AstroProc/issues/1775)): the message of a run that pauses for its review says that the contact sheets and manifest.csv are in the `details` folder. Results are unchanged.
+
 ## 2.0.0
 
 - **Breaking change:** eclipseproc needs Python 3.11 or newer ([#1267](https://github.com/mayersjd/AstroProc/issues/1267)); Python 3.10 no longer gets fixes. Setup uses Python 3.13, so this only touches a copy that was set up with 3.10: run setup again, and it makes the environment again by itself (or `--only eclipseproc --rebuild`). Results are unchanged.

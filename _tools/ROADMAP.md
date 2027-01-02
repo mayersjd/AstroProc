@@ -32,10 +32,7 @@ section named.
 the maintainer doesn't have, which makes them the best place to help: a comet night from a colour camera (#309,
 *cometproc*), H-alpha and Ca-K (#36, *solarproc*), and other cameras' raw files (#34, *eclipseproc*).
 
-**2.0.0** comes after 1.9.0 and is led by the finishing view, AstroProc's Finish tab, and by stacking on the graphics card. Its
-[milestone](https://github.com/mayersjd/AstroProc/milestone/2) has the rest.
-
-**After 2.0.0,** each release has a theme:
+**The next releases** each have a theme:
 
 | Release | Theme | What it holds |
 |---|---|---|

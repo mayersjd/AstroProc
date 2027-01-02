@@ -5,6 +5,55 @@ has a version and a changelog of its own, which has every change.
 
 Releases up to 1.4.0 are described on the [Releases page](https://github.com/mayersjd/AstroProc/releases).
 
+## 2.0.0
+
+- **The Finish tab:** change the look of a finished deep-sky or comet picture with sliders, and see it at once. **Save picture**
+  writes it at full size into a folder of its own, beside what the run made. There are recipes for faint detail, smaller stars,
+  bright cores, the nebula and the stars apart, and the colours of narrowband pictures, and a look can go on other results.
+  The picture follows a slider while it moves.
+- **Guide me:** a few questions in place of the form, at the first run of each tool.
+- **Stacking on the graphics card,** for deep sky and with almost any card. It is off until you turn it on with the setting
+  `stack.graphics_card`, and the picture is the same to within about a hundredth of its noise.
+- **Photos in zip files** are read as they are. The zip stays as it was.
+- **Try the sample** has real photos: a galaxy, a comet, a total solar eclipse and Jupiter.
+- **Finish it yourself:** every tool lists the linear pictures that it leaves for Siril, PixInsight and the like, and deep-sky and
+  comet runs can stop before the finish.
+- **A run's files in three folders:** `finished` has the pictures and videos to keep and share, `linear` the stacks to finish yourself, and
+  `details` what is there for checking how it went. The Results tab shows the same three, and says what each file is.
+- **The Sun's and the Moon's close-ups** come out better: mosaics keep their contrast and have no bright rim, no limb is found where there is
+  none, sharpening follows the picture's own detail, and a part of the Moon's disc is turned to north.
+- **Darks, flats and masters in a target's folder** are used whatever date they were taken on.
+- **Breaking change** in astrogui, astrocore, astroplan, cometproc, deepskyproc, eclipseproc, lunarproc, planetproc, solarproc: they
+  need Python 3.11 or newer. The downloads bring their own. From the source, run setup once after updating: it makes an old
+  environment again by itself, and adds a library that the tools now need to read zip files.
+- **Breaking change** for scripts in astrocore, cometproc, eclipseproc, lunarproc, planetproc, solarproc: the gear record in
+  `gear.json`, `session.json` and `report.json` holds a setup's details once, under `"groups"`, and its `format` is 2. Read
+  `gear["groups"]["all frames"]["setup"]` where you read `gear["setup"]`. Earlier runs open as before.
+- **Breaking change** for scripts in astrocore, cometproc, deepskyproc, eclipseproc, lunarproc, planetproc, solarproc: a run's files are in the
+  folders `finished`, `linear` and `details`. `final.png` is now `finished/final.png`, and `report.json` is `details/report.json`; each
+  tool's changelog names more, and the interface page has the rule. Earlier runs stay as they are, open as before, and a later stage
+  still works on them.
+- **Results change** in astrocore, cometproc, deepskyproc, eclipseproc, lunarproc, planetproc, solarproc:
+  - deep sky and comets: noise reduction keeps the detail in the bright parts of nebulae, galaxies and comets, and nights
+    without darks, or with darks that miss some hot pixels, have cleaner stacks. Run again from the calibrate stage;
+  - deep sky: a nebula or galaxy that fills the whole picture is no longer taken for sky, and its faint outer parts come out brighter;
+    the brightest star and the stars at the picture's edge no longer keep a ring of colour. Run deepskyproc again from its finish stage;
+  - deep sky: where a flat leaves a strip along an edge, it is taken away in more cases. Run deepskyproc again from its integrate stage;
+  - deep sky: targets with darks, flats, bias frames or ready-made masters of another date in their own folder get them now. Run
+    deepskyproc again from its first stage;
+  - comets: parts of the tail, and the sky at the corners, are no longer left out with the stars, stars have no grainy disc round
+    them, and fewer good photos are left out for a faint comet. Run cometproc again from its first stage;
+  - comets in a folder that holds several, such as `Comet photos`: each is now processed by itself. Run cometproc again from
+    its first stage;
+  - total solar eclipses: the exposures are lined up on the Sun on eclipses where the corona alone didn't show how the camera
+    stood, and the streamers look has no dark band beside the Moon and is less bold far from it. Run eclipseproc again from its
+    `hdr` stage;
+  - the Sun and the Moon: close-ups and mosaics, as above, and sunspots that keep their penumbra on a close-up without the limb. Run
+    solarproc and lunarproc again from their process stage, and from scan for FITS files without a date in their header;
+  - every tool's JPEGs, by a level or two of 255: smooth parts show no contour lines.
+
+  Your earlier results stay as they are.
+
 ## 1.9.0
 
 - **Results change** in astrocore, astroplan, cometproc, deepskyproc, eclipseproc:

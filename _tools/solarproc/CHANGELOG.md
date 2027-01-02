@@ -1,5 +1,19 @@
 # solarproc changelog
 
+## 0.13.0
+
+- **Fix** ([#1726](https://github.com/mayersjd/AstroProc/issues/1726)): a mosaic that ends on the surface no longer has a bright rim along its outer edge, and the rest isn't darkened by it.
+
+**Results change:** such mosaics. Run again from **process**.
+- **Breaking change:** a run's files are in three folders ([#1757](https://github.com/mayersjd/AstroProc/issues/1757)): `finished`, with `final.png`, `.tif` and `.jpg`; `linear`, with
+`stack_linear.tif`; and `details`, with previews, calibration, reports and everything else for checking how it went.
+A script of yours that opens a run's files needs the new places: `final.png` is now `finished/final.png`, `stack_linear.tif` is `linear/stack_linear.tif` and `report.json` is `details/report.json`. The interface page
+(*Three folders in every result*) has the rule. Runs you already have stay as they are, and a later stage still works on them. Results are unchanged.
+- **Fix** ([#1779](https://github.com/mayersjd/AstroProc/issues/1779)): on a white-light close-up or mosaic without the Sun's limb, a sunspot's penumbra is no longer as black as its umbra. What is darker than the surface is drawn in steps down to black instead of cut off. **Results change:** the finished pictures of such close-ups with spots; those without spots stay the same. Run again from **process**.
+- **Results change:** with astrocore 3.0: a close-up of the surface is no longer given a limb that it doesn't have ([#1722](https://github.com/mayersjd/AstroProc/issues/1722)), its blur is measured
+from its own detail ([#1724](https://github.com/mayersjd/AstroProc/issues/1724)), a mosaic's panels keep their contrast ([#1725](https://github.com/mayersjd/AstroProc/issues/1725)), and captures whose files don't say when they were taken are filed
+as undated ([#1728](https://github.com/mayersjd/AstroProc/issues/1728)). Run again from **process**, and from **scan** for the last.
+
 ## 0.12.0
 
 - **Breaking change:** solarproc needs Python 3.11 or newer ([#1267](https://github.com/mayersjd/AstroProc/issues/1267)); Python 3.10 no longer gets fixes. Setup uses Python 3.13, so this only touches a copy that was set up with 3.10: run setup again, and it makes the environment again by itself (or `--only solarproc --rebuild`). Results are unchanged.
