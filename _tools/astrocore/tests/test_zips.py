@@ -219,6 +219,18 @@ def test_a_damaged_file_leaves_no_copy(tmp_path):
         assert not kept, says
 
 
+@pytest.mark.parametrize("make", [make_zip, make_zip64])
+def test_a_file_just_over_a_piece_is_whole(tmp_path, make):
+    """The last bytes of a file with an even end, as a black edge is, come out when its input is used up already: those of
+    a file a little larger than the pieces that it is unpacked in were lost, and it was called damaged (#1658)."""
+    zips.use(tmp_path / "_processed", "x", tmp_path)
+    for more in range(0, 300, 20):
+        data = os.urandom(1 << 16) + bytes(2 * zips._CHUNK + more - (1 << 16))
+        z = make(tmp_path / f"{more}.zip", {"L.fit": data})
+        assert zips.local(z / "L.fit").read_bytes() == data, more
+    zips.end()
+
+
 def test_too_little_room_is_said_before_anything_is_unpacked(tmp_path, monkeypatch):
     z = make_zip(tmp_path / "x.zip", {"a.fit": PHOTO, "b.fit": PHOTO})
     zips.use(tmp_path / "_processed", "tool", tmp_path)
