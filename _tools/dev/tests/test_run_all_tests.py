@@ -97,6 +97,16 @@ def test_a_step_that_does_not_end_is_stopped(runner, tmp_path, capsys, monkeypat
     assert not _runs(runner, int(pid.read_text()))
 
 
+@pytest.mark.skipif(os.name == "nt", reason="platform: Windows ends a program with an exit code, not with a signal")
+def test_a_step_that_the_system_ended_says_so(runner, tmp_path, capsys):
+    """Its own last line reads like a result: a check that the memory ran out for looked like one that failed (#1777)."""
+    script = tmp_path / "large_check.py"
+    script.write_text("import os, signal\nprint('ring: 3 frames stacked', flush=True)\nos.kill(os.getpid(), signal.SIGKILL)\n", encoding="utf-8")
+    *_, status, detail, _secs = runner._run_one("dev", "x", [sys.executable], [str(script)], tmp_path, tmp_path / "x.log", None)
+    assert status == "FAILED" and "SIGKILL" in detail and "out of memory" in detail
+    assert "ring: 3 frames stacked" in capsys.readouterr().out
+
+
 def test_a_step_ends_with_itself_not_with_what_it_left_running(runner, tmp_path):
     """A helper left behind keeps the step's output open: that is no reason to wait for it (#1590)."""
     script = tmp_path / "leaves_check.py"

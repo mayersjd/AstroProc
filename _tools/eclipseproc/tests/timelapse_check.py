@@ -42,6 +42,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _testenv  # noqa: E402,F401  (no shared gear file)
 import _spawn  # noqa: E402  (stand-in readers in every worker)
+from _video import Video  # noqa: E402
 import composite_check as T  # noqa: E402
 import eclipseproc  # noqa: E402,F401  (finds astrocore)
 from astrocore import cvfiles, disks  # noqa: E402
@@ -214,18 +215,6 @@ def _limb_centre(lum, xx, yy, W, H, r_out, c, q_fix) -> tuple[float, float] | No
     return float(sol[0] / 2 - W / 2), float(sol[1] / 2 - H / 2)
 
 
-def decode(path):
-    cap = cv2.VideoCapture(str(path))
-    out = []
-    while True:
-        ok, f = cap.read()
-        if not ok:
-            break
-        out.append(f)
-    cap.release()                           # closed: Windows can't delete an open file
-    return out
-
-
 def _crescent_off(lum, xx, yy, W, H, r_out, c, q_fix) -> tuple[float, float]:
     """How far (px) the lit crescent's middle is from where it is with the Sun at the frame's centre and the
     Moon where the ephemeris puts it. Unlike a fit of two circles, it holds on the thinnest crescents."""
@@ -275,7 +264,7 @@ def main() -> int:
         q_fix = cmid["parallactic_deg"]
         worst = {}
         for version in ("stepping", "smooth"):
-            frames = decode(layout.at(sess, f"timelapse/eclipse_timelapse_{version}.mp4"))
+            frames = Video(layout.at(sess, f"timelapse/eclipse_timelapse_{version}.mp4"))
             entries = tl[version]
             assert abs(len(frames) - len(entries)) <= 1, (version, len(frames), len(entries))
             sun_err, dir_err, sep_err, kinds = [], [], [], {}
@@ -396,7 +385,7 @@ def main() -> int:
             print(version, "inner corona / 1.3-1.8 R brightness:", round(min(limb_ratio), 2))
             assert min(limb_ratio) > 1.05, min(limb_ratio)
         # diamond rings: a white bead in the contact frames
-        frames = decode(layout.at(sess, "timelapse/eclipse_timelapse_stepping.mp4"))
+        frames = Video(layout.at(sess, "timelapse/eclipse_timelapse_stepping.mp4"))
         beads = [int((f.min(axis=-1) > 245).sum()) for f, e in zip(frames, tl["stepping"], strict=True)
                  if e.get("frame_kind") == "contact" and (e.get("w") is None or min(e["w"], 1 - e["w"]) < 0.02)]
         print("white pixels in the diamond-ring frames:", beads)
