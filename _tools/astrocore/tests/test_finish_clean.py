@@ -334,6 +334,54 @@ def test_an_out_of_focus_star_stays_one():
     assert m["n"] == len(at) == m["starlike"].sum(), (m["n"], len(at))
 
 
+# ---- the widest star and the edge (#1692)
+def _spot(img, y, x, light):
+    """Adds `light` (an odd square), its middle at (y, x), as much of it as the picture holds."""
+    r, (h, w) = light.shape[0] // 2, img.shape[:2]
+    y0, y1, x0, x1 = max(0, y - r), min(h, y + r + 1), max(0, x - r), min(w, x + r + 1)
+    img[y0:y1, x0:x1] += light[y0 - y + r:y1 - y + r, x0 - x + r:x1 - x + r]
+
+
+def _sky_with_stars():
+    """Fringed stars 1.7 px wide (sigma), with room in the middle and along the right edge."""
+    at = [(y, x) for y in range(40, 560, 50) for x in range(40, 820, 50) if not (200 < y < 400 and 300 < x < 600)]
+    return _fringed_stars(at, [20] * len(at), 600, 900), at
+
+
+def test_a_clipped_star_is_a_star_although_it_is_wide():
+    """A star that clipped is stacked flat on top and 2.7 times as wide as the others; it kept a coloured ring. A
+    galaxy's core of the same width and brightness rises to its middle, and stays as it is."""
+    yy, xx = np.mgrid[-24:25, -24:25]
+    r2 = xx ** 2 + yy ** 2
+    clipped = np.minimum(40 * 60 * np.exp(-r2 / 2 / 1.7 ** 2), 40)
+    wide = 2 * np.sqrt((clipped > 20).sum() / np.pi)
+    core = 40 * np.exp(-4 * np.log(2) * r2 / wide ** 2)
+    assert 2.6 < wide / (2.3548 * 1.7) < 2.9
+    for light, star in ((clipped, True), (core, False)):
+        img, at = _sky_with_stars()
+        _spot(img, 300, 450, light[..., None] * np.array([1.4, 0.4, 1.2]))
+        m = measure_stars(img, np.ones(img.shape[:2], bool), None, noise=0.02)
+        i = int(np.argmin(np.hypot(m["x"] - 450, m["y"] - 300)))
+        assert np.hypot(m["x"][i] - 450, m["y"][i] - 300) < 1
+        assert bool(m["starlike"][i]) is star and bool(m["sat"][i]) is star, (star, m["starlike"][i], m["sat"][i])
+        assert m["starlike"].sum() == len(at) + star and m["sat"].sum() == star
+
+
+def test_a_star_near_the_edge_gets_its_colour():
+    """Stars 6, 13 and 30 px from the picture's edge lose their fringes too, and keep their places."""
+    fs = F.resolve_options(DEFAULTS["finish"])
+    img, _ = _sky_with_stars()
+    edge = [(y, 900 - d) for y, d in ((65, 6), (115, 13), (165, 30), (215, 6), (265, 13))]
+    yy, xx = np.mgrid[-9:10, -9:10]
+    for y, x in edge:
+        _spot(img, y, x, np.stack([20 * np.exp(-((xx - dx) ** 2 + yy ** 2) / 2 / 1.7 ** 2) for dx in (-0.6, 0.0, 0.6)], axis=2))
+    valid = np.ones(img.shape[:2], bool)
+    out, _, info, m = recolour_stars(img, valid, None, fs, measured=measure_stars(img, valid, None, noise=0.02))
+    assert _fringed(img, edge) == 5 and _fringed(out, edge) == 0, (_fringed(out, edge), info)
+    for y, x in edge:
+        assert np.hypot(m["x"] - x, m["y"] - y).min() < 0.5, (x, y)
+
+
 # ---- blotchy noise (#1022)
 def test_the_blotchiness_table():
     """_BLOTCHY is what a blur makes of white noise, and it is read back from a picture with stars in it."""
