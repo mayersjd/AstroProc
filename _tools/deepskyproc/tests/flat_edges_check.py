@@ -1,5 +1,5 @@
 """The light that a flat leaves along an edge, told from faint nebula there (deepskyproc.flatedges): made-up nights
-with a known answer. No raw files, no worker processes; about half a minute. Run:
+with a known answer. No raw files, no worker processes; about a minute. Run:
     python tests/flat_edges_check.py
 """
 from __future__ import annotations
@@ -129,22 +129,58 @@ def test_no_movement() -> None:
               np.array_equal(stack, before), str(info["edges"]["left"]))
 
 
+def test_nights_that_see_nothing_dont_count() -> None:
+    """A flat shared by nights that moved and nights that hardly did (#1730): the ones that can't see the edge find
+    no strip, all sure of it, and that isn't evidence against one."""
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        nights = [night(60 + i, move, True, False, n) for i, (move, n) in enumerate(
+            (((450, 300), 24), ((-350, 400), 24), ((20, 300), 12), ((-15, 250), 12), ((10, -20), 12)))]
+        folders = [put(root, f"night {i}", c) for i, c in enumerate(nights)]
+        seen = [json.loads((f / "flat_edges.json").read_text(encoding="utf-8"))["seen"][0] for f in folders]
+        check("each night says what it can see of the left edge", min(seen[:2]) > 0.7 and max(seen[2:]) < 0.3, str(seen))
+        stack, clean = stack_of(nights[0], True, False)
+        before = stack.copy()
+        left = flatedges.correct(stack, folders[0], root / "shared")["edges"]["left"]
+        check("the strip is corrected, though three of the five nights don't see it",
+              left["corrected"] and left["groups"] == 2 and abs(edge(stack) - edge(clean)) < 0.25 * abs(edge(before) - edge(clean)),
+              f"{left}, left edge {edge(before):.2f} -> {edge(stack):.2f}, should be {edge(clean):.2f}")
+
+
+def test_what_a_group_says_it_sees() -> None:
+    """The share is the one that a strip put into the frames comes out with."""
+    cells = night(70, (90, 60), False, True, 16)
+    with_strip = dict(cells, maps=cells["maps"] * (1 + strip(localnorm.centres(cells["maps"].shape[1:3])[0]))[None, ..., None])
+    a, b = flatedges.measure(cells), flatedges.measure(with_strip)
+    size = [flatedges._size(np.moveaxis(np.array(m["values"]), -1, 0))[1, 0] for m in (a, b)]
+    full = float(strip(64 * flatedges.KNOT * np.arange(flatedges.REACH // flatedges.KNOT // 2)).mean())
+    check("a group sees as much of a strip as it says", 0.3 < a["seen"][0] < 0.8 and abs((size[1] - size[0]) / full - a["seen"][0]) < 0.15,
+          f"says {a['seen'][0]:.2f}, found {(size[1] - size[0]) / full:.2f}")
+
+
 def test_together() -> None:
     """How groups of frames count together, on measurements written by hand."""
-    def says(left: float, error: float, of: str) -> dict:
+    def says(left: float, error: float, of: str, seen: float = 1.0) -> dict:
         values = np.zeros((4, flatedges.REACH // flatedges.KNOT, 2, 3))
         values[0, :, 0] = left
         n = flatedges.PARTS
         parts = np.zeros((n, 4, 3))
         parts[:, 0] = left + error * np.sqrt(n / (n - 1)) * np.resize([1, -1], n)[:, None] / np.sqrt(n)
-        return {"used": True, "of": of, "flat": "f_1", "sky": list(SKY), "values": values.tolist(), "parts": parts.tolist()}
+        return {"used": True, "of": of, "flat": "f_1", "sky": list(SKY), "seen": [seen] * 4, "values": values.tolist(), "parts": parts.tolist()}
 
     def corrected(*e) -> bool:
-        return flatedges.decide(list(e))[1]["edges"]["left"]["corrected"]
+        return flatedges.decide(list(e))[1]["edges"].get("left", {}).get("corrected", False)
     a, b = says(0.010, 0.002, "a"), says(0.009, 0.002, "b")
     check("one group of frames has to be surer than several", not corrected(a) and corrected(a, b)
           and corrected(says(0.010, 0.001, "a")))
     check("groups that disagree don't count as sure", not corrected(a, says(0.0, 0.001, "c")))
+    blind = [says(0.0005, 0.0001, f"blind {i}", 0.1) for i in range(5)]
+    check("groups that can't see the edge don't count, however sure", corrected(a, b, *blind) and not corrected(*blind))
+    half = flatedges.decide([says(0.005, 0.0005, "a", 0.5), says(0.005, 0.0005, "b", 0.5)])[1]["edges"]["left"]
+    check("one that sees half of a strip stands for twice what it finds, and is half as sure",
+          half["percent"] == 1.0 and half["error"] == round(100 * 0.002 / np.sqrt(2), 2), str(half))
+    old = {k: v for k, v in a.items() if k != "seen"}
+    check("a measurement from an earlier version, which doesn't say, doesn't count", not corrected(old, old, old))
     values, _ = flatedges.decide([a, b])
     check("the amount is the groups' mean", abs(values[0, 0, 0, 1] - 0.0095) < 0.0006, f"{values[0, 0, 0, 1]:.4f}")
 
@@ -165,6 +201,16 @@ def test_files() -> None:
         info = flatedges.correct(np.zeros((H, W, 3), np.float32), a, root / "shared")
         check("only measurements of the same flat count", info["measured_in"] == ["Target A/2024-01-02 g"],
               str(info["measured_in"]))
+        own = a / "flat_edges.json"
+        kept = root / "shared" / "0123456789ab" / "Target_A_2024-01-02_g.json"
+        old = json.loads(own.read_text(encoding="utf-8"))
+        del old["seen"]
+        for p in (own, kept):
+            p.write_text(json.dumps(old), encoding="utf-8")
+        again = flatedges.correct(np.zeros((H, W, 3), np.float32), a, root / "shared")
+        check("an earlier version's measurement is made again, and the run's own file stays as it was",
+              again == info and "seen" in json.loads(kept.read_text(encoding="utf-8"))
+              and "seen" not in json.loads(own.read_text(encoding="utf-8")))
         (a / "flat_edges.json").unlink()
         check("a stack from an earlier version is used as it is",
               flatedges.correct(np.zeros((H, W, 3), np.float32), a, root / "shared") == {})
@@ -177,5 +223,7 @@ if __name__ == "__main__":
     test_files()
     test_strip_or_nebula()
     test_no_movement()
+    test_what_a_group_says_it_sees()
+    test_nights_that_see_nothing_dont_count()
     print(f"\n{'ALL PASSED' if not FAILS else str(len(FAILS)) + ' FAILED: ' + ', '.join(FAILS)}")
     sys.exit(1 if FAILS else 0)
