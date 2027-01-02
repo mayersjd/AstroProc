@@ -34,6 +34,7 @@ GRID = 5               # zones across and down
 MAX_STARS = 1500       # stars measured
 MIN_STARS = 30         # fewer: no verdict
 MIN_ZONE = 3           # stars a zone needs to be drawn
+ODD = 1.5              # a zone whose "stars" are this many times as wide as most zones' holds something else
 LIMIT = 0.15           # a pattern is named when stars differ by this share (15 %)
 TILE = 256             # each piece of the corners tile, pixels
 EDGE = 1 - 1 / GRID    # where the outer zones' middles are (u, v), where sizes are compared
@@ -146,7 +147,12 @@ def _verdict(says: list[str], zf: list[list[float | None]]) -> str:
     if says:
         return "; ".join(says)
     vals = [z for row in zf for z in row if z]
-    return f"even: star size within {round(100 * (max(vals) / min(vals) - 1))} % across the field" if vals else "even"
+    if not vals:
+        return "even"
+    stars = [z for z in vals if z <= ODD * float(np.median(vals))]
+    other = len(vals) - len(stars)
+    return f"even: star size within {round(100 * (max(stars) / min(stars) - 1))} % across the field" + (
+        f", but for {other} of its {len(vals)} parts, where something wider than stars was measured, such as a galaxy" if other else "")
 
 
 def measure(lum: np.ndarray, valid: np.ndarray | None = None, grid: int = GRID) -> dict:
