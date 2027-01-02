@@ -44,6 +44,15 @@ def test_next_mirror_when_one_fails(monkeypatch, tmp_path):
     assert gaia.fetch_catalog(83.8, -5.4, 0.5, 14, tmp_path)["source"].startswith("cache")
 
 
+def test_the_server_that_answered_is_asked_first(monkeypatch):
+    """#1800: otherwise every picture waits for the dead ones again."""
+    last, dead = gaia.SERVERS[-1], gaia.SERVERS[0]
+    monkeypatch.setattr(gaia, "_ANSWERED", last)
+    monkeypatch.setattr(gaia, "_DOWN", {dead})
+    order = gaia._servers()
+    assert order[0] == last and order[-1] == dead and sorted(order) == sorted(gaia.SERVERS)
+
+
 def test_offline_gives_up_once(monkeypatch, tmp_path):
     asked = []
 

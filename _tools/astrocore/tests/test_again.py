@@ -83,8 +83,11 @@ def test_a_draft_is_close_and_paints_no_star_for_each_move(kept, by, monkeypatch
         small.draft("natural", options(changes), rest)
     assert len(painted) <= kept.stars["n"]
     for a, y in drafts.items():
-        d = np.abs(y - redraw(small.kept).draw("natural", options({"star_colour_amount": a}))[0]) * 255
+        fresh = redraw(small.kept)
+        d = np.abs(y - fresh.draw("natural", options({"star_colour_amount": a}))[0]) * 255
         assert d.mean() < 0.6, (a, d.mean())
+        star = fresh.painted("natural", options({"star_colour_amount": a}))[1] > 0.5      # (stars are little of the whole, #1800)
+        assert d[star].mean() < (0.1 if by == 1 else 2.0), (a, d[star].mean())
 
 
 def test_a_step_that_fails_in_one_strip_ends_them_all():
