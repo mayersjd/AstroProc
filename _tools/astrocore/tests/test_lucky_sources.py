@@ -266,3 +266,14 @@ def test_a_ser_cut_short_says_so(tmp_path):
     rec.write_bytes(data[:38] + (0).to_bytes(4, "little") + data[42:178 + 3 * whole.bytes_per_frame])
     s0 = S.open_source(rec)
     assert s0.n_frames == 3 and S.cut_short(s0) is None
+
+
+def test_a_video_without_a_frame_rate_gets_it_from_its_times():
+    """The header's rate, or else the frames over the span from the first to the last (#1699)."""
+    from types import SimpleNamespace as V
+
+    from astrocore.lucky import captures
+    assert captures._video_fps(V(fps=29.97, n_frames=600), 100.0, 130.0) == 29.97
+    assert captures._video_fps(V(fps=None, n_frames=600), 100.0, 130.0) == 20.0
+    assert captures._video_fps(V(fps=None, n_frames=600), 100.0, 100.0) is None
+    assert captures._video_fps(V(fps=None, n_frames=600), None, 130.0) is None

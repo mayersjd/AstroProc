@@ -1,6 +1,7 @@
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -62,3 +63,34 @@ def test_in_field_orientation():
     assert objs["M 31"]["angle_deg"] == pytest.approx(125, abs=1)
     first = list(objs)[0]
     assert first.startswith("M ")                           # Messier objects first
+
+
+@pytest.mark.parametrize("mirrored", [False, True])
+@pytest.mark.parametrize("turned", [0.0, 70.0, 200.0])
+def test_an_ellipse_lies_along_the_galaxy(turned, mirrored):
+    """Two points 20' from M 31's middle along its catalogued major axis, put on the picture by the solution itself: the
+    ellipse's angle goes through both, on a picture turned and mirrored any way, and its size is the catalogue's (#1699)."""
+    m31 = skycat.find("M31")
+    s, t = 10 / 3600, np.radians(turned)
+    cd = np.array([[-s, 0], [0, -s]]) @ np.array([[np.cos(t), -np.sin(t)], [np.sin(t), np.cos(t)]])
+    if mirrored:
+        cd = cd @ np.diag([-1.0, 1.0])
+    w = WCS(m31.ra, m31.dec, 700.5, 500.5, cd.tolist())
+    o = next(o for o in skycat.in_field(w, (1000, 1400)) if o["obj"].designation == "M 31")
+    pa, far = np.radians(m31.pa_deg), 20 / 60
+    ends = w.world2pix(np.array([[m31.ra + k * far * np.sin(pa) / np.cos(np.radians(m31.dec)), m31.dec + k * far * np.cos(pa)]
+                                 for k in (-1, 1)]))
+    dx, dy = ends[1] - ends[0]
+    off = (o["angle_deg"] - np.degrees(np.arctan2(-dy, dx)) + 90) % 180 - 90
+    assert abs(off) < 1.0, (o["angle_deg"], off)
+    assert o["maj_px"] == pytest.approx(m31.maj_arcmin * 6, rel=0.01) and o["min_px"] == pytest.approx(m31.min_arcmin * 6, rel=0.01)
+
+
+def test_objects_near_the_corners_are_found():
+    """Every catalogue object that the solution puts on a picture 14 degrees wide is in the list, and no other (#1699)."""
+    w = WCS(187.7, 12.4, 1000.5, 700.5, [[-25 / 3600, 0], [0, -25 / 3600]])
+    near = [o for o in skycat.catalogue() if abs(o.dec - 12.4) < 20 and abs(o.ra - 187.7) < 25]
+    xy = w.world2pix(np.array([[o.ra, o.dec] for o in near]))
+    on = {o.designation for o, (x, y) in zip(near, xy, strict=True) if 0 <= x < 2000 and 0 <= y < 1400 and o.messier}
+    got = {o["obj"].designation for o in skycat.in_field(w, (1400, 2000), max_objects=5000) if o["obj"].messier}
+    assert got == on and len(on) > 10
