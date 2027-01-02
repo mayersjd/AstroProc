@@ -15,8 +15,12 @@ From `_tools`, with any tool's environment (deepskyproc's has everything it need
 ```
 python dev/synthetic_night.py --list cameras ASI              # names in the built-in gear list
 python dev/synthetic_night.py --list optics Esprit
-python dev/synthetic_night.py --out D:\Synth --camera "ZWO ASI2600MC Pro" --optic "Sky-Watcher Esprit 100ED" --target "M 42"
+python dev/synthetic_night.py --out D:\Synth --camera "ZWO ASI2600MC Pro" --optic "Sky-Watcher Esprit 100ED" --target "M 42" --object-sb 21
 ```
+
+The stars come from Gaia's catalogue. When its servers don't answer, the generator makes up a star field and says so. `--object-sb 21`
+draws the nebula fainter than it is, so that enough stars show through it for deepskyproc to line the lights up, with either field
+(*Enough stars?*, below) [[1](#ref-synthetic-night-stars)].
 
 That writes, in a few seconds:
 
@@ -42,7 +46,7 @@ length in their headers (`FOCALLEN`), a DSLR's raws (no focal length on a telesc
 locked setup.
 
 The same command always writes the same night (`--seed`, 1 unless given). An `--out` whose `library`
-already holds files is refused: nothing is overwritten.
+already holds files is refused: nothing is overwritten [[2](#ref-synthetic-night-same)].
 
 ## Choosing the gear
 
@@ -59,7 +63,7 @@ from the built-in list that AstroProc's Gear tab offers (over 200 cameras and 26
   black level 2048, white level 15000 (14-bit), read noise 4 e⁻, dark current 0.05 e⁻/s.
 
 The frames are a window of the sensor (`--size`, 600 x 400 pixels unless given) at its real pixel size,
-so a night stays a few MB. A window that is larger than the sensor is cut to fit.
+so a night stays a few MB. A window that is larger than the sensor is cut to fit [[3](#ref-synthetic-night-files)].
 
 ## The sky and the night
 
@@ -86,7 +90,7 @@ so a night stays a few MB. A window that is larger than the sensor is cut to fit
 | `--read-noise`, `--dark-current`, `--gain`, `--iso`, `--hot-pixels` | see above, 20 hot pixels | The sensor |
 
 The troubles (`--clouds`, `--trails`, `--blurred`) go on different lights while there are enough of
-them, never the first.
+them, never the first [[4](#ref-synthetic-night-troubles)].
 
 **Enough stars?** deepskyproc's inventory needs a dozen or so stars in each light to grade and align
 it. The generator measures its first light the way inventory does and prints a note when it finds fewer
@@ -112,12 +116,12 @@ larger `--size`, a fainter `--object-sb`, or a richer field.
   position angle), **`sensor`** (gain, offset, noise, the hot pixels' positions), **`sky`** (sky glow in
   electrons per second per pixel, star FWHM in pixels, aperture), `stars_source` (Gaia, or made up),
   `first_light_measured` (the stars, FWHM and elongation inventory measures in the first light), and
-  every setting, so the night can be made again.
+  every setting, so the night can be made again [[5](#ref-synthetic-night-truth)].
 
 `dev/synthetic_night.py` has the helpers a test needs to use these: `Pointing` (pixels to sky and
 back), `transform` (a reference position into a light) and `warp_object` (the truth image as a light,
 or the stack aligned to it, sees it). `dev/tests/test_synthetic_night_deepsky.py` runs deepskyproc on a
-FITS night and a DSLR night and checks its stack against them.
+FITS night and a DSLR night and checks its stack against them [[6](#ref-synthetic-night-deepsky)].
 
 ## The model, briefly
 
@@ -128,4 +132,14 @@ filaments, a galaxy's disc and bulge) scaled to its brightest surface brightness
 surface brightness, a little orange, with a straight gradient; vignetting and a dust donut, shared by
 lights and flats; then the sensor: dark current, hot pixels, Poisson shot noise, read noise, gain,
 offset with row banding, clipping, and an RGGB mosaic for colour cameras. The numbers are typical, not
-any one camera's measurements: good enough to exercise the tools, not to judge a camera.
+any one camera's measurements: good enough to exercise the tools, not to judge a camera [[7](#ref-synthetic-night-model)].
+
+## References
+
+1. <a id="ref-synthetic-night-stars"></a>Code: [`dev/synthetic_night.py, stars_for`](https://github.com/mayersjd/AstroProc/blob/d42cc8b197539745b888aebad92e4a89023692fd/_tools/dev/synthetic_night.py#L227) and [`main`](https://github.com/mayersjd/AstroProc/blob/d42cc8b197539745b888aebad92e4a89023692fd/_tools/dev/synthetic_night.py#L883). Test: [`dev/tests/test_synthetic_night.py, test_gaia_stars_are_placed_by_their_coordinates`](https://github.com/mayersjd/AstroProc/blob/d42cc8b197539745b888aebad92e4a89023692fd/_tools/dev/tests/test_synthetic_night.py#L145).
+2. <a id="ref-synthetic-night-same"></a>Tests: [`dev/tests/test_synthetic_night.py, test_same_seed_same_night_and_a_new_seed_another`](https://github.com/mayersjd/AstroProc/blob/d42cc8b197539745b888aebad92e4a89023692fd/_tools/dev/tests/test_synthetic_night.py#L50) and [`test_the_command_refuses_to_overwrite_and_checks_its_settings`](https://github.com/mayersjd/AstroProc/blob/d42cc8b197539745b888aebad92e4a89023692fd/_tools/dev/tests/test_synthetic_night.py#L166).
+3. <a id="ref-synthetic-night-files"></a>Code: [`dev/synthetic_night.py, _night_size`](https://github.com/mayersjd/AstroProc/blob/d42cc8b197539745b888aebad92e4a89023692fd/_tools/dev/synthetic_night.py#L543) and [`noise_defaults`](https://github.com/mayersjd/AstroProc/blob/d42cc8b197539745b888aebad92e4a89023692fd/_tools/dev/synthetic_night.py#L161). Test: [`dev/tests/test_synthetic_night.py, test_files_say_what_the_tools_read`](https://github.com/mayersjd/AstroProc/blob/d42cc8b197539745b888aebad92e4a89023692fd/_tools/dev/tests/test_synthetic_night.py#L115).
+4. <a id="ref-synthetic-night-troubles"></a>Code: [`dev/synthetic_night.py, plan_frames`](https://github.com/mayersjd/AstroProc/blob/d42cc8b197539745b888aebad92e4a89023692fd/_tools/dev/synthetic_night.py#L330). Test: [`dev/tests/test_synthetic_night.py, test_frame_troubles_are_drawn_and_recorded`](https://github.com/mayersjd/AstroProc/blob/d42cc8b197539745b888aebad92e4a89023692fd/_tools/dev/tests/test_synthetic_night.py#L100).
+5. <a id="ref-synthetic-night-truth"></a>Tests: [`dev/tests/test_synthetic_night.py, test_projection_round_trip_and_orientation`](https://github.com/mayersjd/AstroProc/blob/d42cc8b197539745b888aebad92e4a89023692fd/_tools/dev/tests/test_synthetic_night.py#L33) and [`test_truth_says_where_each_star_lands`](https://github.com/mayersjd/AstroProc/blob/d42cc8b197539745b888aebad92e4a89023692fd/_tools/dev/tests/test_synthetic_night.py#L65).
+6. <a id="ref-synthetic-night-deepsky"></a>Test: [`dev/tests/test_synthetic_night_deepsky.py, test_deepskyproc_stacks_the_sky_the_generator_drew`](https://github.com/mayersjd/AstroProc/blob/d42cc8b197539745b888aebad92e4a89023692fd/_tools/dev/tests/test_synthetic_night_deepsky.py#L37).
+7. <a id="ref-synthetic-night-model"></a>Code: [`dev/synthetic_night.py, render_stars`](https://github.com/mayersjd/AstroProc/blob/d42cc8b197539745b888aebad92e4a89023692fd/_tools/dev/synthetic_night.py#L375) and [`object_light`](https://github.com/mayersjd/AstroProc/blob/d42cc8b197539745b888aebad92e4a89023692fd/_tools/dev/synthetic_night.py#L264), with [`mag_rate`](https://github.com/mayersjd/AstroProc/blob/d42cc8b197539745b888aebad92e4a89023692fd/_tools/dev/synthetic_night.py#L308), [`sky_glow`](https://github.com/mayersjd/AstroProc/blob/d42cc8b197539745b888aebad92e4a89023692fd/_tools/dev/synthetic_night.py#L424) and [`flat_field`](https://github.com/mayersjd/AstroProc/blob/d42cc8b197539745b888aebad92e4a89023692fd/_tools/dev/synthetic_night.py#L413).
