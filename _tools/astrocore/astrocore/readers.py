@@ -28,6 +28,7 @@ import math
 import os
 import re
 import struct
+import unicodedata
 from pathlib import Path
 
 import numpy as np
@@ -127,6 +128,20 @@ def read_fits_data(path: Path) -> tuple[np.ndarray, dict]:
     return data, hdr
 
 
+_PLAIN = str.maketrans({"ß": "ss", "æ": "ae", "Æ": "AE", "œ": "oe", "Œ": "OE", "ø": "o", "Ø": "O", "ł": "l", "Ł": "L", "đ": "d", "Đ": "D",
+                        "ı": "i", "µ": "u", "’": "'", "–": "-", "—": "-"})
+
+
+def fits_text(v, room: int = 68) -> str:
+    """A text value as a FITS header can hold it: plain ASCII (#1705), its quotes doubled, in at most `room` characters.
+    A letter loses its accent (Pléiades: Pleiades); one without a plain form becomes "?"."""
+    plain = "".join(c for c in unicodedata.normalize("NFKD", str(v).translate(_PLAIN)) if not unicodedata.combining(c))
+    plain = "".join(c if " " <= c <= "~" else " " if c.isspace() else "?" for c in plain)
+    while len(s := plain.replace("'", "''")) > room:
+        plain = plain[:-1]
+    return s
+
+
 def write_fits(path: Path, img: np.ndarray, header: dict) -> None:
     """A 2-D (mosaic) or 3-plane image as 16-bit unsigned FITS (BZERO 32768)."""
     data = np.clip(np.round(img), 0, 65535).astype(np.float64) - 32768
@@ -144,7 +159,7 @@ def write_fits(path: Path, img: np.ndarray, header: dict) -> None:
             return f"{k:<8}= {int(v):>20d}"
         if isinstance(v, (float, np.floating)):
             return f"{k:<8}= {float(v)!r:>20}"[:80]
-        return f"{k:<8}= '{str(v).replace(chr(39), chr(39) * 2)[:66]}'"
+        return f"{k:<8}= '{fits_text(v, 66)}'"
     text = "".join(f"{card(k, v):<80}" for k, v in cards.items()) + f"{'END':<80}"
     text += " " * (-len(text) % 2880)
     raw = data.astype(">i2").tobytes()

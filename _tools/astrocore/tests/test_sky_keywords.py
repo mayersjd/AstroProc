@@ -47,3 +47,30 @@ def test_the_report_keeps_the_solution():
     assert rec["scale_arcsec_px"] == pytest.approx(1.5) and rec["from"] == "test" and not rec["mirrored"]
     w = rec["wcs"]
     assert WCS(w["crval"][0], w["crval"][1], w["crpix"][0], w["crpix"][1], w["cd"]).as_dict() == w
+
+
+def test_names_with_accents_in_a_header(tmp_path):
+    """A FITS header holds plain ASCII. A target folder called "M45 - Pléiades" stopped the stack (#1705)."""
+    from astrocore import readers, render
+    names = {"OBJECT": "M45 - Pléiades (Größe)", "TELESCOP": "Søren's 星", "FILTER": "Hα" * 60}
+    pic = np.arange(24, dtype=np.float32).reshape(2, 4, 3)
+    f = tmp_path / "Ünï.fits"
+    render.write_fits(f, pic, names)
+    readers.write_fits(tmp_path / "m.fits", pic[..., 0], names)
+    for path in (f, tmp_path / "m.fits"):
+        hdr, start = readers.read_fits_header(path)
+        assert hdr["OBJECT"] == "M45 - Pleiades (Grosse)" and hdr["TELESCOP"] == "Soren's ?" and hdr["FILTER"].startswith("H?H?")
+        assert start % 2880 == 0 and path.read_bytes()[:start].isascii()
+    assert np.array_equal(render.read_fits(f), pic)
+
+
+def test_keywords_added_to_a_header_that_isnt_ascii(tmp_path):
+    """Another program's header with such a letter in it keeps its bytes, and the keywords still go in (#1705)."""
+    from astrocore import readers, render
+    f = tmp_path / "a.fits"
+    render.write_fits(f, np.ones((3, 4, 3), np.float32), {"OBSERVER": "Andre"})
+    raw = f.read_bytes()
+    f.write_bytes(raw.replace(b"Andre", b"Andr\xe9"))
+    render.add_fits_keywords(f, {"OBJECT": "Pléiades"})
+    now = f.read_bytes()
+    assert b"Andr\xe9" in now and readers.read_fits_header(f)[0]["OBJECT"] == "Pleiades" and now[-2880:] == raw[-2880:]
