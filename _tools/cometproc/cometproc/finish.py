@@ -463,6 +463,19 @@ def _above_noise(stars: np.ndarray, S: np.ndarray, ok: np.ndarray) -> np.ndarray
     return keep[..., None]
 
 
+def _whole_stars(smask: np.ndarray, deep: np.ndarray, seen: np.ndarray, lum: np.ndarray) -> np.ndarray:
+    """`deep` (the pixels that enough frames saw), with the rest of each star that its border cuts (#1694): a star's own
+    part of the star mask, where its brightest pixel is in `deep` and `seen` (at least some frames) holds."""
+    from scipy import ndimage
+    lab, n = ndimage.label(smask)
+    cut = np.setdiff1d(np.intersect1d(lab[deep], lab[seen & ~deep]), [0])
+    if n == 0 or not len(cut):
+        return deep
+    tops = ndimage.maximum_position(np.where(seen, lum, -np.inf), lab, cut)
+    whole = [k for k, top in zip(cut, tops, strict=True) if deep[tuple(int(v) for v in top)]]
+    return deep | (np.isin(lab, whole) & seen)
+
+
 def _layers(C, S, c_depth, c_hole, fdir, fs, h, have_stars, r_coma, s_depth, s_hole, smask, valid, w, x, y):
     """Step 4: the comet, star and composite layers (star holes filled)."""
     # 4. layers
@@ -479,7 +492,9 @@ def _layers(C, S, c_depth, c_hole, fdir, fs, h, have_stars, r_coma, s_depth, s_h
     if have_stars:
         # only where many frames saw the stars: at the edge of where the comet was left out, few frames
         # cover a pixel and their noise would pass for faint stars
-        deep = valid & ~s_hole & (s_depth >= 0.5 * float(np.percentile(s_depth[valid], 90)))
+        usual = float(np.percentile(s_depth[valid], 90))
+        deep = valid & ~s_hole & (s_depth >= 0.5 * usual)
+        deep = _whole_stars(smask, deep, valid & ~s_hole & (s_depth >= 0.25 * usual), S.mean(axis=2))
         more = compact_sources(S, deep, None, k=5.0)
         sm = (smask | more) & deep
         stars = S - inpaint(S, sm | (s_hole & valid))      # S less its starless self
