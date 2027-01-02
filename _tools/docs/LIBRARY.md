@@ -145,12 +145,13 @@ C-2023 A3 Tsuchinshan-ATLAS/
 Comet Hale-Bopp/
 ```
 
-Names with "eclipse", "moon", "lunar", "Jupiter", "Saturn", "Mars" or "Venus" are never comets [[32](#ref-cometproc-config)].
+Names with "eclipse", "moon", "lunar", "Jupiter", "Saturn", "Mars" or "Venus" are never comets [[32](#ref-cometproc-config)]. A folder
+that only holds comets, such as `Comet photos` with `C2022 E3` in it, is not a comet itself [[33](#ref-astrocore-sessions-is_target_folder)].
 Darks, flats and bias frames follow the deep-sky rules above.
 
 ## Target planning
 
-Target planning doesn't read your photos. It saves its plans in `_processed/_plans` [[33](#ref-astroplan-cli)].
+Target planning doesn't read your photos. It saves its plans in `_processed/_plans` [[34](#ref-astroplan-cli)].
 
 ## References
 
@@ -189,4 +190,5 @@ where there is one, the test that checks it.
 30. <a id="ref-eclipseproc-sessions"></a>[`eclipseproc/sessions.py`, how sessions are found](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/eclipseproc/sessions.py#L9-L17).
 31. <a id="ref-eclipseproc-sessions-base"></a>[`eclipseproc/sessions.py`, the results folder](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/eclipseproc/sessions.py#L388).
 32. <a id="ref-cometproc-config"></a>[`cometproc/config.py`, `target_match` and `target_exclude`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/cometproc/cometproc/config.py#L39-L41).
-33. <a id="ref-astroplan-cli"></a>[`astroplan/cli.py`, `--root`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/cli.py#L27).
+33. <a id="ref-astrocore-sessions-is_target_folder"></a>Code: [`astrocore/sessions.py, is_target_folder`](https://github.com/mayersjd/AstroProc/blob/317e797d7aa62c80d971544e26ff85b54eac39d9/_tools/astrocore/astrocore/sessions.py#L185). Test: [`cometproc/tests/test_folder_nights.py, test_a_folder_that_only_holds_comets_is_not_one`](https://github.com/mayersjd/AstroProc/blob/317e797d7aa62c80d971544e26ff85b54eac39d9/_tools/cometproc/tests/test_folder_nights.py#L61).
+34. <a id="ref-astroplan-cli"></a>[`astroplan/cli.py`, `--root`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/cli.py#L27).
