@@ -71,7 +71,7 @@ For each capture [[6](#ref-lunarproc-finish)]:
 | Calibrate | A dark from the same camera, size, gain and exposure, or a bias; hot pixels; a flat from the same session, less its flat-dark, which takes out dust and vignetting. A dusty flat from another session gives a warning. |
 | Stack | A whole disc, a crescent too, is followed frame by frame, and the best frames are kept for each part of the disc. A close-up is aligned on its craters. |
 | Check the gear | The Moon's measured size against the size the setup and the Moon's distance give, crescents too. A mismatch pauses the run. |
-| Sharpen | The blur, measured across the **lit** limb only, is undone as far as the noise allows. The dark limb and the terminator are no edge of the blur. |
+| Sharpen | The blur, measured across the **lit** limb only or, in a close-up without one, from its detail, is undone as far as the noise allows. The dark limb and the terminator are no edge of the blur. |
 | Lift the terminator | `finish.terminator_lift`, from 0 to 1, lifts the slow fall of the light towards the terminator while each crater keeps its own shading, so that the bright limb and the terminator both read. The night side stays dark. |
 | Contrast | Crater and mare detail are raised by `finish.contrast`. |
 | Colour | For a colour camera: `neutral` grey, `natural` (its faint true colour), `mineral` (that colour raised by `finish.saturation`), or `as-shot`. |

@@ -668,8 +668,8 @@ def process_capture(T: DiscTool, rec, cfg, calibration, prog, out, prev=None, ge
             return finish_result(T, result, out, t0, rec, cfg)
         img, noise, scale = stacked
         moon = _eclipse_moon(T, ecl, kind, img, r_hint, scale, t_mid, site, result)
-        T.finish(T, result, out, img, noise, scale, cfg, gear, kind == "disc", fs, t_mid, site, moon,
-                 r_hint * scale if r_hint else None, prog)
+        r_out = r_hint * scale if r_hint else _close_up_radius(T, gear, t_mid, scale, site)
+        T.finish(T, result, out, img, noise, scale, cfg, gear, kind == "disc", fs, t_mid, site, moon, r_out, prog)
         result["capture_advice"] = capture_advice(T, fs, result, rec, out, prog)
         if keep_panel:
             result["_panel"] = {"image": img, "noise": noise, "scale": scale}
@@ -949,6 +949,13 @@ def _mosaic_expected_r(T: DiscTool, gear, t, scale, site):
         exp_r, _how = M.expected_radius_px(T.body, t, es / scale, site)
         return exp_r
     return None
+
+
+def _close_up_radius(T: DiscTool, gear, t, scale, site):
+    """The disc's radius (px of the stack) that a close-up's limb must have, when the gear says: from the image scale its
+    limb gave at the gear check, else the setup's. None without one, or when the limb disagreed with the setup: then
+    either may be wrong."""
+    return None if (gear or {}).get("mismatches") else _mosaic_expected_r(T, gear, t, scale, site)
 
 
 def _mosaic_warnings(result: dict, report: dict) -> dict:
