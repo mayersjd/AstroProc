@@ -275,16 +275,16 @@ one you used last.
 - **Your note**: **Add note…** keeps a note of your own on a run, such as what you changed or how it came
   out, in `note.txt` in the run's folder. It shows under the summary and in the Latest runs list's
   tooltip; **Edit note…** changes it, and an empty note removes it.
-- **Star run** beside the note stars a run you want to keep, such as the best of several tries. The star is
+- **Star run** stars a run you want to keep, such as the best of several tries. The star is
   kept in `starred.txt` in the run's folder, so it goes wherever the folder goes, and Latest runs marks the
   run. **Starred only** above Latest runs lists every starred run, however old; press **Starred** to take a
   star off.
-- **Adjust** beside the note opens the run's finished pictures in the [Finish tab](#the-finish-tab), with sliders for what
+- **Adjust** opens the run's finished pictures in the [Finish tab](#the-finish-tab), with sliders for what
   makes their look. It is greyed, and says why, for pictures that can't be changed there.
-- **Finish it yourself…** beside the note lists the run's linear pictures, which are the ones to open in Siril, PixInsight, GIMP and the
+- **Finish it yourself…** lists the run's linear pictures, which are the ones to open in Siril, PixInsight, GIMP and the
   like: which are untouched, what has been done to the others and what is left to do. **Show in folder** shows the chosen one in your
   file manager, and **Copy path** copies where it is. A run that only finished an earlier stack again lists that stack too [[18](#ref-astrogui-linear)].
-- **Compare…** beside the note opens the run shown beside another run of the same target, in one window.
+- **Compare…** opens the run shown beside another run of the same target, in one window.
   On top are a picture of each, over each other with a line between them: drag the line, or the slider
   under it, to see more of one or the other. **Side by side** puts them next to each other instead. Each
   run starts on its cover, and the other run on its picture of the same name, so the same look is
@@ -302,7 +302,7 @@ one you used last.
   run makes a new run folder, from the same integration, and leaves the pictures you have as they are.
   **Open report** opens `diagnosis.md`. How the check decides is in
   [deepskyproc's How it works](../deepskyproc/HOW-IT-WORKS.md#why-the-picture-looks-like-this).
-- **Stages…** beside the note shows the run stage by stage, from the `stages.json` the tool kept in the run
+- **Stages…** shows the run stage by stage, from the `stages.json` the tool kept in the run
   folder: the picture after each stage in the order they ran, with a line on what the stage did, and the
   chosen stage's before and after side by side. A stage that made no picture says so. Double-click a stage
   to open its picture.
