@@ -1511,17 +1511,23 @@ def some_levels(lum: np.ndarray, valid: np.ndarray) -> np.ndarray:
     return lum[valid][::max(1, int(valid.sum()) // 2_000_000)]
 
 
+def level_stats(v: np.ndarray, white_pct: float) -> tuple[float, float, float]:
+    """A stretch's statistics of some_levels(): (median, MAD as a standard deviation, the white_pct percentile)."""
+    med = float(np.median(v))
+    return med, 1.4826 * float(np.median(np.abs(v - med))), float(np.percentile(v, white_pct))
+
+
 def _stretch_stats(rgb, valid, noise, fs, white_pct, lum, levels=None):
     """The statistics every stretch starts from: (brightness, its median and MAD over the valid pixels, the black
     point shadows_mad MADs below the median, the white point at white_pct, the brightness scaled to 0..1 between
     them, and the sky's place on that scale). levels: the some_levels() of the full-size picture, for a smaller copy
-    of it, whose own noise and star peaks are lower."""
+    of it, whose own noise and star peaks are lower, or an object that keeps their statistics (again.Levels)."""
     L = rgb.mean(axis=2) if lum is None else lum
-    v = some_levels(L, valid) if levels is None else levels
-    med = float(np.median(v))
-    mad = 1.4826 * float(np.median(np.abs(v - med)))
+    if hasattr(levels, "stats"):
+        med, mad, white = levels.stats(white_pct)
+    else:
+        med, mad, white = level_stats(some_levels(L, valid) if levels is None else levels, white_pct)
     black = med - fs["shadows_mad"] * max(mad, noise)
-    white = float(np.percentile(v, white_pct))
     x = (L - black) / max(white - black, 1e-12)
     x0 = (med - black) / max(white - black, 1e-12)
     return L, med, mad, black, white, x, x0
@@ -1724,15 +1730,16 @@ def hdr_midtones(y: np.ndarray, valid: np.ndarray, fs: dict, stars: dict | None 
 HDR_METHODS = ("log", "midtones")
 
 
-def local_contrast(img01: np.ndarray, valid: np.ndarray, amount: float, sigma: float) -> np.ndarray:
-    """Unsharp mask on brightness at a medium scale, faded out in the dark sky (no noise boost)."""
+def local_contrast(img01: np.ndarray, valid: np.ndarray, amount: float, sigma: float, colour=colour_stretch) -> np.ndarray:
+    """Unsharp mask on brightness at a medium scale, faded out in the dark sky (no noise boost). colour: what gives the
+    new brightness its colours, colour_stretch or the same in strips (again.Again)."""
     import cv2
     L = img01.mean(axis=2)
     blur = cv2.GaussianBlur(L, (0, 0), sigma)
     sky = float(np.median(L[valid]))
     fade = np.clip((blur - sky * 1.3) / max(sky * 2, 1e-3), 0, 1)
     L2 = np.clip(L + amount * fade * (L - blur), 0, 1)
-    return colour_stretch(img01, L2, np.maximum(L, 1e-6), 1.0)
+    return colour(img01, L2, np.maximum(L, 1e-6), 1.0)
 
 
 # --------------------------------------------------------------------------- driver

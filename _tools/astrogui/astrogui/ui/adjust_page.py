@@ -4,6 +4,7 @@ change shows at once and nothing in the library is written. Which sliders there 
 from __future__ import annotations
 
 import math
+import time
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QRectF, Qt, QTimer, Signal
@@ -13,13 +14,16 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFrame, QGr
 
 from ..core import adjusting, settinglimits
 from ..core.live import LiveClient
+from ..core.pace import Pace
 from . import look
 from .common import NIGHT_NOTE, ElidedLabel, FlowLayout, WrapLabel, flow_row, muted, relax_combo, set_applies
 from .file_viewer import ZoomView
 from .look_dialogs import PresetDialog
 from .settings_panel import setting_label
 
-WAIT_MS = 40              # a slider's moves within this time are drawn as one
+WAIT_MS = 15              # moves within this time are drawn as one
+REST_MS = 250             # a slider that hasn't moved for this long rests: the full preview is drawn
+GREY_MS = 100             # while a slider moves, what its value greys follows this often
 BUSY_MS = 800             # a drawing that takes longer says that it is under way
 STEP_MS = 700             # ... and within this time of each other, one step for Undo
 OWN_VALUE = "This is the run's own value."
@@ -221,8 +225,8 @@ class AdjustPage(QWidget):
         self.applies: list[tuple[QPushButton, list[EditRow]]] = []      # each Apply and the slow rows that it is for
         self.keep: dict = {}                  # changes to put back once the picture is open (Try again)
         self.opening: int | None = None       # the request that opens a picture
-        self.waiting: tuple | None = None     # the drawing not back yet: (id, look, changes, width, only to compare)
-        self.shown: tuple | None = None       # the one on show: (look, changes, width)
+        self.waiting: tuple | None = None     # the drawing not back yet: (id, look, changes, width, only to compare, a draft)
+        self.shown: tuple | None = None       # the one on show: (look, changes, width; 0 for a draft)
         self.runs_own: dict[tuple, QImage] = {}       # (look, width) -> as the run made it
         self.picture = QImage()
         self._message.connect(self._on_message)
@@ -231,6 +235,16 @@ class AdjustPage(QWidget):
         self.timer.setSingleShot(True)
         self.timer.setInterval(WAIT_MS)
         self.timer.timeout.connect(self._draw)
+        self.rest_timer = QTimer(self)        # runs while a slider moves
+        self.rest_timer.setSingleShot(True)
+        self.rest_timer.setInterval(REST_MS)
+        self.rest_timer.timeout.connect(self._rests)
+        self.grey_timer = QTimer(self)
+        self.grey_timer.setSingleShot(True)
+        self.grey_timer.setInterval(GREY_MS)
+        self.grey_timer.timeout.connect(self._grey)
+        self.pace = Pace()
+        self.asked_at = 0.0
         self.busy_timer = QTimer(self)
         self.busy_timer.setSingleShot(True)
         self.busy_timer.setInterval(BUSY_MS)
@@ -307,7 +321,7 @@ class AdjustPage(QWidget):
         split = QSplitter(Qt.Orientation.Horizontal)
         split.setChildrenCollapsible(False)
         self.view = PictureView()
-        self.view.zoomed.connect(self.timer.start)
+        self.view.zoomed.connect(self._soon)
         split.addWidget(self.view)
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
@@ -364,7 +378,7 @@ class AdjustPage(QWidget):
         self.failed.hide()
         self._ready(False)
         self.status.setText("Opening the picture…")
-        self.client = LiveClient(self.tool, self.library, None, self._message.emit,
+        self.client = LiveClient(self.tool, self.library, None, self._from_tool,
                                  lambda code, err: self._exited.emit(code, err))
         try:
             self.client.start()
@@ -373,7 +387,8 @@ class AdjustPage(QWidget):
 
     def stop(self) -> None:
         """End the tool's process (leaving the page, or AstroProc closing)."""
-        self.timer.stop()
+        for t in (self.timer, self.rest_timer, self.grey_timer):
+            t.stop()
         self._not_busy()
         client, self.client = self.client, None
         self.waiting = None
@@ -392,6 +407,7 @@ class AdjustPage(QWidget):
         self.waiting = self.shown = None
         self.runs_own = {}
         self.opened = {}
+        self.pace = Pace()
         if not self.keep:
             self._new_history()
         self._ready(False)
@@ -425,6 +441,8 @@ class AdjustPage(QWidget):
             for e in g["edits"]:
                 row = EditRow(e)
                 row.changed.connect(lambda key=row.key: self._edited(key))
+                if row.slider is not None:
+                    row.slider.sliderReleased.connect(self._rests)
                 gl.addWidget(row)
                 self.rows.append(row)
             slow = [r for r in self.rows[-len(g["edits"]):] if r.slow]
@@ -502,22 +520,42 @@ class AdjustPage(QWidget):
         if any(r.key == key and r.slow for r in self.rows):
             self._grey()                            # (it waits for Apply)
             return
-        self.history.record(self.changes(), join=bool(key) and key == self.moving)
+        goes_on = bool(key) and key == self.moving
+        self.history.record(self.changes(), join=goes_on)
         self.moving = key
-        self._show_change()
+        if goes_on or any(r.key == key and r.slider is not None and r.slider.isSliderDown() for r in self.rows):
+            self.rest_timer.start()
+        self._show_change(goes_on)
         self.step_timer.start()
 
-    def _show_change(self) -> None:
+    def _rests(self) -> None:
+        """The slider rests, or was let go: what it changed in full."""
+        self.rest_timer.stop()
+        if self.grey_timer.isActive():
+            self._grey()
+        self._soon()
+
+    def _show_change(self, goes_on: bool = False) -> None:
+        """goes_on: more of a move that is under way, so the greying can wait a little: it touches every control."""
         self.before.setChecked(False)               # (a change shows, also while the run's own was on show)
-        self._grey()
-        self.timer.start()
+        if not goes_on:
+            self._grey()
+        elif not self.grey_timer.isActive():
+            self.grey_timer.start()
+        self._soon()
 
     def _look_changed(self) -> None:
         self._grey()
-        self.timer.start()
+        self._soon()
+
+    def _soon(self) -> None:
+        """Draw in a moment. What moves meanwhile doesn't put it off, or nothing would show until it stops."""
+        if not self.timer.isActive():
+            self.timer.start()
 
     def _grey(self) -> None:
         """Grey what does nothing for this look or with the other sliders as they are, and say why."""
+        self.grey_timer.stop()
         names = {lk["name"]: lk["title"] for lk in self.opened.get("looks", [])}
         labels = {r.key: r.edit["label"] for r in self.rows}
         now = {**self.opened.get("settings", {}), **self.values()}
@@ -637,13 +675,17 @@ class AdjustPage(QWidget):
         """Ask for the picture as the sliders say, unless it is on show; one at a time, the newest next."""
         if self.client is None or not self.opened or self.waiting is not None:
             return
-        want = (self.look(), self.changes(), self._width())
-        if want != self.shown:
-            self._send(*want)
+        moves, width = self.rest_timer.isActive(), self._width()
+        want = (self.look(), self.changes(), self.pace.width(width) if moves else width)
+        if want != self.shown and not (moves and self.shown and want[:2] == self.shown[:2]):
+            self._send(*want, draft=moves)
 
-    def _send(self, lk: str, changes: dict, width: int, compare: bool = False) -> None:
+    def _send(self, lk: str, changes: dict, width: int, compare: bool = False, draft: bool = False) -> None:
+        """draft: for a slider that moves; the full preview follows once it rests."""
         self.busy_timer.start()
-        self.waiting = (self.client.send("draw", look=lk, set=changes, width=width), lk, changes, width, compare)
+        self.asked_at = time.perf_counter()
+        ask = self.client.send("draw", look=lk, set=changes, width=width, format="bmp", draft=draft)
+        self.waiting = (ask, lk, changes, width, compare, draft)
 
     def _before_toggled(self, on: bool) -> None:
         if on:
@@ -665,6 +707,11 @@ class AdjustPage(QWidget):
         self._draw()
 
     # ------------------------------------------------------------------ answers
+    def _from_tool(self, msg: dict) -> None:
+        """An answer, in the thread that reads them: its picture is read here too, so that the window never waits for it."""
+        image = (msg.get("result") or {}).get("image") if msg.get("ok") else None
+        self._message.emit({**msg, "picture": QImage(image)} if image else msg)
+
     def _on_message(self, msg: dict) -> None:
         if self.client is None:
             return                                  # an answer that came after the page closed
@@ -684,17 +731,18 @@ class AdjustPage(QWidget):
             self.asked.pop(msg["id"])(msg)
 
     def _drawn(self, msg: dict) -> None:
-        _id, lk, changes, width, compare = self.waiting
+        _id, lk, changes, width, compare, draft = self.waiting
         self.waiting = None
         self._not_busy()
-        img = QImage(msg["result"]["image"]) if msg.get("ok") else QImage()
-        if not compare:
-            self.shown = (lk, changes, width)       # (one that failed isn't asked for again until something changes)
+        self.pace.drawn(width, time.perf_counter() - self.asked_at)
+        img = msg.get("picture") or QImage()
+        if not compare:                             # (one that failed isn't asked for again until something changes)
+            self.shown = (lk, changes, 0 if draft and not img.isNull() else width)
         if img.isNull():
             self._fail(f"The picture couldn't be drawn: {msg.get('error') or 'its file could not be read'}")
             return
         self.failed.hide()
-        if not changes:                             # as the run made it: kept for the comparison, at this size only
+        if not changes and not draft:               # as the run made it: kept for the comparison, at this size only
             self.runs_own = {**{k: v for k, v in self.runs_own.items() if k[1] == width}, (lk, width): img}
         if not compare:
             self.picture = img
