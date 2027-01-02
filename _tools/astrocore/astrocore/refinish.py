@@ -33,6 +33,17 @@ def add_parser(sub, presets: bool = False):
     return sp
 
 
+def usable(sets: list[str], stages: list[str], rep) -> list[str]:
+    """The --set changes that finishing again can use. The settings of the stages before the finish change nothing, because the
+    run's stack stays as it is: they are left out, also of the new run's record, with a warning."""
+    earlier = {s: stage for s in sets for stage in [s.split(".")[0].strip()] if stage in stages and stage != "finish"}
+    if earlier:
+        first = min(earlier.values(), key=stages.index)
+        rep.warning(f"not used: {', '.join(earlier)}. refinish keeps the run's stack and only finishes it again. "
+                    f"For {'this' if len(earlier) == 1 else 'these'}, use run --from {first}")
+    return [s for s in sets if s not in earlier]
+
+
 def recorded(settings: dict, defaults: dict) -> dict:
     """What session.json keeps of a run's settings: the finish's own in full, so that a later version's defaults don't change
     them, and what differs from the defaults in the rest. The observing site stays out: it is private, and the shared site file has it."""

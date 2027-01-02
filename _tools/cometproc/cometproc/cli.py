@@ -498,7 +498,7 @@ def _refinish(args) -> int:
         run = refinish.Earlier(args.run, TOOL)
         if resolve_stacks(run.folder) is None:
             raise ValueError(f"{run.folder.name}: the stacks that it was finished from aren't there any more")
-        settings = load_config(None, _merge_into(run.settings, apply_sets({}, args.sets)))
+        settings = load_config(None, _merge_into(run.settings, apply_sets({}, refinish.usable(args.sets, STAGES, rep))))
     except (OSError, ValueError) as e:
         rep.error(str(e))
         return EXIT_ARGS

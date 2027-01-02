@@ -709,6 +709,7 @@ def _refinish(args) -> int:
     except (OSError, ValueError) as e:
         rep.error(str(e))
         return EXIT_ARGS
+    args.sets = refinish.usable(args.sets, STAGES, rep)
     settings = clitools.settings_or_error(rep, _settings, args, run.settings)
     if settings is None:
         return EXIT_ARGS
