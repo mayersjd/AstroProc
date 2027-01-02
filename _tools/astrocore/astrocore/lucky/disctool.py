@@ -865,8 +865,10 @@ def finish_result(T: DiscTool, result, out, t0, rec=None, cfg=None):
 
 
 # --------------------------------------------------------------------------- pieces of a finish
-def write_linear(result, out, img, noise, scale) -> float:
-    """stack_linear.tif and noise_linear.tif (32-bit float, the stack's 99.95th percentile at 1)."""
+def write_linear(result, out, img, noise, scale, fs=None) -> float:
+    """stack_linear.tif and noise_linear.tif (32-bit float, the stack's 99.95th percentile at 1). fs: as finish gets it;
+    what a mosaic's panels don't cover is 0."""
+    img = only_covered(img, fs)
     norm = float(np.percentile(img, 99.95)) or 1.0
     sources.imwrite(out / "stack_linear.tif", (img / norm).astype(np.float32))
     if noise is not None:
@@ -874,6 +876,20 @@ def write_linear(result, out, img, noise, scale) -> float:
     result["linear"] = {"stack": "stack_linear.tif", "noise": "noise_linear.tif" if noise is not None else None,
                         "scale": round(float(scale), 4), "normalised_by": norm}
     return norm
+
+
+def only_covered(pic, fs, fit=None, rotation_deg=None, margin=0.0):
+    """A mosaic's picture with what its panels don't cover set to 0: process_mosaic filled it for the finish. The picture as
+    it is for anything else (fs: what finish gets). fit, rotation_deg and margin: how the picture was turned and cropped
+    since (orient.rotate_crop), and the covered part with it."""
+    covered = getattr(fs, "covered", None)
+    if covered is None or pic is None:
+        return pic
+    m = covered
+    if fit is not None:
+        turned, _rep = orient.rotate_crop(covered.astype(np.float32), fit, rotation_deg, margin)
+        m = turned > 0.99                                   # (all of it: the turn mixed the outermost pixels with nothing)
+    return np.where(m[..., None] if np.ndim(pic) == 3 else m, pic, 0).astype(np.asarray(pic).dtype)
 
 
 def light_path(T: DiscTool, result, img, gear, r_hint) -> dict:
@@ -922,10 +938,14 @@ def rotation(T: DiscTool, result, how, fs, gear, fc, disc, t_mid, body_pa=None, 
 
 
 class _NoFrames:
-    """A stand-in FrameSet for a mosaic or a colour set: no drift to measure north from."""
+    """A stand-in FrameSet for a mosaic or a colour set: no drift to measure north from. covered: where a mosaic's panels
+    are (a mask), None when they cover all of it."""
     centres = None
     times = None
     ok = None
+
+    def __init__(self, covered=None):
+        self.covered = None if covered is None or covered.all() else covered
 
 
 # =========================================================================== mosaics
@@ -996,9 +1016,9 @@ def process_mosaic(T: DiscTool, m, panels, cfg, prog, out, prev=None):
         result["mosaic"] = mos.report
         d = _mosaic_warnings(result, mos.report)
         out.mkdir(parents=True, exist_ok=True)
-        img = mos.image.astype(np.float32)
+        img = M.fill_outside(mos.image, mos.mask)
         r_hint = d.get("r") or exp_r
-        T.finish(T, result, out, img, None, scale, cfg, gear, False, _NoFrames(), t, site, None, r_hint, prog)
+        T.finish(T, result, out, img, None, scale, cfg, gear, False, _NoFrames(mos.mask), t, site, None, r_hint, prog)
         sources.imwrite(out / "coverage.png", to_uint8(np.clip(mos.coverage.astype(np.float32) /
                                                               max(1, int(mos.coverage.max())), 0, 1)))
         result["status"] = "ok"

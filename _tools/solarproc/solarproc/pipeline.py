@@ -47,7 +47,7 @@ def _sun_pa(t):
 def write_and_finish(T, result, out, img, noise, scale, cfg, gear, disc, fs, t_mid, site, moon, r_hint, prog):
     """stack_linear.tif, noise_linear.tif, the light path, orientation and the finished pictures."""
     fc = cfg["finish"]
-    D.write_linear(result, out, img, noise, scale)
+    D.write_linear(result, out, img, noise, scale, fs)
     lp = D.light_path(T, result, img, gear, r_hint)
     narrow = lp["light"] in NB.RAMPS and cfg["narrowband"]["enabled"]
     if lp["light"] not in ("white-light", None) and not narrow:
@@ -60,9 +60,10 @@ def write_and_finish(T, result, out, img, noise, scale, cfg, gear, disc, fs, t_m
     fc = _with_reference(fc, lp["light"], result)
     rot = D.rotation(T, result, fc["orientation"], fs, gear, fc, disc, t_mid, body_pa=_sun_pa)
     if narrow:
-        _finish_narrowband(result, out, img, noise, fc, cfg["narrowband"], lp["light"], r_hint, rot, scale, prog)
+        _finish_narrowband(result, out, img, noise, fc, cfg["narrowband"], lp["light"], r_hint, rot, scale, prog, fs)
         return
     final, frep, _geo = F.finish_stack(img, noise, fc, r_hint=r_hint, moon=moon, rotation_deg=rot, scale=scale)
+    final = D.only_covered(final, fs, _geo["fit"], rot, fc["margin"])
     result["finish"] = frep
     if frep["limb"].get("ok") and frep.get("limb_darkening"):
         ld = frep["limb_darkening"]
@@ -75,10 +76,11 @@ def write_and_finish(T, result, out, img, noise, scale, cfg, gear, disc, fs, t_m
         _sunspot_report(result, out, img, final, _geo, rot, moon, prog)
 
 
-def _finish_narrowband(result, out, img, noise, fc, nb, light, r_hint, rot, scale, prog) -> None:
+def _finish_narrowband(result, out, img, noise, fc, nb, light, r_hint, rot, scale, prog, fs=None) -> None:
     """An H-alpha or Ca-K capture's finish (narrowband.py, #36): final.* with the disc and the prominences
     stretched apart, and final_inverted.* with the disc negative."""
     final, inv, frep, _geo = NB.finish_stack(img, noise, fc, nb, light, r_hint=r_hint, rotation_deg=rot, scale=scale)
+    final, inv = (D.only_covered(p, fs, _geo["fit"], rot, NB.margin_of(fc, nb)) for p in (final, inv))
     result["finish"] = frep
     pr = frep.get("prominences") or {}
     if pr.get("found"):
