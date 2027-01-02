@@ -243,7 +243,7 @@ class ResultsPanel(QWidget):
         self.compare_btn = QPushButton("Compare…")
         self.compare_btn.setToolTip("This run beside another run of the same target: their pictures with a "
                                     "before/after slider, and the settings that differ (#213)")
-        self.compare_btn.clicked.connect(self.compare_settings)
+        self.compare_btn.clicked.connect(lambda: self.compare_settings())
         self.frames_btn = QPushButton("Frames…")
         self.frames_btn.setToolTip("Step through the run's light frames with their grades and why a frame was "
                                    "rejected, and accept or reject one by hand (kept in the run's manifest.csv)")
