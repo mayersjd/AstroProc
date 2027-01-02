@@ -177,6 +177,6 @@ def test_a_file_without_exif_data_says_nothing(tmp_path, caplog):
 
     from astrocore import frames
     logging.getLogger("exifread").setLevel(logging.NOTSET)
-    (tmp_path / "a.fits").write_bytes(b"SIMPLE  =                    T" + b" " * 4000)
-    frames.read_exif(tmp_path / "a.fits")
+    (tmp_path / "a.ser").write_bytes(b"LUCAM-RECORDER" + bytes(4000))
+    frames.read_exif(tmp_path / "a.ser")
     assert "not recognized" not in caplog.text
